@@ -82,8 +82,8 @@ an engine and a sound library, so the AI works like a producer and every decisio
 - **A big free sound library.** Real orchestra (strings, brass, woodwinds, timpani), pianos, Rhodes and electric pianos,
   guitars and basses, choirs and solo voices, world instruments and percussion, real 808 and 909 drum machines, acoustic
   and electronic drum kits, impulse responses of real spaces, field recordings and FX. A small starter set ships with
-  the code; the full pack downloads on first use. Optional parts add more, each installed by name only when you want
-  it: `keys` (grand, felt and prepared pianos, organs, mallets), `band` (guitars, basses, guitar techniques),
+  the code; the whole library (about 5.6 GB) downloads once, on first use, after your AI asks you. Inside it the
+  sounds are organised in sections, and the AI always has all of them to mix: `keys` (grand, felt and prepared pianos, organs, mallets), `band` (guitars, basses, guitar techniques),
   `drums-plus` (brushes, jazz kit, latin percussion), `winds-orch` (saxes, tuba, extra strings and winds),
   `synths-vintage` (Juno, Jupiter, SH-2, JD-800 and modular samples), `textures-space` (halls, plates, vinyl),
   `world` (erhu, dizi, kalimba, balafon, bells) and `crate` (public-domain piano phrases and vocal chops to sample).

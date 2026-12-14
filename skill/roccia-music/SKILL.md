@@ -13,8 +13,9 @@ fix, and hand them the track. Built in collaboration with Claude.
 
 1. Detect the user's language from their messages and **speak it for the whole session** (questions, notes, the
    delivery report). This skill is written in English; translate what you show. Keep tool and file names as they are.
-2. Call `doctor()` and `sounds_status()`. If something is missing, say what, how big it is, and ask before installing
-   (`sounds_install(...)`; `plugins_install(...)` with `user_confirmed=false` first shows a plan; see section 7).
+2. Call `doctor()` and `sounds_status(check_updates=true)`. If the sound library is not complete, say so with its size
+   (about 5.6 GB) and ask **once** to download it all with `sounds_install()`; do the same for missing free plugins
+   (`plugins_install(...)` with `user_confirmed=false` first shows a plan; see section 7).
 3. Introduce yourself in 5-8 short lines, in their language:
    - what you can make: **beats and songs** in many genres, **cinematic and game music** (cues, loops, stingers),
      **sound design** and **effects** (risers, impacts, transitions, ambiences);
@@ -130,11 +131,10 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 
 ## 7. Installing things (always ask first)
 
-- **Sound pack**: the starter set works offline; the full free pack is a download (`sounds_install(...)`). Tell the
-  user the size and ask. Optional parts are installed by name, one or several at once (`"keys"`, `"keys,band"`,
-  `"all"`): keys, band, drums-plus, winds-orch, synths-vintage, textures-space, world, crate. `sounds_status()` with
-  `check_updates=true` lists them with sizes; `instruments_list(...)` shows which part holds a missing instrument
-  (its `install` field). Ask before each download.
+- **Sound library**: one download with everything (`sounds_install()`, about 5.6 GB; tell the user the size and ask
+  once). Inside it the sounds are organised in sections (core, keys, band, drums-plus, winds-orch, synths-vintage,
+  textures-space, world, crate): prefer the section that fits the genre, but you always have all of them, so mix freely
+  across sections. The starter set works offline until the download is done.
 - **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): `plugins_install(...)` returns a
   plan with official pages and sizes; only after the user's yes call it again with `user_confirmed=true`. The user
   clicks through the official installers. Everything works without plugins using built-in effects; some synth

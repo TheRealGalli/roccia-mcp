@@ -226,7 +226,8 @@ class Instrument:
             self.entry = catalog.get(instrument_id)
             if not self.entry["installed"]:
                 raise MissingSound(f"instrument {instrument_id!r} is not installed (pack {self.entry.get('pack')!r})",
-                                   hint="call sounds_status / sounds_install to download the sound pack that holds it")
+                                   hint="the sound library is incomplete: sounds_install() installs all of it "
+                                        "(ask the user first, it shows the size)")
         self.entry.update(overrides)
         e = self.entry
         self.p = {"max_st": float(e["max_st"]), "lead_s": float(e["lead_s"]), "release_s": float(e["release_s"]),

@@ -225,10 +225,11 @@ def _installed(name: str) -> list[dict]:
     return [ix for ix in index.installed_indexes() if ix["kind"] == "pack" and ix["name"] == name]
 
 
-def install(name="core", version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
+def install(name="all", version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
     """Download (resumable), verify sha256, join parts, unpack safely, register. Checks free disk first
     (needs ~2.2x pack size; refuses below that with a clear message). Returns {"name", "version", "dir", "count", "size_bytes"}.
-    name may also list several packs/parts ("keys,band", ["keys", "band"]) or be "all": they are installed one at a
+    The default "all" installs the whole free library (core + every section), which is what users should have.
+    name may also list several packs/sections ("keys,band", ["keys", "band"]) or "core": they are installed one at a
     time (so the disk only ever holds one download) and the result is {"installed": [...], "count", "size_bytes"}."""
     names = _names(name)
     if len(names) == 1 and names[0] != "all":
@@ -377,15 +378,17 @@ def status(check_updates: bool = False) -> dict:
         try:
             parts = list_parts(check_remote=True)
             upd = any(p["status"] == "update" for p in parts)
-            if any(p["status"] == "available" for p in parts):
-                notes.append("optional parts not installed: " + ", ".join(
-                    f"{p['name']} ({p['size_gb']} GB)" for p in parts if p["status"] == "available"))
+            todo = [p for p in parts if p["status"] in ("available", "update")]
+            if todo:
+                gb = round(sum(float(p.get("size_gb") or 0) for p in todo), 1)
+                notes.append(f"the sound library is not complete ({', '.join(p['name'] for p in todo)} missing, {gb} GB to "
+                             "download): tell the user the size, ask once, then sounds_install() installs everything")
         except RocciaError as e:
             notes.append(str(e))
     if parts is None:
         parts = list_parts(check_remote=False)
     if not inst:
-        notes.append("the full sound pack is not installed: offer sounds_install('core') (size is shown first); "
-                     "the starter set works meanwhile")
+        notes.append("the sound library is not installed: tell the user the size (sounds_status(check_updates=true)), "
+                     "ask once, then sounds_install() downloads all of it; the starter set works meanwhile")
     return {"installed": inst, "starter": starter, "disk_free_gb": round(shutil.disk_usage(paths.packs_dir()).free / 1e9, 1),
             "update_available": upd, "manifest_url": manifest_url(), "notes": notes, "parts": parts}

@@ -241,7 +241,7 @@ def user_folder(alias: str) -> dict | None:
 
 def _lookup(ref: str) -> tuple[dict, str, dict]:
     """ref -> (row, absolute path, index descriptor). Raises MissingSound."""
-    hint_pack = "call sounds_status, then sounds_install('core') to download the sound pack (or pick a starter: sound)"
+    hint_pack = "call sounds_status, then sounds_install() to download the sound library (or pick a starter: sound)"
     if ref.startswith("pack:"):
         pack, _, sid = ref[5:].partition("/")
         if not sid:

@@ -123,8 +123,8 @@ def doctor() -> dict:
         ns.append(f"install ffmpeg (needed only for MP3/M4A delivery): ask the user, then run `{_ffmpeg_hint()}`")
     snd = out["sounds"]
     if isinstance(snd, dict) and not snd.get("installed"):
-        ns.append("full sound pack not installed: when the user wants more than the starter set, call sounds_status "
-                  "then sounds_install('core') (shows the size first)")
+        ns.append("sound library not installed: call sounds_status(check_updates=true), tell the user the download size "
+                  "(about 5.6 GB), ask once, then sounds_install() installs all of it")
     missing = [k for k, v in found.items() if not v]
     if missing:
         ns.append(f"optional free plugins missing: {', '.join(missing)} -> plugins_install (plan first, user says yes)")

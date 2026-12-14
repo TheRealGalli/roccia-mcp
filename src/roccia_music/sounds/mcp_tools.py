@@ -47,11 +47,13 @@ def register(server) -> None:
         return tool_result(run)
 
     @server.tool()
-    def sounds_install(name: str = "core", version: str | None = None) -> dict:
-        """Download and install a sound pack from the project's GitHub Release (free-licence sounds only, with
-        credits). Checks disk space first. name: "core" (the main pack), an optional part ("keys", "band",
-        "drums-plus", ...), several parts comma-separated ("keys,band") or "all"; parts are installed one at a time.
-        Show the size (sounds_status(check_updates=true)) and ask before installing. Search covers every installed part."""
+    def sounds_install(name: str = "all", version: str | None = None) -> dict:
+        """Download and install the free sound library from the project's GitHub Release (free-licence sounds only,
+        with credits). The default "all" installs everything (core + every section: keys, band, drums-plus, winds-orch,
+        synths-vintage, textures-space, world, crate; about 5.6 GB), one file at a time, checking disk space first.
+        This is the normal setup: on first use tell the user the size (sounds_status(check_updates=true)), ask once,
+        then call it with no arguments. A single name ("core", "keys") is only for repairs or updates.
+        Search and instruments cover every section, so you can mix sounds across them."""
         return tool_result(pack.install, name, version)
 
     @server.tool()
