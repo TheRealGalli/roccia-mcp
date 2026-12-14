@@ -11,7 +11,14 @@ def register(server) -> None:
                   transient_db: float = 0.0, tail_db: float = -60.0) -> dict:
         """Make one drum hit by layering sounds and shaping it. Prefer real sampled layers (sounds_search); synth layers
         are a fallback or a supporting layer (sub body, click). layers: [{"source": pack id | file | {"synth": "kick",
-        "note": "G1", "L": 170}, "gain_db", "tune_st", "hp", "lp", "offset_ms", "start_s", "length_s"}].
+        "note": "G1", "L": 170} | {"voice": ...}, "gain_db", "tune_st", "hp", "lp", "offset_ms", "start_s", "length_s"}].
+        {"voice": ...} = modelled drum voices (DaisySP/Plaits/Peaks ports, numpy): presets "808_boom", "hardtekk_kick"
+        (distorted 200->52 Hz sweep), "909_kick", "snare_analog", "snare_synth_crack", "hat_closed", "hat_open",
+        "tom_low", "zap", e.g. {"voice": "hardtekk_kick", "note": "G#1"}; or a model "kick" | "snare" | "hat" |
+        "fm_drum" with 0..1 knobs (model "analog"/"synthetic" for kick and snare, "square"/"ring" for hat; tone,
+        decay, accent, fm_amount, attack_fm, self_fm, drive, dirtiness, snappy, noisiness, noise; freq Hz or note);
+        or {"voice": "phisem", "kind": "tambourine" | "maraca" | "cabasa" | "sekere" | "sleighbells" | "bamboo" |
+        "guiro" | "water", "intensity", "decay", "tune", "seed"} (one physically modelled shake).
         Shaping (same chain for every hit = a coherent kit): tune to a note (e.g. "G1"), gate_s, saturation `drive`
         or `crest_db` target (default per role), transient_db, tail trim at tail_db. fx before shaping:
         [{"gated_reverb": {"rt60_s": 2, "hold_s": 0.24}}, {"room": {"rt60_s": 0.5}}, {"tape": {"drive": 0.55}},

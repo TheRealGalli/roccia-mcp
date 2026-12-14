@@ -56,6 +56,10 @@ summary: how to use the format to follow the method.
 - Sounds: `role`, `description`, `licence` (for your own files; library sounds carry theirs).
 - Tape stops: `silence_steps` keeps the stopped buses silent for that many more steps after the stop (the rest of the
   stop window), so the fill on the `fx`/`sd` buses plays alone.
+- Microtuning: `"tuning"` (a scale name such as `rast`, `bayati`, `hijaz`, `makam-hicaz`, `24-tet`, `shruti-22`, or a
+  `.scl` file relative to the project) and `"tuning_root"` (the tonic: `"D"`, `"D4"` or a MIDI number), at the top
+  level or on a track (the track wins; `"tuning": null` on a track turns it off, e.g. for drums). Write ordinary note
+  names; the engine maps them to the scale before rendering, and the MIDI export carries the tuning.
 
 ## 3. How the method maps to the format
 

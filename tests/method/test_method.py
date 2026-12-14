@@ -61,6 +61,28 @@ def test_get_by_alias_and_unknown():
     assert "research" in e.value.hint
 
 
+def test_exact_id_beats_another_templates_alias(tmp_path, monkeypatch):
+    """An exact template id (or name) wins over an alias of a different template: "boom-bap" must not resolve to a
+    template that merely lists "boom bap" among its aliases."""
+    for gid, name, aliases in (("cinematic-ballad", "Cinematic ballad", ["boom bap", "piano ballad"]),
+                               ("boom-bap", "Boom bap", ["golden era"]),
+                               ("lofi", "Lo-fi hip hop", ["Boom-Bap Classic"])):
+        (tmp_path / f"{gid}.json").write_text(json.dumps({"id": gid, "name": name, "aliases": aliases}))
+    monkeypatch.setattr(genres, "genres_dir", lambda: tmp_path)
+    assert genres.get("boom-bap")["id"] == "boom-bap"
+    assert genres.get("Boom Bap")["id"] == "boom-bap"
+    assert genres.get("piano ballad")["id"] == "cinematic-ballad"
+    assert genres.get("golden era")["id"] == "boom-bap"
+    assert genres.get("lo fi hip hop")["id"] == "lofi"
+
+
+def test_shipped_boom_bap_resolves_to_itself():
+    if not (genres.genres_dir() / "boom-bap.json").exists():
+        pytest.skip("no boom-bap template in this checkout")
+    assert genres.get("boom-bap")["id"] == "boom-bap"
+    assert genres.get("boom bap")["id"] == "boom-bap"
+
+
 def _mock_check_targets(report: dict, targets: dict) -> list[str]:
     """Reference reading of the contract in measure.report.check_targets (used until package A lands)."""
     flags = []

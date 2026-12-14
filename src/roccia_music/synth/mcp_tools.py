@@ -8,8 +8,9 @@ def register(server) -> None:
     @server.tool()
     def synth_recipes(role: str | None = None, genre: str | None = None) -> dict:
         """List synth recipes (Surge XT / Dexed / Odin2 layered patches with fx): id, role, genres, description,
-        available (all synths and their factory content installed), missing, optional_fx_missing (skipped with a warning)."""
-        return tool_result(lambda: {"recipes": api.list_recipes(role, genre)})
+        available (all synths and their factory content installed), missing, optional_fx_missing (skipped with a warning).
+        Also "voices": the built-in numpy voices for synth_voice (no plugins needed) with their presets."""
+        return tool_result(lambda: {"recipes": api.list_recipes(role, genre), "voices": api.list_voices()})
 
     @server.tool()
     def synth_render(recipe: str, notes: list[list[float]], out_path: str, bpm: float | None = None,
@@ -22,6 +23,36 @@ def register(server) -> None:
         Needs the free synths installed (synth_recipes shows 'available'; plugins_install if missing)."""
         return tool_result(api.synth_render, recipe, notes, out_path, bpm=bpm, time_unit=time_unit, tail_s=tail_s,
                            normalize=normalize, loop_bars=loop_bars)
+
+    @server.tool()
+    def synth_voice(voice: str, out_path: str, notes: list[list] | None = None, bpm: float | None = None,
+                    time_unit: str = "beats", preset: str | None = None, params: dict | None = None, seed: int = 0,
+                    tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True) -> dict:
+        """Render a part with a built-in synth voice (pure numpy: no plugins, works everywhere) to a WAV + manifest
+        (CC0, our own output). notes: [[start, midi or "A1", duration, velocity 0..1, ...]] in beats (time_unit
+        "beats", needs bpm; or "seconds"). Voices and their extra note values:
+        - acid303: TB-303 acid line. 5th value = accent (default: velocity >= 0.8), 6th = slide into the next note.
+          presets classic, squelch, rubber_square, hardtekk, dark_sub, screamer. params: cutoff (Hz), resonance,
+          env_mod, decay_ms, accent, wave (0 saw..1 square), slide_ms, drive (1..4), automation {"cutoff": [[beat,
+          hz], ...], "resonance": [...], "env_mod": [...]} (the knob turning of acid).
+        - logdrum: amapiano log drum. 5th value = slide (glide from the previous note). presets classic, tube, deep,
+          knock, slide. params: drive, glide (s), decay (s), wet (band-pass tube 0..1), drop_st, knock, tone.
+        - padsynth: lush looping pads. presets choir_ah, strings, glass, warm_saw, hollow, air. params: attack_s,
+          release_s, bw_cents, width.
+        - wavetable: presets formant_vox, sync_lead, pwm_pad, organ_bank, harmonic_pluck, digital_grit. params:
+          position (0..1 or [start, end]), position_time_s, lfo_hz, lfo_depth, unison (1..8), detune_cents, width,
+          adsr [a, d, s, r], table (a .wt file path).
+        - resonator: one tuned ring per note. presets pluck, dark_string, tuned_chop (Karplus string), bell,
+          marimba, plate_gong (modal). params: excite = a file or sound ref to make ANY sound ring at the note
+          (a snare, a vocal chop), decay_s, brightness, mix_dry, partials, n_modes.
+        - phisem: shakers, every hit different. notes give the hit times and velocities (pitch ignored), or none +
+          params.hits = N steps. presets trap_shaker, tamb_backbeat, sleigh_run, cabasa_hiss, guiro_scrape,
+          rain_drops; or params.kind = maraca|cabasa|sekere|tambourine|sleighbells|bamboo|guiro|water with step,
+          intensity, decay, tune, swing, humanize.
+        tail_s: time after the last note. loop_bars (+ bpm): exact-length seamless loop. normalize: peak -1 dBFS.
+        synth_recipes returns every voice with its presets. For drum hits use drum_make with a {"voice": ...} layer."""
+        return tool_result(api.synth_voice, voice, out_path, notes=notes, bpm=bpm, time_unit=time_unit, preset=preset,
+                           params=params, seed=seed, tail_s=tail_s, loop_bars=loop_bars, normalize=normalize)
 
     @server.tool()
     def synth_recipe_save(recipe: dict, overwrite: bool = False) -> dict:

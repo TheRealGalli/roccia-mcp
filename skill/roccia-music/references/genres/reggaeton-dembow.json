@@ -1,0 +1,268 @@
+{
+ "id": "reggaeton-dembow",
+ "name": "Reggaeton (dembow)",
+ "aliases": [
+  "reggaeton",
+  "dembow",
+  "perreo",
+  "reggaeton dembow",
+  "latin urban",
+  "urbano latino",
+  "neoperreo"
+ ],
+ "description": "Latin urban music on the dembow riddim: a four-on-the-floor kick under a snare that answers on the 'and' of 1 and the 'a' of 2 (steps 3-6-11-14), at 88-100 BPM. The groove is everything: a tight 808-style kick and snare, real hand percussion on top (guiro, bongos, shaker, timbale fills), a sub/808 that locks to the kick, a warm pad or plucked chord in tresillo (3-3-2) rhythm over a four-chord minor loop, and vocal chops for the hook. Built for a sung or rapped topline: the beat stays simple and leaves the mids open.",
+ "bpm": [
+  88,
+  100
+ ],
+ "typical_bpm": 94,
+ "keys": [
+  "A minor",
+  "C# minor",
+  "F# minor",
+  "G minor",
+  "B minor"
+ ],
+ "scale_notes": "natural minor; loops i-VI-III-VII (Am F C G) or i-iv-VI-V (Am Dm F E); the V major (harmonic minor) only at turnarounds",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "jupiter_pad chords low-passed and opening, vox chop motif alone (vox_chop_choir_oh), guiro long scrapes on beats 1 and 3; bar 4: filtered dembow (kick and snare high-passed) and a timbale fill or a reversed chop into the verse"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "drop": true,
+   "notes": "full dembow: kick on every quarter, snare+clap on 3-6-11-14, 8th hats, cabasa 16ths, 808/sub on the kick with chord roots; pad chords sustained, very light; bongo or muted conga answers every 2 bars; at bar 8 a one-beat drop-out (drums stop on the last beat, filled by a vox chop stab); last bar timbale fill"
+  },
+  {
+   "name": "pre1",
+   "bars": 4,
+   "notes": "pre-chorus: kick only on beat 1, snare in 8ths then 16ths (roll) over the last 2 bars, pad opens, a riser or reversed pad; last beat silent except the pickup chop"
+  },
+  {
+   "name": "chorus1",
+   "bars": 8,
+   "drop": true,
+   "notes": "the hook: crash + vox chop melody (vox_chop_choir_ah, tresillo rhythm), jd_pad stabs on 3-3-2 doubling the chords, sh2_bass line in tresillo over the 808, open hat on the 'and' of 4, bongos and guiro fuller"
+  },
+  {
+   "name": "verse2",
+   "bars": 8,
+   "drop": true,
+   "notes": "variation of the riddim (kick variant with the extra 'pickup' kick, snare ghost before beat 3), pad an octave up and thinner, cowbell or claves from the latin kit on the clave rhythm; perreo energy: keep it sparse under the vocal"
+  },
+  {
+   "name": "pre2",
+   "bars": 4,
+   "notes": "as pre1, shorter riser; end on a full stop (half a beat of silence) before the chorus"
+  },
+  {
+   "name": "chorus2",
+   "bars": 8,
+   "drop": true,
+   "notes": "as chorus1 plus a second chop layer an octave up (vox_chop_choir_ee, quiet) and palmas (palmas_castanets 60) doubling the snare"
+  },
+  {
+   "name": "bridge",
+   "bars": 8,
+   "notes": "the break: drums out except guiro and a filtered kick on 1; pad alone with slowed chops (vox_chop_choir_fx_kit keys 66-70), the 808 long on the tonic; bars 5-8: the dembow comes back high-passed and opens; last bar a timbale roll"
+  },
+  {
+   "name": "final",
+   "bars": 8,
+   "drop": true,
+   "notes": "last chorus, the fullest: every layer, chops doubled, an extra 16th shaker, crash on bar 1 and 5"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "the riddim keeps running while layers leave (pad, then bass, then percussion); the vox chop motif from the intro returns"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one hit on beat 1: kick, 808 on the tonic, a last chop and a pad chord; dry stop after ~1.5 s"
+  }
+ ],
+ "sounds": {
+  "kick": "short tight 808-style kick tuned to the tonic (A1 for A minor), 150-250 ms, a clear click: DaisySP drum voice preset 808_boom (or 909_kick for more punch) shaped in the drum factory as role kick",
+  "snare": "the dembow snare: short crisp 808-style snare (drum voices snare_analog or snare_synth_crack, 120-180 ms) layered with a real clap (palmas_castanets key 60) and a rim; this layer IS the genre, keep it bright and dry",
+  "bass": "808 sub (drum factory synth role 808, or 808_boom with a long decay) on the kick hits playing the chord roots, mono, light saturation above 100 Hz, short glides only at turnarounds; in choruses sh2_bass (filter opens with velocity) plays a tresillo line above it, high-passed at ~70 Hz so the 808 owns the sub",
+  "main_sound": "the vox chop hook: vox_chop_choir_ah / vox_chop_choir_oh played as short rhythmic notes in tresillo or offbeat 8ths on the chord tones, light pitch glide, short plate; the fx kit (vox_chop_choir_fx_kit) for stabs, pickups and slowed/chipmunk ear candy",
+  "harmony": "jupiter_pad warm sustained chords (start them slightly early: slow attack) in verses; jd_pad (lush, swelling) or jd_pluck/jupiter_keys for stabs in tresillo in choruses; for the romantic side a nylon_guitar or piano arpeggio instead of the pad",
+  "percussion": "latin_perc_kit: guiro long (74) on beats 1 and 3 and guiro short (73) on offbeats, bongo high/low (60/61) answers, conga muted/open (62/63), cowbell (56) and claves (75) in variations; cabasa (69/70 alternating) for 16ths; latin_perc_extras maracas (60/62) and egg shaker (64); timbales are not sampled in the pack: build them with the drum factory role tom or perc tuned high (about E4 and A4) with a rim layer, or the drum voices fm_drum (low fm_amount, decay 0.2)",
+  "fx": "crash on section starts, reversed pad or reversed chop into choruses, white-noise riser in the pre-chorus, a sub drop on the chorus downbeat, a filter sweep (high-pass) on the drums in the intro and bridge",
+  "vocals": "built for a topline: verses keep 500 Hz-3 kHz light (pad low, few chops); the chop hook answers the vocal in the chorus instead of fighting it"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "kick_variant": "x...x...x..ox...",
+  "snare": "...x..x....x..x.",
+  "snare_variant": "...x..x.g..x..x.",
+  "clap": "...x..x....x..x.",
+  "hat": "o.o.o.o.o.o.o.o.",
+  "hat_chorus": "o.x.o.x.o.x.o.xo",
+  "cabasa": "xgogxgogxgogxgog",
+  "guiro": "x.......x.......",
+  "bongo": "......o.o.....oo",
+  "rim_intro": "...x..x....x..x.",
+  "pre_roll": [
+   "x...............",
+   "x.x.x.x.x.x.x.x.",
+   "xxxxxxxxxxxxxxxx"
+  ],
+  "timbale_fill": "........x.oxx.xx"
+ },
+ "free_sounds": [
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "guiro",
+   "search": {
+    "category": "perc",
+    "query": "guiro",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bongo",
+   "search": {
+    "category": "perc",
+    "query": "bongo conga",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "shaker",
+   "search": {
+    "category": "perc",
+    "query": "shaker cabasa maracas",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vocal_chop",
+   "search": {
+    "category": "vocal",
+    "query": "vocal chop",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150
+   },
+   "perc": {
+    "hp": 200,
+    "mono_below": 150,
+    "wide": {
+     "db": 2,
+     "above": 1500
+    }
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 120,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.18,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 250,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.2,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 100
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -2,
+    "release_ms": 140
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -10,
+   -4.5,
+   -7,
+   -10,
+   -11,
+   -8.5,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   16,
+   24
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "the classic 'slowed + reverb' reggaeton edit: long plate on the chops and pad, a little on the snare; 808, kick and percussion dry"
+ },
+ "avoid": [
+  "a muddy or long kick: the dembow needs a short tight kick that leaves room for the 808",
+  "swing on the dembow: keep the 16ths straight; humanise only the hand percussion (a few ms, varied velocity)",
+  "a soft or reverberant snare: the 3-6-11-14 snare must crack and stay dry",
+  "machine-gun percussion: alternate cabasa strokes and round robins, vary velocities",
+  "a busy pad or chop line under the verse vocal: thin it, move it up, or drop it",
+  "harmony that wanders: one four-chord loop for the whole track, colour comes from arrangement and percussion",
+  "an 808 and sh2_bass fighting below 100 Hz: high-pass the synth bass when they play together"
+ ]
+}

@@ -15,7 +15,11 @@ Fields: max_st = max transposition before a warning; lead_s = pre-roll for slow-
 release_s = natural release fade; threshold_db = attack detection threshold below the peak; vel_curve = gain = vel**curve.
 
 The SFZ path is relative to an installed pack's files/ dir (<packs_dir>/<pack>-v<N>/files/, also accepted:
-roccia-<pack>-vN, roccia-sounds-<pack>-vN) or to the starter set. NOT included: the Sonatina/VPO choir (dubious
+roccia-<pack>-vN, roccia-sounds-<pack>-vN) or to the starter set. "pack" is "core" (the main pack) or the name of an
+optional pack v2 part ("keys", "band", "drums-plus", "winds-orch", "synths-vintage", "textures-space", "world",
+"crate"): such an instrument is installed only once that part is (sounds_install("<part>")); its sfz is
+"<source-id>/<rel>.sfz" inside the part. Part entries are merged from the content's catalog fragments by
+scripts/merge_fragments.py (listed under "_merged_fragments"). NOT included: the Sonatina/VPO choir (dubious
 provenance) -> docs/NOT-INCLUDED.md.
 
 User SFZs: register_user(id, sfz_path, **fields) stores them in <data_dir>/user-instruments.json.
@@ -155,17 +159,23 @@ def get(instrument_id: str) -> dict:
     e = {**DEFAULTS, **entries[instrument_id], "id": instrument_id}
     e["sfz_abs"] = sfz_path(e)
     e["installed"] = e["sfz_abs"] is not None
+    e["install"] = None if e["installed"] or e.get("user") else f"sounds_install('{e.get('pack') or 'core'}')"
     return e
 
 
-def list_instruments(family: str | None = None) -> list[dict]:
-    """[{id, family, range, credit, licence, installed: bool, notes}] (+ default_style, star)."""
+def list_instruments(family: str | None = None, pack: str | None = None, installed_only: bool = False) -> list[dict]:
+    """[{id, family, range, credit, licence, installed: bool, notes, pack, install}] (+ default_style, star).
+    pack: only that pack/part ("core", "keys", ...); install = the call that installs a missing one."""
     out = []
     for iid in all_entries():
         e = get(iid)
         if family and e["family"] != family:
             continue
+        if pack and (e.get("pack") or ("user" if e.get("user") else "core")) != pack:
+            continue
+        if installed_only and not e["installed"]:
+            continue
         out.append({k: e.get(k) for k in ("id", "family", "range", "credit", "licence", "installed", "notes",
-                                          "default_style", "star")})
+                                          "default_style", "star", "pack", "install")})
     out.sort(key=lambda r: (r["family"], not r["star"], r["id"]))
     return out

@@ -1,0 +1,299 @@
+{
+ "id": "rock-pop-punk",
+ "name": "Rock / pop-punk / emo-rap",
+ "aliases": [
+  "pop punk",
+  "pop-punk",
+  "poppunk",
+  "emo rap",
+  "emo-rap",
+  "emo trap",
+  "rock rap",
+  "punk rap",
+  "emo",
+  "pop rock",
+  "rock pop punk",
+  "skate punk",
+  "easycore"
+ ],
+ "description": "Guitar-band energy for rap and sung hooks: a real live-feel kit (8th-note hats in the verse, crash-ride wash and the 'skate' beat in the chorus), downpicked power chords doubled hard left/right through an amp chain, a picked bass locked to the kick in 8ths, a palm-muted verse that explodes into an open chorus, and a half-time emo-rap breakdown (140-ish feel, trap hats, sub, guitar harmonics and breathy vocal chops). Pop-punk runs 150-180 BPM; the same palette at 140 BPM in half time is emo-rap. Major-key choruses with a bittersweet vi, stops always filled, the rhythm never stops in the outro.",
+ "bpm": [
+  138,
+  182
+ ],
+ "typical_bpm": 165,
+ "keys": [
+  "E major",
+  "D major",
+  "A major",
+  "Eb major",
+  "C# minor",
+  "F# minor",
+  "B minor"
+ ],
+ "scale_notes": "guitar keys (open E/A/D shapes, or everything a semitone down for Eb tuning; drop-D chugs on D). Chorus loops of 4 chords one per bar: I-V-vi-IV (E B C#m A), vi-IV-I-V (C#m A E B), IV-I-V-vi; emo-rap loops in minor: i-VI-III-VII (C#m A E B) or i-iv-VI-V. Power chords root-fifth-octave on the low strings, open 'sus2/add9' voicings on top for the bridge; melodies pentatonic with the 4th and 7th as passing notes.",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "bars 1-4: the chorus riff on one guitar only, high-passed and opening (or clean guitar_gretsch), a tape/cassette bed for the emo-rap flavour; bar 4 last beat: drum fill (toms 16ths) + optional count-in; bars 5-8: full band on the riff, crash on 1, skate beat"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "notes": "space for the voice: palm-muted 8ths on the root (eguitar_palm_mute or guitar_di short notes) in mono-ish centre, picked bass in 8ths with the kick, rock beat with closed 8th hats and snare ghosts; bar 8 a one-beat stop filled by a snare flam or a pick slide; bars 13-16 hats open up"
+  },
+  {
+   "name": "pre1",
+   "bars": 8,
+   "notes": "lift: let the chords ring (half notes), floor-tom 8ths instead of hats, bass on whole notes then 8ths; last bar snare 8ths -> 16ths, a reverse cymbal and a short feedback note into the chorus"
+  },
+  {
+   "name": "chorus1",
+   "bars": 16,
+   "drop": true,
+   "notes": "the explosion: open power chords downpicked in 8ths, doubled hard L/R (two different takes), crash on 1 of every 2 bars, crash-ride wash in 8ths, kick 1 / 2& / 3, snare 2 and 4; bars 9-16 switch to the skate beat; lead line on eguitar_vibrato answering the hook; bass root 8ths, passing notes into each chord"
+  },
+  {
+   "name": "post",
+   "bars": 8,
+   "drop": true,
+   "notes": "gang-vocal 'whoa' (vox_chop_choir_oh / ah stacked in octaves) over the chorus chords, half the guitars drop to single-note riff, stop on the last beat filled by a crash choke + pick scrape"
+  },
+  {
+   "name": "verse2",
+   "bars": 16,
+   "notes": "like verse1 but busier: guitar answers between vocal lines (eguitar_harmonics on 1 of every 4 bars), kick 16th pickups, bass moving more; bars 9-12 half-time switch (snare on 3) as a tease of the breakdown"
+  },
+  {
+   "name": "pre2",
+   "bars": 8,
+   "notes": "as pre1, a riser and the build snare in the last 2 bars"
+  },
+  {
+   "name": "chorus2",
+   "bars": 16,
+   "drop": true,
+   "notes": "as chorus1 plus a third guitar (octave chords higher), organ_rock or piano_bright doubling the chords quietly, a harmony vocal-chop pad"
+  },
+  {
+   "name": "breakdown",
+   "bars": 8,
+   "notes": "the emo-rap section, half time: kick 1 and the 'and' of 3, snare on 3, trap hats in 16ths with 32nd rolls, sh2_sub sliding under bass_pick_bb (or the sub alone), clean guitar_gretsch arpeggio or eguitar_harmonics, breathy and slowed vocal chops (vox_chop_choir_fx_kit 46-55 / 66-70), cassette texture; last bar: tape stop filled by a held feedback note rising"
+  },
+  {
+   "name": "build",
+   "bars": 4,
+   "notes": "back to full tempo: snare 8ths -> 16ths, toms, the chorus chords ringing once per bar, bass out for the last bar"
+  },
+  {
+   "name": "final_chorus",
+   "bars": 16,
+   "drop": true,
+   "notes": "the biggest: everything from chorus2, optional key change up a semitone or a whole tone at bar 1 ('truck driver' lift), lead guitar melody an octave up, gang 'whoa' on bars 9-16, skate beat all the way"
+  },
+  {
+   "name": "outro",
+   "bars": 8,
+   "notes": "rhythm keeps going: the chorus riff and bass with the rock beat, layers leave two by two (lead, chops, third guitar); bar 8 the drums play the ending fill"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "hard ending: last power chord with kick, snare and crash together on 1, the chord rings with feedback for about 1.5 s, cymbal choked"
+  }
+ ],
+ "sounds": {
+  "kick": "real acoustic kick (multisampled kit), punchy beater click at 3-5 kHz, tight low end around 55-65 Hz; never an 808 except under the emo-rap breakdown",
+  "snare": "real tuned snare, fat crack around 200 Hz plus 5 kHz, a short room; ghost notes and flams carry the human feel; layer a tight 'retro real' snare for the chorus",
+  "hats_cymbals": "8th closed hats in verses (hihat_phat 42 closed / 46 open / 44 pedal for a big dark hat), crash-ride wash in choruses, crashes on downbeats, a china or choked crash for stops",
+  "bass": "bass_pick_bb (picked 5-string, bright clicky attack) in 8ths following the root of the power chords and the kick, short notes on the stops; bass_finger_bb for the verses if the pick is too bright; sh2_sub only under the emo-rap breakdown",
+  "main_sound": "the guitar wall: guitar_di through the 'guitar_distorted' style (mid push, drive, 4x12 cab), downpicked power chords root-fifth-octave doubled hard L/R with different takes (offset velocities and a few ms), eguitar_palm_mute for verse chugs, eguitar_vibrato for lead lines and held 'feedback' notes, eguitar_harmonics for intro/answer chimes",
+  "harmony": "clean guitar_gretsch arpeggios (bridge, intro), organ_rock or piano_bright doubling the chorus chords quietly, juno_strings for a high pad line in the final chorus, piano_bright alone for emo-rap intros",
+  "fx": "reverse cymbals into choruses, pick scrapes, short feedback swells (a held eguitar_vibrato / eguitar_harmonics note with saturate + filter_sweep up), tape stop into the breakdown, a hiss bed (texture_vinyl_hiss, CC0, high-passed ~300 Hz so it reads as tape hiss rather than vinyl) in the intro and breakdown, riser before the final chorus",
+  "vocals": "built for a sung hook and rap/sung verses: gang 'whoa'/'oh' stacks from vox_chop_choir_oh / ah, breathy and slowed chops from vox_chop_choir_fx_kit for emo-rap; optional count-in or ad-lib from vox_ork_kit (70 'one two three four'), filtered and quiet; keep 1-4 kHz clear under the lead voice in verses"
+ },
+ "drums": {
+  "kick": "x.....x.x.......",
+  "snare": "....x..g....x...",
+  "hat": "x.o.x.o.x.o.x.o.",
+  "kick_chorus": "x.....x.x.....x.",
+  "snare_chorus": "....x.......x...",
+  "ride_crash": "x.o.x.o.x.o.x.o.",
+  "crash": "x...............",
+  "kick_skate": "x...x...x...x...",
+  "snare_skate": "..x...x...x...x.",
+  "floor_tom_pre": "x.o.x.o.x.o.x.o.",
+  "kick_half": "x.........x.....",
+  "snare_half": "........x.......",
+  "hat_trap": "xoxoxoxoxoxooxxx",
+  "snare_build": "x.x.x.x.xoxoxoxo",
+  "tom_fill": "........xoxoxoxx"
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "rock kick acoustic",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "rock snare real",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "crash",
+   "search": {
+    "category": "drums",
+    "query": "crash cymbal",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "toms",
+   "search": {
+    "category": "drums",
+    "role": "tom",
+    "query": "rock tom acoustic",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "guitar",
+   "search": {
+    "category": "guitar",
+    "query": "electric guitar DI",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "riser",
+   "search": {
+    "category": "fx",
+    "query": "reverse cymbal riser",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.2,
+    "density": 0.2,
+    "reverb": {
+     "room": 0.35,
+     "wet": 0.08,
+     "hp": 300
+    }
+   },
+   "bass": {
+    "hp": 35,
+    "mono_below": 150,
+    "saturate": 1.3
+   },
+   "guitar": {
+    "hp": 90,
+    "eq": [
+     [
+      400,
+      -2.0,
+      1.0
+     ],
+     [
+      3800,
+      -1.5,
+      1.2
+     ],
+     [
+      6500,
+      -2.0,
+      0.8
+     ]
+    ],
+    "mono_below": 120
+   },
+   "music": {
+    "hp": 140,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.15,
+     "hp": 300
+    }
+   },
+   "vox": {
+    "hp": 200,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.25,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -3,
+    "release_ms": 90
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -9.5,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -15,
+   -6,
+   -8.5,
+   -10,
+   -8,
+   -7,
+   -11
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   9,
+   16
+  ],
+  "intro_growth_db": 8
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "the emo 'slowed + reverb' edit: long tails on guitars, lead, chops and cymbals; kick, snare and bass drier; the breakdown works best, choruses get heavy, keep the hats audible"
+ },
+ "avoid": [
+  "a programmed, machine-flat kit: vary velocity on every hit (hats 0.55-0.9 with accents on the beat, snare ghosts at 0.3), use round robins, crash on downbeats only",
+  "one guitar panned centre: rhythm guitars are two different takes hard L/R; the double is a different render, never a copy delayed",
+  "fizz above 5 kHz and mud at 300-500 Hz on the amp: cut them on the guitar bus, high-pass the guitars around 90 Hz so the bass owns the low end",
+  "the 'guitar_distorted' delay and big reverb on rhythm chords: fine for leads, too washy for fast 8ths; render rhythm parts with short notes and let the bus be dry",
+  "an 808 boom under the full-tempo chorus: rock low end is kick + picked bass; keep the sub for the half-time emo-rap section",
+  "held chords everywhere: palm-muted verses and stops are what make the chorus explode",
+  "silent stops: fill every stop with a flam, a pick scrape, a crash choke or a feedback note",
+  "synth pads on top of the guitar wall: at most a quiet organ/piano double or a high string line in the last chorus"
+ ]
+}

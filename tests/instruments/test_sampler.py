@@ -113,9 +113,19 @@ def test_catalog_json_contract():
     assert must <= set(entries)
     text = json.dumps(data).lower()
     assert "sonatina" in data["_not_included"].lower()
+    merged = data.get("_merged_fragments", {})
+    parts = {"keys", "band", "drums-plus", "winds-orch", "synths-vintage", "textures-space", "world", "crate"}
     for iid, e in entries.items():
-        assert e["licence"] in ("CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "Unlicense"), iid
-        assert e["sfz"].startswith("instruments/") and e["sfz"].endswith(".sfz")
+        if iid in merged:                    # pack v2 part instruments (scripts/merge_fragments.py)
+            assert e["pack"] in parts and merged[iid].split("/")[0] == e["pack"], iid
+            assert e["licence"] in ("CC0-1.0", "PD", "Unlicense", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-3.0",
+                                    "CC-BY-SA-4.0"), iid
+            assert e["sfz"].startswith(merged[iid].split("/", 1)[1] + "/") and e["sfz"].endswith(".sfz"), iid
+            assert ".." not in e["sfz"].split("/")
+        else:
+            assert e.get("pack", "core") == "core", iid
+            assert e["licence"] in ("CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "Unlicense"), iid
+            assert e["sfz"].startswith("instruments/") and e["sfz"].endswith(".sfz")
         assert e["credit"] and e["notes"] and len(e["range"]) == 2
         assert "sonatina" not in (e["credit"] + e["notes"]).lower() and "vpo" not in e["credit"].lower()
     assert not __import__("re").search(r"/(users|home)/\w", text)

@@ -124,8 +124,43 @@ def shape(x: np.ndarray, role: str, tune_midi: float | None = None, gate_s: floa
 
 
 # ------------------------------------------------------------------ layering
+VOICE_FUNCS = ("kick", "snare", "hat", "fm_drum")
+
+
+def voice_hit(spec: dict) -> np.ndarray:
+    """One hit from the modelled drum voices (drums/voices.py, ports of the DaisySP / Plaits / Peaks drum models) or
+    a PhISEM shaker (synth/voices/phisem.py). spec = {"voice": name, ...params}; "note" ("G1") may replace "freq".
+    name: a drum preset (808_boom, hardtekk_kick, 909_kick, snare_analog, snare_synth_crack, hat_closed, hat_open,
+    tom_low, zap), a model (kick, snare, hat, fm_drum + its knobs: model, tone, decay, accent, fm_amount, attack_fm,
+    self_fm, drive, dirtiness, fm_decay, snappy, noisiness, noise), or "phisem" with kind = maraca, cabasa, sekere,
+    tambourine, sleighbells, bamboo, guiro, water (+ intensity, decay, tune)."""
+    from ..core.notes import midi_to_hz
+    from . import voices
+    p = dict(spec)
+    name = str(p.pop("voice", ""))
+    if p.get("note") is not None:
+        p["freq"] = float(midi_to_hz(float(note_to_midi(p.pop("note")))))
+    p.pop("note", None)
+    try:
+        if name in voices.PRESETS:
+            return voices.preset(name, **p)
+        if name in VOICE_FUNCS:
+            return getattr(voices, name)(**p)
+        if name == "phisem" or name.startswith("phisem:"):
+            from ..synth.voices import phisem
+            kind = name.split(":", 1)[1] if ":" in name else p.pop("kind", "maraca")
+            p.pop("freq", None)
+            return phisem.shaker(kind, 1, **p)
+    except (TypeError, ValueError) as e:
+        raise RocciaError(f"bad drum voice parameters for {name!r}: {e}") from e
+    raise RocciaError(f"unknown drum voice {name!r}",
+                      hint=f"presets {sorted(voices.PRESETS)}, models {list(VOICE_FUNCS)}, or 'phisem' + kind")
+
+
 def _load_layer(spec: dict) -> tuple[np.ndarray, list[dict]]:
     src = spec.get("source")
+    if isinstance(src, dict) and src.get("voice"):
+        return voice_hit(src), [_io.OURS]
     if isinstance(src, dict):
         p = dict(src)
         role = p.pop("synth", None) or p.pop("role", None)
@@ -136,7 +171,8 @@ def _load_layer(spec: dict) -> tuple[np.ndarray, list[dict]]:
         x = synth.synth_hit(role, None if note is None else float(note_to_midi(note)), seed, **p)
         return x, [_io.OURS]
     if not src:
-        raise RocciaError("layer without source", hint='each layer needs "source": sound ref | file | {"synth": "kick"}')
+        raise RocciaError("layer without source",
+                          hint='each layer needs "source": sound ref | file | {"synth": "kick"} | {"voice": "909_kick"}')
     return _io.load_sound(src)
 
 

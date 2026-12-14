@@ -1,0 +1,242 @@
+{
+ "id": "uk-garage",
+ "name": "UK garage / 2-step",
+ "aliases": [
+  "ukg",
+  "uk garage",
+  "2-step",
+  "2 step",
+  "two step",
+  "garage",
+  "speed garage",
+  "2-step garage"
+ ],
+ "description": "London club music around 132 BPM: a swung, skipping 2-step kick that leaves beat 3 empty, a crisp clap on 2 and 4 with a short bright plate, shuffled hats with offbeat open hats choked by the next closed one, a rolling syncopated bass that bounces against the kick, minor-9th organ and digital bell stabs, and pitched vocal chops as the hook. The swing (about 56-60% on the 16ths) is the genre: straight 16ths sound like house.",
+ "bpm": [
+  128,
+  136
+ ],
+ "typical_bpm": 132,
+ "keys": [
+  "F minor",
+  "G minor",
+  "A minor",
+  "C minor",
+  "D# minor"
+ ],
+ "scale_notes": "minor with dorian colour (raised 6th in the chords); chords are min9/min11, maj7 and dominant 9 stabs, rarely plain triads",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 16,
+   "notes": "DJ-friendly: bars 1-8 kick, clap, hats and shaker only (mixable), a filtered organ stab on bar 1 of each 4; bars 9-16 the bass enters filtered and opens, a vocal chop teaser at bar 13, reverse cymbal into the verse"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "notes": "full 2-step groove, bass A, chord stabs on the offbeats, vocal chops answering every 2 bars; room in 300 Hz-3 kHz for an MC or a sung verse; bar 16 = kick drops out for one beat, filled by a chop or a siren whistle"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "the hook: pitched vocal-chop riff over the main 4-chord loop, bass B (more syncopated, octave jumps), open hats on every offbeat, sub layer under the bass; bar 1 = crash + impact; bar 8 = a half-bar stop or a rewind gesture"
+  },
+  {
+   "name": "break",
+   "bars": 8,
+   "notes": "kick and bass out, pad and filtered chords, the chop hook slowed or with long plate tails, shaker only; last 2 bars: snare roll in 16ths rising, siren whistle, kick returns on the last beat"
+  },
+  {
+   "name": "verse2",
+   "bars": 8,
+   "notes": "groove back with a variation: kick pattern B, a skippy pluck bass, organ answering the vocal"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "the biggest section: hook doubled an octave up (another vowel), bell stabs added, extra rim/perc shuffle; bars 13-16 the last pass with the first chop alone on the last beat"
+  },
+  {
+   "name": "outro",
+   "bars": 16,
+   "notes": "DJ-friendly: music elements leave every 4 bars (chops, chords, bass), drums and shaker remain for the last 8"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "kick + clap + one chord stab with the plate tail; nothing after"
+  }
+ ],
+ "sounds": {
+  "kick": "short 909-style kick (drum voice preset 909_kick, ~250 ms) tuned to the tonic (F1 = 44 Hz or G1 = 49 Hz), plus a short sampled click layer; not boomy, not an 808",
+  "snare": "crisp clap layered with a tight analog snare (voice preset snare_analog), both on 2 and 4, through a short bright plate (ir_plate_a, wet 0.15-0.2, 1.0-1.5 s)",
+  "hats": "hihat_phat: closed 42 / squashed 43 on the shuffle with velocities 0.45-1.0, open 46 or loose 45 on the offbeats, choked by the next closed hit; cabasa as the 16th shaker layer",
+  "bass": "sh2_bass (velocity opens the filter: ghost notes soft, accents hard) playing a syncopated rolling line with octave jumps; sh2_sub under it in the drops, high-passed sh2_bass above 80 Hz; sh2_pluck_bass for the skippy verse-2 bass; mono below 150 Hz",
+  "main_sound": "pitched vocal chops: vox_chop_choir_ah (bright, the classic) or vox_chop_choir_oo (dark, softer) playing a syncopated 1-2 bar riff on chord tones, short notes on the swung 16ths; vox_chop_choir_fx_kit stabs for answers and fills; a little plate, no long reverb in the drops",
+  "harmony": "M1-style house organ stabs (organ_rock or organ_perc, short, offbeat), jd_bell digital swell for the 90s bell stabs, rhodes or piano chords for the verses, jd_pad (or juno_pad) in the break only",
+  "fx": "siren_whistle on drop entries and in the break, reverse cymbals into sections, crash on bar 1 of drops, filter sweeps on chords, rewind/stop gestures; plates from ir-plates-selfrender (ir_plate_a on snare/vocals, ir_plate_b on pads)",
+  "vocals": "an MC or a sung (often R&B) line in the verses; the chop hook is the chorus; keep 1-4 kHz clear for the voice in verses"
+ },
+ "drums": {
+  "kick": "x.........x.....",
+  "kick_b": "x.........x..o..",
+  "kick_skip": "x......o..x.....",
+  "kick_4x4_speed_garage": "x...x...x...x...",
+  "clap": "....x.......x...",
+  "snare_ghosts": "....x..g....x.g.",
+  "hat_closed": "o.gog.gxo.gog.gx",
+  "hat_open": "..o...o...o...o.",
+  "shaker": "gogogogogogogogo",
+  "rim_shuffle": "...o..g...o..g..",
+  "snare_roll_break_end": "o.o.o.o.oooooooo"
+ },
+ "free_sounds": [
+  {
+   "role": "kick_click",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "909 house kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "rim",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "rimshot",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "crash",
+   "search": {
+    "category": "drums",
+    "role": "cymbal",
+    "query": "crash",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "reverse",
+   "search": {
+    "category": "fx",
+    "role": "transition",
+    "query": "reverse cymbal",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "plate",
+   "search": {
+    "category": "ir",
+    "query": "plate",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 150,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.15,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 200,
+    "reverb": {
+     "room": 0.65,
+     "wet": 0.16,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 100
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 100
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -2,
+    "release_ms": 90
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -4.8,
+   -7,
+   -10,
+   -10.5,
+   -8.5,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   16,
+   26
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "plate tails on chops, bells and claps; keep the swing (it slows with the track); bass and kick dry. Below 0.85 the shuffle turns into a halftime lurch: rebuild the hats instead."
+ },
+ "avoid": [
+  "straight (unswung) 16ths: it becomes house; swing the hats, rims and chops ~56-60%",
+  "a kick on beat 3 in every bar: the empty beat 3 is the 2-step",
+  "a boomy 808 or long kick tail fighting the bass: short 909-style kick, sidechain the bass",
+  "machine-gun identical hats: vary velocity and articulation, choke open hats with closed ones",
+  "vocal chops off-key or all at one velocity: pitch them to chord tones and accent the syncopations",
+  "long hall reverbs in the drops: short plates only, wash in the break",
+  "the siren whistle on every phrase: drop entries and the break only"
+ ]
+}

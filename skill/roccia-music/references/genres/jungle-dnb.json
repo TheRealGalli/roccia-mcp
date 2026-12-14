@@ -1,0 +1,265 @@
+{
+ "id": "jungle-dnb",
+ "name": "Jungle / jungle drum and bass",
+ "aliases": [
+  "jungle",
+  "ragga jungle",
+  "jungle dnb",
+  "jungle drum and bass",
+  "amen jungle",
+  "oldschool jungle",
+  "atmospheric jungle",
+  "junglist"
+ ],
+ "description": "Fast (170-175 BPM) breakbeat music: a funk/jazz drum break chopped and re-sequenced so it rolls, stutters and edits every 4-8 bars, over a long, round, dub-style sub bass that moves slowly at half the drum speed. Dark minor pads, choir and a sampled phrase (piano, guitar) give the atmosphere; the sound-system siren whistle, rewind/tape stops and a reese in the second drop give the hype. The groove is the break, the weight is the sub.",
+ "bpm": [
+  168,
+  176
+ ],
+ "typical_bpm": 172,
+ "keys": [
+  "F minor",
+  "G minor",
+  "A minor",
+  "E minor"
+ ],
+ "scale_notes": "natural minor and dorian; dub-style roots (i, bVI, bVII, iv) changing every 2-4 bars, minor 9ths/11ths on the pads",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 16,
+   "notes": "atmosphere first: dark pad (jd_dark_pad / juno_pad) + vinyl hiss + a sampled phrase (chopin_phrases or a chopped guitar comp) in a big hall; from bar 9 the break enters low-passed (~800 Hz) and opens; siren whistle on bar 15; last beat empty"
+  },
+  {
+   "name": "roll_in",
+   "bars": 8,
+   "notes": "full break A (amen-style) with the ride, no sub yet; choir 'oo' chops answering every 2 bars; a 1-bar snare roll + rewind tape stop at the end"
+  },
+  {
+   "name": "drop1",
+   "bars": 32,
+   "drop": true,
+   "notes": "sub bass enters on beat 1 (long notes, slow slides, half-time feel against the break); break A for 7 bars + an edit/fill in bar 8 (cut-up snares, reversed hit, 1/32 stutter), break B from bar 17; pad holds the chords; siren on bars 1 and 17"
+  },
+  {
+   "name": "breakdown",
+   "bars": 16,
+   "notes": "drums out: pad, choir, the phrase alone in the hall IR, sub only as a held drone; from bar 9 a filtered half-time break (snare on 3) comes back; vocal stab or siren as the hook"
+  },
+  {
+   "name": "build",
+   "bars": 8,
+   "notes": "break edits get denser: 1/8 then 1/16 then 1/32 snare rolls pitched up, riser that ENDS on the downbeat, one beat of silence (or a rewind) before drop 2"
+  },
+  {
+   "name": "drop2",
+   "bars": 32,
+   "drop": true,
+   "notes": "the bigger version: two-step kick + top snare layered under the chopped break, reese (detuned saws, slow phaser) on top of the sub in bars 9-24, more edits (reversed snares, pitched-down kick runs, cut stops filled by the siren); bars 25-32 back to the dub sub alone"
+  },
+  {
+   "name": "outro",
+   "bars": 16,
+   "notes": "DJ-friendly: break A + sub for 8 bars, then break only with the pad, phrase returns in the hall"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "last downbeat: kick + crash + sub hit, then a 1-beat tape stop into the reverb tail"
+  }
+ ],
+ "sounds": {
+  "break": "a funk/jazz break played hit by hit from a real multisampled kit, NOT a programmed electronic kit: jazz_bop (sticks: kick 36, snare 38, edge 40, ride 51, closed/semi-open hat 42/46) for the classic amen/think-style break, jazz_bop_rods or jazz_brush (ghost notes, brush dig 39, stirs) for softer atmospheric breaks; vary velocity on every hit (jazz_bop has no round robin), human micro-timing +-5 ms, then render the break at ~140-150 BPM and pitch/stretch it up to tempo (the classic sped-up break tone), glue it with room-small IR, drum-bus saturation and tape, and chop it with sample_chop (mode 'transients+grid', 1/16) to re-sequence edits",
+  "kick": "the break's own kick, reinforced in drop 2 by a short tight kick from drum_make (real skin layer + sub body tuned to the tonic, falls in ~120 ms) on the two-step positions only",
+  "snare": "the break's snare, pitched up 1-3 st, plus a layered top snare in drop 2 (drum_make role snare: crack 200 Hz body, noise to 10 kHz, plate-short tail); ghost notes stay from the break",
+  "hats": "the break's ride/hats are the top; add cabasa or hihat_phat 16ths (velocity 0.4-0.7, articulation 41/43 tight) only to fill gaps, never a straight machine hat",
+  "bass": "dub sub: sh2_sub (moving, wobbling 'ghost' sub, best E1-C3) for the intro/breakdown drone, modbass_slowsub or sh2_bass for the long round drop notes, modbass_birdsub for short sub stabs under kicks; mono, mostly sine 35-80 Hz with a little 2nd harmonic so phones hear it; slow portamento-like slides (render the slide with curves)",
+  "main_sound": "the chopped break itself: it is the lead instrument. Re-sequence the slices every 4-8 bars (edits, reversals, 1/32 stutters, pitched snare runs) so it never loops plainly",
+  "reese": "for drop 2: two detuned saws an octave above the sub, either a Surge XT patch (synth_recipe_save: 2 saw oscillators detuned +-15 cents, slow phaser 1/2 bar, light distortion, high-pass 90 Hz, mono) or osc_saw_analog rendered twice detuned +-12 cents at velocity 0.5-0.7 (warm saw) through saturate + phaser; long notes, no filter opening on every note",
+  "harmony": "dark minor pads with long attack: jd_dark_pad (ominous, sub-octave), juno_pad / juno_sweep_pad (warm chorus), jupiter_strings (PWM string beds), jd_pad for brighter atmospheric jungle; choir: choir_soprano_oo / choir_soprano_ah (CC BY 4.0, credit) or vox_chop_choir_oo / vox_chop_choir_ah chops; rhodes with minor 9ths for the atmospheric (LTJ Bukem-style) variant",
+  "sample_phrase": "a crate phrase in a hall: chopin_phrases (one key = one 7-12 s phrase, untransposed; pick one in the track key), a Goldberg aria chop (goldberg_phrases keys 48/49, CC0, already tuned to A=440), or a chopped jazz/funk guitar comp from the guitar-techniques loops (sample_chop, to_bpm=172 or half-time 86)",
+  "fx": "siren_whistle (the sound-system whistle, 5 takes as round robins: drop entries and hype moments), vox_chop_choir_fx_kit stabs, rewind/tape_stop and stutter from fx_apply, reverse_swell into snares, riser/impact from sound_design, texture_vinyl_hiss or roccia_vinyl_crackle_loop_10s (both CC0) under the intro and breakdown, sub_drop on the drop downbeat",
+  "space": "pads, choir and phrase in a real hall IR (sounds_search kind 'ir', query 'hall': the Detmold 'enhanced_romantic_2s3' or 'enhanced_organ_3s2' halls for pads, St Pauls ORTF for the phrase); break in a small room or plate C; dub echo throws (echo_throw, 3/16) on the siren and choir stabs; sub and kick dry",
+  "vocals": "MC/ragga toasting or a sung hook only if the user brings one; leave 500 Hz-2 kHz room in the drops"
+ },
+ "drums": {
+  "kick": "x.x.......xx....",
+  "snare": "....x..g.g..x..g",
+  "ride": "o.o.o.o.o.o.o.o.",
+  "kick_b": "x.x.......x.....",
+  "snare_b": "....x..g.g....xg",
+  "kick_c": "..x.......x.....",
+  "snare_c": ".g..x..g.g....x.",
+  "ghost_shuffle": "..g..g.g..g..g.g",
+  "kick_2step": "x.........x.....",
+  "snare_2step": "....x.......x...",
+  "snare_halftime": "........x.......",
+  "shaker": "gogggogggogggogg",
+  "snare_roll": "xoxoxoxoxxxxxxxx",
+  "edit_stutter": "x.x.xxxxxxxx...."
+ },
+ "free_sounds": [
+  {
+   "role": "break",
+   "search": {
+    "category": "drums",
+    "query": "jazz kit sticks ride snare ghost multisample",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "sub",
+   "search": {
+    "category": "synth",
+    "role": "bass",
+    "query": "sub bass sine long",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "pad",
+   "search": {
+    "category": "synth",
+    "query": "dark pad strings choir",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "phrase",
+   "search": {
+    "query": "piano phrase guitar comp loop",
+    "kind": "loop",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "siren",
+   "search": {
+    "category": "fx",
+    "query": "siren whistle dub",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hall",
+   "search": {
+    "kind": "ir",
+    "query": "hall",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "texture",
+   "search": {
+    "query": "vinyl hiss crackle tape",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 35,
+    "mono_below": 120,
+    "saturate": 1.8,
+    "density": 0.25,
+    "reverb": {
+     "ir": "room-small",
+     "wet": 0.12,
+     "lowcut": 300,
+     "highcut": 9000
+    }
+   },
+   "bass": {
+    "mono_below": 160
+   },
+   "music": {
+    "hp": 150,
+    "mono_below": 150,
+    "reverb": {
+     "ir": "hall-large",
+     "wet": 0.3,
+     "lowcut": 250,
+     "highcut": 7000,
+     "predelay_ms": 30
+    }
+   },
+   "main": {
+    "hp": 90,
+    "mono_below": 120,
+    "ott": 0.2
+   },
+   "fx": {
+    "hp": 120,
+    "reverb": {
+     "ir": "hall-huge",
+     "wet": 0.3,
+     "lowcut": 300,
+     "highcut": 8000
+    }
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 80
+   },
+   {
+    "from": [
+     "kick",
+     "snare"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -3,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -7.8,
+   -4.8,
+   -6.8,
+   -10.0,
+   -11.0,
+   -12.5,
+   -10.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   12,
+   22
+  ],
+  "intro_growth_db": 10
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "the break slows with the pitch (that is the point: heavier, darker); longer hall tails on pads, choir and siren; keep sub and kick dry; for a half-time 'jungle slowed' version 0.75 works with the sub written an octave higher"
+ },
+ "avoid": [
+  "a break that loops unchanged for 16 bars: edit it every 4-8 bars",
+  "a programmed electronic kit or straight machine hats instead of a real break: jungle lives on the swing and ghost notes of a played kit",
+  "a sub that follows the break rhythm: the sub moves slowly (half-time, long notes), the break does the rhythm",
+  "a reese with a filter opening on every note (reads as 80s synth bass): keep it for drop 2 and long notes",
+  "pads and phrase dry or with plastic reverb: put them in a real hall IR, high-passed",
+  "siren spam: one whistle per section entry or hype moment",
+  "clipping the break into flatness: keep the snare transient, saturate the bus gently"
+ ]
+}

@@ -989,7 +989,11 @@ def credits_markdown(sources: list[dict], title: str, counts: dict[str, int], ex
 
 def write_repo_credits(pack_credits: dict | None, starter_credits: dict | None) -> str:
     path = os.path.join(REPO, "CREDITS.md")
-    head = open(path, encoding="utf-8").read().split("## Sounds")[0] if os.path.exists(path) else "# Credits\n\n"
+    old = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    head = old.split("## Sounds")[0] if old else "# Credits\n\n"
+    # the pack v2 parts block (written by scripts/build_parts_v2.py --repo-credits) is kept as it is
+    b, e = "<!-- pack-v2-parts:begin -->", "<!-- pack-v2-parts:end -->"
+    parts_block = old[old.index(b):old.index(e) + len(e)] if b in old and e in old else ""
     parts = [head.rstrip() + "\n", "## Sounds", "",
              "Every sound shipped in this repository (the starter set) or in a release sound pack is listed in its index "
              "(`index.sqlite`) with its licence, author, source URL and credit line. Our own sounds (sound design, drum "
@@ -1002,6 +1006,8 @@ def write_repo_credits(pack_credits: dict | None, starter_credits: dict | None) 
         parts.append(credits_markdown(pack_credits["sources"], f"Sound pack `{pack_credits['name']}` v{pack_credits['version']} "
                                       f"(GitHub Release, {pack_credits['count']} entries, {pack_credits['size_gb']} GB)",
                                       pack_credits["counts"], pack_credits.get("per_sound")))
+    if parts_block:
+        parts += [parts_block, ""]
     parts.append(THANKS)
     txt = "\n".join(parts)
     with open(path, "w", encoding="utf-8") as f:

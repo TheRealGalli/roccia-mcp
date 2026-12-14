@@ -1,0 +1,271 @@
+{
+ "id": "lofi-hip-hop",
+ "name": "Lo-fi hip hop",
+ "aliases": [
+  "lofi",
+  "lo-fi",
+  "lo fi",
+  "lofi hip hop",
+  "lo-fi hip hop",
+  "chillhop",
+  "jazzhop",
+  "jazz hop",
+  "lofi beats",
+  "study beats",
+  "chill beats"
+ ],
+ "description": "Slow, swung, dusty hip hop made to loop: a felt piano or Rhodes playing extended jazz chords (maj7, min9, 13, ii-V turns), a soft round flatwound bass, a laid-back boom bap groove on a real jazz kit (brushes or rods, snare a touch late, kick a touch early, 16ths swung 55-62%), a vibraphone or archtop guitar answering the chords, and a constant bed of vinyl hiss. The texture is the genre: everything low-passed and a little saturated, nothing bright, nothing loud, small gestures (a filtered bar, a tape stop, a backspin) instead of drops.",
+ "bpm": [
+  70,
+  90
+ ],
+ "typical_bpm": 78,
+ "keys": [
+  "F minor",
+  "C minor",
+  "D dorian",
+  "A minor",
+  "G minor",
+  "Eb major",
+  "F major",
+  "Db major"
+ ],
+ "scale_notes": "jazz harmony on a pop loop: maj7, min7/min9, dominant 9/13 and 7b9 chords, rarely triads; 2-4 chord loops of 1-2 bars each (ii-V-I, iv9-bVII13-bIIImaj7, i9-bVImaj7), voice leading by step, rootless voicings around C3-C5",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "vinyl hiss alone for a beat, then the chord loop (felt piano or Rhodes, or the crate chop) through a low-pass around 700-900 Hz, no drums; bar 4: the filter opens over the bar, a sidestick or brush pickup and a vinyl backspin (or a reverse chord) into the beat"
+  },
+  {
+   "name": "A1",
+   "bars": 8,
+   "drop": true,
+   "notes": "the full loop: kick, laid-back snare, swung hats, flatwound bass on the roots with a pickup into each chord; chords on the lazy offbeats, sustained; bar 8 = one-beat gap (bass and kick out), filled by a vibraphone or guitar note"
+  },
+  {
+   "name": "A2",
+   "bars": 8,
+   "drop": true,
+   "notes": "same loop plus the melody: vibraphone (soft mallets) or archtop guitar single notes, a 2-bar call answered by a 2-bar rest; extra ghost snares and an open hat on the last offbeat of bars 4 and 8; a short tape stop on the last half bar"
+  },
+  {
+   "name": "break",
+   "bars": 4,
+   "notes": "drums and bass out or low-passed hard (300-500 Hz), brush stir and sidestick only; chords alone, a crate phrase (chopin_phrases or a goldberg_phrases phrase) pitched into the key, or the melody with a long plate tail; last bar a snare/sidestick pickup and the filter opening"
+  },
+  {
+   "name": "B",
+   "bars": 8,
+   "drop": true,
+   "notes": "the second loop: a new 2-chord pair (often the IV or the relative major), kick pattern B, bass with more passing notes and an octave drop at the end of bars 2 and 4, archtop comping on the offbeats, juno_pad very low behind; the melody instrument changes (vibraphone -> guitar or the opposite)"
+  },
+  {
+   "name": "A3",
+   "bars": 8,
+   "drop": true,
+   "notes": "the A loop back, fullest: melody doubled (vibraphone + guitar an octave apart) or the crate chop layered over the chords, shaker added; last 2 bars thin out (hats then bass leave)"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "chords and melody only, the low-pass closing back to ~600 Hz over the 4 bars, the drums leave bar by bar (hats, kick, snare last), vinyl continues; last bar a full tape stop on the music bus or a slow fade"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one last chord on the felt piano or Rhodes with its natural tail and the vinyl hiss fading over ~2 s; no impact, no crash"
+  }
+ ],
+ "sounds": {
+  "kick": "soft round kick, never clicky: jazz_bop key 36 (or the felt-soft jazz_brush 36) layered with drum voice 808_boom tuned to the tonic with a short decay (~0.35), low-passed around 4-5 kHz; or a sampled boom bap kick from the free pack; one kick level, velocity 0.7-1.0",
+  "snare": "dusty backbeat: jazz_bop_rods 38 (papery) or jazz_bop 38 layered with the jazz_brush 38 brush slap, played 10-25 ms late (step +0.1 to +0.15); sidestick 37 in intros and breaks; ghost notes at velocity 0.25-0.4",
+  "hats": "hihat_phat closed 42 / squashed 43 with velocities 0.4-0.85, a loose 45 or open 46 on a few last offbeats (choked by the next closed hit); or jazz_bop 42/44 for a lighter top; cabasa or jazz_bop 61 shaker as a quiet 16th layer in A3",
+  "brushes": "jazz_brush stirs (29-32 held for a half bar or a bar) under the backbeat in intro, break and outro; 39 brush dig for swishes",
+  "bass": "bass_flatwound (best E1-G3): round, thumpy, short notes on the roots with a chromatic or 5th pickup into each chord, its release noise left in; upright_pizz_meat for a jazzier walking B section; no 808, no sub layer (or a very quiet sine octave below if the bass lacks weight); mono below 150 Hz",
+  "main_sound": "the chord loop: piano_felt (dark, intimate, the default) or rhodes / rhodes_vibrato (style 'rhodes' adds chorus, tremolo and room) playing extended rootless voicings on lazy offbeats; or a flip of a crate phrase (chopin_phrases keys 48-63 or goldberg_phrases keys 48-65, already in tune, sample_chop by onsets, pitched and slowed into the key) as the loop with the felt piano underneath",
+  "melody": "vibraphone (soft-mallet layers, velocity 0.3-0.6) or guitar_archtop single notes and dyads; short motifs with space between them; wurlitzer or jazz_guitar as alternatives; vibraphone_bowed for a held note in the break",
+  "harmony": "guitar_archtop comping in B; juno_pad (or jupiter_pad) chord bed far behind in B and A3 only; upright_piano as a darker second piano",
+  "fx": "texture_vinyl_hiss bed for the whole track (15-30 dB under the beat, high-passed ~150 Hz); vinyl_fx backspin/rewind one-shots for section entries; tape_stop on drums/bass/music at the end of A2 and the outro; filter_sweep (lp) intros and outros; gentle bitcrush on a chop copy mixed low; plate reverb (ir_plate_b on keys, ir_plate_c on the snare)",
+  "vocals": "usually instrumental; if a voice is used: a short filtered spoken or sung phrase, or vox_chop_choir_oo stabs very low; keep 1-4 kHz free in A2 for it"
+ },
+ "drums": {
+  "kick": "x......o..x.....",
+  "kick_b": "x.g.......x..o..",
+  "snare": "....x.......x...",
+  "snare_ghosts": "....x..g.g..x..g",
+  "sidestick": "....x.......x...",
+  "hat": "x.o.x.o.x.o.x.o.",
+  "hat_16": "xgogxgogxgogxgog",
+  "hat_open": "..............o.",
+  "ride_jazz": "x...x..ox...x..o",
+  "brush_stir": "x.......x.......",
+  "shaker": "gogogogogogogogo",
+  "pickup_fill": "........o.g.o.gx"
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "boom bap dusty kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "dusty snare rimshot",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vinyl_fx",
+   "search": {
+    "category": "fx",
+    "query": "vinyl backspin rewind",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vinyl_bed",
+   "search": {
+    "query": "vinyl hiss crackle",
+    "kind": "loop",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "piano_phrase",
+   "search": {
+    "query": "goldberg aria piano phrase",
+    "kind": "loop",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "chopin_phrase",
+   "search": {
+    "query": "chopin nocturne piano phrase",
+    "kind": "loop",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "plate",
+   "search": {
+    "category": "ir",
+    "query": "plate",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 35,
+    "lp": 9000,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "lp": 2500,
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 110,
+    "lp": 7000,
+    "mono_below": 150,
+    "saturate": 0.5,
+    "reverb": {
+     "ir": "plate-medium",
+     "wet": 0.18,
+     "lowcut": 250,
+     "highcut": 6000
+    }
+   },
+   "main": {
+    "hp": 150,
+    "lp": 8000,
+    "reverb": {
+     "ir": "plate-medium",
+     "wet": 0.2,
+     "lowcut": 300,
+     "highcut": 6000
+    }
+   },
+   "texture": {
+    "hp": 150,
+    "lp": 9000
+   },
+   "fx": {
+    "hp": 100
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -3,
+    "release_ms": 140
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -2,
+    "release_ms": 180
+   }
+  ],
+  "master": {
+   "lufs": -12.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -14.0,
+   -10.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -14,
+   -6.5,
+   -6.5,
+   -8.5,
+   -8.5,
+   -8,
+   -17
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   12,
+   22
+  ],
+  "intro_growth_db": 4
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "the genre is already slow: slowed versions work at 0.89-0.92 with longer plate tails on keys and vibraphone and the vinyl bed kept at its original speed (re-render it, do not slow it); below 0.85 the swing turns sluggish and the flatwound bass gets muddy: high-pass the music bus higher instead"
+ },
+ "avoid": [
+  "a quantized straight grid: swing the 16ths 55-62% and push the snare late, or it sounds like a demo",
+  "bright, clicky drums or a trap 808: soft kick, papery snare, low-passed top; the low end is the flatwound bass",
+  "the vinyl or tape bed too loud: it must be felt, not heard (15-30 dB under the beat)",
+  "plain triads and a busy melody: 7th/9th chords, short motifs with rests",
+  "a crate chop off-key or off-tuning: not checking the key of the phrase (each goldberg_phrases / chopin_phrases note lists its local key): pitch_shift it into the track's key",
+  "too much low-mid: felt piano, Rhodes, bass and pad all live in 150-400 Hz; high-pass the keys and keep the pad very low",
+  "a loud master: lo-fi breathes at -14 to -11 LUFS, do not slam the limiter",
+  "big risers, crashes and impacts: transitions are filters, tape stops and backspins"
+ ]
+}

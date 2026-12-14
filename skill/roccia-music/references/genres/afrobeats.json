@@ -1,0 +1,284 @@
+{
+ "id": "afrobeats",
+ "name": "Afrobeats",
+ "aliases": [
+  "afrobeat pop",
+  "afropop",
+  "afro pop",
+  "afro-pop",
+  "naija",
+  "afro fusion",
+  "afro-fusion",
+  "afrobeats highlife"
+ ],
+ "description": "Nigerian/Ghanaian pop groove at 100-110 BPM: a swung 16th shaker and hand-percussion bed (congas, rim, agogo/cowbell on a 3-3-2 bell line) carries the song, the kick bounces 'one ... and-of-two, three' instead of four-on-the-floor, a round syncopated sub bass leaves holes for the kick, and the hook lives on plucked, palm-muted highlife guitar and wooden mallets (balafon, kalimba) with short horn stabs. Warm, melodic, danceable, never aggressive: the groove is constant and the arrangement works by adding and removing layers.",
+ "bpm": [
+  100,
+  110
+ ],
+ "typical_bpm": 105,
+ "keys": [
+  "F minor",
+  "G minor",
+  "A minor",
+  "C# minor",
+  "Bb major",
+  "Eb major"
+ ],
+ "scale_notes": "pentatonic melodies over the minor (or relative major) loop; chords are 7ths and 9ths (Am9, Fmaj7, G6, Em7), rarely more than four per loop; the guitar plays thirds and sixths of the chord, not power chords",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "the guitar riff alone, low-passed and opening over 4 bars, the 16th shaker and a soft pad; bar 5: congas and the bell line; last beat a short stop filled by a conga/talking-drum flam and a vocal chop"
+  },
+  {
+   "name": "hook1",
+   "bars": 8,
+   "drop": true,
+   "notes": "full groove at once: kick 'one, and-of-two, three', clap on 2 and 4, rim on the 3-3-2 line, shaker, congas, bass; the balafon or kalimba states the hook melody and the guitar answers; horn stab on the last 8th of bars 4 and 8"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "drop": true,
+   "notes": "space for the voice: hook instrument out, guitar riff + keys (Rhodes or organ_perc) on off-beat chords, bass simpler (root on 1, pickup on the 'a' of 2); percussion stays; bar 8: a 1-beat drop-out of kick and bass filled by the bobobo/conga fill; bars 13-16: rising shaker density and a reverse cymbal"
+  },
+  {
+   "name": "hook2",
+   "bars": 8,
+   "drop": true,
+   "notes": "as hook1 plus a horn section (bari + tenor sax staccato, tuba an octave below) on the answers, open hat on the off-beat 8ths, choir-chop 'oh' pad behind the hook"
+  },
+  {
+   "name": "verse2",
+   "bars": 16,
+   "drop": true,
+   "notes": "bass more syncopated (16th pickups, octave jumps), kalimba/mbira counter-line in the gaps, second guitar (archtop) doubling the riff a sixth up; bars 9-12 a 'switch': kick on 1 only, congas and shaker carry the bar; regrowth at 13"
+  },
+  {
+   "name": "bridge",
+   "bars": 8,
+   "notes": "breakdown: drums out except shaker and congas, pad and choir chops, bass filtered to sub only; bars 5-8 the bobobo drums enter as a call-and-response with the congas, a talking-drum-style tuned tom glide (bobobo or tom pitched down) on the last bar"
+  },
+  {
+   "name": "hook3",
+   "bars": 8,
+   "drop": true,
+   "notes": "last hook, biggest: everything from hook2, the sax alto plays the hook melody an octave up, extra agogo; ends on a filled stop (horn fall + conga flam), not silence"
+  },
+  {
+   "name": "outro",
+   "bars": 8,
+   "notes": "rhythm keeps going: kick, shaker, congas, guitar riff and bass; the hook instrument once more, then layers leave two by two (horns, keys, bass)"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "kick + bass on 1, a last guitar/balafon chord and one horn stab; dry ~1.5 s tail"
+  }
+ ],
+ "sounds": {
+  "kick": "short round kick tuned to the tonic (about F1-A1), 250-350 ms, soft click; not a trap kick and not a long 808 boom",
+  "snare": "clap (real hand claps layered, small room) on 2 and 4, plus a dry rim/cross-stick that plays the 3-3-2 line",
+  "bass": "round syncopated sub bass: bass_finger_bb (real low B string) or bass_flatwound for warmth, layered with a sine sub (sh2_sub or jupiter_bass) high-cut at 120 Hz; short notes with gaps for the kick, slides of 1-2 semitones into the root; tuba_staccato as a highlife alternative",
+  "main_sound": "the highlife pluck: palm-muted single-note guitar riff in thirds/sixths (guitar_gretsch_mute, eguitar_palm_mute above E4 for tighter plucks), doubled or answered by balafon_hard / kalimba / marimba playing the hook melody",
+  "harmony": "off-beat chords on Rhodes, organ_perc or piano_bright (7ths and 9ths), a soft juno_pad or jupiter_pad under the hook, guitar_archtop for warm doubles; horn section stabs from sax_baritone_staccato + sax_tenor_staccato + tuba_staccato (trumpet_stac on top in the last hook); sax_alto for a melodic answer",
+  "percussion": "latin_perc_kit (63 conga open, 62 conga muted, 64 tumba, 56 cowbell, 67/68 agogo, 75 claves, 70/82 shaker strokes), latin_perc_extras (64 egg shaker, 60/62 maracas), cabasa (69/70 alternated 16ths), the Gogodze Phu bobobo drums for West African fills, the PhISEM sekere/cabasa voice (synth/voices/phisem.py) for 16th beds that never repeat",
+  "fx": "reverse cymbals into hooks, short noise risers, choir chops (vox_chop_choir_oh / ah) as pads and stabs, a downlifter at the bridge; stops always filled by a percussion flam or a horn fall",
+  "vocals": "built for a sung hook and rap/sung verses: verses free of the hook instrument, 1-4 kHz kept clear under the voice"
+ },
+ "drums": {
+  "kick": "x.....x.x.......",
+  "kick_hook": "x.....x.x.....x.",
+  "clap": "....x.......x...",
+  "rim": "x..x..x...x.x...",
+  "shaker": "goxogoxogoxogoxo",
+  "hat": "..x...x...x...x.",
+  "conga_open": "......x...x..x..",
+  "conga_muted": "..g.g.......g...",
+  "tumba": "...............x",
+  "bell": "x.x.xx.x.x.xx.x.",
+  "bobobo_fill": "..........x.xoxx"
+ },
+ "free_sounds": [
+  {
+   "role": "shaker",
+   "search": {
+    "category": "drums",
+    "role": "shaker",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "congas",
+   "search": {
+    "category": "drums",
+    "role": "hand_drum",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bell",
+   "search": {
+    "category": "drums",
+    "query": "agogo cowbell",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "rim",
+   "search": {
+    "category": "drums",
+    "role": "rim",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bobobo",
+   "search": {
+    "category": "world",
+    "query": "bobobo",
+    "genre": "afrobeats",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "perc": {
+    "hp": 150,
+    "reverb": {
+     "room": 0.55,
+     "wet": 0.12,
+     "hp": 300
+    }
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.14,
+     "hp": 250
+    }
+   },
+   "music": {
+    "hp": 110,
+    "mono_below": 150,
+    "eq": [
+     [
+      300,
+      -2,
+      1.0
+     ]
+    ],
+    "reverb": {
+     "room": 0.75,
+     "wet": 0.2,
+     "hp": 250
+    }
+   },
+   "horns": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.16,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 110
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -2,
+    "release_ms": 140
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -4.8,
+   -6.8,
+   -9.8,
+   -10.2,
+   -9.0,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   14,
+   22
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "longer tails on guitar, balafon/kalimba, pad, horns and choir chops; kick, bass and shaker dry; keep the shaker audible or the groove dies"
+ },
+ "avoid": [
+  "four-on-the-floor kick: that is afro house; afrobeats bounces on 'one, and-of-two, three'",
+  "a straight, machine-gun shaker: swing the 16ths (the 2nd and 4th 16th of each beat late by about 0.1 step) and vary velocity, or use cabasa / PhISEM round robins",
+  "a trap 808 with long boom and hard glides: the bass is short, round and leaves the kick alone",
+  "amapiano log drum as the main bass: different genre; at most one log-drum accent per 4 bars",
+  "distorted or power-chord guitar: highlife guitar is clean, muted, in thirds and sixths",
+  "too many melodic layers at once: one hook instrument, one guitar, one keys part; horns only as short stabs",
+  "dark, minor-only cinematic harmony and big hall reverbs: keep it warm, close and dry-ish"
+ ]
+}

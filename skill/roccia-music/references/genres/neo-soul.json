@@ -1,0 +1,269 @@
+{
+ "id": "neo-soul",
+ "name": "Neo-soul",
+ "aliases": [
+  "neosoul",
+  "neo soul",
+  "nu soul",
+  "soulquarians",
+  "dilla soul",
+  "rnb soul",
+  "voodoo soul"
+ ],
+ "description": "Slow, warm, live-sounding soul at 70-90 BPM played 'behind the beat': a drunk, late swing where the hats are swung hard, the snare lands a few milliseconds late and the bass lays back even further, so the groove leans instead of ticking. A Rhodes (or Wurlitzer) playing extended chords (maj9, m9, m11, 13, 7#9) with voice leading and chromatic slides is the main sound, a round flatwound bass sings melodic lines with slides, a drawbar organ holds the bed, an archtop guitar comps and answers, and tenor or alto sax, vibraphone and stacked 'oo' vocal chops colour the gaps. Dusty, mid-forward, soft on top; the space is left for a sung voice.",
+ "bpm": [
+  70,
+  90
+ ],
+ "typical_bpm": 80,
+ "keys": [
+  "Eb major",
+  "F minor",
+  "Bb minor",
+  "Db major",
+  "C dorian",
+  "F dorian",
+  "E minor"
+ ],
+ "scale_notes": "dorian or minor for the vamps, major keys with borrowed chords for the ballads; always extended chords (maj9, m9, m11, 13, 9sus4, 7#9, 7b13), voice-led with the 3rd and 7th at the bottom; chromatic approach chords (a half step above the target) and descending planed maj7/m9 shapes are the signature moves",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "Rhodes alone (style 'rhodes', tremolo on), the vamp chords played loosely with a vinyl hiss bed (texture_vinyl_hiss, very low); bar 3: a brush stir or a sidestick count; bar 4: a bass pickup sliding into the 1"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "drop": true,
+   "notes": "the pocket: kick, late snare (or sidestick), swung 8th/16th hats with ghosts, flatwound bass laid back; Rhodes comps the 2- or 4-chord vamp with off-beat pushes; organ_drawbar holds the chords very low; archtop guitar answers in the gaps from bar 9; leave the 300 Hz-3 kHz pocket for the voice"
+  },
+  {
+   "name": "hook1",
+   "bars": 8,
+   "drop": true,
+   "notes": "lift without getting louder: open hats or ride, a tambourine on 2 and 4, organ up 3 dB, vox_chop_choir_oo stacked 'oo' pads on the chord tones (3rd, 7th, 9th), bass busier with octave jumps; last bar: a chromatic approach chord (a half step above the next 1) and a one-beat drum drop"
+  },
+  {
+   "name": "verse2",
+   "bars": 16,
+   "drop": true,
+   "notes": "same pocket, one new colour: vibraphone doubling the Rhodes top note or a muted trumpet/flute line; kick variation with the 'and of 2' pickup; bars 13-16 the sax (sax_tenor or sax_alto) answers the voice with short phrases"
+  },
+  {
+   "name": "hook2",
+   "bars": 8,
+   "drop": true,
+   "notes": "hook1 plus a counter-line (sax alto or guitar_gretsch clean lick) and the vocal chops widened; Rhodes doubled an octave up on the top voice"
+  },
+  {
+   "name": "bridge",
+   "bars": 8,
+   "notes": "harmonic left turn: modulate a minor 3rd or move to the bVI; drums down to brushes (jazz_brush stir 29-32 under a brush slap on 2 and 4) or kick+rim only; bass in long notes; organ swells; last two bars a ritardando feel built by late hits and a drum fill on the jazz kit toms"
+  },
+  {
+   "name": "vamp",
+   "bars": 12,
+   "drop": true,
+   "notes": "outro jam over the hook vamp: full groove, sax or chromatic harmonica (harmonica_chromatic) solos freely, Rhodes and guitar trade fills, vocal chops answer; elements leave from bar 9 (organ, chops, drums) until Rhodes and bass"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one last Rhodes chord (the I maj9 or a 9sus4 left unresolved), a bass note sliding down, a ride bell or a brush swish; the tremolo tail and vinyl ring ~3 s"
+  }
+ ],
+ "sounds": {
+  "kick": "round, dusty, not long: jazz_bop key 36 (stick kit kick, 18in) layered under a drum factory kick (drum_make role 'kick', preset 909_kick shortened to ~250 ms and tuned to the tonic, low-passed around 4 kHz), or jazz_brush 35/36 for the soft felt kick in ballads; no 808 tail",
+  "snare": "dry, fat, short and LATE: jazz_bop 38 (or 40 snare edge for accents) layered with a sidestick 37 in verses; jazz_bop_rods 38 for softer songs; jazz_brush 38 slap / 39 swish for brush sections; ghosts at velocity 0.3-0.45; a clap layer (palmas_castanets key 60) only in hooks, very low",
+  "bass": "bass_flatwound (round, thumpy, short sustain, release noises) or bass_finger_bb (warmer, more modern R&B; real low B for sub notes) played legato with slides and octave jumps, laid back 20-40 ms; optional sine sub double sh2_sub or modbass_slowsub at -12 dB only in hooks and vamp; upright_pizz_meat for acoustic, jazzier songs",
+  "main_sound": "the Rhodes: rhodes with style 'rhodes' (chorus, 8th-note tremolo, room) or rhodes_vibrato for the dreamy suitcase wobble; wurlitzer for a barkier, more Badu-era tone; chords voiced C3-C5 with the 3rd/7th low and the 9th or 11th on top, pushed on off-beat 16ths",
+  "harmony": "organ_drawbar for the held chord bed (voicings C3-C5, a little under the Rhodes), organ_perc for short gospel stabs at the ends of phrases; guitar_archtop for jazz comping and double stops, guitar_gretsch for clean single-note licks (guitar_gretsch_mute for muted 16th chops); vibraphone doubles top notes or plays sparse arpeggios; strings optional: jupiter_strings or juno_pad as a soft synth bed, violins/cellos for a ballad",
+  "leads": "sax_tenor (breathy, C3-C5) or sax_alto (smooth, E3-E5) answering the voice; sax_tenor_staccato for horn stabs with trumpet_muted; flute_nv for airy lines; harmonica_chromatic for Stevie-style solos in the vamp",
+  "perc": "hihat_phat (42 closed, 45 loose, 46 open, 43 squashed ticks for ghosts), jazz_bop ride 51 / bell 53 in hooks, latin_perc_extras tambourine 65 on 2 and 4 in hooks, shaker 64 or cabasa 69/70 on swung 16ths at low level, latin_perc_kit congas (62-64) for a percussive verse",
+  "fx": "texture_vinyl_hiss very low under everything (more in intro/end), reversed Rhodes chords into hooks, a short tape-style slowdown at the end of the bridge, convolution plate on the Rhodes, organ swells instead of risers",
+  "vocals": "the template is built for a sung voice: verses keep 300 Hz-3 kHz clear; backing 'oo' stacks from vox_chop_choir_oo / vox_chop_choir_ah (one chop per chord tone, held, panned L/R), vox_chop_choir_fx_kit breathy pp keys 46-55 for answers; choir_soprano_oo for long hook pads"
+ },
+ "drums": {
+  "kick": "x......o..x.....",
+  "kick_b": "x.....o..ox.....",
+  "kick_pickup": "x......o..x....o",
+  "snare": "....x.......x...",
+  "snare_ghosts": "..g....g.g....g.",
+  "sidestick": "....o.......o...",
+  "hat_8_swung": "x.o.x.o.x.o.x.o.",
+  "hat_16_ghost": "xgogxgogxgogxgog",
+  "hat_open_hook": "..o.......o.....",
+  "ride_hook": "x..ox.o.x..ox.o.",
+  "tambourine_hook": "....x.......x...",
+  "shaker_16": "goxogoxogoxogoxo",
+  "brush_slap": "....x.......x...",
+  "fill_toms": "....x.x.x.xxxxxx"
+ },
+ "free_sounds": [
+  {
+   "role": "rhodes",
+   "search": {
+    "category": "keys",
+    "query": "rhodes electric piano soul",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "dusty soft kick boom bap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "dry fat snare rim",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hat",
+   "search": {
+    "category": "drums",
+    "role": "hat",
+    "query": "soft closed hat",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "guitar",
+   "search": {
+    "category": "guitar",
+    "query": "jazz guitar chord clean",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vocal",
+   "search": {
+    "category": "choir",
+    "query": "oo ah vocal pad",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vinyl",
+   "search": {
+    "category": "fx",
+    "query": "vinyl hiss crackle",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "lp": 14000,
+    "saturate": 1.3,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.35,
+     "wet": 0.1,
+     "hp": 300
+    }
+   },
+   "perc": {
+    "hp": 150,
+    "wide": {
+     "db": 2,
+     "above": 2000
+    },
+    "reverb": {
+     "room": 0.5,
+     "wet": 0.12,
+     "hp": 400
+    }
+   },
+   "bass": {
+    "mono_below": 150,
+    "saturate": 1.2
+   },
+   "music": {
+    "hp": 90,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.18,
+     "hp": 250
+    }
+   },
+   "main": {
+    "hp": 70,
+    "reverb": {
+     "ir": "plate-medium",
+     "wet": 0.16,
+     "tail_s": 2.5,
+     "predelay_ms": 25,
+     "lowcut": 250,
+     "highcut": 7000
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -2,
+    "release_ms": 90
+   }
+  ],
+  "master": {
+   "lufs": -10.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -12.0,
+   -9.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -14,
+   -5.5,
+   -6,
+   -8.5,
+   -9,
+   -8.5,
+   -15
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   14,
+   22
+  ],
+  "intro_growth_db": 4
+ },
+ "slowed": {
+  "factor": 0.92,
+  "notes": "the genre is already slow: use a gentle factor (0.92-0.95, under ~74 BPM the late swing turns into dragging); longer tails on Rhodes, organ, vocal chops and sax; drums and bass dry; the Rhodes tremolo rate follows the new bpm"
+ },
+ "avoid": [
+  "a quantised, straight grid: the genre is the lean; swing the hats ~60-66%, put the snare 15-30 ms late and the bass 20-40 ms late, never the kick",
+  "an 808 or a long sub: the bass is a played instrument (flatwound or finger) with slides and short notes",
+  "triads and root-position chords: use maj9/m9/m11/13 voicings with the 3rd and 7th low",
+  "bright, hyped tops and trap hat rolls: keep 2k+ soft, the hats dark (hihat_phat) and the cymbals few",
+  "a busy arrangement under the voice: one answer instrument at a time (guitar OR sax OR vibraphone) in verses",
+  "the same velocity on every hit: jazz_bop has no round robin; vary velocity +-15% and keep ghosts at 0.3-0.45",
+  "a loud mix: -12 to -9 LUFS, the dynamics of a live band are the point"
+ ]
+}

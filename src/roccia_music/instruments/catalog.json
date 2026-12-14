@@ -1459,5 +1459,3691 @@
    "from": "sfz",
    "staging": "vcsl-world/roccia-dan_tranh.sfz"
   }
+ },
+ "bass_fashion": {
+  "pack": "band",
+  "sfz": "karoryfer-soul-basses/bass_fashion.sfz",
+  "family": "bass",
+  "range": [
+   "F#0",
+   "C5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Swagbass, Meatbass, Fashionbass by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Electric bass with roundwound strings, direct, neck pickup, flat EQ: brighter, punchier and more modern than bass_flatwound, clear attack and growl when hit hard. Funk, disco, R&B, pop, G-funk, afro and house basslines, drill/trap bass doubling. 3 velocity layers (pp, mf, ff of the original 5) x 3 round robins plus release samples. Low string sampled down to F#0 for extended-range sub notes; best F#0-G3. Mono. Fret and mute noises in oneshots (bass_noise/roundwound_*). F#0-C1 notes go sharp on the attack and settle (about +20 cents in the first second at hard velocities, tuned to the average).",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer Fashionbass",
+   "source_sfz": "fashionbass.sfz",
+   "why": "SFZ regenerated with 3 of 5 velocity layers (pp/mf/ff) + releases, noises to oneshots, FLAC 24-bit 44.1 kHz at -1 dB (ff samples peaked at +0.1 dBFS); verifier: per-layer tune= corrections from measured pitch, amp_velcurve anchors at layer starts, volume=-3 (peaked -0.8 dBFS)"
+  }
+ },
+ "bass_finger_bb": {
+  "pack": "band",
+  "family": "bass",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Black And Blue Basses by Karoryfer Samples, CC0, https://github.com/sfzinstruments/karoryfer.black-and-blue-basses",
+  "licence": "CC0-1.0",
+  "star": false,
+  "sfz": "karoryfer-black-and-blue-bass/bass_finger_bb.sfz",
+  "range": [
+   "B0",
+   "E4"
+  ],
+  "max_st": 2,
+  "release_s": 0.1,
+  "notes": "Karoryfer 'Darkblack' 5-string electric bass played with the fingers, DI, sampled chromatically B0-E4 (low B string: real sub notes down to B0), 4 velocity layers x 2 round robins, plus release noises (trigger=release) for a live feel. Round, warm, modern tone: R&B, neo-soul, pop, trap/drill live bass, funk, boom bap. Softer velocities are genuinely softer-sounding, not just quieter.",
+  "build": {
+   "from": "sfz",
+   "library": "Black And Blue Basses",
+   "source_sfz": "Programs/01-darkblack_keysw.sfz (Pluck articulation, centre voice)",
+   "why": "hand-written SFZ from a curated subset; keys = measured sounding pitch (Karoryfer names files one octave higher), so no tune_st; per-region tune= (up to about 20 cents) corrects the recorded intonation, which drifts flat up the neck, so every note measures within 10 cents; release noises scaled with amp_velcurve_127=0.4 (about -8 dB at full velocity)"
+  }
+ },
+ "bass_flatwound": {
+  "pack": "band",
+  "sfz": "karoryfer-soul-basses/bass_flatwound.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "C5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Swagbass, Meatbass, Fashionbass by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Electric bass with old dead flatwound strings, direct, neck pickup, flat EQ: round, thumpy, short-sustaining, almost no top end. The boom bap / neo-soul / Motown / lo-fi bass; also dub and jazz rap. 3 velocity layers (soft is dark and woody, hardest has a little growl), 4 round robins, string release samples (natural finger-off noise when notes end). Best E1-G3; sampled every 3 semitones A0-A4, up to +3 st above A4 (low C string also tuned down to A). Mono. Muted ghost notes and slaps are in oneshots (bass_noise/flatwound_*).",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer Swagbass",
+   "source_sfz": "swagbass.sfz",
+   "why": "original mapping kept (notes + releases), noise regions moved to oneshots, FLAC 24-bit 44.1 kHz; verifier: explicit pitch_keycenter=60 on the C4 groups (were mapped to key 59), seq_position=1 on first round-robin regions (two samples were playing per note), per-layer tune= corrections from measured pitch, amp_velcurve anchors at each layer start so loudness rises monotonically with velocity"
+  }
+ },
+ "bass_pick_bb": {
+  "pack": "band",
+  "family": "bass",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Black And Blue Basses by Karoryfer Samples, CC0, https://github.com/sfzinstruments/karoryfer.black-and-blue-basses",
+  "licence": "CC0-1.0",
+  "star": false,
+  "sfz": "karoryfer-black-and-blue-bass/bass_pick_bb.sfz",
+  "range": [
+   "B0",
+   "Eb4"
+  ],
+  "max_st": 2,
+  "release_s": 0.08,
+  "notes": "Karoryfer 'Babyblue' 5-string electric bass played with a pick, DI, chromatic B0-Eb4, 2 loud velocity layers (f, ff) x 2 round robins. Brighter, clickier attack than bass_finger_bb: rock, punk, pop-punk, indie, new wave, driving 8th-note lines; cuts through dense mixes. No release noises.",
+  "build": {
+   "from": "sfz",
+   "library": "Black And Blue Basses",
+   "source_sfz": "Programs/03-babyblue_all.sfz (regular samples, centre voice)",
+   "why": "hand-written SFZ from a curated subset; keys = measured sounding pitch (Karoryfer names files one octave higher), so no tune_st; per-region tune= (up to about 20 cents) corrects the recorded intonation, which drifts flat up the neck, so every note measures within 10 cents"
+  }
+ },
+ "eguitar_harmonics": {
+  "pack": "band",
+  "sfz": "guitar-techniques-phrases/eguitar_harmonics/eguitar_harmonics.sfz",
+  "family": "guitar",
+  "range": [
+   "D3",
+   "F6"
+  ],
+  "max_st": 2.5,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -40,
+  "vel_curve": 1.0,
+  "credit": "Guitar-TECHS dataset by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey, Iran R. Roman (ICASSP 2025), CC BY 4.0, https://zenodo.org/records/14963133",
+  "licence": "CC-BY-4.0",
+  "notes": "Electric guitar natural harmonics (bell-like chimes), amp-mic signal, 48k. 17 measured harmonic pitches E3-E6 (gaps of 1-3 semitones, max_st 3), ringing 1.5-4 s. Glassy, bell-like tones: sparse trap/cloud melodies, intros, ambient chimes, octave-up sparkle over chords. Quiet source raised +15 dB, so a soft amp hiss (about -58 dBFS) is audible in the tails; best used sparse and with reverb.",
+  "build": {
+   "from": "sfz",
+   "library": "Guitar-TECHS P1_techniques (micamp_Harmonics)",
+   "source_sfz": "eguitar_harmonics/eguitar_harmonics.sfz"
+  }
+ },
+ "eguitar_palm_mute": {
+  "pack": "band",
+  "sfz": "guitar-techniques-phrases/eguitar_palm_mute/eguitar_palm_mute.sfz",
+  "family": "guitar",
+  "range": [
+   "E2",
+   "D6"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -36,
+  "vel_curve": 1.0,
+  "credit": "Guitar-TECHS dataset by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey, Iran R. Roman (ICASSP 2025), CC BY 4.0, https://zenodo.org/records/14963133",
+  "licence": "CC-BY-4.0",
+  "notes": "Electric guitar, palm-muted single notes, amp-mic signal, 48k. One sample per semitone E2-D6, always the lowest fret available (open strings for E2/A2/D3/G3/B3/E4), one velocity layer. Tight, percussive chugs: rock/metal/emo-trap and pop-punk riffs, muted 8th/16th-note guitar ostinatos, phonk/drill guitar stabs. Low notes ring about 1 s, notes above E4 are very short (0.15-0.4 s) plucks. Real tone, not a distortion preset: add amp/drive in the mix for heavier chugs.",
+  "build": {
+   "from": "sfz",
+   "library": "Guitar-TECHS P1_techniques (micamp_PalmMute)",
+   "source_sfz": "eguitar_palm_mute/eguitar_palm_mute.sfz"
+  }
+ },
+ "eguitar_vibrato": {
+  "pack": "band",
+  "sfz": "guitar-techniques-phrases/eguitar_vibrato/eguitar_vibrato.sfz",
+  "family": "guitar",
+  "range": [
+   "F2",
+   "C#6"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -36,
+  "vel_curve": 1.0,
+  "credit": "Guitar-TECHS dataset by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey, Iran R. Roman (ICASSP 2025), CC BY 4.0, https://zenodo.org/records/14963133",
+  "licence": "CC-BY-4.0",
+  "notes": "Electric guitar lead notes with finger vibrato built in, amp-mic signal, 44.1k. One sample per semitone F2-C#6 (lowest fret per note), up to 4 s each; high notes decay faster (1.3-2.5 s). Expressive sustained single-note lines: guitar melodies and hooks for emo-rap, trap/rock crossovers, lo-fi and ballads, long held notes at the end of phrases. Vibrato starts right after the attack, so it sounds best on notes of a beat or longer; monophonic lines only, not chords.",
+  "build": {
+   "from": "sfz",
+   "library": "Guitar-TECHS P1_techniques (micamp_Vibrato)",
+   "source_sfz": "eguitar_vibrato/eguitar_vibrato.sfz"
+  }
+ },
+ "ganjo": {
+  "pack": "band",
+  "sfz": "di-guitar-ganjo/ganjo.sfz",
+  "family": "guitar",
+  "range": [
+   "D2",
+   "C5"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "ganjo by itsclipping, CC0",
+  "licence": "CC0-1.0",
+  "notes": "SX 6-string guitar-banjo (banjo body, guitar tuning): bright, twangy, short plucks with a quick decay. Chromatic samples D#2-B4 (keyboard D2-C5), up to 10 round robins on the busiest notes (A#3, G#3, F#3, B3), so repeated notes and fast picking patterns stay natural. Single velocity layer, stereo 44.1 kHz; tuned to A440 per sample. The country-trap banjo: arpeggiated pentatonic loops, Lil Nas X style hooks, folk/bluegrass flavour; layer under 808s.",
+  "build": {
+   "from": "sfz",
+   "library": "ganjo (sfzinstruments/ganjo)",
+   "source_sfz": "ganjo.sfz (mapping kept, 3 unmapped takes and 5 duplicate round robins dropped, measured tune added)"
+  }
+ },
+ "guitar_archtop": {
+  "pack": "band",
+  "sfz": "karoryfer-guitars/guitar_archtop.sfz",
+  "family": "guitar",
+  "range": [
+   "B1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "credit": "Shinyguitar by Karoryfer Samples, CC0, https://github.com/sfzinstruments/karoryfer.shinyguitar",
+  "licence": "CC0-1.0",
+  "notes": "Archtop jazz guitar recorded with a microphone (acoustic body sound, no pickup): warm, woody, mellow attack, natural sustain up to ~8 s. Sampled every minor third Db2-C6 (mapped A1-G6; clean within 2 semitones: B1-D6), 4 velocity layers x 2 round robins, plus soft finger-release noises. Best for jazz chords and comping, bossa nova, lo-fi hip hop guitar, neo-soul and boom-bap sample-style loops; soft velocities are very gentle and intimate.",
+  "build": {
+   "from": "sfz",
+   "library": "Shinyguitar",
+   "source_sfz": "Programs/acoustic_one.sfz + acoustic_release.sfz (mic signal, rr1-2 only)"
+  }
+ },
+ "guitar_di": {
+  "pack": "band",
+  "sfz": "di-guitar-ganjo/guitar_di.sfz",
+  "family": "guitar",
+  "range": [
+   "B1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -20,
+  "vel_curve": 1.0,
+  "default_style": "guitar_clean",
+  "credit": "FSBS Electric Guitar Direct by FreePats project, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Fender electric guitar, bridge pickup, raw direct-input signal (no amp, no effects): thin and dry on its own, made to be fed into an amp/cab chain (style 'guitar_clean' or 'guitar_distorted', or the Airwindows amp sims). 2 velocity layers up to F4 (soft/hard picking; the hard layer is the louder one), 4 random round robins per note, a sample every 2-4 semitones, mono 48 kHz. Use it for rock, pop-punk, emo-rap and distorted power chords where you want to choose the amp tone yourself; for a ready clean tone prefer guitar_clean or jazz_guitar.",
+  "build": {
+   "from": "sfz",
+   "library": "FSBS Electric Guitar Direct 2022-09-11",
+   "source_sfz": "EGuitarFSBS-direct bridge 20220911.sfz (mapping kept; tails trimmed at -60 dB, max 8 s); soft layer lowered 3.7-7.5 dB per key, tune= on 11 takes measured >5 cents off"
+  }
+ },
+ "guitar_gretsch": {
+  "pack": "band",
+  "sfz": "karoryfer-guitars/guitar_gretsch.sfz",
+  "family": "guitar",
+  "range": [
+   "E2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "credit": "Black And Green Guitars by Karoryfer Samples, CC0, https://github.com/sfzinstruments/karoryfer.black-and-green-guitars",
+  "licence": "CC0-1.0",
+  "notes": "Clean electric guitar: green Gretsch Anniversary hollow-body (not a Strat), sustained picked single notes, bright twangy and round, slight natural decay up to ~7 s. Every semitone E2-D6, 3 velocity layers (p/mf/f) x 2 round robins, plus release triggers (string-damping noise at note-off) for realism. Good for clean lead lines, surf/rockabilly twang, indie/emo arpeggios, lo-fi and trap guitar loops, R&B licks. Wide dynamics: velocities below ~0.35 hit a very soft layer, use 0.5-1.0 for normal playing. No amp distortion; add your own drive/chorus/reverb. Per-sample tune corrections (measured, up to 23 cents) keep every note within about 10 cents.",
+  "build": {
+   "from": "sfz",
+   "library": "Black And Green Guitars",
+   "source_sfz": "Programs/modules/maps_green/ord.sfz + rel_tp.sfz (green guitar, rr1-2 only)"
+  }
+ },
+ "guitar_gretsch_mute": {
+  "pack": "band",
+  "sfz": "karoryfer-guitars/guitar_gretsch_mute.sfz",
+  "family": "guitar",
+  "range": [
+   "E2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "credit": "Black And Green Guitars by Karoryfer Samples, CC0, https://github.com/sfzinstruments/karoryfer.black-and-green-guitars",
+  "licence": "CC0-1.0",
+  "notes": "Same Gretsch hollow-body, staccato notes damped right after the pick (about 0.5-1 s, palm-mute-like 'chk' plus short pitch), 2 round robins, one velocity layer (velocity scales gain), every semitone E2-D6, with release noise. Use for funk/disco single-note chops, muted reggaeton/afro guitar patterns, tight rhythmic riffs and plucky pop guitar; pairs with guitar_gretsch for sustained notes. Per-sample tune corrections (measured, up to 23 cents) keep every note within about 10 cents.",
+  "build": {
+   "from": "sfz",
+   "library": "Black And Green Guitars",
+   "source_sfz": "Programs/modules/maps_green/stac.sfz + rel_tp.sfz (green guitar, rr1-2 only)"
+  }
+ },
+ "upright_arco": {
+  "pack": "band",
+  "sfz": "karoryfer-soul-basses/upright_arco.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "C5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.15,
+  "release_s": 0.35,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Swagbass, Meatbass, Fashionbass by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Bowed upright double bass (arco), sustained, looped for infinite hold, 3 velocity layers (soft/medium/strong bow) with up-bow and down-bow round robins. Dark cinematic drones, noir and trap-orchestral low lines, slow sad 808 doubling, sustained bass pedals under strings. Slow natural bow attack (0.2-0.5 s to within 3 dB of full level; lead_s 0.15 pre-rolls it): best for held notes, not fast riffs. Mono, about 3 dB quieter than the pizz.",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer Meatbass",
+   "source_sfz": "Programs/arco_looped_basic_map.sfz",
+   "why": "looped arco set (loop points from the WAV smpl chunks written as loop_start/loop_end), FLAC 24-bit 44.1 kHz, no trimming; verifier: explicit pitch_keycenter=60 on the C4 groups (were mapped to key 59), seq_position=1 on first round-robin regions (two samples were playing per note), per-layer tune= corrections from measured pitch, amp_velcurve anchors at each layer start so loudness rises monotonically with velocity"
+  }
+ },
+ "upright_pizz_meat": {
+  "pack": "band",
+  "sfz": "karoryfer-soul-basses/upright_pizz_meat.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "F4"
+  ],
+  "max_st": 5,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Swagbass, Meatbass, Fashionbass by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Upright double bass pizzicato (1958 Otto Rubner, Spirocore strings), single close sound, 4 velocity layers x 4 round robins: soft layers are warm and round, top layer snaps with finger and string noise. Fuller and more even than double_bass_pizz (same bass, newer and deeper sampling). Jazz rap, boom bap, lo-fi, noir, swing walking bass, orchestral pizz bass. Best E1-D3. Mono. Body knocks/slaps in oneshots (bass_noise/upright_body_perc*). Top sample is C4: D4-F4 are transposed up to +5 st (original mapping).",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer Meatbass",
+   "source_sfz": "Programs/pizz_basic_map.sfz",
+   "why": "single-voice map kept, voice-count CC and percussion regions removed, FLAC 24-bit 44.1 kHz; verifier: explicit pitch_keycenter=60 on the C4 groups, per-layer tune= corrections from measured pitch, amp_velcurve anchors at layer starts, volume=-3 (top layer reached 0 dBFS; a few vl4 source WAVs are clipped)"
+  }
+ },
+ "chopin_phrases": {
+  "pack": "crate",
+  "sfz": "crate-musopen-chopin/chopin-phrases.sfz",
+  "family": "crate",
+  "range": [
+   "C3",
+   "D#4"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -40,
+  "vel_curve": 1.0,
+  "credit": "Chopin recordings by Musopen (Set Chopin Free), CC0, https://archive.org/details/musopen-chopin",
+  "licence": "CC0-1.0",
+  "notes": "Phrase player, not a playable piano: each key from C3 (48) to D#4 (63) triggers one 7-12 s recorded phrase of solo Chopin piano (nocturnes, a waltz, a mazurka), untransposed, played to the end (one_shot). For sad-piano / lo-fi / trap / hyper-slowed sample flips: pitch, slow, chop or reverse the render. Rubato, no grid. Map (key=piece in its key, local key of the phrase): 48=Nocturne Op. 9 No. 2 in Eb major, phrase Eb major; 49=Nocturne Op. 9 No. 2 in Eb major, phrase Eb major; 50=Nocturne Op. 27 No. 1 in C# minor, phrase C# minor; 51=Nocturne Op. 27 No. 1 in C# minor, phrase C# major; 52=Nocturne Op. 55 No. 2 in Eb major, phrase Eb major; 53=Nocturne Op. 55 No. 2 in Eb major, phrase Eb major; 54=Nocturne Op. 62 No. 2 in E major, phrase G# major; 55=Nocturne Op. 62 No. 2 in E major, phrase G# minor; 56=Nocturne Op. 72 No. 1 in E minor, phrase B minor; 57=Nocturne Op. 72 No. 1 in E minor, phrase B major; 58=Nocturne in C minor B. 108 in C minor, phrase F minor; 59=Nocturne in C minor B. 108 in C minor, phrase C minor; 60=Waltz Op. 69 No. 2 in B minor, phrase B minor; 61=Waltz Op. 69 No. 2 in B minor, phrase C# minor; 62=Mazurka Op. 17 No. 4 in A minor, phrase A minor; 63=Mazurka Op. 17 No. 4 in A minor, phrase A minor.",
+  "build": {
+   "from": "sfz",
+   "library": "Musopen Set Chopin Free (crate)",
+   "source_sfz": "chopin-phrases.sfz"
+  },
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "default_style": "none",
+  "star": true
+ },
+ "goldberg_phrases": {
+  "pack": "crate",
+  "sfz": "crate-open-goldberg/goldberg-phrases.sfz",
+  "family": "crate",
+  "range": [
+   "C3",
+   "F4"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -40,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Open Goldberg Variations, performed by Kimiko Ishizaka, CC0, https://archive.org/details/OpenGoldbergVariations",
+  "licence": "CC0-1.0",
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "star": true,
+  "notes": "Phrase player, not a playable piano: each key from C3 (48) to F4 (65) triggers one 7-12 s phrase of Bach's Goldberg Variations (Kimiko Ishizaka, Boesendorfer grand, studio), untransposed, played to the end (one_shot); two phrases per movement (a from the first half, b from the second). Already retuned to A=440 (the recording is about +9 cents sharp): layer it with other instruments without detuning. Cut on bar lines/cadences, but the playing is rubato: chop single chords or re-grid with sample_chop rather than looping a whole phrase on a click. The aria, var. 13 and the var. 25 adagio (G minor) are the dusty sad-piano sources for lo-fi, boom bap and jungle intros; the canons (3, 15, 21, 24) are busier two-voice lines. Map (key=movement, local key of the phrase): 48=Aria D major; 49=Aria E minor; 50=Variation 3 D major; 51=Variation 3 G major; 52=Variation 13 D major; 53=Variation 13 G major; 54=Variation 15 D minor; 55=Variation 15 D minor; 56=Variation 19 G major; 57=Variation 19 G major; 58=Variation 21 D minor; 59=Variation 21 G minor; 60=Variation 22 A major; 61=Variation 22 D major; 62=Variation 24 D major; 63=Variation 24 G major; 64=Variation 25 G minor; 65=Variation 25 C major.",
+  "build": {
+   "from": "sfz",
+   "library": "Open Goldberg Variations (crate)",
+   "source_sfz": "goldberg-phrases.sfz",
+   "why": "hand-written phrase map; phrases cut from the 48 kHz/24-bit movements (onset + energy-dip analysis with a bar-length prior), each resampled by its measured tuning offset (soxr VHQ), peak -1 dBFS; the full movements (289 MB) are not shipped"
+  }
+ },
+ "vox_chop_choir_ah": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": true,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_ah.sfz",
+  "range": [
+   "A#3",
+   "G#5"
+  ],
+  "max_st": 3,
+  "release_s": 0.08,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop instrument, vowel open 'ah' (brightest, the classic chop): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "source_sfz": "hand-written vox_chop_choir_ah.sfz"
+  }
+ },
+ "vox_chop_choir_ee": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": false,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_ee.sfz",
+  "range": [
+   "A#3",
+   "G#5"
+  ],
+  "max_st": 3,
+  "release_s": 0.08,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop instrument, vowel bright 'ee' (cutting, hyperpop): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "source_sfz": "hand-written vox_chop_choir_ee.sfz"
+  }
+ },
+ "vox_chop_choir_eh": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": false,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_eh.sfz",
+  "range": [
+   "A#3",
+   "G#5"
+  ],
+  "max_st": 3,
+  "release_s": 0.08,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop instrument, vowel mid 'eh': real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "source_sfz": "hand-written vox_chop_choir_eh.sfz"
+  }
+ },
+ "vox_chop_choir_fx_kit": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": false,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_fx_kit.sfz",
+  "range": [
+   "C2",
+   "G#5"
+  ],
+  "max_st": 0,
+  "release_s": 0.05,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop FX kit, one variant per key, each plays at its own nominal pitch, tune-corrected to within 10 cents (keys do not transpose; one-shot): 36-45 forte stabs 0.35 s (ah C5, ah E4, ee C5, ee E4, eh C5, eh F#4, oh C5, oh E4, oo C5, oo E4); 46-55 breathy pp 1.5 s (ah/ee/eh/oh/oo, D4 then D5 each); 56-60 chipmunk C6 (ah ee eh oh oo, +12 st resampled, hyperpop); 61-65 lowvoice C3 (-12 st formants kept); 66-70 slowed C4 (-12 st resampled, plugg/slowed); 71-75 formant_down C5 (big/dark); 76-80 formant_up C5 (small/childlike). Pick the key whose pitch fits the song key. Same voice and credit as vox_chop_choir_*. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped and re-pitched by Roccia Music fx",
+   "source_sfz": "hand-written vox_chop_choir_fx_kit.sfz"
+  }
+ },
+ "vox_chop_choir_oh": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": false,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_oh.sfz",
+  "range": [
+   "A#3",
+   "G#5"
+  ],
+  "max_st": 3,
+  "release_s": 0.08,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop instrument, vowel round 'oh' (warm): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "source_sfz": "hand-written vox_chop_choir_oh.sfz"
+  }
+ },
+ "vox_chop_choir_oo": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": true,
+  "sfz": "vocal-chops-local-orks/vox_chop_choir_oo.sfz",
+  "range": [
+   "A#3",
+   "G#5"
+  ],
+  "max_st": 3,
+  "release_s": 0.08,
+  "vel_curve": 1.0,
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "notes": "Vocal chop instrument, vowel dark soft 'oo' (UKG/amapiano pads): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
+  "build": {
+   "from": "sfz",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "source_sfz": "hand-written vox_chop_choir_oo.sfz"
+  }
+ },
+ "vox_ork_kit": {
+  "pack": "crate",
+  "family": "vocal",
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "star": false,
+  "sfz": "vocal-chops-local-orks/vox_ork_kit.sfz",
+  "range": [
+   "C2",
+   "D#5"
+  ],
+  "max_st": 0,
+  "release_s": 0.05,
+  "vel_curve": 0.9,
+  "credit": "272 Merry Orks by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Female death-metal vocal FX kit (one-shot, untransposed, mono dry): 36-38 'hey' x3, 39-40 'argh', 41-42 'ugh', 43 'oh', 44 'oi', 45 'go', 46 'ey', 47 'ay', 48 'blah', 49-50 inhale breaths (quiet, pre-drop), 51-55 growled vowels a/e/o/oo/u (1.5 s), 56-75 hype phrases: 56 yeah, 57 hell yeah, 58 here we go, 59 here we go now, 60 let's go, 61 go, 62 are you ready, 63 are you ready for this, 64 drop the bass, 65 turn it up, 66 turn up the bass, 67 light it up, 68 bring the noise, 69 move it, 70 one two three four, 71 one two three go, 72 it's only the beginning, 73 here it comes, 74 to the beat now, 75 show me what you got. Pre-drop shouts and ad-libs for hardtekk/hyper, dubstep, trap/rage and EDM builds; place the phrase so it ends on the drop. Growled, aggressive timbre (not a pop voice).",
+  "build": {
+   "from": "sfz",
+   "library": "272 Merry Orks (Karoryfer Samples)",
+   "source_sfz": "hand-written vox_ork_kit.sfz (40 curated samples)"
+  }
+ },
+ "cabasa": {
+  "pack": "drums-plus",
+  "sfz": "hats-cabasa/cabasa.sfz",
+  "family": "percussion",
+  "range": [
+   "A4",
+   "A#4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Virtuosity Drums by Versilian Studios and Karoryfer Samples, CC0; VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Real cabasa (beaded metal shaker), Virtuosity Drums ribbon 'mid' mic, stereo 44.1 kHz, short (0.5-0.9 s) and crisp. 69 rub stroke (GM cabasa): 2 velocity layers (soft rub, hard rub) x 3 round robins; 70 hit/slap stroke: 2 round robins, velocity scales level. Alternate 69/70 on 16ths for a played push-pull and vary velocity on every hit (only 3 takes per layer, so long straight 16ths on one key can machine-gun); accent the off-beats. Groove layer for amapiano and afrobeats (16th shaker line over log drums), also Latin, reggaeton, house percussion, organic hip hop.",
+  "build": {
+   "from": "sfz",
+   "library": "Virtuosity Drums (KVRDC21) perc mid mic + VCSL cabasa hits",
+   "why": "hand-written SFZ; replaces kinwie Dim Cabasa (dropped: its upstream SFZ header links CC BY-SA 4.0 while README/LICENSE say CC BY 4.0; doubtful licence -> skipped). The locally staged Virtuosity copy has 2 rub layers x 3 takes and VCSL adds 2 hits, so 3 layers x 4 round robins could not be reached without a new download."
+  },
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "cajon_flamenco": {
+  "pack": "drums-plus",
+  "family": "percussion",
+  "max_st": 0,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "licence": "CC0-1.0",
+  "sfz": "latin-perc-local/cajon.sfz",
+  "range": [
+   "C4",
+   "E4"
+  ],
+  "release_s": 0.2,
+  "vel_curve": 1.0,
+  "credit": "World Percussion by FreePats project (instruments of Xavimart), CC0",
+  "star": true,
+  "notes": "Flamenco cajon, mono 48 kHz, dry: 60 bass (centre, low thump, 16 round robins; use as kick), 62 slap (top edge crack, 11 rr; use as snare), 64 tone (edge, ringing mid, 2 takes). One velocity layer. Flamenco/rumba, acoustic and unplugged pop, boom-bap with an organic kit, latin trap breakdowns.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats World Percussion 2020-09-05",
+   "source_sfz": "WorldPercussion 20200905.sfz (cajon groups, rr order kept; keys remapped; strokes named by measured spectrum)"
+  }
+ },
+ "darbuka": {
+  "pack": "drums-plus",
+  "family": "percussion",
+  "max_st": 0,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "licence": "CC0-1.0",
+  "sfz": "latin-perc-local/darbuka.sfz",
+  "range": [
+   "C4",
+   "E4"
+  ],
+  "release_s": 0.3,
+  "vel_curve": 1.0,
+  "credit": "World Percussion by FreePats project (instruments of Xavimart), CC0",
+  "star": true,
+  "notes": "Darbuka (goblet drum), mono 48 kHz, dry: 60 doum (low centre stroke, ~C3 +25 cents, 12 round robins), 62 tek (sharp rim stroke, 7 rr), 64 pa/ka (other-hand rim/slap, 6 rr). Single velocity layer (level by velocity). Maqsum/saidi/baladi patterns: doum on 1, tek on the offbeats. Arabic pop, mahraganat, Turkish and Balkan beats, oriental drill and trap.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats World Percussion 2020-09-05",
+   "source_sfz": "WorldPercussion 20200905.sfz (darbuka groups, rr order kept; keys remapped)"
+  }
+ },
+ "hihat_phat": {
+  "pack": "drums-plus",
+  "sfz": "hats-cabasa/hihat_phat.sfz",
+  "family": "drums",
+  "range": [
+   "F2",
+   "D#3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "The Hat With The Phat by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Acoustic hi-hat built from two ride cymbals: big, dark, phat, very real (stereo, 44.1 kHz). One key per articulation: 41 extra-tight closed, 42 closed (GM), 43 squashed (shortest tick), 44 pedal chick (GM), 45 loose/half-open, 46 open (GM), 47 sizzle, 48 foot splash, 49 closed edge (chunkier accent), 50 open edge (washy), 51 closed bell (pingy). 3 velocity layers x 3 round robins (splash 2 layers): vary velocity 0.4-1.0 for ghost notes and accents (0.3 is about 25 dB below 1.0; the soft pedal chick is nearly silent below 0.5), the layers change the tone. One-shots: open/loose/sizzle/splash ring up to 8 s and are choked by any closed articulation (41-44, 49, 51), so a closed hit after an open one closes the hat like a real pedal. Best for UKG/2-step shuffles, boom bap, house and disco tops, live-feel trap hats layered under 808 kits, lo-fi. For machine-tight trap rolls prefer a drum-machine hat.",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer The Hat With The Phat (2020)",
+   "why": "hand-written SFZ: 11 of 23 articulations, velocity layers 1/3/top (of 4-5) x round robins 1-3, octave-down copies dropped; 24-bit 44.1 kHz WAV -> FLAC 24-bit, open hats capped at 8 s with a 0.5 s fade, others trimmed at -66 dB; seq_length=3 per key for standard SFZ players"
+  }
+ },
+ "jazz_bop": {
+  "pack": "drums-plus",
+  "sfz": "bop-kit-cc-by-sa/bop_kit.sfz",
+  "family": "drums",
+  "range": [
+   "B1",
+   "C#4"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "AVL Drumkits Blonde Bop by Glen MacArthur, CC BY-SA 3.0",
+  "licence": "CC-BY-SA-3.0",
+  "star": false,
+  "notes": "Small vintage jazz/bebop kit played with sticks (18in Tama kick, 13in snare, Zildjian hats, Sabian AAX 20in ride, Paiste crash), stereo-panned mono samples, 5 velocity layers, no round robin (avoid machine-gun 16ths at one velocity: vary velocity). GM map: 35 stick click, 36 kick, 37 sidestick, 38 snare, 39 clap, 40 snare edge, 41/43 floor tom, 45/47 rack tom, 42 closed hat, 44 pedal hat, 46 semi-open hat, 48 hat swish, 49 crash (50 crash choke), 51 ride tip, 52 ride choke, 53 ride bell, 54 tambourine, 55 splash, 56 cowbell, 57 crash 2 (58 choke), 59 ride shank, 60 china, 61 shakers. Swing ride + feathered kick for jazz, jazz-hop, lo-fi, neo-soul. Share-alike sample licence (music made with it is free).",
+  "build": {
+   "from": "sfz",
+   "library": "AVL Drumkits Blonde Bop (renamed Bop Kit)",
+   "source_sfz": "BLONDE_BOP.sfz",
+   "why": "original mapping, pans and choke groups kept; WAV 16-bit -> FLAC 24-bit 44.1 kHz, tails <= 8 s; renamed per the AVL licence; <global> volume=-6 for headroom (source peaks near 0 dBFS)"
+  },
+  "licence_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "share_alike": true
+ },
+ "jazz_bop_rods": {
+  "pack": "drums-plus",
+  "sfz": "bop-kit-cc-by-sa/bop_kit_rods.sfz",
+  "family": "drums",
+  "range": [
+   "B1",
+   "C#4"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "AVL Drumkits Blonde Bop Hot Rods by Glen MacArthur, CC BY-SA 3.0",
+  "licence": "CC-BY-SA-3.0",
+  "star": false,
+  "notes": "Same jazz kit as jazz_bop played with Hot Rods (bundled dowels): softer, papery snare, less cymbal wash, between brushes and sticks. Best for unplugged, lo-fi, jazz-hop, acoustic soul and quiet verses. Same GM keys as jazz_bop (36 kick, 38 snare, 37 sidestick, 42/44/46 hats, 51 ride, 49/57 crashes, 53 bell). 5 velocity layers, no round robin. Share-alike sample licence (music made with it is free).",
+  "build": {
+   "from": "sfz",
+   "library": "AVL Drumkits Blonde Bop Hot Rods (renamed Bop Kit Rods)",
+   "source_sfz": "BLONDE_BOP_HR.sfz",
+   "why": "original mapping, pans and choke groups kept; WAV 16-bit -> FLAC 24-bit 44.1 kHz, tails <= 8 s; renamed per the AVL licence; <global> volume=-6 for headroom (source peaks near 0 dBFS)"
+  },
+  "licence_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "share_alike": true
+ },
+ "jazz_brush": {
+  "pack": "drums-plus",
+  "sfz": "unruly-brushes-blonde-bop/jazz_brush.sfz",
+  "family": "drums",
+  "range": [
+   "D1",
+   "B3"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Unruly Drums by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Brushed jazz kit (real wire brushes), close+overhead mics mixed to stereo, 5-8 velocity layers x 4 round robins, warm and roomy. For lo-fi, jazz-hop, neo-soul, bossa, ballads, soft boom bap. Keys: 35/36 kick (20in, felt-soft), 37 sidestick, 38 brush slap (14in snare), 39 brush dig/swish hit, 40 brush rimshot accent, 26/27/28 deeper 22in snare brush slap/edge/dig, 41/43 low tom (22in snare, snares off), 45/47 high tom, 42 closed hat brush, 44 foot chick, 46 open hat brush, 54/56/58 quarter/half/loose open hat, 49/57 crash brush, 51/59 ride brush. HELD sounds: 29 stir long, 30 stir medium, 31 stir short, 32 stir shortest, 33 flutter: classic circular brush sweep under the backbeat, length follows the note (up to 8 s), a new stir cuts the previous. Choke: 42/44 cut open hats. Quiet overall (brushes): use velocity, not gain, for dynamics (layers already carry natural loudness, so vel_curve is 0.5); ride brush sits ~25 dB under the kick, raise it on its own track if needed; good with tape/vinyl styles.",
+  "build": {
+   "from": "sfz",
+   "library": "Karoryfer Unruly Drums",
+   "source": "github.com/sfzinstruments/karoryfer.unruly-drums",
+   "why": "hand-written SFZ; brush/stir/sidestick subset; per-hit mic mixdown (top+OH pair, close+OH, out+OH) to stereo FLAC 24-bit 44.1 kHz, original velocity splits kept"
+  }
+ },
+ "latin_perc_extras": {
+  "pack": "drums-plus",
+  "family": "percussion",
+  "max_st": 0,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "licence": "CC0-1.0",
+  "sfz": "latin-perc-local/latin_perc_extras.sfz",
+  "range": [
+   "C4",
+   "G4"
+  ],
+  "release_s": 0.2,
+  "vel_curve": 1.0,
+  "credit": "World Percussion by FreePats project (instruments of Xavimart), CC0",
+  "star": false,
+  "notes": "Extra hand percussion, mono 48 kHz, dry, one velocity layer: 60 maracas forward stroke (8 rr), 62 maracas back stroke (10 rr), 64 egg shaker fast (10 rr), 65 struck tambourine (10 rr), 67 muted bongo slap (3 rr). Alternate 60/62 for maracas 8ths in salsa/son/bolero; 64 for light 16th shakers; 65 for pop/gospel backbeat tambourine. Complements latin_perc_kit.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats World Percussion 2020-09-05",
+   "source_sfz": "WorldPercussion 20200905.sfz (maracas, egg shaker fast, tambourine, bongo muted groups; keys remapped)"
+  }
+ },
+ "latin_perc_kit": {
+  "pack": "drums-plus",
+  "family": "percussion",
+  "max_st": 0,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "licence": "CC0-1.0",
+  "sfz": "latin-perc-local/latin_perc.sfz",
+  "range": [
+   "F#3",
+   "C6"
+  ],
+  "release_s": 0.4,
+  "vel_curve": 0.8,
+  "credit": "Virtuosity Drums by Versilian Studios and Karoryfer Samples, CC0",
+  "star": true,
+  "notes": "Latin hand-percussion kit on the General MIDI percussion keys (play each key untransposed): 54 tambourine shake, 56 cowbell, 58 vibraslap, 60 bongo high, 61 bongo low, 62 conga muted, 63 conga open, 64 tumba (low conga), 67 agogo high, 68 agogo low, 69 cabasa, 70 shaker up-stroke, 71 whistle short, 72 whistle long, 73 guiro short, 74 guiro long, 75 claves, 80 triangle muted, 81 triangle open, 82 shaker down-stroke, 83 sleigh bells, 84 bell tree. Real stereo recordings (Samar ribbon 'mid' mic, 44.1 kHz), 1-3 velocity layers x 3 round robins (velocity changes the stroke, not just the level). No timbales in the source. Salsa/son (clave, cowbell, bongo martillo, conga tumbao), reggaeton/dembow tops, samba/batucada (agogo, whistle), afro-house and latin trap percussion. Long notes are not needed: hits ring out (triangle and bell tree up to 5 s).",
+  "build": {
+   "from": "sfz",
+   "library": "Virtuosity Drums (KVRDC21), perc mid mic",
+   "source_sfz": "hand-written latin_perc.sfz (GM perc keys; softer velocity layers lifted by 70% of their level gap, baked into the files)"
+  }
+ },
+ "palmas_castanets": {
+  "pack": "drums-plus",
+  "family": "percussion",
+  "max_st": 0,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "default_style": "none",
+  "licence": "CC0-1.0",
+  "sfz": "latin-perc-local/flamenco_hands.sfz",
+  "range": [
+   "C4",
+   "D4"
+  ],
+  "release_s": 0.15,
+  "vel_curve": 1.0,
+  "credit": "World Percussion by FreePats project (instruments of Xavimart), CC0",
+  "star": true,
+  "notes": "60 real hand clap (one person, dry, 9 round robins; flamenco palmas, organic clap layer under a snare, reggaeton/afrobeats claps) and 62 castanets (16 rr). Mono 48 kHz, one velocity layer. Stack several takes slightly apart for a group-clap feel.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats World Percussion 2020-09-05",
+   "source_sfz": "WorldPercussion 20200905.sfz (hand clap + castanets groups; keys remapped)"
+  }
+ },
+ "glockenspiel": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/glockenspiel.sfz",
+  "family": "keys",
+  "range": [
+   "G5",
+   "C8"
+  ],
+  "max_st": 4.5,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Orchestral glockenspiel (steel bars), very bright bell tone with long ring, 3 layers (soft/medium/loud). Sounds very high: music-box and lullaby melodies, Christmas, trap/plugg bell leads (double an octave-up melody). Pitch-corrected to A440.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/glockenspiel.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+  }
+ },
+ "marimba": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/marimba.sfz",
+  "family": "keys",
+  "range": [
+   "F2",
+   "C7"
+  ],
+  "max_st": 3.5,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.75,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Concert marimba (outrigger), warm wooden mallet tone, 3 dynamic layers (soft/medium/loud), stereo, dry hall. Sampled every 3-7 semitones. Afro/dancehall/tropical house plucks, pluggnb and lo-fi melodies, ringtone-style hooks, dark low-register ostinati.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/marimba.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+  }
+ },
+ "organ_drawbar": {
+  "pack": "keys",
+  "sfz": "organs-freepats-local/organ_drawbar.sfz",
+  "family": "keys",
+  "range": [
+   "A#1",
+   "D7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Drawbar Organ Emulation by the FreePats project (freepats.zenvoid.org), CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Tonewheel (Hammond-style) drawbar organ rendered from the setBfree emulator: full, round, gently swirling slow rotary. Single dynamic layer: velocity only scales the level gently, so dynamics come mostly from note density and volume. Gospel and neo-soul chord beds, church chords under trap/boom bap, sustained pads; voicings C3-C5 sit best, bass notes C2-G2 add weight. Hold chords, loops sustain indefinitely. Mono source.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats Drawbar Organ Emulation 2019-07-12",
+   "staging": "freepats-organ-emulations/DrawbarOrganEmulation-SFZ-20190712",
+   "why": "original seamless SFZ loops kept as authored (no crossfade), mono, FLAC 24-bit 44.1 kHz, common gain to -1 dBFS"
+  }
+ },
+ "organ_perc": {
+  "pack": "keys",
+  "sfz": "organs-freepats-local/organ_perc.sfz",
+  "family": "keys",
+  "range": [
+   "A#1",
+   "D7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Percussive Organ Emulation by Strix SoundFont Team for the FreePats project (freepats.zenvoid.org), CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Tonewheel organ with the percussion click (second/third harmonic ping on each attack), stereo, from setBfree. Bright and articulate: jazz/soul comping, gospel stabs, boom bap organ riffs, short rhythmic chords. Use staccato or off-beat chords to show the percussive attack; for long pads prefer organ_drawbar. Single dynamic layer: velocity only scales the level gently.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats Percussive Organ Emulation 2019-07-15",
+   "why": "L/R mono pairs merged to stereo with a common loop (later loop_start, shared loop_end); the channel that looped earlier gets a 120 ms pre-loop crossfade so its seam is continuous; FLAC 24-bit 44.1 kHz, common gain to -1 dBFS",
+   "url": "https://freepats.zenvoid.org/Organ/PercussiveOrganEmulation/PercussiveOrganEmulation-SFZ-20190715.tar.xz"
+  }
+ },
+ "organ_rock": {
+  "pack": "keys",
+  "sfz": "organs-freepats-local/organ_rock.sfz",
+  "family": "keys",
+  "range": [
+   "A#1",
+   "D7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Rock Organ Emulation by Strix SoundFont Team for the FreePats project (freepats.zenvoid.org), CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Classic rock tonewheel registration, stereo, from setBfree: brighter, more drawbars out, steady and wide. Rock/blues riffs, gritty gospel shouts, power-chord organ beds, sampled-soul boom bap hooks; cuts through a busy mix in C3-C6. Single dynamic layer (velocity only scales the level gently); run it through drive for a dirtier sound.",
+  "build": {
+   "from": "sfz",
+   "library": "FreePats Rock Organ Emulation 2019-07-15",
+   "staging": "freepats-organ-emulations/RockOrganEmulation-SFZ-20190715",
+   "why": "L/R mono pairs merged to stereo with a common loop (later loop_start, shared loop_end); the channel that looped earlier gets a 120 ms pre-loop crossfade so its seam is continuous; FLAC 24-bit 44.1 kHz, common gain to -1 dBFS"
+  }
+ },
+ "piano_accurate": {
+  "pack": "keys",
+  "sfz": "accurate-salamander-grand/piano_accurate.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.5,
+  "threshold_db": -30,
+  "vel_curve": 1.7,
+  "default_style": "piano",
+  "credit": "Accurate-Salamander Grand Piano V6.3 by C. Yamauchi, based on Salamander Grand Piano by Alexander Holm, CC BY 3.0",
+  "licence": "CC-BY-3.0",
+  "star": true,
+  "notes": "Remastered Salamander, kept as its own id beside the core 'piano' (Salamander V3, same recordings) until the two are compared by ear: (Yamaha C5 grand): every one of the 88 keys individually retuned by a concert piano tuner (natural stretch tuning), 16 velocity layers with very even tone and volume from key to key, real damper-release samples when keys lift, and a faint key-release thump. Bright, clear and even, a bit more polished than 'piano' (Salamander V3); same uses: ballads, trap/drill keys, cinematic, lo-fi chords. Dynamics come mostly from velocity (0.3 soft, 0.6 medium, 0.9 hard). Use pedal for chords; the top 1.5 octaves (F#6 up) have no dampers and ring on like a real grand. Best register C2-C6. Concert stretch tuning: from C7 up the notes sit sharp of equal temperament (C7 about +22 cents, A7 +34, C8 +50), so keep lines that must lock with synths or 808s below C7. Tails trimmed to 12 s. Style 'piano' adds the produced chain.",
+  "build": {
+   "from": "sfz",
+   "library": "Accurate-Salamander Grand Piano V6.3 (Accurate bank, 48 kHz 24-bit FLAC)",
+   "source_sfz": "sfz_daw/Accurate-SalamanderGrandPiano_flat.Recommended.sfz",
+   "why": "hand-flattened SFZ: per-key tune/offset/volume/ampeg kept, sampled release on at the author's recommended -6 dB, key-release noise as trigger=release, CC features dropped; samples keep their original header rates (the project encodes fine tuning in the sample rate), so never resample them to a fixed rate without retuning"
+  },
+  "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+  "sample_rate_note": "Intentional non-48 kHz header rates (464 of the files, 40410-56950 Hz): the Accurate-Salamander project retunes by rewriting the WAV/FLAC header rate instead of resampling. 432 files carry a per-key fine-tuning of under +-0.5 semitone (the concert tuner's stretch tuning); 32 files are whole keys generated from a neighbour sample, as the upstream README says ('F#1 and C3 are generated from A1 and A2'): 030_Fs1v* are A1 data at ~40410 Hz (-3 st) and 048_C3v* are A2 data at ~56950 Hz (+3 st). The sampler must read each file at its own header rate (it does: sampler._file_sr) and the packer must copy these FLACs bit-exact, never resample them to 48 kHz, or those keys go out of tune."
+ },
+ "piano_bright": {
+  "pack": "keys",
+  "sfz": "bitklavier-grand-one-mic/piano_bright.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "piano",
+  "credit": "The bitKlavier Grand, Princeton University (bitKlavier team), CC BY 4.0, https://bitklavier.com/the-bitklavier-grand/",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "New Steinway D (Princeton), close Piano Bar mics inside the piano: bright, present, percussive attack, almost no room. The close pop / trap / drill piano that cuts through 808s; also emo-rap and hyper ballads. 8 velocity layers spanning about 30 dB (soft is truly soft), minor-third sampling (max 1 st transposition), subtle hammer/damper release noise on key-up that follows velocity (about 30 dB under the attack). Brighter and drier than 'piano' (Salamander); add your own reverb. Best C2-C7.",
+  "build": {
+   "from": "sfz",
+   "library": "The bitKlavier Grand (Piano Bar 48k/24)",
+   "source_sfz": "piano_bright.sfz",
+   "why": "own hand-written SFZ (no SFZ is shipped upstream): 30 roots every minor third A0-C8, layers v1,3,5,7,9,11,13,16 of 16, rel1-88 on trigger=release, each baked to -35 dBFS peak, level following velocity; tails trimmed to 12 s"
+  }
+ },
+ "piano_felt": {
+  "pack": "keys",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "credit": "Osiris Piano by Karoryfer Samples and Versilian Studios, CC0, https://github.com/sfzinstruments/Osiris_Piano",
+  "licence": "CC0-1.0",
+  "sfz": "osiris-felt-piano/piano_felt.sfz",
+  "release_s": 0.6,
+  "vel_curve": 1.3,
+  "notes": "Felt-muted upright-style piano played una corda (soft pedal), sustain pedal up. Dark, soft, intimate, with audible hammer/felt thump and mechanism noise. 2 velocity layers, full 88 keys sampled every 1-2 semitones, one close mic. Ideal for lo-fi, hyper-slowed intros, ambient and sad piano chords; quiet by nature, sits behind vocals. Top notes (F#6+) have no dampers and ring. Per-region tune= corrects the recorded stretch (bass up to -17 c, top up to +43 c) to equal temperament.",
+  "build": {
+   "from": "sfz",
+   "library": "Osiris Piano",
+   "source_sfz": "Programs/01-natural.sfz (UC, mic B, noise-reduced set)"
+  }
+ },
+ "piano_felt_sus": {
+  "pack": "keys",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "threshold_db": -30,
+  "credit": "Osiris Piano by Karoryfer Samples and Versilian Studios, CC0, https://github.com/sfzinstruments/Osiris_Piano",
+  "licence": "CC0-1.0",
+  "sfz": "osiris-felt-piano/piano_felt_sus.sfz",
+  "release_s": 4.0,
+  "vel_curve": 1.3,
+  "notes": "Same felt una-corda piano recorded with the sustain pedal held down: every note carries a soft halo of sympathetic string resonance and rings longer. Use for slow ambient pads, sparse hyper-slowed intro notes and washy arpeggios; avoid for fast chord changes (it blurs). 2 velocity layers, 88 keys, one mic. Long 4 s release (pedal-down behaviour of the original); per-region tune= corrects the recorded stretch to equal temperament.",
+  "build": {
+   "from": "sfz",
+   "library": "Osiris Piano",
+   "source_sfz": "Programs/01-natural.sfz (UC-Sus, mic B, noise-reduced set)"
+  }
+ },
+ "piano_prepared": {
+  "pack": "keys",
+  "sfz": "prepared-scary-piano/piano_prepared/piano_prepared.sfz",
+  "family": "keys",
+  "range": [
+   "D3",
+   "F7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "credit": "Prepared piano samples by Kurt James Werner (CCRMA), CC BY 3.0, https://ccrma.stanford.edu/~kwerner/samples_such.html",
+  "licence": "CC-BY-3.0",
+  "notes": "Grand piano prepared for Cage's Sonatas and Interludes (screws, bolts, rubber between strings): 41 dry notes D3-F7, one velocity layer, stereo room mic, 44.1k/24. Each sampled key plays its own prepared sound (the 11 unprepared keys Eb3 E3 F3 Gb3 E4 F4 Gb4 A4 G5 Bb5 D6 borrow a neighbour transposed 1-2 st), so pitch does NOT follow the key name: many notes are gamelan-like bells, thuds and buzzing gongs with inharmonic or shifted pitch. Use as a percussive/textural instrument: experimental beats, horror and cinematic hits, layered gamelan-style ostinatos, chopping. Do not use for chords or tuned melodies. Faint room hiss (about -70 dBFS). Pedal-sustained long notes are in oneshots/prepared_piano. D4 has a few clipped source samples (inaudible).",
+  "build": {
+   "from": "sfz",
+   "library": "CCRMA prepared piano (Werner)",
+   "source_sfz": "piano_prepared/piano_prepared.sfz"
+  }
+ },
+ "piano_scary": {
+  "pack": "keys",
+  "sfz": "prepared-scary-piano/piano_scary/piano_scary.sfz",
+  "family": "keys",
+  "range": [
+   "B0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "credit": "Scarypiano by Karoryfer Samples, CC0 (from University of Iowa public-domain piano samples), https://github.com/sfzinstruments/karoryfer.scarypiano",
+  "licence": "CC0-1.0",
+  "notes": "Horror piano: Iowa Steinway notes processed through a voice 'dehumaniser', medium-velocity layer, mono, 84 notes B0-C8, pitch follows the key (per-note tune= corrections in the SFZ: treble was up to +26 c sharp and G7-C8 up to -69 c flat; now within about 12 c of equal temperament). Eerie, hollow, slightly ghostly tone with a normal piano attack. Horror drill, dark trap, phonk, cinematic intros, slowed/hyper tracks; simple minor melodies and sparse chords. Tails cut at 12 s.",
+  "build": {
+   "from": "sfz",
+   "library": "Scarypiano",
+   "source_sfz": "piano_scary/piano_scary.sfz"
+  }
+ },
+ "piano_scary_dark": {
+  "pack": "keys",
+  "sfz": "prepared-scary-piano/piano_scary_dark/piano_scary_dark.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "credit": "Scarypiano by Karoryfer Samples, CC0 (from University of Iowa public-domain piano samples), https://github.com/sfzinstruments/karoryfer.scarypiano",
+  "licence": "CC0-1.0",
+  "notes": "Darker, more heavily processed Scarypiano voice ('alt' loud layer), stereo, 88 notes A0-C8, pitch follows the key (per-note tune= corrections in the SFZ: treble was up to +70 c sharp; now within about 10 c of equal temperament; groups carry volume=-4 to sit near piano_scary). Growling, distorted-ghost character, louder and darker than piano_scary. Horror drill bells and 808-heavy dark trap melodies, low ominous single notes and stabs. Tails cut at 10 s.",
+  "build": {
+   "from": "sfz",
+   "library": "Scarypiano",
+   "source_sfz": "piano_scary_dark/piano_scary_dark.sfz"
+  }
+ },
+ "tubular_bells": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/tubular_bells.sfz",
+  "family": "keys",
+  "range": [
+   "C4",
+   "F5"
+  ],
+  "max_st": 1.5,
+  "lead_s": 0.0,
+  "release_s": 0.8,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Orchestral tubular bells / chimes, big church-bell strike with long inharmonic ring (up to 8 s), 2 layers (soft/loud), 2 round robins on C, D, E (two different instruments). Horror/epic intros, drops, ominous drill bells; play sparse single notes, not chords.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/tubular_bells.sfz",
+   "why": "SFZ written by Roccia Music (CC0); Tubular Bells 2 (rr1, names correct) + Tubular Bells 1 (rr2, names one octave low); pitches checked by partial analysis"
+  }
+ },
+ "vibraphone": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/vibraphone.sfz",
+  "family": "keys",
+  "range": [
+   "F3",
+   "F6"
+  ],
+  "max_st": 2.5,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Vibraphone, motor off, pedal down: long natural metallic ring (tails up to 8 s). 4 layers: soft-mallet piano/mezzo then hard-mallet forte/fortissimo (brighter attack). Jazz/neo-soul chords, lo-fi, GTA-style lounge, dreamy pluggnb and R&B melodies.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/vibraphone.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+  }
+ },
+ "vibraphone_bowed": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/vibraphone_bowed.sfz",
+  "family": "keys",
+  "range": [
+   "A3",
+   "F6"
+  ],
+  "max_st": 3.5,
+  "lead_s": 0.25,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Bowed vibraphone: soft swelling pure sine-like tone with glassy shimmer, single layer, sampled every 5-7 semitones. Ambient pads, eerie horror/hyper-slowed textures, intros and transitions; use long notes. Slow bowed swell (reaches -6 dB after 0.6-1.1 s), so lead_s 0.25.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/vibraphone_bowed.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+  }
+ },
+ "xylophone": {
+  "pack": "keys",
+  "sfz": "vcsl-mallets/xylophone.sfz",
+  "family": "keys",
+  "range": [
+   "F4",
+   "C8"
+  ],
+  "max_st": 3.5,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 0.75,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Orchestral xylophone, bright dry woody click, short decay (under 2 s). 4 layers: soft mallet pp, medium pp, medium ff, hard ff. Cartoon/playful hooks, drill and trap bell-type melodies, fast ostinati; pitch-corrected to A440.",
+  "build": {
+   "from": "sfz",
+   "staging": "keys/vcsl-mallets/xylophone.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+  }
+ },
+ "jd_bell": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_bell.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland JD-800 'JDdigi' (DigiSwell): glassy, bright early-90s digital bell/swell with a shimmering top, decays over a few seconds. UKG and 90s house chord stabs, eurodance and trance bell lines, hyperpop sparkle. Sampled every 5 semitones (C1-C7), single layer. Best C4-C7.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'Roland Jd-800 JDdigi'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_bell.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 16 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift -12), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono; verifier: 1.5 s cosine fade-out at the sample end (source tails were cut)"
+  }
+ },
+ "jd_dark_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_dark_pad.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.8,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JD-800 'Ominous': dark, heavy digital pad/drone with sub-octave layers (1 and 2 octaves below the played note), holds about 6 s, then fades out by 8 s (not looped). Cinematic, dark trap, hyper-slowed intros, horror/ambient beds. Play single notes or open fifths low; it gets muddy in dense chords. Best C2-C5.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'Roland Jd-800 Ominous'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_dark_pad.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 31 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono; verifier: 2.0 s cosine fade-out at the sample end (source tails were cut)"
+  }
+ },
+ "jd_lead": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_lead.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JD-800 'Bright Lead': clean, bright digital lead with a fast attack, sustains ~7 s (not looped). 90s trance/eurodance and hardtekk melodies, synth-pop hooks. Single velocity layer. Best C4-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'Roland Jd-800 Bright Lead'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_lead.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 31 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono; verifier: 0.5 s cosine fade-out at the sample end (source tails were cut)"
+  }
+ },
+ "jd_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_pad.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "G4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.9,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland JD-800 'Obvious Pad': lush bright digital pad that swells in (about -6 dB after 0.2-0.9 s, still growing up to ~5 s; start chords early), with an octave-below layer; stereo, 2 crossfaded velocity layers, looped so it holds forever. 90s house/UKG chord beds, trance and ambient, slowed/reverb edits. Sampled C2-E4 every whole tone; voice chords C3-G4.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'JD800 - Obvious Pad'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_pad.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 30 samples (2 velocity layers, xfin/xfout crossfades), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, equal-power loop baked in, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz stereo; the C2 sample (a different, 10 dB hotter take) level-matched; verifier: one 5-sample glitch at 0.805 s in the C4 hard layer repaired"
+  }
+ },
+ "jd_pluck": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_pluck.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JD-800 'Multi-pluck': digital pluck whose bright attack falls quickly to a soft, looped sustain. Arpeggios, trance/eurodance plucks, house chord stabs, chiptune-like hooks. Single velocity layer. Best C3-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'Roland Jd-800 Multi-pluck'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_pluck.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 31 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jd_techno": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/jd_techno.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland JD-800 '90s Techno Machine': punchy mid-range digital stab/keys with a slow fade (~8 s), stereo, 3 crossfaded velocity layers. The 90s rave/techno/eurodance chord stab and house organ-ish keys sound here; also hardtekk offbeat chords. Sampled every 3 semitones C2-C7. Best C3-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JD-800 (github.com/publicsamples), patch 'JD800 90's Techno Machine'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/jd_techno.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 62 samples (3 velocity layers, xfin/xfout crossfades), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz stereo; verifier: 1.5 s cosine fade-out at the sample end (source tails were cut)"
+  }
+ },
+ "juno_bass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_bass.sfz",
+  "family": "bass",
+  "range": [
+   "C1",
+   "C4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Juno-6 'Pulse Bass': punchy pulse-wave synth bass with filter envelope, 2 velocity layers (soft = shorter, darker; hard = longer, brighter). Funk, city pop, house and synthwave bass lines, 80s boogie. Best C1-C3. Decaying, not looped.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'Pulse Bass'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_bass.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_pad.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Juno-6 warm chorus pad ('New Pad'): soft attack, dark-to-mellow saw with the famous BBD chorus. City pop, synthwave, lo-fi, R&B and house chord beds; sits behind vocals. Best C3-C5. Single velocity layer; loops sustain indefinitely.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'New Pad'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_pad.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_pad_bright": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_pad_bright.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Juno-6 open, bright chorused pad ('Open Pad'): more top end and shimmer than juno_pad, slow-moving filter. 80s pop, synthwave, trance/house pads and wide chords. Best C3-C5. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'Open Pad'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_pad_bright.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_pluck": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_pluck.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Juno-6 'Rich pluck': short round saw pluck with chorus, decays in ~2 s. Arpeggios, house/deep house stabs, city pop and synthwave arps, melodic trap plucks. Best C3-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'Rich pluck'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_pluck.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_pw_pluck": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_pw_pluck.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Juno-6 'PW Pluck': hollow pulse-width pluck, short (~1 s), nasal and clicky. Fast arps, 16th-note sequences, chiptune-leaning synthpop. Best C3-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'PW Pluck'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_pw_pluck.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_singer": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_singer.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Juno-6 'Wow Singer': vowel-like resonant filter 'wow' on a sustained tone, a vocal-ish synth lead/pad. Melodies and hooks in synthwave, city pop, hyper pop; best C3-C6. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'Wow Singer'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_singer.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_strings": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_strings.sfz",
+  "family": "strings",
+  "range": [
+   "C4",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.5,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Juno-6 string-machine patch ('Strings Maybe'): bright, thin 80s synth strings with chorus, sampled only C4-C7 (high register lines and top-note chords). Italo, synthwave, city pop string lines. Transposing below C4 sounds dull: use juno_pad for low chords.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'Juno Strings Maybe'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_strings.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "juno_sweep_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/juno_sweep_pad.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Juno-6 'LFO Pad': chorus pad with a pulsing LFO filter/PWM movement, rhythmic shimmer that is NOT tempo-synced. Ambient beds, synthwave intros, hyper-slowed textures. Best C3-C5. Loops sustain (loop seams can slightly reset the LFO phase on very long notes).",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Juno-6 (github.com/publicsamples), patch 'LFO Pad'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/juno_sweep_pad.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jupiter_bass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_bass.sfz",
+  "family": "bass",
+  "range": [
+   "A#0",
+   "E5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Jupiter-4 '4 Bass': four-voice unison analog bass, fat and slightly gritty with a sub-octave component. Synthwave and italo basslines, electro, darker trap/hyper bass where an 808 is too smooth. Original sustain loops. Sampled C1-D5; best C1-C3. Measured: square-ish tone plus a sub-oscillator one octave down (about -3 dB from C2 up), so the bottom can read an octave lower than the written note; tuned to within 3 cents.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Bass/4 Bass",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_brass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_brass.sfz",
+  "family": "synth",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Jupiter-4 'Baby brass': analog synth brass with a filter swell, the 80s poly-brass stab. Synth-brass stabs and fanfares, synthwave and italo chord hits, GTA-style brassy chords. Loops added in the sustain. Recordings were about 25 cents sharp, corrected via tune. Sampled C2-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Misc/Baby brass",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_keys": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_keys.sfz",
+  "family": "keys",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Jupiter-4 'Roger Piano': analog synth 'piano' (plucked, decaying, soft and round, about 6 s tail). Synth-pop keys, arpeggios, lo-fi/vaporwave chords, plucky chord comping. Not a real piano. Recordings were about 25 cents sharp, corrected via tune. Sampled C2-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Keys/Roger Piano",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_lead": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_lead.sfz",
+  "family": "synth",
+  "range": [
+   "A#0",
+   "D5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Jupiter-4 'JP lead': classic smooth analog mono-style lead with vibrato-like movement, bright and singing. Synthwave/80s hook melodies, GTA-style lead lines, counter-melodies over pads. Original sustain loops. Sampled C1-C5; sounds an octave up in practice because the 2nd harmonic dominates, so melodies C3-C5 sit best.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Lead/JP lead",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_lead_bold": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_lead_bold.sfz",
+  "family": "synth",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Jupiter-4 'Bold Lead': loud, buzzy sawtooth-style analog lead with bite. Hardtekk/hyper top lines, electro hooks, octave riffs. Loops added on 12 of 17 samples; the others end after about 7 s, so keep notes under 6 s. Sampled C2-C6. Level wobbles by about 5 dB and pitch drifts about 5 cents during held notes (analog character); best for short-to-medium notes.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Lead/Bold Lead",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_organ": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_organ.sfz",
+  "family": "keys",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Jupiter-4 'Mellow Organ': soft square-wave analog combo organ, hollow and gentle. Synth-pop and new-wave organ chords, 80s ballads, dreamy pads with more definition. Loops added in the sustain. Recordings about 20 cents flat, corrected via tune. Sampled C2-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Keys/Mellow Organ",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_pad.sfz",
+  "family": "synth",
+  "range": [
+   "A#0",
+   "D5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.06,
+  "release_s": 0.9,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Jupiter-4 'Romans' pad: warm, slow-swelling analog poly pad with gentle movement, the classic late-70s Roland string-machine-meets-pad sound. Strong fundamental, sits low and wide. Synthwave/GTA night chords, dreamy hyper/slowed beds, cinematic intros. Slow attack, so start chords slightly early. Seamless sustain loops (notes hold indefinitely); 4 sampled octaves C1-C5, best voicings C2-C4.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Pads/JP4 Romans Pad",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_pad_unison": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_pad_unison.sfz",
+  "family": "synth",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.8,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland Jupiter-4 unison pad: all four voices stacked and detuned, thick and buzzy, brighter than jupiter_pad and more upfront. Big 80s chord stabs held long, trance/hardtekk breakdown pads, synthwave hooks. Loops added in the steady sustain (120 ms crossfade). Sampled C2-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Pads/JP4 - Unison Pad",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jupiter_strings": {
+  "pack": "synths-vintage",
+  "sfz": "synth-jupiter4-hits/jupiter_strings.sfz",
+  "family": "synth",
+  "range": [
+   "A#0",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.06,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Jupiter-4 sample library by publicsamples (Unlicense), https://github.com/publicsamples/Roland-Jupiter-4",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland Jupiter-4 PWM strings: pulse-width-modulated analog string ensemble, shimmering and chorus-like. Disco/italo and synthwave string pads, lush backing chords, Vangelis-style beds. Original sustain loops. Sampled C1-C6; very top notes are shorter.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland Jupiter-4 (release 1.0)",
+   "staging": "Misc/PWM Strings",
+   "why": "every 3rd semitone of the chromatic multisample, single velocity layer; root pitch measured (YIN) and octave set from the dominant register; original SFZ offsets and sustain loops kept, loops added with crossfade where missing; trimmed to about 8 s; gain normalised per instrument; FLAC 24-bit 44.1 kHz"
+  }
+ },
+ "jx_bass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_bass.sfz",
+  "family": "bass",
+  "range": [
+   "B0",
+   "B3"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JX-8P 'Bonus Bass': sustained round synth bass, organ-like steady level with no decay. Sub-heavy house, synthwave and city pop bass lines that need long held notes. Best C1-C3. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'Bonus Bass'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_bass.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jx_brass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_brass.sfz",
+  "family": "brass",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.02,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland JX-8P 'Thin Brassy': classic 80s poly synth brass, filter swell on the attack then a steady sustain. Brass stabs and chord hits in city pop, synthwave, freestyle, 80s funk; best C3-C5. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'Thin Brassy'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_brass.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jx_keys": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_keys.sfz",
+  "family": "keys",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JX-8P 'Proto Filter': keyboard-like synth with a fast filter decay to a soft sustain, an electric-piano-ish synth key (not a bell). City pop and 80s ballad comping, lo-fi chords; best C3-C5. Loops sustain at the soft level.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'Proto Filter'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_keys.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jx_lead": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_lead.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JX-8P 'Buzzy Lead': bright, buzzy sustained saw/sync-like lead, instant attack. Synthwave and 80s solos, hooks, hardtekk/hyper leads (add delay); best C3-C6. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'buzzylead'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_lead.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jx_pad": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_pad.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.15,
+  "release_s": 0.8,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland JX-8P 'Dark Pad Chorus': dark, slow-attack (about 2-3 s to full level) chorused pad. Ambient, cinematic and slowed/hyper-slowed beds; start chords early because it swells in. Best C2-C5. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'Dark Pad Chorus'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_pad.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "jx_poly": {
+  "pack": "synths-vintage",
+  "sfz": "synth-juno6-jx8p/jx_poly.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.35,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland JX-8P 'Look Ma No Chorus': dry poly saw with velocity on the filter, 2 layers (soft = dark/mellow, hard = bright/buzzy). Versatile 80s poly synth for chords and leads, house chord stabs, synthwave. Best C2-C5; sampled up to C5 only. Loops sustain.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland JX-8P (github.com/publicsamples), patch 'Look Ma No Chorus'",
+   "staging": "v2/synths-vintage/synth-juno6-jx8p/jx_poly.sfz",
+   "why": "WAV/AIFF release zip (not mp3), one sample every 3 semitones, roots measured by pitch analysis (the library labels JX-8P and some Juno patches 1-2 octaves off), sustain loops from the AIFF markers or found by correlation, equal-power crossfade baked in, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "modbass_birdsub": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/modbass_birdsub.sfz",
+  "family": "bass",
+  "range": [
+   "F#1",
+   "F#3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Short modular sub bass: almost pure fundamental with a light chirp on the attack, decays in about 0.5 s; one layer, sampled about every semitone F#1-F#3. Tight sub hits under kicks, sub plucks for trap/drill, UK garage and dubstep subs that should not ring.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular-Bass 'birdsub'",
+   "why": "instruments.sfz.write_sfz_from_names with measured pitch_map (modular oscillators drift: file names unreliable/absent); pattern _v(?P<v>\\d+)\\.flac$"
+  }
+ },
+ "modbass_fold": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/modbass_fold.sfz",
+  "family": "bass",
+  "range": [
+   "F#1",
+   "F4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Modular wavefolder bass, every semitone F#1-F4 sampled, 4 velocity layers (more folding = more harmonics at higher velocity, hard layers a bit gritty). Plucky: decays in about 1 s. Punchy techno/EBM/hardtekk basslines, rolling 16ths, darkwave and industrial trap. Pitch measured per sample (the modular drifts slightly).",
+  "build": {
+   "from": "sfz",
+   "library": "Modular-Bass 'Fold Bass' (4 of 8 velocity layers)",
+   "why": "instruments.sfz.write_sfz_from_names with measured pitch_map (modular oscillators drift: file names unreliable/absent); pattern _v(?P<v>\\d+)\\.flac$"
+  }
+ },
+ "modbass_slowsub": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/modbass_slowsub.sfz",
+  "family": "bass",
+  "range": [
+   "F1",
+   "F3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.03,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Modular sub bass with a soft swelling attack (peaks after about 0.18 s) and a 0.65 s decay; one layer, every semitone F1-F3. Soft rounded sub for lo-fi, R&B, ambient and slow hyper/slowed tracks; place notes slightly early or on half-time grooves because the attack is slow.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular-Bass 'slowsub'",
+   "why": "instruments.sfz.write_sfz_from_names with measured pitch_map (modular oscillators drift: file names unreliable/absent); pattern _v(?P<v>\\d+)\\.flac$"
+  }
+ },
+ "modbass_vowel": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/modbass_vowel.sfz",
+  "family": "bass",
+  "range": [
+   "B0",
+   "B3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Modular 'talking' vowel/formant bass, every semitone B0-B3, 3 velocity layers: soft = short dry blip (0.3 s), medium and hard = longer vowel 'wow' sweep (0.7-1.2 s). Funky, vocal-ish bass: G-funk/talkbox-flavoured lines, electro, wobble-lite dubstep, quirky hyperpop bass. Use velocity to switch between blip and wow. Character sound: the pitch wobbles within each note (weighted SD 15-45 cents, worst F1-D2 on the medium layer), so it is not for exact-pitch melodic lines doubled by other instruments.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular-Bass 'vowel bass'",
+   "why": "instruments.sfz.write_sfz_from_names with measured pitch_map (modular oscillators drift: file names unreliable/absent); pattern _v(?P<v>\\d+)\\.flac$"
+  }
+ },
+ "osc_saw_analog": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/osc_saw_analog.sfz",
+  "family": "synth",
+  "range": [
+   "C1",
+   "C5"
+  ],
+  "max_st": 24.2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Raw analog modular sawtooth through a lowpass filter, one sampled note (C3) looped, 8 velocity layers that open the filter: velocity 0.1 = dark, round, almost sine; 0.5 = warm saw; 1.0 = bright buzzy full saw. Static tone (no envelope, no vibrato): a raw oscillator meant to be shaped by our fx (filter sweeps, drive, chorus, ADSR via style/fx). Good for supersaw-free analog leads, trance/hardstyle layers, acid-ish lines with a filter, basses when played C1-C2. Single root, so it is transposed up to 2 octaves: fine for an oscillator.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular Construction Kit, HGSaw multisample (8 of 44 layers)",
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+  }
+ },
+ "osc_square_analog": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/osc_square_analog.sfz",
+  "family": "synth",
+  "range": [
+   "C1",
+   "C4"
+  ],
+  "max_st": 24.2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Raw analog modular square wave through a lowpass filter, one sampled note (C2) looped, 8 velocity layers that open the filter: soft = hollow sub-like tone, hard = bright hollow square/clarinet buzz. Static tone for building patches with our fx: chiptune-ish but analog bass and leads, reese layers, square sub under 808s (play C1-C2), hollow pads with chorus. Transposed from one root up to 2 octaves.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular Construction Kit, HQSqr multisample (8 of 42 layers)",
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+  }
+ },
+ "osc_square_sub": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/osc_square_sub.sfz",
+  "family": "bass",
+  "range": [
+   "C0",
+   "C3"
+  ],
+  "max_st": 24.2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Hi-res analog square sampled at C1 (32 Hz), 20 s holds looped, 8 velocity layers: soft = near-sine sub, medium = round square, hard = very bright full-range square. The low-register partner of osc_square_analog: sustained sub bass and drone notes, square sub layers under kicks and 808s (C0-C2), aggressive bright bass at high velocity. Static, no envelope.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular Construction Kit, HiResSqr multisample (8 of 16 layers)",
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+  }
+ },
+ "osc_tri4_analog": {
+  "pack": "synths-vintage",
+  "sfz": "modular-construction-kit/osc_tri4_analog.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C5"
+  ],
+  "max_st": 24.2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Modular Construction Kit and Modular-Bass by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Four slightly detuned analog triangle oscillators (one note, C3, looped) beating against each other: soft, flute-like, naturally chorused and moving. 7 velocity layers change the mix/timbre rather than loudness (low velocity is the brightest). Pads, soft leads, ambient/lo-fi bells under reverb, dreamy hyper/slowed textures. Loops use a long 0.4 s crossfade because the beating never repeats exactly. Expect +-10-15 cents of apparent pitch movement on short notes from the beating oscillators.",
+  "build": {
+   "from": "sfz",
+   "library": "Modular Construction Kit, 4tri multisample (all 7 layers)",
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+  }
+ },
+ "sh2_acid": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/sh2_acid.sfz",
+  "family": "synth",
+  "range": [
+   "C1",
+   "C3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland SH-2 'Rezzy Saw Vel': short resonant saw pluck (~1.3 s decay) with a squelchy filter envelope; 4 crossfaded velocity layers, harder = more resonant bite. The closest thing here to a 303-style acid line or a hardtekk/techno stab bass: play 16ths and vary velocity. Sampled C0-C3; best C1-C3.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland SH-2 (github.com/publicsamples), patch 'Rezzy Saw Vel'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/sh2_acid.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 76 samples (4 velocity layers, xfin/xfout crossfades), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift -24), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "sh2_bass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/sh2_bass.sfz",
+  "family": "synth",
+  "range": [
+   "C1",
+   "C3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland SH-2 analog mono bass ('Filter Vel Bass'): round, dark square/saw bass whose filter opens with velocity (4 velocity layers, crossfaded): soft = muffled thump, hard = brighter growl. Decays slowly over ~5 s, no loop. House, UKG, acid house, rap and 90s dance basslines. Sampled C1-C3 every whole tone; best A0-C3.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland SH-2 (github.com/publicsamples), patch 'Filter Vel Bass'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/sh2_bass.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 51 samples (4 velocity layers, xfin/xfout crossfades), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift -12), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono; verifier: 1.0 s cosine fade-out at the sample end (source tails were cut)"
+  }
+ },
+ "sh2_lead": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/sh2_lead.sfz",
+  "family": "synth",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Roland SH-2 'Open ENV PWM': bright buzzy pulse-width-modulated analog mono lead, open filter, looped so notes sustain indefinitely. Single velocity layer (velocity only changes level). Synthwave and 90s dance leads, hardtekk/hyper top lines, rave hooks; layer with a pad for width. Best C3-C6.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland SH-2 (github.com/publicsamples), patch 'Open ENV PWM'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/sh2_lead.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 31 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift +0), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "sh2_pluck_bass": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/sh2_pluck_bass.sfz",
+  "family": "synth",
+  "range": [
+   "C1",
+   "C4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.03,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland SH-2 'Short PWM': very short (0.3-0.6 s) percussive pulse bass blip, almost a synth tom. For staccato house/electro basslines, bouncy 16th patterns, or pitched percussion fills. Single layer, no sustain: long notes stay short.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland SH-2 (github.com/publicsamples), patch 'Short PWM'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/sh2_pluck_bass.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 25 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift -24), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono"
+  }
+ },
+ "sh2_sub": {
+  "pack": "synths-vintage",
+  "sfz": "synth-sh2-jd800/sh2_sub.sfz",
+  "family": "synth",
+  "range": [
+   "E1",
+   "F3"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense",
+  "licence": "Unlicense",
+  "star": false,
+  "notes": "Roland SH-2 'Ghost Bass': analog sub whose strongest partial is an octave above the written note, with a deep ~5 Hz vibrato (about +-70 cents) that gives it a wobbling, ghostly feel; mapped to its true fundamental, so it sounds where written. Looped, sustains indefinitely; no velocity layers. Dub, deep house and dark intros where a moving sub is wanted; not a clean 808-style sub (use sh2_bass for that). Best E1-C3; below E1 it is felt more than heard.",
+  "build": {
+   "from": "sfz",
+   "library": "publicsamples Roland SH-2 (github.com/publicsamples), patch 'Ghost Bass'",
+   "staging": "v2/synths-vintage/synth-sh2-jd800/sh2_sub.sfz",
+   "why": "WAV/AIFF release zip (not mp3), 19 samples (1 velocity layer), roots measured by pitch analysis (library labels are 1-2 octaves off on several patches; octave shift -24), library loop points kept, tails trimmed to <= 8 s with fades, FLAC 24-bit 44.1 kHz mono; verifier: loop rebaked seamlessly after loop_end (source had a step at loop_end), 4 ms fade-in, tune re-measured over the vibrato (median)"
+  }
+ },
+ "texture_vinyl_hiss": {
+  "pack": "textures-space",
+  "sfz": "lofi-textures/texture_vinyl_hiss.sfz",
+  "family": "texture",
+  "range": [
+   "C1",
+   "C7"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.4,
+  "threshold_db": -60,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Sonic Pi bundled samples (Freesound contributors via Sonic Pi), CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Stereo vinyl hiss with light crackle (real record, CC0). Public-domain (CC0) vinyl bed. Seamless 6 s loop (stereo, 44.1 kHz); any key, pitch never changes, hold one long note per section. Renders at about -35.9 LUFS at full velocity, variants level-matched within 0.5 LU: mix it 15-30 dB under the beat (barely audible), high-pass ~150 Hz if it muddies the low end.",
+  "build": {
+   "from": "sfz",
+   "library": "Sonic Pi samples",
+   "source_sfz": "hand-written; 6 s window, equal-power seam crossfade, level -30 dBFS RMS"
+  },
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "cellos_trem": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/cellos_trem.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "F5"
+  ],
+  "max_st": 4,
+  "lead_s": 0.03,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 0.8,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Cello section tremolo, 2 dynamics (pp layer raised 14 dB), a note every 3-4 semitones. Dark, urgent low tremolo for suspense, drill intros, cinematic builds. One B3 ff sample was dropped (it held a second note an octave lower). Hot ff layer (peaks near 0 dBFS; the D3 ff sample has a few clipped samples in the source on its attack): leave headroom in chords.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Cello Section/trem",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "concert_bass_drum": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/concert_bass_drum.sfz",
+  "family": "percussion",
+  "range": [
+   "C1",
+   "C3"
+  ],
+  "max_st": 12,
+  "lead_s": 0.0,
+  "release_s": 0.5,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Orchestral concert bass drum, 7 velocity layers x 2 round robins, one-shot. Natural pitch at C2; any key from C1 to C3 transposes it (lower = darker boom). Huge soft-to-thunder dynamics: cinematic hits, war drums, layered under 808 kicks.",
+  "build": {
+   "from": "sfz",
+   "library": "VSCO-2-CE",
+   "folder": "Percussion/BDrumNewhit_*",
+   "how": "hand-written SFZ; layer levels evened out in the files"
+  }
+ },
+ "contrabass_solo": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/contrabass_solo.sfz",
+  "family": "strings",
+  "range": [
+   "E1",
+   "C4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 0.8,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Solo double bass, arco sustain without vibrato (VSCO 2 CE), 2 dynamics (p, f), a note every 2-3 semitones. Dry, woody, pure low end: drill/trap bass doubles, dark pedal tones, cinematic drones. Notes up to 8 s.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Solo Contrabass/SusNV",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "contrabass_spic": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/contrabass_spic.sfz",
+  "family": "strings",
+  "range": [
+   "E1",
+   "C4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Solo double bass spiccato, 2 round robins; the f layer stops at E2, above it the p layer plays every velocity (about 8 dB quieter). Short bouncy bass notes: ostinato bass lines, pizzicato-like drill basses.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Solo Contrabass/Spic",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "contrabass_trem": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/contrabass_trem.sfz",
+  "family": "strings",
+  "range": [
+   "E1",
+   "C4"
+  ],
+  "max_st": 4,
+  "lead_s": 0.02,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 1.0,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Solo double bass tremolo, 2 dynamics, a note every 3-5 semitones. Rumbling, nervous low texture for tension and suspense; the lowest notes (below G1) are noisy in pitch.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Solo Contrabass/Trem",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "cyborg_blackheart": {
+  "pack": "winds-orch",
+  "sfz": "karoryfer-string-cyborgs/cyborg_blackheart.sfz",
+  "family": "strings",
+  "range": [
+   "A#1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "String Cyborgs by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Karoryfer Blackheart: a bowed cello used as an oscillator, minor-third multisample C2-C6 (17 seamless loops). Brighter, more singing and more scratchy than Zinc: eerie held lines, horror drill/dark trap melodies (one or two notes, long holds), cinematic tension clusters, industrial screech leads when pushed through distortion. Static tone (no vibrato, no dynamics): add slow attack, a little pitch drift or reverb for a haunted string; a lowpass makes it a dark pad. Dry, mono.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/karoryfer-string-cyborgs/cyborg_blackheart.sfz",
+   "library": "String Cyborgs",
+   "articulation": "long waveform, one voice",
+   "source_program": "blackheart_one.sfz",
+   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+  }
+ },
+ "cyborg_ironface": {
+  "pack": "winds-orch",
+  "sfz": "karoryfer-string-cyborgs/cyborg_ironface.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "B4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "String Cyborgs by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Karoryfer Ironface (clean): a bowed double bass oscillator, minor-third multisample A0-A4 (17 seamless loops). Thick, steady, rounder than Zinc: an organic sub/bass drone or sustained bass synth for dark cinematic, horror drill and industrial/hardtekk breakdowns; long notes under a beat, pedal tones, low cluster swells. Static tone; shape with lowpass + envelope. Dry, mono. True pitch (the original program plays an octave below the key).",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/karoryfer-string-cyborgs/cyborg_ironface.sfz",
+   "library": "String Cyborgs",
+   "articulation": "clean tuned oscillator, one voice",
+   "source_program": "ironface_clean.sfz",
+   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+  }
+ },
+ "cyborg_ironface_dist": {
+  "pack": "winds-orch",
+  "sfz": "karoryfer-string-cyborgs/cyborg_ironface_dist.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "B4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "String Cyborgs by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "notes": "Karoryfer Ironface (distorted): the same bowed double bass oscillator pre-distorted by Karoryfer, A0-A4 (17 seamless loops). Fuzzy, saturated, aggressive industrial bass/drone: hardtekk and industrial reese-like low lines, horror drill distorted sustains, noise-rock sub swells. Already dirty: do not add more distortion, use a lowpass to tame the fizz. Dry, mono. True pitch (the original program plays an octave below the key).",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/karoryfer-string-cyborgs/cyborg_ironface_dist.sfz",
+   "library": "String Cyborgs",
+   "articulation": "distorted tuned oscillator, one voice",
+   "source_program": "ironface_distorted.sfz (tuned_dist samples)",
+   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit; DC offset removed (per-file mean, up to 0.023)"
+  }
+ },
+ "cyborg_zinc": {
+  "pack": "winds-orch",
+  "sfz": "karoryfer-string-cyborgs/cyborg_zinc.sfz",
+  "family": "strings",
+  "range": [
+   "A0",
+   "B4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "String Cyborgs by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Karoryfer Zinc: a bowed double bass recorded as a looping oscillator, sampled chromatically A0-A4 (49 seamless loops, sustains forever). Raw, grainy, rosin-rough saw-like tone that is clearly a real string but behaves like a synth oscillator. Sub-heavy and growling in A0-C2 (dark drill/horror 808 doubling, industrial drones, hardtekk rumble), nasal and buzzing C3-A4 (sinister held lines, tension pads). Static, no vibrato or dynamics layers: shape it with filters, slow attack, detune/unison or distortion. Dry, mono. True pitch (the original Sforzando program plays it an octave below the key).",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/karoryfer-string-cyborgs/cyborg_zinc.sfz",
+   "library": "String Cyborgs",
+   "articulation": "long waveform, one voice",
+   "source_program": "zinc_one_voice.sfz",
+   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+  }
+ },
+ "flute_nv": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/flute_nv.sfz",
+  "family": "woodwind",
+  "range": [
+   "C4",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.05,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Flute sustain WITHOUT vibrato, 2 layers. Pure, breathy, still: ambient pads, eerie trap flute loops, sample-style chops. Use 'flute' when you want vibrato.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Woodwinds/Flute/susNV",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)",
+   "note": "C5/E5 v2 takes renamed v3 (they are the loud layer)"
+  }
+ },
+ "flute_stac": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/flute_stac.sfz",
+  "family": "woodwind",
+  "range": [
+   "A4",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.025,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Flute staccato, 3 layers x 2 round robins. Short chiffy notes: fast trap flute riffs, playful ostinatos, plucky counter-melodies.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Woodwinds/Flute/stac",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)",
+   "note": "C4 layers v1/v3/v4 kept as v1/v2/v3; C6 v2 renamed v3"
+  }
+ },
+ "harmonica_c": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/harmonica_c.sfz",
+  "family": "woodwind",
+  "range": [
+   "C4",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.06,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Diatonic blues harp (Hohner Special 20 in C), plain sustained draws/blows, 2 layers (soft / normal), mono, sampled every 3-5 semitones. Reedy, slightly bluesy: country-trap and Western/cowboy beats, folk and Americana hooks, lonely intro melodies. No bends sampled: keep phrases simple and diatonic (C major / A minor pentatonic sounds most natural). Slow-ish attack (~0.1 s).",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/harmonica_c.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "harmonica_chromatic": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/harmonica_chromatic.sfz",
+  "family": "woodwind",
+  "range": [
+   "C3",
+   "C7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Chromatic harmonica (Hohner Super 64), sustains, 2 layers (normal / accented, a stronger reedy bite), mono, sampled every 3-5 semitones over 4 octaves. Sweeter and more even than the blues harp: Stevie-Wonder-style soul lines, film/jazz melodies, nostalgic lo-fi hooks. Fully chromatic. Accented layer (vel>=65) has a pushed attack then a softer sustain; the normal layer is turned down per note so velocity always gets louder.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/harmonica_chromatic.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "horn_muted": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/horn_muted.sfz",
+  "family": "brass",
+  "range": [
+   "Bb2",
+   "C#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 0.9,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Muted (stopped) French horn sustain, 2 layers. Distant, veiled, tense: horror/suspense swells, dark cinematic beds behind drill. Pair with 'horn' for open vs muted contrast.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/F Horn/mute",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)",
+   "note": "lone v3 take of C3 dropped so the top velocity band is not one transposed note"
+  }
+ },
+ "ocarina": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/ocarina.sfz",
+  "family": "woodwind",
+  "range": [
+   "A4",
+   "C#6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.02,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Ocarina (standard alto), plain sustains, one layer, narrow range (A4-C#6). Soft, hollow, pure vessel-flute tone: Zelda-like game melodies, ambient/emo-rap and hyper-slowed hooks, dreamy toplines. Very little harmonic content: double with a pad or keep it exposed.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/ocarina.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "piccolo": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/piccolo.sfz",
+  "family": "woodwind",
+  "range": [
+   "G5",
+   "G7"
+  ],
+  "max_st": 4,
+  "lead_s": 0.06,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Piccolo sustain, 1 layer, 5 samples (sparse: transposes up to 4 semitones). Very high, piercing, bright: festive or shrill toplines, octave doubles of a flute line.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Woodwinds/Piccolo/Sus",
+   "pattern": "_(?P<n>[A-G]s?\\d)_sustain(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "piccolo_stac": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/piccolo_stac.sfz",
+  "family": "woodwind",
+  "range": [
+   "Bb5",
+   "Bb7"
+  ],
+  "max_st": 4,
+  "lead_s": 0.015,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Piccolo staccato, 1 layer, 5 samples (sparse). Tiny bright chirps: high sparkle accents, bird-like ostinatos.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Woodwinds/Piccolo/Stac",
+   "pattern": "_(?P<n>[A-G]s?\\d)_staccato(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "recorder": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/recorder.sfz",
+  "family": "woodwind",
+  "range": [
+   "F4",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.03,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Baroque recorder: alto recorder for the low notes (F4-A#4), soprano recorder above (C5-C7), plain sustains, one layer, stereo. Pure, airy, slightly naive tone: medieval/folk/fantasy and video-game melodies, cute or ironic hooks, lo-fi school-recorder vibe. Gets shrill above C6; best between G4 and A5. Alto/low-soprano notes are gain-matched (gain baked into the files) to the upper register.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/recorder.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file); alto (below C5) and soprano (from C5) merged into one map"
+  }
+ },
+ "sax_alto": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/sax_alto.sfz",
+  "family": "woodwind",
+  "range": [
+   "C#3",
+   "G#5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.025,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real alto saxophone (Karoryfer Weresax), clean condenser mic, chromatic, 2 velocity layers (p / f) with 2 round robins, looped sustains. Smooth, singing alto: neo-soul and R&B fills, smooth-jazz and lo-fi sax lines, afrobeats/amapiano horn melodies, 80s sax solo, GTA vibes. Best E3-E5. Plain sustains, no legato or vibrato: leave small gaps or slight overlaps; add vibrato with curves if needed.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/sax_alto.sfz",
+   "library": "Weresax",
+   "articulation": "sustain, condenser mic",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
+  }
+ },
+ "sax_alto_dirty": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/sax_alto_dirty.sfz",
+  "family": "woodwind",
+  "range": [
+   "C#3",
+   "G#5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.025,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Same Weresax alto performance through an overdriven dynamic mic: compressed, crunchy, mid-forward. Cuts through dense mixes: rock/punk sax, garage, distorted trap sax hooks, ska/Balkan party horns, lo-fi grit. Same notes and layers as sax_alto; pick this when the clean alto sounds too polite.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/sax_alto_dirty.sfz",
+   "library": "Weresax",
+   "articulation": "sustain, overdriven dynamic mic",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
+  }
+ },
+ "sax_baritone": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/sax_baritone.sfz",
+  "family": "woodwind",
+  "range": [
+   "C2",
+   "G#4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.015,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real 1926 Conn baritone sax (Karoryfer Bear Sax), looped sustains sampled chromatically, 2 dynamic layers (p / f) crossfaded on CC1: dyn (default = velocity) morphs from soft breathy to loud honking, held notes loop indefinitely. Fat, raspy low horn: afrobeats and highlife horn riffs (doubling the bass line), Balkan brass, neo-soul and boom-bap horn stabs under a tenor/alto, GTA/West-coast funk. Best C2-C4. Dry, mono; give it a room.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/sax_baritone.sfz",
+   "library": "Bear Sax",
+   "articulation": "sustain (poly dynfade map)",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
+  }
+ },
+ "sax_baritone_staccato": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/sax_baritone_staccato.sfz",
+  "family": "woodwind",
+  "range": [
+   "C2",
+   "G#4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.01,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Bear Sax baritone staccato: short tongued notes (~0.5 s), 4 velocity layers with 3-4 round robins on every semitone. Punchy low horn hits and rhythmic riffs: afrobeats/highlife horn section, Balkan brass, boom-bap horn stabs, funk. Velocity = dynamics.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/sax_baritone_staccato.sfz",
+   "library": "Bear Sax",
+   "articulation": "staccato",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
+  }
+ },
+ "sax_tenor": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/sax_tenor.sfz",
+  "family": "woodwind",
+  "range": [
+   "G#2",
+   "E6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.02,
+  "release_s": 0.18,
+  "threshold_db": -30,
+  "vel_curve": 0.9,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real tenor saxophone (VCSL 'Brett'), non-vibrato sustains, 2 dynamic layers (mf / f with a brighter, edgier tone), stereo, sampled every 2 semitones, notes up to ~8 s. Breathy, honest jazz/soul tenor: GTA/West-coast and boom-bap hooks, smooth-jazz and lo-fi sax lines, sad-sax trap loops, 80s ballad solo. Best from C3 to C5; top notes (above D5) get thin and squeaky. Plain sustains, no legato: write lines with small gaps or let notes overlap slightly.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/sax_tenor.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "sax_tenor_staccato": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/sax_tenor_staccato.sfz",
+  "family": "woodwind",
+  "range": [
+   "G#2",
+   "E6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.01,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 0.9,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Same tenor sax (VCSL 'Brett'), short staccato notes (~0.3-0.7 s), 2 layers (soft / hard). For punchy sax stabs, horn-section hits, funk/disco/afrobeat riffs and rhythmic answers to a lead. Use with sax_tenor for long notes.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/sax_tenor_staccato.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "saxello": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/saxello.sfz",
+  "family": "woodwind",
+  "range": [
+   "A#3",
+   "E6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.02,
+  "release_s": 0.18,
+  "threshold_db": -30,
+  "vel_curve": 0.9,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Saxello (curved soprano saxophone), non-vibrato sustains, 2 layers, sampled every 3-4 semitones. Nasal, piercing soprano-sax colour: smooth-jazz/Kenny-G style hooks, Afro and amapiano sax leads, cheesy 80s/90s lead lines. Higher and thinner than sax_tenor; sits above the mix.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/saxello.sfz",
+   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+  }
+ },
+ "siren_whistle": {
+  "pack": "winds-orch",
+  "sfz": "vcsl-winds-reeds/siren_whistle.sfz",
+  "family": "fx",
+  "range": [
+   "C-1",
+   "G9"
+  ],
+  "max_st": 0,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Siren whistle (the classic Jamaican/UK sound-system whistle): 5 different takes of rising/falling wails (2-8 s), unpitched, one per key as round robins, every key plays the original pitch to the end. For dub, dancehall, jungle/DnB, UK garage, grime and reggaeton drops, intros and hype moments. The same files are in oneshots/fx/.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/vcsl-winds-reeds/siren_whistle.sfz",
+   "why": "SFZ hand-written by Roccia Music (CC0): pitch_keytrack=0, loop_mode=one_shot, 5 round robins"
+  }
+ },
+ "timpani": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/timpani.sfz",
+  "family": "percussion",
+  "range": [
+   "C2",
+   "B3"
+  ],
+  "max_st": 6,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Orchestral timpani hits: 5 drums (measured F2, B2, D3, E3, G3), 2-3 velocity layers x 2 round robins, one-shot (rings ~3-7 s). Epic trap/drill impacts, boom on the downbeat, cinematic build-ups; play the root/fifth of the key.",
+  "build": {
+   "from": "sfz",
+   "library": "VSCO-2-CE",
+   "folder": "Percussion/Timpani",
+   "how": "hand-written SFZ; levels of the soft layers raised in the files; key ranges per drum with measured tune"
+  }
+ },
+ "timpani_roll": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/timpani_roll.sfz",
+  "family": "percussion",
+  "range": [
+   "C2",
+   "B3"
+  ],
+  "max_st": 6,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Timpani rolls (5 drums, soft and loud), up to 8 s: hold the note for the roll length (released with a 0.6 s fade). Risers into a drop, tension beds, thunder under intros.",
+  "build": {
+   "from": "sfz",
+   "library": "VSCO-2-CE",
+   "folder": "Percussion/Timpani/Rolls",
+   "how": "hand-written SFZ; files also listed as one-shots in oneshots/timpani-roll/; per-file tune from the measured principal mode of each roll"
+  }
+ },
+ "trombone_fall": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/trombone_fall.sfz",
+  "family": "brass",
+  "range": [
+   "G2",
+   "F4"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -26,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Trombone falls (~0.6 s one-shot glissando down from the played note; the sample plays to its end whatever the note length). Comic/drunk drops, transition ear-candy, end-of-phrase 'wah' stabs. 1-2 round robins.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/OldTrombone/Fall",
+   "pitch_map": "measured start pitch (YIN), source names are unreliable (octave wraps)",
+   "files": "oneshots/brass-fall/"
+  }
+ },
+ "trumpet_muted": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/trumpet_muted.sfz",
+  "family": "brass",
+  "range": [
+   "Bb3",
+   "A5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.02,
+  "release_s": 0.18,
+  "threshold_db": -26,
+  "vel_curve": 0.8,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Harmon-muted trumpet sustain, 2 layers. Nasal, buzzy, intimate: noir/jazz hooks, GTA-style lounge, lo-fi melodies. Different colour from the open 'trumpet'.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/Trumpet/harmonM-sus",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "tuba": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/tuba.sfz",
+  "family": "brass",
+  "range": [
+   "D#1",
+   "C4"
+  ],
+  "max_st": 5.5,
+  "lead_s": 0.03,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "brass",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real tuba (Karoryfer War Tuba, condenser mic), looped sustains sampled from F1 to G3 (mostly chromatic), one dynamic layer whose level follows CC1 (dyn, default = velocity). Deep round brass bass: Balkan/brass-band and New Orleans bass lines, oompah, cinematic low brass pads, sousaphone-style lines under afrobeats or boom-bap horns. Notes above G3 are transposed; best Eb1-Eb3.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/tuba.sfz",
+   "library": "War Tuba",
+   "articulation": "sustain, condenser mic",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
+  }
+ },
+ "tuba_staccato": {
+  "pack": "winds-orch",
+  "sfz": "saxes-tuba-karoryfer/tuba_staccato.sfz",
+  "family": "brass",
+  "range": [
+   "D#1",
+   "C4"
+  ],
+  "max_st": 5.5,
+  "lead_s": 0.025,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "brass",
+  "credit": "Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "War Tuba staccato (~1.3 s notes), 4 velocity layers with 3 round robins. Bouncy tuba bass: brass-band/Balkan/New Orleans second-line bass, oompah, afrobeats and highlife sousaphone parts, boom-bap and jazz-rap bass alternative. Velocity = dynamics. Three-note chords at full velocity peak above 0 dBFS: leave headroom.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/saxes-tuba-karoryfer/tuba_staccato.sfz",
+   "library": "War Tuba",
+   "articulation": "staccato, condenser mic",
+   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
+  }
+ },
+ "tuba_vsco": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-brass-winds-timpani/tuba_vsco.sfz",
+  "family": "brass",
+  "range": [
+   "G1",
+   "C#4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.06,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 0.8,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Orchestral tuba sustain (VSCO 2 CE), 3 dynamic layers, a note every 3-5 semitones. Deep, round sub-brass: drill/trap bass doubles, ominous pedal tones, oompah. Soft layers raised to within 6 dB of the next layer; velocity still shapes timbre and level.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/Tuba/sus",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "viola_solo": {
+  "pack": "winds-orch",
+  "sfz": "tinysol-solo-strings/viola_solo.sfz",
+  "family": "strings",
+  "range": [
+   "C3",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.08,
+  "release_s": 0.16,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "TinySOL, IRCAM / Cella et al. 2020, CC BY 4.0",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "One real solo viola (IRCAM Studio On Line), bowed ordinario with natural vibrato, very dry and close: intimate, slightly raw, no room. Chromatic C3-C7 with 3 true dynamic layers (pp / mf / ff: velocity really changes tone, pp is breathy and soft, ff is bright and bitey). Notes sustain 5.5-8 s, no loops: keep held notes under ~5.5 s. Attack is a real bow swell (ff reaches -6 dB in ~60 ms, pp in ~200 ms), so pp suits slow lines. Use for exposed melodies, sad/emotional trap and drill toplines, lo-fi and cinematic solos, or layered under the VSCO viola section for focus; add reverb (it is bone dry). Best C3-A5; above C6 it gets thin and nasal. Mono source, so pan it.",
+  "build": {
+   "from": "sfz",
+   "staging": "winds-orch/tinysol-solo-strings/viola_solo.sfz",
+   "why": "SFZ written by Roccia Music via write_sfz_from_names; TinySOL names are real pitch (checked by autocorrelation on every file: median 2.4 cents, max 16 cents); one string per note (highest string that plays it), 16-bit mono 44.1 kHz kept native; per-region tune= corrections (55 regions) measured by harmonic FFT so every note renders within 7 cents"
+  }
+ },
+ "violas_pizz": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/violas_pizz.sfz",
+  "family": "strings",
+  "range": [
+   "C3",
+   "D6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Viola section pizzicato, 2 dynamics x 2 round robins. Plucked mid-register ostinati, playful or tense; pairs with violins_pizz and cellos_pizz for a full pizzicato section.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Viola Section/pizz",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "violas_spic": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/violas_spic.sfz",
+  "family": "strings",
+  "range": [
+   "C3",
+   "E6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 0.8,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Viola section spiccato, 2 dynamics x 2 round robins. Driving short-bow ostinati in the middle register, epic/drill string runs; pairs with violins_spic and cellos_spic.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Viola Section/spic",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "violas_trem": {
+  "pack": "winds-orch",
+  "sfz": "vsco2-strings-unused/violas_trem.sfz",
+  "family": "strings",
+  "range": [
+   "C3",
+   "E6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.06,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 0.8,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Viola section tremolo, 2 dynamics (pp layer raised 14 dB, raw it was 30 dB down). Shimmering tension pads, horror/thriller beds, risers; slow-ish attack.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Viola Section/trem",
+   "pattern": "_(?P<n>[A-G]s?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 0,
+   "why": "files already renamed to the sounding note (VSCO-2 names are one octave low); roots measured per file, tune in the SFZ"
+  }
+ },
+ "balafon": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/balafon.sfz",
+  "family": "mallets",
+  "range": [
+   "C#4",
+   "F6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.5,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "West African balafon (gourd-resonated wooden xylophone), traditional mallet: warm, hollow wooden knock with a slight gourd buzz. 3 velocity layers. Afrobeats, afro house, amapiano and Afro-drill melodies, marimba-like riffs with more grit. Only 6 notes sampled (C#4, F4, C5, F5, C6, F6): transposition up to 3 semitones, so keep riffs in C#4-F6. See balafon_hard (brighter) and balafon_soft (rounder).",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "balafon.sfz",
+   "why": "write_sfz_from_names with measured roots; 3 velocity layers kept; one gain per mallet set; verifier: layer gains baked into the FLACs (soft layers raised so each layer step is ~3 dB instead of ~12 dB, notes inside a layer evened within +-6 dB), vel_curve 1.5"
+  }
+ },
+ "balafon_hard": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/balafon_hard.sfz",
+  "family": "mallets",
+  "range": [
+   "C#4",
+   "F6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.5,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Balafon with hard mallets: brighter, clickier attack that cuts through a dense afrobeats or drill mix. Same 6 sampled notes and 3 velocity layers as 'balafon'.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "balafon_hard.sfz",
+   "why": "write_sfz_from_names with measured roots; 3 velocity layers; verifier: layer gains baked into the FLACs (soft layers raised so each layer step is ~3 dB instead of ~12 dB, notes inside a layer evened within +-6 dB), vel_curve 1.5"
+  }
+ },
+ "balafon_soft": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/balafon_soft.sfz",
+  "family": "mallets",
+  "range": [
+   "C#4",
+   "F6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.5,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Balafon with soft mallets: round, muted wooden tone, almost log-drum-like in the low notes. Good for gentle afro / lo-fi patterns and amapiano melodic plucks. Same 6 notes and 3 layers as 'balafon'.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "balafon_soft.sfz",
+   "why": "write_sfz_from_names with measured roots; 3 velocity layers; verifier: layer gains baked into the FLACs (soft layers raised so each layer step is ~3 dB instead of ~12 dB, notes inside a layer evened within +-6 dB), vel_curve 1.5"
+  }
+ },
+ "bells_nepal": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/bells_nepal.sfz",
+  "family": "fx",
+  "range": [
+   "B6",
+   "F#7"
+  ],
+  "max_st": 12,
+  "lead_s": 0.0,
+  "release_s": 1.0,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Nepalese hand bells: bright, inharmonic brass temple-bell strikes (3 bells). Pitched by the strongest partial so they can be moved around, but they are not clean melodic notes; play them low (e.g. an octave down) for a darker gong-bell, or at their natural pitch as meditation/ritual accents and transitions. The raw strikes are also in oneshots/bells_nepal.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "bells_nepal.sfz",
+   "why": "write_sfz_from_names with the strongest spectral partial as root; one bell per key zone"
+  }
+ },
+ "dan_tranh_trem": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/dan_tranh_trem.sfz",
+  "family": "strings",
+  "range": [
+   "B2",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Dan Tranh (Vietnamese 16-string zither) tremolo: fast repeated plucks on one string, a shimmering mandolin/koto-like sustained note up to 8 s. Companion of 'dan_tranh' (plucks) and 'dan_tranh_vib'. East-Asian flavoured intros and long held notes. The instrument is tuned pentatonic (B, C#, D#, F#, G#): stick to that scale or notes are transposed up to 2 semitones.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "dan_tranh_trem.sfz",
+   "why": "write_sfz_from_names with roots = file note + 1 octave, measured cents deviation kept (wrapped to +-60 c); verifier: 8 roots re-measured (YIN, steady part) where off by > 10 cents (D3 file is really D#3 +2 c)"
+  }
+ },
+ "dan_tranh_vib": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/dan_tranh_vib.sfz",
+  "family": "strings",
+  "range": [
+   "B2",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Dan Tranh plucks with left-hand pitch vibrato (string pressed and rocked after the pluck): expressive, singing, very characteristic Vietnamese / Chinese guzheng-like ornament. 2 velocity layers (mf, ff), 3-6 s. Pentatonic B, C#, D#, F#, G# tuning: best on those notes. Use for lead phrases; 'dan_tranh' for plain plucks.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "dan_tranh_vib.sfz",
+   "why": "write_sfz_from_names with roots = file note + 1 octave, measured cents deviation kept; mf = layer 1, ff = layer 2; verifier: roots re-measured on the pluck (first 150 ms, before the vibrato) where off by > 10 cents; mf layer gain baked (+3 dB step to ff), whole set -4.3 dB to keep peaks at -1 dBFS"
+  }
+ },
+ "dizi": {
+  "pack": "world",
+  "sfz": "erhu-dizi-techniques/dizi.sfz",
+  "family": "world",
+  "range": [
+   "A4",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.03,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "CBFdataset by Changhong Wang, Emmanouil Benetos and Elaine Chew, CC BY 4.0, https://zenodo.org/records/5744336",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "Chinese bamboo flute (dizi), studio 44.1 kHz/24-bit stereo, very clean (noise ~-80 dB). Sustained notes with natural vibrato and the buzzy membrane (dimo) tone. 29 samples, 21 roots A4-C7, 2 round robins on most keys; A4-D5 from a C dizi, E5 up from G dizis (two players). Notes last 1.5-5 s (top half ~5 s) and are not looped: write melodies, not pads. One velocity layer, levels matched. Bright and airy: epic Chinese/Japanese trap leads, wuxia, cinematic.",
+  "build": {
+   "from": "sfz",
+   "library": "CBFdataset (Iso/Vibrato, players 1, 3, 5, 6)",
+   "source_sfz": "generated with instruments.sfz.write_sfz_from_names and a measured pitch map (YIN); each note cut on the dataset's on/off annotations + 0.45 s room tail, levelled to -18 dBFS RMS"
+  }
+ },
+ "dizi_flutter": {
+  "pack": "world",
+  "sfz": "erhu-dizi-techniques/dizi_flutter.sfz",
+  "family": "world",
+  "range": [
+   "G4",
+   "E7"
+  ],
+  "max_st": 2.5,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "CBFdataset by Changhong Wang, Emmanouil Benetos and Elaine Chew, CC BY 4.0, https://zenodo.org/records/5744336",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Dizi flutter-tongue (frullato): raspy, rolling, aggressive breath tone on each note, ~1-2 s. 39 samples, 23 roots G4-E7, 2 round robins (several players, so timbre varies a little). An FX articulation: accents, risers into a drop, tension hits in epic Asian trap; pair with 'dizi' for normal notes. D6-E6 are filled by transposing neighbours up to 2.5 semitones.",
+  "build": {
+   "from": "sfz",
+   "library": "CBFdataset (Iso/FT)",
+   "source_sfz": "generated with instruments.sfz.write_sfz_from_names and a measured pitch map (YIN); levelled to -18 dBFS RMS"
+  }
+ },
+ "erhu_slide": {
+  "pack": "world",
+  "sfz": "erhu-dizi-techniques/erhu_slide.sfz",
+  "family": "world",
+  "range": [
+   "E4",
+   "A#5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.5,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Erhu Playing Technique Dataset (ErhuPT) by Zehao Wang and Jingru Li, CC BY 4.0, https://zenodo.org/records/4320991",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Erhu sliding UP INTO the played note: the key is the landing pitch, the slide starts 2-7 semitones lower and arrives about 0.5 s after the onset (lead_s 0.5 pre-rolls it so the landing falls on the beat). 25 samples, 16 landing notes E4-A#5, 2 round robins on most keys, mono. After landing the note lasts only ~0.3-0.6 s (then a short fade), so use it for short expressive scoops on strong beats, not long notes; mix with 'erhu' for plain notes.",
+  "build": {
+   "from": "sfz",
+   "library": "ErhuPT (slide_up, slide_legato, slide_dianzhi, legato&slide_up)",
+   "source_sfz": "generated with instruments.sfz.write_sfz_from_names; pitch_keycenter = measured landing pitch"
+  }
+ },
+ "erhu_trill": {
+  "pack": "world",
+  "sfz": "erhu-dizi-techniques/erhu_trill.sfz",
+  "family": "world",
+  "range": [
+   "F#4",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Erhu Playing Technique Dataset (ErhuPT) by Zehao Wang and Jingru Li, CC BY 4.0, https://zenodo.org/records/4320991",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Real erhu playing a long trill on every note: the main note shakes fast with the note above (semitone or whole tone; Chinese-opera / wuxia ornament). 16 samples, 11 roots F#4-A5, 2 round robins where available, mono. Each sample is a 1-2.3 s trill that ends by itself (clips are cut from performances with a short fade), so use it for held ornament notes up to ~2 s on top of the plain 'erhu'; not a sustain. Tuned to the main (lower) note of the trill. Good for epic Chinese/Japanese trap hooks and cinematic phrases.",
+  "build": {
+   "from": "sfz",
+   "library": "ErhuPT (trill_long classes)",
+   "source_sfz": "generated with instruments.sfz.write_sfz_from_names and a measured pitch map (YIN)"
+  }
+ },
+ "hand_chimes": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/hand_chimes.sfz",
+  "family": "mallets",
+  "range": [
+   "C4",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 1.5,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Hand chimes (tuned aluminium tubes, a softer cousin of handbells): pure, sweet, long-ringing bell tones with almost no clang. Christmas / fairy-tale intros, glassy hooks, dreamy plugg and hyper-pop bell lines, high counter-melodies. Whole-tone sampling C4-C7, notes ring up to 8 s. Single dynamic.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "hand_chimes.sfz",
+   "why": "write_sfz_from_names with measured roots; tails trimmed to 8 s"
+  }
+ },
+ "kalimba": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/kalimba.sfz",
+  "family": "mallets",
+  "range": [
+   "G2",
+   "C#7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Tanzanian kalimba (thumb piano), 27 tines, 48 kHz stereo, close and woody with a soft metallic ring. The lo-fi / chill trap / afro-pop / bedroom-pop thumb-piano: short arpeggios, music-box hooks, counter-melodies over 808s. Tines are traditionally tuned (not equal temperament); every tine is retuned to its measured pitch, the map is chromatic-ish with gaps up to 5 semitones above C7. Best C4-C6. Single dynamic (velocity = volume).",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "kalimba.sfz",
+   "why": "own map from measured tine pitches (tines are non-chromatic, file names are an octave low); duplicate tines as round robins; peak-normalised, tails trimmed to 8 s"
+  }
+ },
+ "mbira": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/mbira.sfz",
+  "family": "mallets",
+  "range": [
+   "A#2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.6,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Zimbabwean / Mozambican mbira: three instruments merged (Mbira Mavembe low G, Mbira dzaVadzimu Nyamaropa low B, Nyunga Nyunga low F) into one near-chromatic map, up to 3 takes per key as round robins (each take may come from a different mbira, so repeated notes vary naturally). Deeper, buzzier and rawer than 'kalimba' (bottle-cap buzzers on two of them). Afro-fusion, amapiano melodies, hypnotic ostinatos, organic lo-fi. Best A#2-C6. Single dynamic.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "mbira.sfz",
+   "why": "own map from measured pitches of 67 tines (3 instruments), at most 3 takes per key closest in pitch; peak-normalised per take; verifier: low B tine (Nyamaropa t14) retuned to its measured fundamental 47.17"
+  }
+ },
+ "wine_glass": {
+  "pack": "world",
+  "sfz": "vcsl-bells-kalimba-balafon/wine_glass.sfz",
+  "family": "fx",
+  "range": [
+   "D#5",
+   "D6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.12,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "VCSL by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Rubbed wine glasses: eerie glass-harmonica sustained sine-like tones with a slow swell, a slight beating and a natural decay sample on note-off. Velocity 1-80 = slow rub (softer), 81-127 = fast rub (louder, rougher). Only 4 glasses (D#5, F#5, B5, D6): use for sustained single notes, ghostly pads and drones in dark trap / horror / ambient intros, not for melodies. Notes longer than 8 s fade out.",
+  "build": {
+   "from": "sfz",
+   "library": "VCSL (Versilian Community Sample Library) @ c1ea7bc",
+   "source_sfz": "wine_glass.sfz",
+   "why": "hand-written SFZ: 4 glasses x slow/fast rub, decay samples as trigger=release; measured pitches as keycenter + tune"
+  }
+ },
+ "_merged_fragments": {
+  "balafon": "world/vcsl-bells-kalimba-balafon",
+  "balafon_hard": "world/vcsl-bells-kalimba-balafon",
+  "balafon_soft": "world/vcsl-bells-kalimba-balafon",
+  "bass_fashion": "band/karoryfer-soul-basses",
+  "bass_finger_bb": "band/karoryfer-black-and-blue-bass",
+  "bass_flatwound": "band/karoryfer-soul-basses",
+  "bass_pick_bb": "band/karoryfer-black-and-blue-bass",
+  "bells_nepal": "world/vcsl-bells-kalimba-balafon",
+  "cabasa": "drums-plus/hats-cabasa",
+  "cajon_flamenco": "drums-plus/latin-perc-local",
+  "cellos_trem": "winds-orch/vsco2-strings-unused",
+  "chopin_phrases": "crate/crate-musopen-chopin",
+  "concert_bass_drum": "winds-orch/vsco2-brass-winds-timpani",
+  "contrabass_solo": "winds-orch/vsco2-strings-unused",
+  "contrabass_spic": "winds-orch/vsco2-strings-unused",
+  "contrabass_trem": "winds-orch/vsco2-strings-unused",
+  "cyborg_blackheart": "winds-orch/karoryfer-string-cyborgs",
+  "cyborg_ironface": "winds-orch/karoryfer-string-cyborgs",
+  "cyborg_ironface_dist": "winds-orch/karoryfer-string-cyborgs",
+  "cyborg_zinc": "winds-orch/karoryfer-string-cyborgs",
+  "dan_tranh_trem": "world/vcsl-bells-kalimba-balafon",
+  "dan_tranh_vib": "world/vcsl-bells-kalimba-balafon",
+  "darbuka": "drums-plus/latin-perc-local",
+  "dizi": "world/erhu-dizi-techniques",
+  "dizi_flutter": "world/erhu-dizi-techniques",
+  "eguitar_harmonics": "band/guitar-techniques-phrases",
+  "eguitar_palm_mute": "band/guitar-techniques-phrases",
+  "eguitar_vibrato": "band/guitar-techniques-phrases",
+  "erhu_slide": "world/erhu-dizi-techniques",
+  "erhu_trill": "world/erhu-dizi-techniques",
+  "flute_nv": "winds-orch/vsco2-brass-winds-timpani",
+  "flute_stac": "winds-orch/vsco2-brass-winds-timpani",
+  "ganjo": "band/di-guitar-ganjo",
+  "glockenspiel": "keys/vcsl-mallets",
+  "goldberg_phrases": "crate/crate-open-goldberg",
+  "guitar_archtop": "band/karoryfer-guitars",
+  "guitar_di": "band/di-guitar-ganjo",
+  "guitar_gretsch": "band/karoryfer-guitars",
+  "guitar_gretsch_mute": "band/karoryfer-guitars",
+  "hand_chimes": "world/vcsl-bells-kalimba-balafon",
+  "harmonica_c": "winds-orch/vcsl-winds-reeds",
+  "harmonica_chromatic": "winds-orch/vcsl-winds-reeds",
+  "hihat_phat": "drums-plus/hats-cabasa",
+  "horn_muted": "winds-orch/vsco2-brass-winds-timpani",
+  "jazz_bop": "drums-plus/bop-kit-cc-by-sa",
+  "jazz_bop_rods": "drums-plus/bop-kit-cc-by-sa",
+  "jazz_brush": "drums-plus/unruly-brushes-blonde-bop",
+  "jd_bell": "synths-vintage/synth-sh2-jd800",
+  "jd_dark_pad": "synths-vintage/synth-sh2-jd800",
+  "jd_lead": "synths-vintage/synth-sh2-jd800",
+  "jd_pad": "synths-vintage/synth-sh2-jd800",
+  "jd_pluck": "synths-vintage/synth-sh2-jd800",
+  "jd_techno": "synths-vintage/synth-sh2-jd800",
+  "juno_bass": "synths-vintage/synth-juno6-jx8p",
+  "juno_pad": "synths-vintage/synth-juno6-jx8p",
+  "juno_pad_bright": "synths-vintage/synth-juno6-jx8p",
+  "juno_pluck": "synths-vintage/synth-juno6-jx8p",
+  "juno_pw_pluck": "synths-vintage/synth-juno6-jx8p",
+  "juno_singer": "synths-vintage/synth-juno6-jx8p",
+  "juno_strings": "synths-vintage/synth-juno6-jx8p",
+  "juno_sweep_pad": "synths-vintage/synth-juno6-jx8p",
+  "jupiter_bass": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_brass": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_keys": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_lead": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_lead_bold": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_organ": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_pad": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_pad_unison": "synths-vintage/synth-jupiter4-hits",
+  "jupiter_strings": "synths-vintage/synth-jupiter4-hits",
+  "jx_bass": "synths-vintage/synth-juno6-jx8p",
+  "jx_brass": "synths-vintage/synth-juno6-jx8p",
+  "jx_keys": "synths-vintage/synth-juno6-jx8p",
+  "jx_lead": "synths-vintage/synth-juno6-jx8p",
+  "jx_pad": "synths-vintage/synth-juno6-jx8p",
+  "jx_poly": "synths-vintage/synth-juno6-jx8p",
+  "kalimba": "world/vcsl-bells-kalimba-balafon",
+  "latin_perc_extras": "drums-plus/latin-perc-local",
+  "latin_perc_kit": "drums-plus/latin-perc-local",
+  "marimba": "keys/vcsl-mallets",
+  "mbira": "world/vcsl-bells-kalimba-balafon",
+  "modbass_birdsub": "synths-vintage/modular-construction-kit",
+  "modbass_fold": "synths-vintage/modular-construction-kit",
+  "modbass_slowsub": "synths-vintage/modular-construction-kit",
+  "modbass_vowel": "synths-vintage/modular-construction-kit",
+  "ocarina": "winds-orch/vcsl-winds-reeds",
+  "organ_drawbar": "keys/organs-freepats-local",
+  "organ_perc": "keys/organs-freepats-local",
+  "organ_rock": "keys/organs-freepats-local",
+  "osc_saw_analog": "synths-vintage/modular-construction-kit",
+  "osc_square_analog": "synths-vintage/modular-construction-kit",
+  "osc_square_sub": "synths-vintage/modular-construction-kit",
+  "osc_tri4_analog": "synths-vintage/modular-construction-kit",
+  "palmas_castanets": "drums-plus/latin-perc-local",
+  "piano_accurate": "keys/accurate-salamander-grand",
+  "piano_bright": "keys/bitklavier-grand-one-mic",
+  "piano_felt": "keys/osiris-felt-piano",
+  "piano_felt_sus": "keys/osiris-felt-piano",
+  "piano_prepared": "keys/prepared-scary-piano",
+  "piano_scary": "keys/prepared-scary-piano",
+  "piano_scary_dark": "keys/prepared-scary-piano",
+  "piccolo": "winds-orch/vsco2-brass-winds-timpani",
+  "piccolo_stac": "winds-orch/vsco2-brass-winds-timpani",
+  "recorder": "winds-orch/vcsl-winds-reeds",
+  "sax_alto": "winds-orch/saxes-tuba-karoryfer",
+  "sax_alto_dirty": "winds-orch/saxes-tuba-karoryfer",
+  "sax_baritone": "winds-orch/saxes-tuba-karoryfer",
+  "sax_baritone_staccato": "winds-orch/saxes-tuba-karoryfer",
+  "sax_tenor": "winds-orch/vcsl-winds-reeds",
+  "sax_tenor_staccato": "winds-orch/vcsl-winds-reeds",
+  "saxello": "winds-orch/vcsl-winds-reeds",
+  "sh2_acid": "synths-vintage/synth-sh2-jd800",
+  "sh2_bass": "synths-vintage/synth-sh2-jd800",
+  "sh2_lead": "synths-vintage/synth-sh2-jd800",
+  "sh2_pluck_bass": "synths-vintage/synth-sh2-jd800",
+  "sh2_sub": "synths-vintage/synth-sh2-jd800",
+  "siren_whistle": "winds-orch/vcsl-winds-reeds",
+  "texture_vinyl_hiss": "textures-space/lofi-textures",
+  "timpani": "winds-orch/vsco2-brass-winds-timpani",
+  "timpani_roll": "winds-orch/vsco2-brass-winds-timpani",
+  "trombone_fall": "winds-orch/vsco2-brass-winds-timpani",
+  "trumpet_muted": "winds-orch/vsco2-brass-winds-timpani",
+  "tuba": "winds-orch/saxes-tuba-karoryfer",
+  "tuba_staccato": "winds-orch/saxes-tuba-karoryfer",
+  "tuba_vsco": "winds-orch/vsco2-brass-winds-timpani",
+  "tubular_bells": "keys/vcsl-mallets",
+  "upright_arco": "band/karoryfer-soul-basses",
+  "upright_pizz_meat": "band/karoryfer-soul-basses",
+  "vibraphone": "keys/vcsl-mallets",
+  "vibraphone_bowed": "keys/vcsl-mallets",
+  "viola_solo": "winds-orch/tinysol-solo-strings",
+  "violas_pizz": "winds-orch/vsco2-strings-unused",
+  "violas_spic": "winds-orch/vsco2-strings-unused",
+  "violas_trem": "winds-orch/vsco2-strings-unused",
+  "vox_chop_choir_ah": "crate/vocal-chops-local-orks",
+  "vox_chop_choir_ee": "crate/vocal-chops-local-orks",
+  "vox_chop_choir_eh": "crate/vocal-chops-local-orks",
+  "vox_chop_choir_fx_kit": "crate/vocal-chops-local-orks",
+  "vox_chop_choir_oh": "crate/vocal-chops-local-orks",
+  "vox_chop_choir_oo": "crate/vocal-chops-local-orks",
+  "vox_ork_kit": "crate/vocal-chops-local-orks",
+  "wine_glass": "world/vcsl-bells-kalimba-balafon",
+  "xylophone": "keys/vcsl-mallets"
  }
 }

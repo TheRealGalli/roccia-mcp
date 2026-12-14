@@ -163,14 +163,22 @@ def list_genres() -> list[dict]:
 
 
 def get(genre: str) -> dict:
-    """Genre JSON by id or alias (case-insensitive). Unknown genre -> nearest by alias + a hint to use the research method."""
+    """Genre JSON by id or alias (case-insensitive). Unknown genre -> nearest by alias + a hint to use the research method.
+    Precedence: a template id beats a template name, which beats another template's alias ("boom-bap" is the boom-bap
+    template even if some other template lists "boom bap" as an alias)."""
     allg = _load_all()
     q = _norm(genre)
     names: dict[str, str] = {}
-    for gid, g in allg.items():
-        for n in [gid, g.get("name", ""), *g.get("aliases", [])]:
+    for gid, g in allg.items():                      # weakest first: later passes overwrite
+        for n in g.get("aliases", []):
             if _norm(n):
                 names[_norm(n)] = gid
+    for gid, g in allg.items():
+        if _norm(g.get("name", "")):
+            names[_norm(g["name"])] = gid
+    for gid in allg:
+        if _norm(gid):
+            names[_norm(gid)] = gid
     if q in names:
         return json.loads(json.dumps(allg[names[q]]))
     # containment ("hardtekk slowed" -> hardtekk, "west coast g funk" -> g-funk)

@@ -45,10 +45,10 @@ library of real instruments and delivered as MP3, stems and MIDI.
 
 <table align="center">
   <tr>
-    <td align="center"><h3>3,224</h3>free sounds</td>
-    <td align="center"><h3>61</h3>real instruments</td>
-    <td align="center"><h3>12</h3>genre guides</td>
-    <td align="center"><h3>32</h3>MCP tools</td>
+    <td align="center"><h3>4,147</h3>free sounds</td>
+    <td align="center"><h3>204</h3>real instruments</td>
+    <td align="center"><h3>24</h3>genre guides</td>
+    <td align="center"><h3>35</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
@@ -76,14 +76,27 @@ an engine and a sound library, so the AI works like a producer and every decisio
 - **A real method and reasoning.** A skill that teaches the AI how producers work: study the genre or a reference,
   cast the sounds, write the arrangement section by section, render, **measure**, fix, deliver. Genre guides with
   numeric targets (hardtekk, synthwave, phonk, drill, neurofunk, hardstyle, G-funk, epic trap, industrial rock,
-  orchestral hip-hop, cinematic ballad, film and game cues) and a quality checklist.
+  orchestral hip-hop, cinematic ballad, film and game cues, boom bap, lo-fi hip-hop, jungle/drum and bass, UK garage,
+  acid house, amapiano, afrobeats, reggaeton/dembow, baile funk, neo-soul, city pop, rock/pop-punk) and a quality
+  checklist.
 - **A big free sound library.** Real orchestra (strings, brass, woodwinds, timpani), pianos, Rhodes and electric pianos,
   guitars and basses, choirs and solo voices, world instruments and percussion, real 808 and 909 drum machines, acoustic
   and electronic drum kits, impulse responses of real spaces, field recordings and FX. A small starter set ships with
-  the code; the full pack downloads on first use.
-- **Real instruments, played well.** A multisample player (SFZ) with velocity layers, round robins, sections (one
-  cello becomes a section), sustain pedal, slides and vibrato curves.
-- **Synths and sound design.** Synth recipes through free plugins (Surge XT, Dexed, Odin2), plus built-in sound design:
+  the code; the full pack downloads on first use. Optional parts add more, each installed by name only when you want
+  it: `keys` (grand, felt and prepared pianos, organs, mallets), `band` (guitars, basses, guitar techniques),
+  `drums-plus` (brushes, jazz kit, latin percussion), `winds-orch` (saxes, tuba, extra strings and winds),
+  `synths-vintage` (Juno, Jupiter, SH-2, JD-800 and modular samples), `textures-space` (halls, plates, vinyl),
+  `world` (erhu, dizi, kalimba, balafon, bells) and `crate` (public-domain piano phrases and vocal chops to sample).
+- **Real instruments, played well.** A multisample player (SFZ) with velocity layers and crossfades, round robins,
+  release samples, mod-wheel dynamics (a 5th note value crossfades soft and loud layers), sections (one cello becomes
+  a section), sustain pedal, slides and vibrato curves. Microtuning per track (maqam scales, 24-TET or any Scala file).
+- **Sampling like an MPC.** Chop any break, loop or rendered bus into a playable slice kit (onsets or grid, with the
+  pattern that replays it), or turn any sound into a playable instrument; time-stretch and pitch-shift with the
+  length or the pitch kept, and paulstretch for huge ambient textures.
+- **Synths and sound design.** Built-in synth voices that need no plugin: a TB-303 acid line, an amapiano log drum,
+  PADsynth pads, a wavetable synth, tuned string and bell resonators (they can make any sound ring at a note),
+  physically modelled shakers, and modelled 808/909/hardtekk drum voices; a numpy OTT-style multiband compressor.
+  Synth recipes through free plugins (Surge XT, Dexed, Odin2), plus built-in sound design:
   risers, impacts, sub drops, drones, downlifters, tape stops, stutters, reverse swells, echo throws, granular textures,
   underwater and radio effects, synthetic and recorded reverbs. A drum factory layers, tunes and shapes kicks, snares
   and 808s into a coherent kit.
@@ -150,7 +163,8 @@ Your music is made on your computer.
 ## Free and open
 
 - **Code:** Apache 2.0.
-- **Sounds:** only freely redistributable sounds (CC0, public domain, CC BY with the credit recorded), every one
+- **Sounds:** only freely redistributable sounds (CC0, public domain, CC BY or CC BY-SA with the credit recorded; BY-SA
+  samples stay in their own folder), every one
   listed with its author and licence in [CREDITS.md](CREDITS.md). Sounds we made ourselves are CC0. What was left out
   and why: [docs/NOT-INCLUDED.md](docs/NOT-INCLUDED.md).
 - **The music you make is yours.** CC BY sounds only ask for a line in the credits, and the AI writes it for you.

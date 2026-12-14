@@ -1,0 +1,251 @@
+{
+ "id": "acid-house",
+ "name": "Acid house",
+ "aliases": [
+  "acid",
+  "acid house",
+  "chicago acid",
+  "acid techno house",
+  "303 house",
+  "acieed"
+ ],
+ "description": "Chicago-born house (1987-) built on a TB-303 bassline: a 16-step, mostly 16th-note riff with accents and slides, played for minutes while the cutoff, resonance and envelope knobs are ridden by hand. Under it a dry 909 groove: four-on-the-floor kick, clap on 2 and 4, open hat on every offbeat, swung 16th closed hats. Harmony is minimal (one or two chords, often just the riff's root), with string-machine or pad chords in the breaks. The tension curve comes from the filter, not from new notes: the same riff goes from muffled to screaming over 32-64 bars.",
+ "bpm": [
+  118,
+  130
+ ],
+ "typical_bpm": 124,
+ "keys": [
+  "A minor",
+  "E minor",
+  "G minor",
+  "F minor",
+  "D minor"
+ ],
+ "scale_notes": "the riff lives on the root, its octave, the minor 3rd, 4th, 5th and flat 7th (minor pentatonic + the b2 or b5 as a passing tension); chords, when present, are i-bVII or i-iv minor 7ths/9ths, often a single sustained minor chord",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 16,
+   "notes": "DJ-friendly: bars 1-8 909 kick + closed hats only; bars 9-16 clap and offbeat open hat enter, the acid riff fades in almost closed (cutoff ~250 Hz, env_mod low), ride on bar 13"
+  },
+  {
+   "name": "groove",
+   "bars": 16,
+   "notes": "full drums, acid riff A with the cutoff rising slowly over 16 bars (300 -> 700 Hz), sub under it; one-bar clap fill on bar 16; no chords yet"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "the acid section: riff A wide open, resonance 0.85-0.92, env_mod and decay ridden every 4 bars, accents doing the groove; juno_strings top notes or a jd_techno stab on bar 1 of each 4; crash on bar 1"
+  },
+  {
+   "name": "break",
+   "bars": 8,
+   "notes": "kick and sub out; jupiter_pad (or jupiter_strings) minor chord, the riff alone with long delay and reverb, cutoff swept down then up; hats filtered; last 2 bars clap/snare roll in 8ths then 16ths"
+  },
+  {
+   "name": "build",
+   "bars": 8,
+   "notes": "kick back on 4/4 without the clap, riff B (more slides, octave jumps) with the cutoff climbing from closed to open, resonance up to 0.95, white-noise riser; last beat empty"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "the peak: riff B screaming (screamer preset or drive 2-3), pad chords held, extra percussion (cowbell-like rim, shaker), OTT depth up on the music bus; bars 13-16 the riff detunes or drops an octave"
+  },
+  {
+   "name": "outro",
+   "bars": 16,
+   "notes": "DJ-friendly: the cutoff closes over 8 bars, pad and riff leave, drums alone for the last 8 (mixable)"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "kick + clap + the last acid note with a delay tail; nothing after"
+  }
+ ],
+ "sounds": {
+  "kick": "909 kick (drum voice preset 909_kick) tuned near the riff root (A1 = 55 Hz, G1 = 49 Hz), ~300-400 ms, punchy click, slightly saturated; four on the floor, never boomy",
+  "snare": "909-style clap on 2 and 4 (sampled clap from the free pack) layered with a short snare_analog voice at -6 dB; short room/plate (ir_plate_a, wet 0.1-0.15)",
+  "hats": "909-style hats: drum voice presets hat_closed (swung 16ths, velocity pattern) and hat_open on every offbeat 8th, choked by the next closed hit; hihat_phat or cabasa as an organic top layer at low level; ride from the free pack in drops",
+  "bass": "the 303 riff IS the bass: synth voice synth/voices/acid303.py, riff on the A1-A2 octave; under it an optional clean sub (sh2_sub or modbass_slowsub, or the acid303 dark_sub preset) only on the root, -8 to -10 dB, mono below 150 Hz",
+  "main_sound": "the acid line: acid303 voice, preset classic or squelch for the riff, rubber_square for a rounder square version, screamer for the peak; automation of cutoff / resonance / env_mod over the sections and a different decay_ms per section (the knob-riding is the hook); drive 1.5-3 for a distorted 'acid through a pedal' version; sh2_acid (sampled SH-2 resonant saw) as a doubling or a backup when a sample-based line is wanted",
+  "harmony": "sparse: juno_strings top-note lines (C4-C7) or jupiter_strings for string-machine chords, jupiter_pad / jupiter_pad_unison for break chords, jd_techno or organ_perc short stabs on the offbeats, piano_bright house-piano chords as an optional variant; one or two chords only",
+  "fx": "tempo-synced dotted-8th delay on the 303 (feedback 0.3-0.45, filtered), short plate on clap, white-noise risers and downlifters, crash on drop entries, a vocal shout or vox_chop_choir_fx_kit stab as the 'acieed' call; texture_vinyl_hiss (CC0) very low for a dusty 1988 version",
+  "vocals": "mostly instrumental; short chant or spoken hooks, or a diva line over the break; keep the riff out of 1-3 kHz under a voice (cutoff lower)"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "kick_fill": "x...x...x...x.xx",
+  "clap": "....x.......x...",
+  "clap_roll": "....x...x.x.xxxx",
+  "hat_closed": "gog.gog.gog.gog.",
+  "hat_open": "..o...o...o...o.",
+  "hat_16ths": "xgogxgogxgogxgog",
+  "ride": "o.o.o.o.o.o.o.o.",
+  "shaker": "gogogogogogogogo",
+  "rim_cowbell": "...o..o....o..o.",
+  "snare_roll_break_end": [
+   "o...o...o...o...",
+   "o.o.o.o.oooooooo"
+  ],
+  "acid_rhythm_a": "x.ox.oo.x.ox.o.o",
+  "acid_rhythm_b": "xoox.oxoo.xox.oo"
+ },
+ "free_sounds": [
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "query": "909 clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "kick_click",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "909 house kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "ride",
+   "search": {
+    "category": "drums",
+    "role": "cymbal",
+    "query": "ride",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "crash",
+   "search": {
+    "category": "drums",
+    "role": "cymbal",
+    "query": "crash",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "riser",
+   "search": {
+    "category": "fx",
+    "role": "transition",
+    "query": "noise riser",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "plate",
+   "search": {
+    "category": "ir",
+    "query": "plate",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.5
+   },
+   "bass": {
+    "mono_below": 150,
+    "saturate": 1.2
+   },
+   "music": {
+    "hp": 150,
+    "mono_below": 150,
+    "ott": 0.3,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.18,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 60,
+    "mono_below": 120,
+    "ott": 0.25,
+    "reverb": {
+     "room": 0.55,
+     "wet": 0.12,
+     "hp": 400
+    }
+   },
+   "fx": {
+    "hp": 100
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 110
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "main"
+    ],
+    "db": -2.5,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -5.5,
+   -7,
+   -9.5,
+   -9.5,
+   -8,
+   -12
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   15,
+   25
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "the 303 squelch gets darker and rubberier, which suits it; add delay feedback, keep the kick dry. Below 0.85 the four-on-the-floor drags: rebuild the hats in 16ths at the new tempo."
+ },
+ "avoid": [
+  "a static acid riff with fixed knobs: ride cutoff, resonance, env_mod and decay over every section",
+  "every step accented or every step slid: 3-5 accents and 2-4 slides per 16 steps",
+  "a riff on 16 different notes: 3-5 pitches plus octave jumps, repetition is the hypnosis",
+  "a separate bassline fighting the 303 in 45-200 Hz: the riff is the bass, add only a quiet root sub",
+  "big supersaw trance stacks and long hall reverbs in the drops: dry, raw 909 + 303",
+  "straight robotic hats: swing the 16ths ~54-58% and vary velocity",
+  "the squelch at full resonance for the whole track: save screamer/drive for the peak"
+ ]
+}

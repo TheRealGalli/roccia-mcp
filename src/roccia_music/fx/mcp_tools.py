@@ -19,7 +19,12 @@ def register(server) -> None:
         stretch(one of: ratio = new/old length | to_bpm (+ from_bpm, default the bpm argument) | to_length_s; quality
         auto/signalsmith/pedalboard/numpy/wsola/pv, transients) = length changes, pitch stays,
         pitch_shift(semitones, keep_formants, quality) = pitch changes, length stays,
-        paulstretch(factor 2..1000, window_s) = extreme ambient stretch. See resource roccia://docs/fx."""
+        paulstretch(factor 2..1000, window_s) = extreme ambient stretch,
+        multiband(preset ott | gentle | bass_glue | upward_only | squash_pad, depth 0..1, upward, downward, time,
+        in_gain_db, out_gain_db, xover [low_hz, high_hz], bands {"low": {...}}) = OTT-style 3-band upward+downward
+        compression in pure numpy (no plug-in): "ott" depth 0.3-0.6 on a beat or 1.0 on a pad/vocal chop for the
+        huge, bright sound; "gentle" = bus glue; "bass_glue" = 808/bass that reads on small speakers.
+        See resource roccia://docs/fx."""
         return tool_result(api.fx_apply, input_path, effect, out_path, params=params, bpm=bpm)
 
     @server.tool()

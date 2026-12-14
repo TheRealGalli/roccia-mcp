@@ -24,6 +24,10 @@ the sound. Bus effects (reverb, saturation, width, OTT...) live in the arrangeme
 | `bitcrush` | sample-rate and bit reduction | digital grit, transmissions (sparingly) |
 | `widen` | stereo width above a frequency | pads, FX (never the lows) |
 | `mono_below` | lows to mono | anything with stereo lows |
+| `stretch` | changes the length, keeps the pitch (`ratio`, `to_bpm` + `from_bpm`, or `to_length_s`) | fit a loop, a chop or a phrase to the project tempo |
+| `pitch_shift` | changes the pitch, keeps the length (`semitones`, `keep_formants` for voices) | put a sample in key without changing its groove |
+| `paulstretch` | extreme stretch (`factor` 2..1000) into a smooth wash | ambient beds, intros, a drone made from one chord |
+| `multiband` | OTT-style 3-band upward + downward compression, pure numpy (`preset` ott, gentle, bass_glue, upward_only, squash_pad; `depth`) | the huge, bright "OTT" sound without the plug-in: depth 0.3-0.6 on a beat, 1.0 on a pad or chop; `bass_glue` on an 808 |
 
 ## 2. Generators (`sound_design`)
 
@@ -97,7 +101,12 @@ sound ref (`pack:...`, `user:...`, e.g. a free recorded IR from the pack).
 | `downlifter` (sound_design) | `source` (the falling hit is built from it), `note` (where the fall lands) |
 | `impact` (sound_design) | `note` [G1] for the sub; `source`: the transient layer; `params.sub=false` high-passes at 140 Hz when the kick/808 owns the lows |
 
-**Drums (`drum_make`).** Besides `tune`, `gate_s`, `drive`, `crest_db`: `fx` = list applied before shaping, e.g.
+**Drums (`drum_make`).** A layer source may be a modelled drum voice: `{"voice": "hardtekk_kick", "note": "G#1"}`
+(presets `808_boom`, `hardtekk_kick`, `909_kick`, `snare_analog`, `snare_synth_crack`, `hat_closed`, `hat_open`,
+`tom_low`, `zap`), a model with 0..1 knobs (`{"voice": "kick", "model": "synthetic", "fm_amount": 0.8, "drive":
+0.5}`, also `snare`, `hat`, `fm_drum`), or one physically modelled shake (`{"voice": "phisem", "kind":
+"tambourine"}`). Use them as the click or body layer next to real samples, or alone when nothing sampled fits.
+Besides `tune`, `gate_s`, `drive`, `crest_db`: `fx` = list applied before shaping, e.g.
 `[{"gated_reverb": {"rt60_s": 2, "hold_s": 0.24}}, {"room": {"rt60_s": 0.5}}, {"tape": {"drive": 0.55}},
 {"pb": "Compressor", "args": {...}}]`; `transient_db` [0] boosts (+) or softens (-) the attack; `tail_db` [-60] trims
 the tail where it falls that far below the peak (use -40..-50 for tight hardtekk/hardstyle kicks).

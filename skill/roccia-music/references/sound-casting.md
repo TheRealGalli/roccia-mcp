@@ -10,9 +10,14 @@ sound per role and a two-line reason.
    hitting, 90s record"), and what it must NOT be ("gated 80s snare", "cheap toy").
 2. **Gather 5-15 candidates** from several routes:
    - pack and user sounds: `sounds_search(role=..., category=..., genre=..., near_note=..., licence="free")`;
-   - real instruments: `instruments_list(...)`, then `instrument_render(...)` on a short phrase;
-   - synths: `synth_recipes(role=..., genre=...)`, then `synth_render(...)`;
-   - built sounds: `drum_make(...)` (layers, tune, gate, drive, crest), `sound_design(...)`, `fx_apply(...)`.
+   - real instruments: `instruments_list(...)`, then `instrument_render(...)` on a short phrase (an instrument of an
+     optional part that is not installed carries `install`, e.g. `sounds_install("keys")`: ask the user first);
+   - synths: `synth_recipes(role=..., genre=...)`, then `synth_render(...)`; the built-in voices of
+     `synth_voice(...)` need no plugin (acid303, logdrum, padsynth, wavetable, resonator, phisem);
+   - built sounds: `drum_make(...)` (layers, tune, gate, drive, crest; `{"voice": "hardtekk_kick"}` layers are
+     modelled drum voices), `sound_design(...)`, `fx_apply(...)`;
+   - sampled from material: `sample_chop(...)` (a break or loop into a slice kit), `sample_resample(...)` (any sound
+     into a playable instrument).
 3. **Measure** each with `sound_analyze(...)`: pitch and tuning (cents), envelope (attack, t20, t60), crest, bands,
    width, loudness. Drop anything out of the numeric ranges below or out of tune by more than ~20 cents (or retune it).
 4. **Listen with CLAP**: `sound_listen(files, describe=[positive, negative1, negative2], references=[...])`.

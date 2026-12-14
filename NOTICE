@@ -14,3 +14,20 @@ Copyright (c) Geraint Luff / Signalsmith Audio, MIT licence.
 fx/stretch.py: own implementations of the Paulstretch algorithm by Paul Nasca (public domain), of WSOLA (Verhelst &
 Roelands 1993) and of a phase-locked phase vocoder. The SFZ sampler follows the SFZ format specification
 (sfzformat.com, CC0); no third-party code is included.
+
+Ported code (MIT-licensed originals; the full copyright and permission notice of each is kept in the header of the
+file that contains the port):
+- drums/voices.py: numpy port of the DaisySP drum modules, Copyright (c) 2020 Electrosmith, Corp., MIT licence, which
+  port the Plaits drum models and the Peaks FM drum (and the stmlib filters they use), Copyright 2013-2016
+  Emilie Gillet, MIT licence.
+- synth/voices/acid303.py: numpy port of the Open303 voice, Copyright (c) 2009 Robin Schmidt (www.rs-met.com),
+  MIT licence (https://github.com/RobinSchmidt/Open303).
+- synth/voices/phisem.py: numpy port of the PhISEM shakers of The Synthesis ToolKit in C++ (STK), Copyright (c)
+  1995-2023 Perry R. Cook and Gary P. Scavone, MIT-style licence (https://github.com/thestk/stk).
+- synth/voices/wavetable.py: wavetable recipes ported from plaits/resources/wavetables.py
+  (https://github.com/pichenettes/eurorack), Copyright 2016 Emilie Gillet, MIT licence.
+- synth/voices/resonator.py: own implementation of Karplus-Strong (Karplus & Strong 1983) and of a modal bank whose
+  control structure follows the Rings resonator (https://github.com/pichenettes/eurorack), Copyright 2015
+  Emilie Gillet, MIT licence; no code, table or constant is copied, the notice is kept as a design reference.
+- synth/voices/padsynth.py: own implementation of the PADsynth algorithm as published by Paul Nasca (public domain
+  description); no ZynAddSubFX code. synth/voices/logdrum.py and fx/multiband.py: our own code, no external code.

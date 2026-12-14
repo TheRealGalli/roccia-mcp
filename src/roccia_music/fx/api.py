@@ -14,7 +14,7 @@ from . import stretch as _st
 
 PROCESSORS = ["tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular", "convolution_reverb",
               "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen", "mono_below",
-              "stretch", "pitch_shift", "paulstretch"]
+              "stretch", "pitch_shift", "paulstretch", "multiband"]
 GENERATORS = ["riser", "downlifter", "impact", "sub_drop", "drone"]
 
 
@@ -79,12 +79,26 @@ def _paulstretch(x, factor: float = 8.0, window_s: float = 0.25, seed: int = 1):
     return _st.paulstretch(x, float(factor), window_s=float(window_s), seed=int(seed))
 
 
+def _multiband(x, preset: str = "ott", depth: float | None = None, upward: float | None = None,
+               downward: float | None = None, time: float | None = None, in_gain_db: float | None = None,
+               out_gain_db: float | None = None, xover: list | None = None, bands: dict | None = None,
+               ceiling_db: float = -0.3, limit: bool = True, auto_gain: bool = True):
+    """OTT-style 3-band upward + downward compressor in pure numpy (fx/multiband.py); presets ott, gentle,
+    bass_glue, upward_only, squash_pad."""
+    from . import multiband
+    if preset not in multiband.PRESETS:
+        raise RocciaError(f"unknown multiband preset {preset!r}", hint=f"presets: {sorted(multiband.PRESETS)}")
+    return multiband.ott(x, preset, depth=depth, upward=upward, downward=downward, time=time, in_gain_db=in_gain_db,
+                         out_gain_db=out_gain_db, xover=None if xover is None else tuple(xover), bands=bands,
+                         ceiling_db=ceiling_db, limit=limit, auto_gain=auto_gain)
+
+
 _PROC = {
     "tape_stop": time.tape_stop, "stutter": time.stutter, "reverse": time.reverse, "reverse_swell": time.reverse_swell,
     "echo_throw": time.echo_throw, "granular": time.granular, "convolution_reverb": space.convolution_reverb,
     "gated_reverb": space.gated_reverb, "underwater": space.underwater, "radio": design.radio, "tune_to": _tune_to,
     "saturate": _saturate, "filter_sweep": _filter_sweep, "bitcrush": _bitcrush, "widen": _widen, "mono_below": _mono_below,
-    "stretch": _stretch, "pitch_shift": _pitch_shift, "paulstretch": _paulstretch,
+    "stretch": _stretch, "pitch_shift": _pitch_shift, "paulstretch": _paulstretch, "multiband": _multiband,
 }
 
 

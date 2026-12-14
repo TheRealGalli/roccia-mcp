@@ -114,7 +114,15 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 
 ## 6. Freedom of choice
 
-- Users who want to build every sound from scratch can: synth recipes, `drum_make(...)`, `sound_design(...)`.
+- Users who want to build every sound from scratch can: synth recipes, the built-in voices of `synth_voice(...)`
+  (303 acid line, log drum, PADsynth pads, wavetable, resonators, shakers), `drum_make(...)` with modelled drum
+  voices (`{"voice": "909_kick"}` layers), `sound_design(...)`.
+- Crate digging: `sample_chop(...)` slices a break, a loop or a rendered bus into a kit plus the pattern that replays
+  it; `sample_resample(...)` turns any sound into a playable instrument; `fx_apply(...)` with `stretch` or
+  `pitch_shift` fits it to the tempo and key. Only free or user-owned material (section 8).
+- Notes to real instruments may carry a 5th value, the mod-wheel dynamics 0..1 that crossfades soft and loud layers
+  (winds, brass, strings); an arrangement may set `"tuning"` (maqam such as `rast`, `24-tet`, a .scl file) and
+  `"tuning_root"`, globally or per track.
 - Users with their own samples register them with `user_samples_add(...)`, declaring the licence. You use them
   like pack sounds; `licence_audit(...)` warns before export if something cannot be released.
 - Users who want only a part (a drum kit, a riser, a stinger, an ambience, a MIDI file) get only that.
@@ -123,7 +131,10 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 ## 7. Installing things (always ask first)
 
 - **Sound pack**: the starter set works offline; the full free pack is a download (`sounds_install(...)`). Tell the
-  user the size and ask.
+  user the size and ask. Optional parts are installed by name, one or several at once (`"keys"`, `"keys,band"`,
+  `"all"`): keys, band, drums-plus, winds-orch, synths-vintage, textures-space, world, crate. `sounds_status()` with
+  `check_updates=true` lists them with sizes; `instruments_list(...)` shows which part holds a missing instrument
+  (its `install` field). Ask before each download.
 - **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): `plugins_install(...)` returns a
   plan with official pages and sizes; only after the user's yes call it again with `user_confirmed=true`. The user
   clicks through the official installers. Everything works without plugins using built-in effects; some synth
@@ -153,8 +164,9 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 | User samples, licences | `user_samples_add(...)`, `licence_audit(...)` |
 | Study a reference | `reference_analyze(...)`, `measure_compare(...)` |
 | Real instruments | `instruments_list(...)`, `instrument_render(...)` |
-| Synths | `synth_recipes(...)`, `synth_render(...)`, `synth_recipe_save(...)` |
-| Sound design, effects | `sound_design(...)`, `fx_apply(...)` |
+| Sampling (chops, resampling) | `sample_chop(...)`, `sample_resample(...)` |
+| Synths | `synth_voice(...)` (built-in, no plugins), `synth_recipes(...)`, `synth_render(...)`, `synth_recipe_save(...)` |
+| Sound design, effects | `sound_design(...)`, `fx_apply(...)` (also stretch, pitch_shift, paulstretch, multiband) |
 | Drums | `drum_make(...)`, `drum_kit_build(...)` |
 | Arrange, render | `project_new(...)`, `arrangement_validate(...)`, `render(...)` |
 | Measure | `measure_mix(...)`, `measure_compare(...)` |

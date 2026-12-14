@@ -6,10 +6,14 @@ from . import api
 
 def register(server) -> None:
     @server.tool()
-    def instruments_list(family: str | None = None) -> dict:
-        """List the real sampled instruments (piano, strings, brass, Rhodes, guitar, choir, percussion...) with range,
-        character notes, licence/credit and whether they are installed. family: keys|strings|brass|guitar|choir|perc|..."""
-        return tool_result(lambda: {"instruments": api.list_instruments(family)})
+    def instruments_list(family: str | None = None, pack: str | None = None, installed_only: bool = False) -> dict:
+        """List the real sampled instruments (piano, strings, brass, Rhodes, guitar, choir, percussion, vintage synths,
+        world...) with range, character notes, licence/credit, the pack that holds them and whether they are installed.
+        family: keys|strings|brass|woodwind|guitar|bass|choir|synth|percussion|drums|world|...
+        pack: "core" or an optional part ("keys", "band", "drums-plus", "winds-orch", "synths-vintage",
+        "textures-space", "world", "crate"). A missing one carries "install": e.g. "sounds_install('keys')" (ask the
+        user first: it downloads that part). installed_only=true lists only what plays right now."""
+        return tool_result(lambda: {"instruments": api.list_instruments(family, pack, installed_only)})
 
     @server.tool()
     def instrument_render(instrument: str, notes: list[list[float]], out_path: str, bpm: float | None = None,

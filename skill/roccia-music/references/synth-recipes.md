@@ -27,6 +27,23 @@ A recipe's `fx` is a list applied in order after the synth layers:
   `bottle-hall`, `church`, `gated-80s`), a dict `{"kind": ..., "rt60_s": ..., "darkness_hz": ...}`, a file path or a
   sound ref (`pack:...`, `user:...`). The tail stays inside the note tails (`tail_s` of the render).
 
+## 1c. Built-in voices (`synth_voice`, no plugins)
+
+`synth_voice(voice, out_path, notes, bpm, preset=..., params={...})` renders a part with a pure-numpy voice that
+works on every machine (output CC0). Notes are `[start, midi or "A1", duration, velocity]` in beats (or seconds with
+`time_unit="seconds"`); `loop_bars` gives an exact seamless loop. `synth_recipes()` lists every voice and preset.
+
+| voice | what | presets | extra |
+|---|---|---|---|
+| `acid303` | TB-303 acid line (port of Open303) | classic, squelch, rubber_square, hardtekk, dark_sub, screamer | 5th note value = accent, 6th = slide; `params.automation` turns cutoff / resonance / env_mod over beats |
+| `logdrum` | amapiano log drum, pitched woody hit with a "pew" drop | classic, tube, deep, knock, slide | 5th value = slide; `wet` = band-pass tube |
+| `padsynth` | lush, perfectly looping ensemble pads | choir_ah, strings, glass, warm_saw, hollow, air | `attack_s`, `release_s`, `bw_cents` |
+| `wavetable` | wavetable synth | formant_vox, sync_lead, pwm_pad, organ_bank, harmonic_pluck, digital_grit | `position`, `unison`, `adsr`, `table` (.wt file) |
+| `resonator` | Karplus string and modal bank | pluck, dark_string, tuned_chop, bell, marimba, plate_gong | `params.excite` = any sound or file: it rings at the note (a snare or a vocal chop made tonal) |
+| `phisem` | shakers, every hit different | trap_shaker, tamb_backbeat, sleigh_run, cabasa_hiss, guiro_scrape, rain_drops | notes give hit times and velocities; or `params.kind` + `hits` |
+
+They are honest synthesis, not samples: check each with `sound_listen(...)` against the genre like any other synth.
+
 ## 2. Lessons that cost us time
 
 - **Check every synth against "cheap 80s"** with `sound_listen(...)` before using it. Several first versions failed:

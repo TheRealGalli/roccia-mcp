@@ -35,3 +35,152 @@ def synth_render(recipe: str, notes: list, out_path: str, bpm: float | None = No
                          sources, notes=ns, bpm=bpm, recipe=recipes.validate(r), plugins=info["plugins"])
     out.update({"plugins": info["plugins"], "warnings": info["warnings"]})
     return out
+
+
+# ------------------------------------------------------------------ numpy voices (no plugins)
+VOICES = ("acid303", "logdrum", "padsynth", "wavetable", "resonator", "phisem")
+
+
+def _voice_mod(voice: str):
+    """Lazy import (keeps server start fast)."""
+    import importlib
+    if voice not in VOICES:
+        raise RocciaError(f"unknown voice {voice!r}", hint=f"voices: {list(VOICES)} (synth_recipes lists their presets)")
+    return importlib.import_module(f".voices.{voice}", __package__)
+
+
+def list_voices() -> dict:
+    """{voice: {"about", "presets": {name: short note}}} for the numpy voices."""
+    about = {
+        "acid303": "TB-303 style acid bass/lead (ladder filter, accent, slide); port of Open303 (MIT)",
+        "logdrum": "amapiano log drum: pitched woody bass-drum with a 'pew' drop and slides (our own design)",
+        "padsynth": "PADsynth pads: lush, seamlessly looping ensemble pads (choir, strings, glass, warm saw, air)",
+        "wavetable": "wavetable synth (formant vox, hard sync lead, PWM pad, drawbar organ, pluck, digital grit)",
+        "resonator": "tuned resonators: Karplus-Strong string and modal bank (bell, marimba, gong); can make any "
+                     "sound (params.excite = a file or sound ref) ring at a note",
+        "phisem": "PhISEM shakers (STK port): maraca, cabasa, sekere, tambourine, sleighbells, bamboo, guiro, water; "
+                  "every hit different",
+    }
+    out = {}
+    for v in VOICES:
+        m = _voice_mod(v)
+        pres = m.PRESETS
+        notes = {}
+        for k, p in pres.items():
+            d = (p.get("notes") or p.get("about")) if isinstance(p, dict) else None
+            if not d and isinstance(p, dict):
+                d = ", ".join(f"{a}={b}" for a, b in p.items() if isinstance(b, (int, float, str)))
+            notes[k] = str(d or "default settings")[:160]
+        entry = {"about": about[v], "presets": notes}
+        if v == "phisem":
+            entry["kinds"] = m.kinds()
+        out[v] = entry
+    return out
+
+
+def _voice_notes(notes, time_unit: str, bpm: float | None) -> tuple[list[list], float, float]:
+    """-> (notes as [[start, midi, dur, vel, *extra]] in the voice's own units, bpm_for_voice, seconds per unit)."""
+    if time_unit not in ("beats", "seconds"):
+        raise RocciaError(f"time_unit must be 'beats' or 'seconds', not {time_unit!r}")
+    if time_unit == "beats" and not bpm:
+        raise RocciaError("time_unit='beats' needs bpm", hint="pass bpm or use time_unit='seconds'")
+    from ..core.notes import note_to_midi
+    out = []
+    for n in notes or []:
+        if not isinstance(n, (list, tuple)) or len(n) < 3:
+            raise RocciaError(f"bad note {n!r}", hint="each note is [start, midi or 'A1', duration, velocity 0..1, ...]")
+        vel = float(n[3]) if len(n) > 3 and n[3] is not None else 0.8
+        vel = vel / 127.0 if vel > 1.0 else vel
+        out.append([float(n[0]), float(note_to_midi(n[1])), float(n[2]), max(0.0, min(1.0, vel)), *n[4:]])
+    vbpm = float(bpm) if time_unit == "beats" else 60.0     # beats at 60 bpm = seconds
+    return out, vbpm, 60.0 / vbpm
+
+
+def _render_voice(voice: str, ns: list, vbpm: float, spu: float, preset, params: dict, seed: int,
+                  tail_s: float | None, length_units: float | None):
+    m = _voice_mod(voice)
+    p = dict(params)
+    sec = [(n[0] * spu, n[1], n[2] * spu, n[3]) for n in ns]
+    if voice == "acid303":
+        steps = [(n[1], n[0], n[2], bool(n[4]) if len(n) > 4 else n[3] >= 0.8, bool(n[5]) if len(n) > 5 else False)
+                 for n in ns]
+        kw = {"tail_s": 0.3 if tail_s is None else tail_s, "length_beats": length_units}
+        return m.render(steps, vbpm, preset if preset is not None else "classic", seed=seed, **kw, **p)
+    if voice == "logdrum":
+        steps = [(n[1], n[0], n[2], n[3], bool(n[4]) if len(n) > 4 else False) for n in ns]
+        return m.logdrum(steps, vbpm, preset=preset if preset is not None else "classic", seed=seed, tail_s=tail_s,
+                         length_beats=length_units, **p)
+    if voice == "phisem":
+        hits = [(n[0], n[3]) for n in ns] if ns else int(p.pop("hits", 16))
+        if length_units is not None:
+            p.setdefault("length_s", length_units * spu)
+        if tail_s is not None:
+            p.setdefault("tail_s", tail_s)
+        if preset is None and "kind" in p:
+            return m.shaker(p.pop("kind"), hits, bpm=vbpm, seed=seed, **p)
+        return m.render(hits, vbpm, preset if preset is not None else "trap_shaker", seed=seed, **p)
+    if not ns:
+        raise RocciaError(f"{voice} needs notes", hint="notes: [[start, midi or 'C4', duration, velocity], ...]")
+    if voice == "padsynth":
+        return m.render_notes(sec, preset or "strings", seed=seed, tail_s=tail_s, **p)
+    if voice == "wavetable":
+        return m.render(sec, preset or "formant_vox", seed=seed, tail_s=tail_s, **p)
+    # resonator: one rendered note per entry, placed in time
+    excite = p.pop("excite", None)
+    if isinstance(excite, str):
+        excite = _io.load_sound(excite)[0]
+    hits = []
+    for t, midi, _d, v in sec:
+        x = m.render(preset or "pluck", midi, excite=excite, seed=seed, **p)
+        hits.append((int(round(t * SR)), x * v))
+    end = max(o + x.shape[1] for o, x in hits)
+    if tail_s is not None:
+        end = min(end, int(round((max(t + d for t, _, d, _ in sec) + tail_s) * SR)))
+    y = np.zeros((2, end))
+    for o, x in hits:
+        k = min(x.shape[1], end - o)
+        if k > 0:
+            y[:, o:o + k] += x[:, :k]
+    return y
+
+
+def synth_voice(voice: str, out_path: str, notes: list | None = None, bpm: float | None = None,
+                time_unit: str = "beats", preset: str | None = None, params: dict | None = None, seed: int = 0,
+                tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True) -> dict:
+    """Render notes with a numpy voice (no plugins) to a WAV part + manifest. Returns {"path", "manifest",
+    "duration_s", "peak_db", "voice", "preset"}. See mcp_tools.synth_voice for the note conventions."""
+    if voice in ("list", "", None):
+        raise RocciaError("pick a voice", hint=f"voices: {list(VOICES)}; synth_recipes lists their presets")
+    if loop_bars and not bpm:
+        raise RocciaError("loop_bars needs bpm")
+    ns, vbpm, spu = _voice_notes(notes, time_unit, bpm)
+    length_units = None
+    if loop_bars:
+        length_units = loop_bars * 4 * (bpm / vbpm)      # in the voice's units (beats, or seconds at 60)
+    with heavy_job(f"synth_voice:{voice}"):
+        try:
+            x = _render_voice(voice, ns, vbpm, spu, preset, dict(params or {}), int(seed), tail_s, length_units)
+        except TypeError as e:
+            raise RocciaError(f"bad parameter for {voice}: {e}",
+                              hint="synth_recipes lists each voice's presets; see the voice docs for its params") from e
+        x = np.asarray(x, dtype=np.float64)
+        if loop_bars:
+            n = int(round(loop_bars * 4 * 60.0 / bpm * SR))
+            x = fold_loop(x, 0, n)
+        pk = float(np.max(np.abs(x))) if x.size else 0.0
+        if normalize and pk > 0:
+            x = x * (10 ** (-1 / 20) / pk)
+        elif pk > 1.0:
+            x = x / pk
+    src = dict(_io.OURS)
+    if voice in ("acid303", "phisem", "wavetable"):
+        src["note"] = {"acid303": "numpy port of Open303 (MIT, Robin Schmidt)",
+                       "phisem": "numpy port of STK Shakers (MIT-style, Perry R. Cook and Gary P. Scavone)",
+                       "wavetable": "recipes partly ported from Plaits wavetables (MIT, Emilie Gillet)"}[voice] + \
+            "; the audio is our output, CC0"
+    out = _io.write_part(x, out_path, "synth_voice", {"voice": voice, "preset": preset, "params": params or {},
+                                                      "bpm": bpm, "time_unit": time_unit, "seed": seed,
+                                                      "tail_s": tail_s, "loop_bars": loop_bars},
+                         [src], notes=_io.to_notes([n[:4] for n in ns], time_unit, bpm) if ns else None, bpm=bpm)
+    out.update({"voice": voice, "preset": preset})
+    return out

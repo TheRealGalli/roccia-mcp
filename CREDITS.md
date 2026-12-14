@@ -138,6 +138,133 @@ CC0 / public domain (no credit required, gladly given):
 - VSCO 2 CE by Versilian Studios (CC0), CC0-1.0, https://github.com/sgossner/VSCO-2-CE (114 entries)
 - Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0), CC0-1.0, https://github.com/sgossner/VSCO-2-CE (13 entries)
 
+<!-- pack-v2-parts:begin -->
+### Sound pack v2 parts (optional downloads: `sounds_install("<part>")`)
+
+#### Part `band` (249 entries, 0.6 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- Guitar-TECHS dataset by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey, Iran R. Roman (CC BY 4.0), https://zenodo.org/records/14963133; GuitarSet, Xi et al. 2018, NYU MARL (CC BY 4.0), https://zenodo.org/records/3371780 (81 entries)
+
+Per-sound credit lines (these sounds carry their own line in the index; credit them as written):
+
+- Guitar-TECHS dataset by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey, Iran R. Roman (ICASSP 2025), CC BY 4.0, https://zenodo.org/records/14963133 (CC-BY-4.0; 3 entries)
+- Guitar-TECHS dataset, Pedroza et al., ICASSP 2025 (CC BY 4.0) (CC-BY-4.0; 42 entries)
+- GuitarSet, Xi, Bittner, Pauwels, Ye & Bello, ISMIR 2018, NYU MARL (CC BY 4.0) (CC-BY-4.0; 36 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- FreePats project, CC0; ganjo by itsclipping, CC0, CC0-1.0, https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html (2 entries)
+- Black And Blue Basses by Karoryfer Samples, CC0, CC0-1.0, https://github.com/sfzinstruments/karoryfer.black-and-blue-basses (2 entries)
+- Black And Green Guitars and Shinyguitar by Karoryfer Samples, CC0, CC0-1.0, https://github.com/sfzinstruments/karoryfer.black-and-green-guitars (15 entries)
+- Swagbass, Meatbass, Fashionbass by Karoryfer Samples, CC0, CC0-1.0, https://github.com/sfzinstruments/karoryfer.swagbass (149 entries)
+
+#### Part `crate` (178 entries, 0.07 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok (101 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- Chopin recordings by Musopen (Set Chopin Free), CC0, CC0-1.0, https://archive.org/details/musopen-chopin (17 entries)
+- Open Goldberg Variations, performed by Kimiko Ishizaka, CC0, CC0-1.0, https://archive.org/details/OpenGoldbergVariations (19 entries)
+- 272 Merry Orks by Karoryfer Samples, CC0, CC0-1.0, https://github.com/thepok/epic-choir (41 entries)
+
+#### Part `drums-plus` (10 entries, 0.3 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- AVL Drumkits Blonde Bop by Glen MacArthur, CC BY-SA 3.0; AVL Drumkits Blonde Bop Hot Rods by Glen MacArthur, CC BY-SA 3.0 (share-alike: the samples stay in their own folder under the same licence) (2 entries)
+
+Per-sound credit lines (these sounds carry their own line in the index; credit them as written):
+
+- AVL Drumkits Blonde Bop by Glen MacArthur, CC BY-SA 3.0 (CC-BY-SA-3.0; 1 entry)
+- AVL Drumkits Blonde Bop Hot Rods by Glen MacArthur, CC BY-SA 3.0 (CC-BY-SA-3.0; 1 entry)
+
+CC0 / public domain (no credit required, gladly given):
+
+- The Hat With The Phat by Karoryfer Samples, CC0; Virtuosity Drums by Versilian Studios and Karoryfer Samples, CC0; VCSL by Versilian Studios, CC0, CC0-1.0, https://github.com/sfzinstruments/Karoryfer.TheHatWithThePhat (2 entries)
+- Virtuosity Drums by Versilian Studios and Karoryfer Samples, CC0; FreePats project, CC0, CC0-1.0, https://versilian-studios.com/virtuosity-drums/ (5 entries)
+- Unruly Drums by Karoryfer Samples, CC0, CC0-1.0, https://github.com/sfzinstruments/karoryfer.unruly-drums (1 entries)
+
+#### Part `keys` (31 entries, 1.13 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- Accurate-Salamander Grand Piano V6.3 by C. Yamauchi, based on Salamander Grand Piano by Alexander Holm, CC BY 3.0 (1 entries)
+- Prepared piano samples by Kurt James Werner (CCRMA), CC BY 3.0, https://ccrma.stanford.edu/~kwerner/samples_such.html (16 entries)
+- The bitKlavier Grand, Princeton University (bitKlavier team), CC BY 4.0 (1 entries)
+
+Per-sound credit lines (these sounds carry their own line in the index; credit them as written):
+
+- The bitKlavier Grand, Princeton University (bitKlavier team), CC BY 4.0, https://bitklavier.com/the-bitklavier-grand/ (CC-BY-4.0; 1 entry)
+- Prepared piano samples by Kurt James Werner (CCRMA), CC BY 3.0 (CC-BY-3.0; 15 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- FreePats project (freepats.zenvoid.org), CC0, CC0-1.0, https://freepats.zenvoid.org/Organ/electric-organ.html (3 entries)
+- Osiris Piano by Karoryfer Samples and Versilian Studios, CC0, CC0-1.0, https://github.com/sfzinstruments/Osiris_Piano (2 entries)
+- Scarypiano by Karoryfer Samples, CC0 (from University of Iowa public-domain piano samples), https://github.com/sfzinstruments/karoryfer.scarypiano, CC0-1.0, https://ccrma.stanford.edu/~kwerner/samples_such.html (2 entries)
+- Versilian Community Sample Library (VCSL) by Versilian Studios, CC0, CC0-1.0, https://github.com/sgossner/VCSL (6 entries)
+
+#### Part `synths-vintage` (161 entries, 0.58 GB)
+
+CC0 / public domain (no credit required, gladly given):
+
+- Modular Construction Kit and Modular-Bass by publicsamples, Unlicense, Unlicense, https://github.com/publicsamples/Modular-Construction-Kit (8 entries)
+- Roland Juno-6 and JX-8P sample libraries by publicsamples, Unlicense, Unlicense, https://github.com/publicsamples/Roland-Juno-6 (14 entries)
+- Roland Jupiter-4 sample library and Synth-Hits by publicsamples, Unlicense, Unlicense, https://github.com/publicsamples/Roland-Jupiter-4 (128 entries)
+- Roland SH-2 and JD-800 sample libraries by publicsamples, Unlicense, Unlicense, https://github.com/publicsamples/Roland-SH-2 (11 entries)
+
+#### Part `textures-space` (59 entries, 0.02 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- MAIR Library, Applied Psychoacoustics Lab, University of Huddersfield (Lee & Millns 2017), CC BY 4.0; Detmold SRIR database, Detmold University of Music (Amengual Gari, Sahin, Eddy, Kob 2020), CC BY 4.0 (19 entries)
+
+Per-sound credit lines (these sounds carry their own line in the index; credit them as written):
+
+- Detmold SRIR database, Detmold University of Music (Amengual Gari, Sahin, Eddy, Kob 2020), CC BY 4.0 (CC-BY-4.0; 11 entries)
+- MAIR Library, Applied Psychoacoustics Lab, University of Huddersfield (Lee & Millns 2017), CC BY 4.0 (CC-BY-4.0; 8 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- Roccia Music MCP (rendered with Airwindows plugins, MIT), CC0-1.0, https://github.com/airwindows/airwindows (10 entries)
+- Sonic Pi bundled samples (Freesound contributors via Sonic Pi), CC0; tbd_* donated by The Black Dog, CC0; Sonic Pi bundled samples (Freesound contributors via Sonic Pi), CC0, CC0-1.0, https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples (30 entries)
+
+#### Part `winds-orch` (93 entries, 0.59 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- TinySOL, IRCAM / Cella et al. 2020, CC BY 4.0 (1 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- String Cyborgs by Karoryfer Samples, CC0, CC0-1.0, https://shop.karoryfer.com/pages/free-string-cyborgs (11 entries)
+- Bear Sax, Weresax, War Tuba by Karoryfer Samples, CC0, CC0-1.0, https://github.com/sfzinstruments/karoryfer.bear-sax (6 entries)
+- VCSL by Versilian Studios, CC0, CC0-1.0, https://github.com/sgossner/VCSL (25 entries)
+- VSCO 2 Community Edition by Versilian Studios, CC0, CC0-1.0, https://github.com/sgossner/VSCO-2-CE (43 entries)
+- VSCO 2 Community Edition by Versilian Studios, CC0, CC0-1.0, https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/ (7 entries)
+
+#### Part `world` (142 entries, 0.16 GB)
+
+Credit required (CC BY / CC BY-SA): include these lines when you redistribute the samples, and in the credits of music that uses them.
+
+- Erhu Playing Technique Dataset (ErhuPT) by Zehao Wang and Jingru Li, CC BY 4.0, https://zenodo.org/records/4320991; CBFdataset by Changhong Wang, Emmanouil Benetos and Elaine Chew, CC BY 4.0, https://zenodo.org/records/5744336 (100 entries)
+
+Per-sound credit lines (these sounds carry their own line in the index; credit them as written):
+
+- CBFdataset by Changhong Wang, Emmanouil Benetos and Elaine Chew, CC BY 4.0, https://zenodo.org/records/5744336 (CC-BY-4.0; 37 entries)
+- Erhu Playing Technique Dataset (ErhuPT) by Zehao Wang and Jingru Li, CC BY 4.0, https://zenodo.org/records/4320991 (CC-BY-4.0; 63 entries)
+
+CC0 / public domain (no credit required, gladly given):
+
+- VCSL by Versilian Studios, CC0, CC0-1.0, https://freepats.zenvoid.org/Ethnic/kalimba.html (42 entries)
+
+<!-- pack-v2-parts:end -->
+
 ## Thanks
 
 - Every author and library whose free sounds are listed above: Versilian Studios (VCSL, VSCO 2 CE), Karoryfer Samples

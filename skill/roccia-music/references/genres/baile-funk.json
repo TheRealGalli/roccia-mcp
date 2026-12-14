@@ -1,0 +1,266 @@
+{
+ "id": "baile-funk",
+ "name": "Baile funk",
+ "aliases": [
+  "funk carioca",
+  "funk brasileiro",
+  "brazilian funk",
+  "funk mandelao",
+  "mandelao",
+  "tamborzao",
+  "tamborzão",
+  "baile",
+  "funk automotivo",
+  "montagem"
+ ],
+ "description": "Funk carioca from the Rio bailes: the tamborzão (a syncopated 3-3-4-3-3 low drum answered by high hand drums) over a booming 808 that bounces, almost no harmony, and a hook made of chopped, repeated vocal shouts and synth zaps. Short, loud, built for the dance floor and for an MC: every 4 bars something answers the voice, every 8 bars the groove changes or stops. The drums come from real Brazilian percussion (surdo, tamborim, pandeiro, agogô, whistle) or the drum factory; the bass is the 808.",
+ "bpm": [
+  128,
+  135
+ ],
+ "typical_bpm": 130,
+ "keys": [
+  "F minor",
+  "G minor",
+  "A minor",
+  "D minor"
+ ],
+ "scale_notes": "minor or phrygian (b2 for a darker mandelão colour); the 808 lives on tonic, b7, b6 and the fifth; one chord or none",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "a vocal shout alone (vox_ork_kit 'hey'/'go' or a chipmunk choir chop), then the tamborzão high drums and agogô behind a low-pass; no 808, no kick; whistle on the last beat"
+  },
+  {
+   "name": "build",
+   "bars": 4,
+   "notes": "tamborzão low drum enters, clap on 2 and 4 doubling to 8ths in bar 4; the hook chop presented once dry; one-beat stop at the end filled by a zap falling into the drop"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "full tamborzão + 808 on the low-drum rhythm (tonic, a b7 or b6 move every 4th bar), the vocal-chop hook stuttered in 16ths on bars 1-2 of each 4, a zap on every phrase end; pandeiro 16ths keep the floor moving"
+  },
+  {
+   "name": "verse",
+   "bars": 16,
+   "notes": "room for the MC: hook out, 808 only on beat 1 and the tamborzão pickups, tamborim and pandeiro stay, clap on 2 and 4; a shout or agogô answer every 4 bars; 300 Hz-3 kHz kept free"
+  },
+  {
+   "name": "break",
+   "bars": 4,
+   "notes": "the 'pause': drums out except agogô and pandeiro, chop slowed (vox_chop_choir_fx_kit slowed keys) with a long reverb, 808 sub drop on bar 1; last bar a 16th clap roll and a hype phrase ('here we go')"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "the biggest: hook chop plus a second answer (jupiter_brass stab or a pitched zap riff), mandelão kick variant in bars 5-8 and 13-16, 808 octave jumps"
+  },
+  {
+   "name": "montagem",
+   "bars": 8,
+   "notes": "the 'montagem' turn: kick and 808 on the Volt Mix figure, everything else chopped: choir vowels re-triggered in 8ths, gated, one shout per bar; tape stop on the last beat"
+  },
+  {
+   "name": "drop3",
+   "bars": 16,
+   "drop": true,
+   "notes": "back to the tamborzão: hook and answer together, surdo doubled under the kick, whistle on bar 1"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "rhythm stays, hook out, the opening shout returns"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "808, kick, clap and the shout together on beat 1, ~1 s of tail and done"
+  }
+ ],
+ "sounds": {
+  "kick": "short dry kick at 55-60 Hz with a hard click (drum factory: voices preset '909_kick' or drums.synth 'kick', gate ~120 ms); in mandelão a distorted kick-808 hybrid",
+  "snare": "a dry clap: drums.synth 'clap' layered with a real hand clap; no snare body, no long reverb",
+  "bass": "808 that bounces: voices preset '808_boom' (freq = tonic around 41-49 Hz) or drums.synth '808', tail ~250-400 ms so the tamborzão gaps breathe, light saturation above 100 Hz, mono, short glides only on phrase ends; sh2_sub for long notes in the break",
+  "main_sound": "the vocal hook: a 1-2 syllable chop (vox_chop_choir_ah/oh/ee stabs, or vox_chop_choir_fx_kit chipmunk and slowed keys) re-triggered in 16ths and 8ths and answered by a synth zap (Synth-Hits synth_zap one-shots, e.g. sh2_zap_big, jp4_zap_high) or a voices preset 'zap'",
+  "harmony": "almost none: one minor stab every 2 bars at most (organ_perc, juno_pluck or jupiter_brass), or a single drone note; the 808 carries the harmony",
+  "perc": "tamborzão: surdo (drum factory 'tom' or voices 'tom_low' tuned to the tonic ~80-100 Hz, or concert_bass_drum at C2-D2 for a heavier boom), tamborim (high tok: drums.synth 'perc' at ~800-1000 Hz or 'rim'), pandeiro (latin_perc_kit tambourine key 54 + latin_perc_extras struck tambourine 65 for the slap), agogô (latin_perc_kit 67/68), whistle (latin_perc_kit 71/72), congas as atabaque (latin_perc_kit 62/63/64), cabasa for 16ths",
+  "fx": "synth zaps and pitch-downs (Synth-Hits: cs30l_pitch_down, sh2_going_down, sh2_disco_drop), tape stop, 808 sub drop, a whistle hit per drop at most, reversed chop into each drop",
+  "vocals": "MC shouts and hype phrases from vox_ork_kit (36-48 shouts, 56-75 phrases: 'here we go', 'let's go'), used as rhythm, not as lyrics; leave 500 Hz-3 kHz for a real MC"
+ },
+ "drums": {
+  "tamborzao_low": "x..x..x...x..x..",
+  "tamborzao_high": "..x..x.x.x..x..x",
+  "kick": "x..x..x...x..x..",
+  "kick_mandelao": "x..x..x.x..x..x.",
+  "kick_volt_mix": "x.....x...x.....",
+  "clap": "....x.......x...",
+  "clap_pickup": "....x..x....x..x",
+  "clap_roll_end": "....x...x.x.xxxx",
+  "surdo": "g.......x.......",
+  "tamborim": "x.x..x.x..x.x...",
+  "pandeiro": "gooxgooxgooxgoox",
+  "agogo": "x..o..x...o.x...",
+  "conga_atabaque": "...o..x....o.x..",
+  "hat_offbeat": "..o...o...o...o."
+ },
+ "free_sounds": [
+  {
+   "role": "zap",
+   "search": {
+    "query": "zap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "synth_fx",
+   "search": {
+    "query": "pitch down drop",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "shout",
+   "search": {
+    "query": "hey shout",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hype_phrase",
+   "search": {
+    "query": "here we go",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "agogo_whistle",
+   "search": {
+    "category": "perc",
+    "query": "agogo whistle",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "tambourine",
+   "search": {
+    "category": "perc",
+    "query": "tambourine",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.8
+   },
+   "perc": {
+    "hp": 150,
+    "reverb": {
+     "room": 0.5,
+     "wet": 0.12,
+     "hp": 300
+    }
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 200,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.18,
+     "hp": 300
+    }
+   },
+   "vocals": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.15,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "main",
+     "perc"
+    ],
+    "db": -3,
+    "release_ms": 100
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 60
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -4,
+   -7,
+   -11.5,
+   -11,
+   -9,
+   -12
+  ],
+  "band_tolerance_db": 3,
+  "bounce": [
+   16,
+   24
+  ],
+  "intro_growth_db": 8
+ },
+ "slowed": {
+  "factor": 0.85,
+  "notes": "'funk slowed' / automotivo slowed: tails on the chops, shouts and zaps; 808 and kick dry. At 0.85 the 808 drops ~3 semitones: write it on the upper octave (around 55-62 Hz) so it is still heard."
+ },
+ "avoid": [
+  "a dembow/reggaeton kick-snare (boom-ch-boom-chick): the tamborzão is 3-3-4-3-3 on the low drum, not a backbeat",
+  "drift-phonk cowbell riffs on top: Brazilian phonk is another template, keep the percussion real",
+  "chords and pads in every bar: baile funk is drums, 808 and voice",
+  "the hook chop in every bar: stutter it on bars 1-2 of each 4 and leave space for the MC",
+  "long reverb on the drums (the bailes sound dry and close)",
+  "text-to-speech or explicit shouts: use real recorded shouts (vox_ork_kit) and clean words",
+  "copying the scene's clipped -5 LUFS masters: keep -9 LUFS"
+ ]
+}
