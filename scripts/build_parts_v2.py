@@ -689,10 +689,18 @@ def parse_args(argv=None):
     return ap.parse_args(argv)
 
 
+def _inside(path: str, root: str) -> bool:
+    """True if path is root or below it (paths on different Windows drives are simply not inside)."""
+    try:
+        return os.path.commonpath([os.path.abspath(path), os.path.abspath(root)]) == os.path.abspath(root)
+    except ValueError:
+        return False
+
+
 def main(argv=None) -> dict:
     a = parse_args(argv)
     v2, out = os.path.abspath(a.v2), os.path.abspath(a.out)
-    if os.path.commonpath([out, REPO]) == REPO:
+    if _inside(out, REPO):
         raise SystemExit("STOP: --out must be outside the repository")
     parts = list_parts(v2, a.part)
     if a.part and set(a.part) - set(parts):
