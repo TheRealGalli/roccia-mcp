@@ -51,6 +51,9 @@ Full reference with examples: docs/arrangement-format.md.
 Optional extras: "sections": {"drop1": [16, 32], ...} and "intro": [0, 8] (bars; used by the measurements of a render),
 "main": "<track id>" or a track with "main": true (the main sound, checked for spam), "mute": true on a track,
 free-text "notes"/"description" and a free "meta" dict.
+Microtuning: "tuning" (a core.tuning name such as "rast", "bayati", "makam-hicaz", "24-tet", or a .scl path relative to
+the project dir) and "tuning_root" (tonic: "D", "D4" or a MIDI number) at the top level or on a track (the track wins;
+"tuning": null on a track turns it off). Written notes are mapped through Tuning.pitch before rendering.
 
 Pattern16 characters: x accent (1.0), o normal (0.78), g ghost (0.45), . rest. Any other character is an error.
 Sound refs: "pack:<pack>/<id>" -> sounds.index.resolve(); "starter:<id>" -> package starter set; anything else is a
@@ -75,10 +78,11 @@ NO_TAPE_STOP_BUSES = ("fx", "sd")
 
 # ---------------------------------------------------------------- strict key sets (unknown keys -> validation error)
 TOP_KEYS = {"schema", "title", "bpm", "bars", "key", "genre", "sounds", "tracks", "sidechain", "buses", "tape_stops",
-            "master", "end", "slowed", "sections", "intro", "main", "notes", "description", "meta", "_loaded"}
+            "master", "end", "slowed", "sections", "intro", "main", "notes", "description", "meta", "tuning", "tuning_root",
+            "_loaded"}
 SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
 TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
-              "automation", "main", "mute", "role", "description"}
+              "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
 PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars"}
 AUTOMATION_KEYS = {"type", "points", "q"}
 BUS_KEYS = {"hp", "lp", "eq", "saturate", "wide", "mono_below", "density", "ott", "reverb"}
@@ -276,9 +280,31 @@ def pattern_steps(pat: str) -> list[tuple[int, float]]:
     return [(i, VELOCITY[c]) for i, c in enumerate(pat) if c in VELOCITY]
 
 
+def track_tuning(arr: dict, track: dict):
+    """The core.tuning.Tuning that applies to `track` (track "tuning"/"tuning_root" override the arrangement's), or
+    None. "tuning": null on a track (or "12-tet") switches it off for that track (e.g. unpitched percussion)."""
+    name = track["tuning"] if "tuning" in track else arr.get("tuning")
+    if not name:
+        return None
+    root = track["tuning_root"] if "tuning_root" in track else arr.get("tuning_root")
+    from ..core.tuning import get_tuning
+    return get_tuning(str(name), root=root, base_dir=project_dir_of(arr))
+
+
 def track_events(arr: dict, track: dict) -> list[dict]:
     """Events of a "sound" track sorted by time: {"t", "vel", "note", "choke", "max_s", "align_end"}.
-    vel already includes the part's vel and gain_db (the track gain is applied by the mixer)."""
+    vel already includes the part's vel and gain_db (the track gain is applied by the mixer).
+    With a "tuning" (arrangement or track), "note" is the retuned fractional MIDI pitch (Tuning.pitch of the written
+    note; the written note is kept in "key"): the sampler plays it exactly and the MIDI export writes the key plus a
+    pitch bend."""
+    tun = track_tuning(arr, track)
+    if tun is not None:
+        ev = track_events({**arr, "tuning": None}, {**track, "tuning": None})
+        for e in ev:
+            if e["note"] is not None:
+                e["key"] = e["note"]                     # the written note (MIDI export keeps it as the key)
+                e["note"] = tun.pitch(float(e["note"]))
+        return ev
     bar = bars_to_seconds(arr, 1)
     step = bar / 16
     ev = []
@@ -343,7 +369,7 @@ def _track_bars(arr: dict, t: dict) -> set[int]:
         bar = bars_to_seconds(arr, 1)
         for e in track_events(arr, t):
             bars.add(int(e["t"] / bar + 1e-9))
-    except (KeyError, TypeError, IndexError, ValueError):
+    except (KeyError, TypeError, IndexError, ValueError, RocciaError):
         pass
     return bars
 
@@ -517,6 +543,20 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             count = [sum(1 for s in per_track.values() if b in s) for b in range(span)]
             if max(count) and min(count[:4]) >= 0.8 * max(count):
                 W.append("intro does not grow: the first 4 bars are as full as the busiest bar (start thinner, add parts over time)")
+    for where, obj in [("arrangement", arr)] + [(f"tracks[{i}]", t) for i, t in enumerate(arr.get("tracks") or [])
+                                                 if isinstance(t, dict)]:
+        if obj.get("tuning"):
+            if not isinstance(obj["tuning"], str):
+                E.append(f"{where}.tuning: must be a tuning name or a .scl path")
+                continue
+            try:
+                from ..core.tuning import get_tuning
+                get_tuning(obj["tuning"], root=obj.get("tuning_root"), base_dir=pdir)
+            except RocciaError as e:
+                E.append(f"{where}.tuning: {e}" + (f" ({e.hint})" if getattr(e, "hint", None) else ""))
+        elif obj.get("tuning_root") is not None and where == "arrangement" and not any(
+                isinstance(t, dict) and t.get("tuning") for t in arr.get("tracks") or []):
+            W.append("tuning_root without a tuning: it does nothing")
     sections = arr.get("sections") or {}
     for k, v in sections.items():
         if not (isinstance(v, (list, tuple)) and len(v) == 2 and v[1] > v[0]):

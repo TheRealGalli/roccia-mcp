@@ -1,8 +1,13 @@
 """Licence vocabulary and policy (one place, used by the pack builder, the index, search, user folders and the audit).
 
-Licence ids are SPDX-like:  CC0-1.0 | PD | Unlicense | CC-BY-3.0 | CC-BY-4.0 | CC-BY-SA-3.0 | CC-BY-SA-4.0
-| CC-BY-NC-* | CC-Sampling-Plus-1.0 | GPL-3.0 | personal-only | royalty-free-no-redistribution | unknown
-| user-declared:<anything the user said>.
+Licence ids are SPDX-like:  CC0-1.0 | PD | PDM-1.0 (Public Domain Mark) | Unlicense | CC-BY-3.0 | CC-BY-4.0
+| CC-BY-SA-3.0 | CC-BY-SA-4.0 | CC-BY-NC | CC-BY-ND | CC-Sampling-Plus-1.0 | GPL / GPL-3.0 | KOGL-Type1 (pending)
+| personal-only | royalty-free-no-redistribution | unknown | user-declared:<anything the user said>.
+
+Pack rule (rule 1 of the project): only FREE + ATTRIBUTION + SHARE_ALIKE licences go into a redistributed pack.
+CC BY-SA sources stay in their own source folder with their licence text (folder-separation rule). PENDING licences
+(KOGL Type 1) are refused until someone reads the licence page and moves them into one of the allowed sets.
+NC, ND, GPL samples, unknown, personal-only and "royalty-free, no redistribution" are always refused.
 
 music_use says what a musician may do with a sound in a released track:
   free           CC0 / public domain / Unlicense / our own sounds
@@ -15,11 +20,16 @@ from __future__ import annotations
 
 import re
 
-FREE_LICENCES = {"CC0-1.0", "PD", "Unlicense"}
+FREE_LICENCES = {"CC0-1.0", "PD", "PDM-1.0", "Unlicense"}
 ATTRIBUTION_LICENCES = {"CC-BY-3.0", "CC-BY-4.0"}
 SHARE_ALIKE_LICENCES = {"CC-BY-SA-3.0", "CC-BY-SA-4.0"}
 #: what may go into a redistributed sound pack (rule 1 of the project: nothing else, ever)
 PACK_ALLOWED = FREE_LICENCES | ATTRIBUTION_LICENCES | SHARE_ALIKE_LICENCES
+#: recognised but not yet confirmed: refused from packs (and "unknown" for music use) until verified
+PENDING_LICENCES = {"KOGL-Type1"}
+#: never in a pack, whatever else a statement says
+REFUSED_LICENCES = {"CC-BY-NC", "CC-BY-ND", "CC-Sampling-Plus-1.0", "GPL", "GPL-3.0", "personal-only",
+                    "royalty-free-no-redistribution", "unknown"}
 MUSIC_USES = ("free", "attribution", "share-alike", "personal-only", "unknown")
 VERDICTS = ("ok", "credit", "share-alike", "blocked")
 
@@ -36,13 +46,27 @@ def normalize_licence(text: str | None) -> str:
         return t
     s = t.lower().replace("_", "-")
     s1 = re.sub(r"[\s\-]+", "-", s)
+    if t in PENDING_LICENCES or "kogl" in s1 or "korea-open-government" in s1:
+        return "KOGL-Type1" if re.search(r"type-?(1(?!\d)|i(?![iv]))", s1) else "unknown"
     if "sampling-plus" in s1 or "sampling+" in s1:
         return "CC-Sampling-Plus-1.0"
     if "-nc" in s1 or "noncommercial" in s1 or "non-commercial" in s1:
         return "CC-BY-NC"
+    if re.search(r"(^|[-/])nd($|[-/.\d])", s1) or "noderiv" in s1 or "no-deriv" in s1:
+        return "CC-BY-ND"
+    m = re.search(r"creativecommons\.org/licenses/([a-z+\-]+)/(\d\.\d)", s1)
+    if m:
+        code, ver = m.group(1), m.group(2)
+        if code == "by":
+            return f"CC-BY-{ver}"
+        if code == "by-sa":
+            return f"CC-BY-SA-{ver}"
+        return "unknown"
+    if "publicdomain/mark" in s1 or "public-domain-mark" in s1 or s1 in ("pdm", "pdm-1.0", "pdm1.0"):
+        return "PDM-1.0"
     if "personal" in s1:
         return "personal-only"
-    if "cc0" in s1 or "cc-zero" in s1 or "publicdomain/zero" in s1:
+    if "cc0" in s1 or "cc-zero" in s1 or "publicdomain/zero" in s1 or s1 in ("creative-commons-0", "cc-0"):
         return "CC0-1.0"
     if "unlicense" in s1:
         return "Unlicense"
@@ -100,3 +124,39 @@ def normalize_music_use(value: str | None) -> str:
     if v not in MUSIC_USES:
         raise ValueError(f"music_use must be one of {', '.join(MUSIC_USES)} (got {value!r})")
     return v
+
+
+def pack_licence_problems(licence: str | None, credit: str | None = None, source_url: str | None = None,
+                          licence_url: str | None = None, require_licence_url: bool = False) -> list[str]:
+    """Why a source (or one sound) may NOT go into a redistributed pack; [] = allowed.
+    Checks: the licence statement is not in doubt, its id is in PACK_ALLOWED (NC / ND / GPL / unknown / personal-only /
+    royalty-free-no-redistribution / pending ones are refused), a source url exists, an attribution or share-alike
+    licence carries a credit line, and (optionally) a licence url."""
+    problems = []
+    raw = licence or ""
+    if has_doubt(raw) and raw.strip() not in PACK_ALLOWED:
+        problems.append(f"licence statement not verified: {raw!r}")
+    lic = normalize_licence(raw) if raw not in PACK_ALLOWED else raw
+    if lic.startswith("user-declared:"):
+        problems.append("user-declared licences never go into a pack")
+    elif lic in PENDING_LICENCES:
+        problems.append(f"licence {lic} is pending: read the licence page and confirm it before packing")
+    elif lic not in PACK_ALLOWED:
+        problems.append(f"licence {lic} is not allowed in a pack (allowed: {', '.join(sorted(PACK_ALLOWED))})")
+    if not (source_url or "").strip():
+        problems.append("no source url")
+    if require_licence_url and not (licence_url or "").strip():
+        problems.append("no licence url")
+    if lic in ATTRIBUTION_LICENCES | SHARE_ALIKE_LICENCES and not (credit or "").strip():
+        problems.append(f"{lic} needs a credit line")
+    return problems
+
+
+def index_row_problems(row: dict) -> list[str]:
+    """Pack index rule: every row has a pack-allowed licence and a source url, plus a credit line when the licence
+    asks for attribution (CC BY / CC BY-SA). [] = the row is fine."""
+    out = pack_licence_problems(row.get("licence"), row.get("credit"), row.get("source_url"))
+    mu = row.get("music_use")
+    if mu and normalize_licence(row.get("licence")) in PACK_ALLOWED and mu != music_use_for(normalize_licence(row.get("licence"))):
+        out.append(f"music_use {mu!r} does not match licence {row.get('licence')}")
+    return [f"{row.get('id', '?')}: {p}" for p in out]

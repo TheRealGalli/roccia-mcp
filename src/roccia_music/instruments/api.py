@@ -18,7 +18,7 @@ def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | 
     """Returns {"path", "manifest", "duration_s", "lufs", "peak_db", "warnings": [transposition warnings...], "credit"}.
     The file starts at time 0 of the notes (pre-roll before 0 is folded in only with loop_bars). Length = last note
     end + tail_s, or exactly loop_bars bars (needs bpm) with tails wrapped to the start."""
-    notes = _io.to_notes(notes or [], time_unit, bpm)
+    notes = _io.to_notes(notes or [], time_unit, bpm, keep_dyn=True)
     k = 60.0 / bpm if (time_unit == "beats" and bpm) else 1.0
     phrases = []
     for c in curves or []:
@@ -32,14 +32,14 @@ def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | 
     pedal_s = [(float(a) * k, float(b) * k) for a, b in (pedal or [])]
     if loop_bars and not bpm:
         raise RocciaError("loop_bars needs bpm")
-    ends = [t + d for t, _, d, _ in notes] + [p[0] + p[2] for p in phrases] + [b for _, b in pedal_s]
+    ends = [n[0] + n[2] for n in notes] + [p[0] + p[2] for p in phrases] + [b for _, b in pedal_s]
     content_s = loop_bars * 4 * 60.0 / bpm if loop_bars else max(ends) + tail_s
     inst = Instrument(instrument)
     style = inst.entry.get("default_style", "none") if style == "auto" else style
     if style not in STYLES:
         raise RocciaError(f"unknown style {style!r}", hint=f"styles: auto, {STYLES}")
     pad_s = 2.5 if style.startswith("choir") else 1.0
-    pad_s = max(pad_s, -min([t for t, *_ in notes] + [0.0]) + 0.2)
+    pad_s = max(pad_s, -min([n[0] for n in notes] + [0.0]) + 0.2)
     with heavy_job(f"instrument_render:{inst.id}"):
         if section_voices and section_voices > 1:
             x, P = render_section(inst, notes, content_s, voices=int(section_voices), pad_s=pad_s)
@@ -70,3 +70,23 @@ def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | 
                        instrument={"id": inst.id, "sfz": inst.entry.get("sfz"), "credit": inst.entry.get("credit")})
     r.update({"warnings": warnings, "credit": inst.entry.get("credit", ""), "style": style})
     return r
+
+
+def sample_chop(input: str, out_dir: str, mode: str = "onsets", bpm: float | None = None, divisions=None,
+                sensitivity: float = 0.5, to_bpm: float | None = None, root: str = "C1", name: str | None = None,
+                fmt: str = "flac", start_s: float = 0.0, end_s: float | None = None, register_as: str | None = None) -> dict:
+    """Chop a sound into a playable slice kit (SFZ + samples + MIDI pattern). See instruments.chop.chop_sound."""
+    from .chop import chop_sound
+    with heavy_job("sample_chop"):
+        return chop_sound(input, out_dir, mode=mode, bpm=bpm, divisions=divisions, sensitivity=sensitivity, to_bpm=to_bpm,
+                          root=root, name=name, fmt=fmt, start_s=start_s, end_s=end_s, register_as=register_as)
+
+
+def sample_resample(input: str, out_dir: str, name: str, low: str = "C1", high: str = "C6", step_st: int = 3,
+                    root: str | None = None, start_s: float = 0.0, end_s: float | None = None, fmt: str = "flac",
+                    max_len_s: float = 12.0) -> dict:
+    """Any sound -> multisampled SFZ registered as a user instrument. See instruments.chop.resample_sound."""
+    from .chop import resample_sound
+    with heavy_job("sample_resample"):
+        return resample_sound(input, out_dir, name, low=low, high=high, step_st=step_st, root=root, start_s=start_s,
+                              end_s=end_s, fmt=fmt, max_len_s=max_len_s)

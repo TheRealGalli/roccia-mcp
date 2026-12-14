@@ -2,10 +2,11 @@
 
 audit() walks an arrangement: its "sounds", every "stem" and, recursively, the .roccia.json manifests of rendered
 parts, collecting every source sound. Verdict per source:
-  ok            CC0 / PD / our own / user-declared free
+  ok            CC0 / PD / Public Domain Mark / Unlicense / our own / user-declared free
   credit        attribution required (CC BY ...) -> goes in CREDITS.txt
   share-alike   CC BY-SA: allowed in music, credit + note
-  blocked       personal-only / unknown / reference audio -> export refused until replaced (drafts are fine)
+  blocked       personal-only / NC / ND / unknown / pending (KOGL Type 1 until confirmed) / reference audio
+                -> export refused until replaced (drafts are fine)
 
 Legacy Italian arrangement keys ("suoni", "tracce", "file", "stem") are understood too: any string value under a
 file-like key, or any "pack:/starter:/user:" ref anywhere in the JSON, is treated as a source.
@@ -18,7 +19,7 @@ import os
 from ..core.errors import MissingSound, RocciaError
 from ..core.manifest import read_manifest
 from . import index
-from .policy import music_use_for, normalize_licence, verdict
+from .policy import PENDING_LICENCES, music_use_for, normalize_licence, verdict
 
 REF_PREFIXES = ("pack:", "starter:", "user:")
 FILE_KEYS = {"file", "stem", "sample", "path", "ir", "source", "audio"}
@@ -168,6 +169,10 @@ def _add(out: dict, rec: dict, used_by: set[str], via: str | None, reason: str) 
         rec["licence"] = normalize_licence(lic)
     if rec["licence"] in ("unknown", "user-declared:unknown", "user-declared:"):
         rec["music_use"] = "unknown"    # an unknown licence is never free, whatever music_use was claimed
+    if rec["licence"] in PENDING_LICENCES:
+        rec["music_use"] = "unknown"    # recognised, but not confirmed yet: blocked until someone reads the licence
+        pend = f"licence {rec['licence']} is pending confirmation"
+        reason = f"{reason}; {pend}" if reason else pend
     rec["verdict"] = verdict(rec.get("music_use"))
     if rec["verdict"] == "credit" and not rec.get("credit"):
         rec["credit"] = _fallback_credit(rec)

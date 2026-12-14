@@ -7,3 +7,10 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Sounds distributed in the Roccia sound packs are NOT covered by the Apache License: each sound keeps its own
 licence (CC0, public domain, CC BY, CC BY-SA), listed with its author and source in CREDITS.md and inside each pack.
+
+Optional extra [dsp]: python-stretch, Copyright (c) Gregorio Andrea Giudici, MIT licence; it wraps Signalsmith Stretch,
+Copyright (c) Geraint Luff / Signalsmith Audio, MIT licence.
+
+fx/stretch.py: own implementations of the Paulstretch algorithm by Paul Nasca (public domain), of WSOLA (Verhelst &
+Roelands 1993) and of a phase-locked phase vocoder. The SFZ sampler follows the SFZ format specification
+(sfzformat.com, CC0); no third-party code is included.

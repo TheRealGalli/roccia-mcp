@@ -155,6 +155,7 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
     sources = _sources(M)
     report = {"schema": "roccia.render/1", "title": a.get("title"), "variant": variant, "bpm": a["bpm"],
               "bpm_out": round(a["bpm"] * factor, 2), "factor": factor, "bars": a["bars"], "end": a["end"],
+              "tuning": a.get("tuning"),
               "arrangement": src_path and os.path.abspath(src_path), "project_dir": A.project_dir_of(a, project_dir),
               "mix": mix_path, "mp3": mp3_path, "stems": stem_paths, "buses": bus_levels, "pre_master": pre,
               "master": minfo, "duration_s": round(mix.shape[1] / SR, 3), "render_s": round(time.time() - t0, 1),

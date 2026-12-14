@@ -10,9 +10,11 @@ from ..core.errors import RocciaError
 from ..core.notes import note_to_midi
 from ..lock import heavy_job
 from . import _dsp, _io, design, pitched, space, time
+from . import stretch as _st
 
 PROCESSORS = ["tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular", "convolution_reverb",
-              "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen", "mono_below"]
+              "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen", "mono_below",
+              "stretch", "pitch_shift", "paulstretch"]
 GENERATORS = ["riser", "downlifter", "impact", "sub_drop", "drone"]
 
 
@@ -37,8 +39,44 @@ def _mono_below(x, hz: float = 150.0):
     return dsp.mono_below(x, hz)
 
 
-def _tune_to(x, target: str | float = "C4", root: str | float | None = None, keep_length: bool = False):
-    return pitched.tune_to(x, float(note_to_midi(target)), None if root is None else float(note_to_midi(root)), keep_length)
+def _tune_to(x, target: str | float = "C4", root: str | float | None = None, keep_length: bool = False,
+             keep_formants: bool = False):
+    """keep_length=True: pitch shift with the length kept (fx.stretch.pitch_shift, best available engine);
+    otherwise resampling like a sampler (pitch and length change together)."""
+    tgt = float(note_to_midi(target))
+    r = None if root is None else float(note_to_midi(root))
+    if not keep_length:
+        return pitched.tune_to(x, tgt, r, False)
+    if r is None:
+        r = pitched.detect_pitch(x)
+        if r is None:
+            raise RocciaError("cannot retune: no stable pitch found in this sound",
+                              hint="pass root (the note it plays) or pick a pitched sound")
+    return _st.pitch_shift(x, tgt - r, keep_formants=keep_formants)
+
+
+def _stretch(x, ratio: float | None = None, from_bpm: float | None = None, to_bpm: float | None = None,
+             to_length_s: float | None = None, quality: str = "auto", transients: bool = True):
+    """Exactly one of: ratio (new/old length), to_bpm (+ from_bpm, default fx_apply's bpm), to_length_s."""
+    given = [k for k, v in (("ratio", ratio), ("to_bpm", to_bpm), ("to_length_s", to_length_s)) if v is not None]
+    if len(given) != 1:
+        raise RocciaError("stretch needs exactly one of ratio, to_bpm or to_length_s",
+                          hint='e.g. {"ratio": 2.0} or {"to_bpm": 140, "from_bpm": 130} or {"to_length_s": 4.0}')
+    if to_bpm is not None:
+        if not from_bpm:
+            raise RocciaError("stretch to_bpm needs from_bpm", hint="pass params.from_bpm or fx_apply's bpm")
+        ratio = float(from_bpm) / float(to_bpm)
+    elif to_length_s is not None:
+        ratio = float(to_length_s) * 48000 / max(1, x.shape[1])
+    return _st.stretch(x, float(ratio), quality=quality, transients=transients)
+
+
+def _pitch_shift(x, semitones: float = 0.0, keep_formants: bool = False, quality: str = "auto"):
+    return _st.pitch_shift(x, float(semitones), keep_formants=keep_formants, quality=quality)
+
+
+def _paulstretch(x, factor: float = 8.0, window_s: float = 0.25, seed: int = 1):
+    return _st.paulstretch(x, float(factor), window_s=float(window_s), seed=int(seed))
 
 
 _PROC = {
@@ -46,6 +84,7 @@ _PROC = {
     "echo_throw": time.echo_throw, "granular": time.granular, "convolution_reverb": space.convolution_reverb,
     "gated_reverb": space.gated_reverb, "underwater": space.underwater, "radio": design.radio, "tune_to": _tune_to,
     "saturate": _saturate, "filter_sweep": _filter_sweep, "bitcrush": _bitcrush, "widen": _widen, "mono_below": _mono_below,
+    "stretch": _stretch, "pitch_shift": _pitch_shift, "paulstretch": _paulstretch,
 }
 
 
@@ -73,10 +112,16 @@ def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = 
     if effect not in _PROC:
         raise RocciaError(f"unknown effect {effect!r}", hint=f"effects: {PROCESSORS}; generators via sound_design: {GENERATORS}")
     x, sources = _io.load_sound(input_path)
+    kw = dict(params or {})
+    out_bpm = bpm
+    if effect == "stretch" and kw.get("to_bpm") is not None:
+        if kw.get("from_bpm") is None and bpm:
+            kw["from_bpm"] = bpm
+        out_bpm = float(kw["to_bpm"])
     with heavy_job(f"fx_apply:{effect}"):
-        y = _call(_PROC[effect], x, params or {}, bpm)
+        y = _call(_PROC[effect], x, kw, bpm)
     return _io.write_part(y, out_path, "fx_apply", {"input": input_path, "effect": effect, "params": params or {}, "bpm": bpm},
-                          sources, bpm=bpm)
+                          sources, bpm=out_bpm)
 
 
 def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | float | None = None,

@@ -1272,8 +1272,14 @@ def _release_entry(args, parts: list[str], pj: dict, unpacked: int) -> dict:
                 hp.update(b); h.update(b)
         plist.append({"url": base + os.path.basename(p), "file": os.path.basename(p), "sha256": hp.hexdigest(),
                       "size": os.path.getsize(p)})
+    kind = getattr(args, "kind", None) or ("core" if args.name == "core" else "part")
+    extra = {"kind": kind}
+    if getattr(args, "title", None):
+        extra["title"] = args.title
+    if getattr(args, "requires", None):
+        extra["requires"] = list(args.requires)
     return {"name": args.name, "version": pj["version"], "file": f"roccia-sounds-{args.name}-v{args.version}.rmpack",
-            "parts": plist, "sha256": h.hexdigest(), "size": sum(p["size"] for p in plist), "unpacked_size": unpacked,
+            **extra, "parts": plist, "sha256": h.hexdigest(), "size": sum(p["size"] for p in plist), "unpacked_size": unpacked,
             "count": pj["count"], "licences": pj["licences"], "description": pj["description"], "created": pj["created"]}
 
 
@@ -1286,6 +1292,9 @@ def _write_manifest(out: str, entry: dict) -> None:
         except ValueError:
             pass
     data["packs"] = [p for p in data.get("packs", []) if not (p.get("name") == entry["name"])] + [entry]
+    # v2 (named optional parts) only once a non-core part is listed: a core-only manifest stays v1 for old clients
+    data["schema"] = ("roccia.release/2" if any((p.get("kind") or ("core" if p.get("name") == "core" else "part")) != "core"
+                                                for p in data["packs"]) else data.get("schema", "roccia.release/1"))
     data["updated"] = entry["created"]
     with open(mp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
@@ -1307,6 +1316,13 @@ def parse_args(argv=None):
     ap.add_argument("--split", default="1.9G")
     ap.add_argument("--base-url", default=None, help="release download URL prefix; {version} is substituted")
     ap.add_argument("--description", default="Roccia Music core sound pack: free-licence instruments, drums, FX and textures")
+    ap.add_argument("--kind", choices=("core", "part"), default=None,
+                    help="release manifest v2: 'core' or an optional named 'part' (default: core if --name core)")
+    ap.add_argument("--title", default=None, help="human title of the part in the release manifest")
+    ap.add_argument("--requires", action="append", help="part this one is meant to be used with (repeatable)")
+    ap.add_argument("--from-part-dir", default=None,
+                    help="pack an already staged part dir (scripts/stage.py output: index.sqlite, files/, LICENSES/, "
+                         "sources.json) instead of --staging/--items")
     ap.add_argument("--starter", action="store_true")
     ap.add_argument("--starter-out", default=None)
     ap.add_argument("--starter-ids", default=None, help="JSON list of ids to put in the starter set")
@@ -1317,16 +1333,69 @@ def parse_args(argv=None):
     ap.add_argument("--work-dir", default=None)
     ap.add_argument("--no-repo-credits", action="store_true", help="do not regenerate the repository CREDITS.md")
     a = ap.parse_args(argv)
-    if not a.staging and not a.items:
-        ap.error("give at least one --staging or --items")
+    if not a.staging and not a.items and not a.from_part_dir:
+        ap.error("give at least one --staging or --items (or --from-part-dir)")
     if not a.starter and not a.dry_run and not a.out:
         ap.error("--out is required to build a pack")
     return a
 
 
+def pack_part_dir(args) -> dict:
+    """Zip a part dir staged by scripts/stage.py (already converted, curated and indexed) into split .rmpack parts and
+    merge its entry into roccia-sounds.json. Every index row is re-checked against the pack licence policy first."""
+    from roccia_music.sounds.policy import index_row_problems
+    src = os.path.abspath(args.from_part_dir)
+    db = os.path.join(src, "index.sqlite")
+    if not os.path.exists(db):
+        raise SystemExit(f"STOP: {db} not found: stage at least one source into this part first")
+    con = IDX.connect(db, readonly=True)
+    try:
+        rows = [dict(r) for r in con.execute("SELECT id, licence, music_use, credit, source_url, source FROM sounds")]
+    finally:
+        con.close()
+    bad = [p for r in rows for p in index_row_problems(r)]
+    if bad:
+        raise SystemExit("STOP: index rows break the licence policy:\n" + "\n".join(bad[:20]))
+    srcs = json.load(open(os.path.join(src, "sources.json"), encoding="utf-8")) if os.path.exists(
+        os.path.join(src, "sources.json")) else {}
+    lic_counts: dict[str, int] = {}
+    counts: dict[str, int] = {}
+    for r in rows:
+        lic_counts[r["licence"]] = lic_counts.get(r["licence"], 0) + 1
+        counts[r["source"] or ""] = counts.get(r["source"] or "", 0) + 1
+    unpacked = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(src) for f in fs)
+    os.makedirs(args.out, exist_ok=True)
+    check_disk(args.out, unpacked, args.min_free_gb)
+    now = _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+    pj = {"schema": "roccia.pack/1", "name": args.name, "version": str(args.version), "created": now,
+          "description": args.description, "count": len(rows), "size_bytes": unpacked, "licences": lic_counts,
+          "kind": getattr(args, "kind", None) or ("core" if args.name == "core" else "part")}
+    slist = [{"key": k, "name": v.get("name", k), "author": v.get("author", ""), "licence": v["licence"],
+              "music_use": music_use_for(v["licence"]), "credit": v.get("credit", ""), "url": v.get("url", "")}
+             for k, v in srcs.items()]
+    credits = credits_markdown(slist, f"Sound pack `{args.name}` v{args.version}", counts)
+    if getattr(args, "dry_run", False):
+        return {"dry_run": True, "count": len(rows), "licences": lic_counts, "unpacked_size": unpacked}
+    base = os.path.join(args.out, f"roccia-sounds-{args.name}-v{args.version}.rmpack")
+    sink = _ZipSink(base, parse_size(args.split))
+    sink.add_bytes(json.dumps(pj, indent=1).encode(), "pack.json")
+    sink.add_bytes(credits.encode(), "CREDITS.md")
+    for dp, _, fs in os.walk(src):
+        for f in sorted(fs):
+            full = os.path.join(dp, f)
+            arc = os.path.relpath(full, src).replace(os.sep, "/")
+            if arc in ("pack.json", "CREDITS.md") or arc.startswith(("state/", "raw/")):
+                continue
+            sink.add_file(full, arc)
+    parts = sink.close()
+    entry = _release_entry(args, parts, pj, unpacked)
+    _write_manifest(args.out, entry)
+    return {"pack": entry, "count": len(rows), "licences": lic_counts}
+
+
 def main(argv=None) -> dict:
     args = parse_args(argv)
-    rep = build(args)
+    rep = pack_part_dir(args) if args.from_part_dir else build(args)
     print(json.dumps(rep, indent=1, default=str))
     return rep
 

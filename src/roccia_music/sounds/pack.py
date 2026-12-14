@@ -12,6 +12,12 @@ FORMAT  roccia-sounds-<name>-v<N>.rmpack  = a ZIP (stored, no compression for au
   Release manifest (asset "roccia-sounds.json" on the GitHub Release): {"schema": "roccia.release/1", "packs": [{"name",
   "version", "file", "parts": [{"url", "sha256", "size"}], "sha256" (joined), "size", "unpacked_size", "count",
   "description"}]}. A part url may be relative to the manifest url.
+  Release manifest v2 ("roccia.release/2", pack v2): the same "packs" list, where every entry may also carry
+  "kind": "core" | "part", "title" and "requires" (e.g. ["core"]). Optional named parts ("keys", "band", "drums-plus",
+  ...) are installed one by one (sounds_install("keys") or "keys,band" or "all"); each unpacks into its own
+  <name>-v<N>/ folder, and search merges every installed index. A v2 manifest may list them under "parts" instead of
+  "packs" and call their byte chunks "chunks" or "files"; both shapes are normalised by parse_manifest(). A v1
+  manifest (core only) keeps working unchanged.
 
 CACHE  core.paths.packs_dir()/<name>-v<N>/ (unpacked) ; downloads in core.paths.downloads_dir() (resumable, verified
        with sha256 before unpacking; zip-slip safe extraction; never executes anything from the pack).
@@ -77,11 +83,48 @@ def available_packs(manifest_url: str | None = None) -> list[dict]:
     except Exception as e:
         raise RocciaError(f"cannot read the pack manifest at {url}: {e}",
                           hint="check the internet connection; the starter set keeps working offline") from e
-    packs = data.get("packs", []) if isinstance(data, dict) else []
-    for p in packs:
-        for part in p.get("parts", []):
-            part["url"] = urllib.parse.urljoin(url, part["url"])
-    return packs
+    return parse_manifest(data, url)
+
+
+def parse_manifest(data, base_url: str = "") -> list[dict]:
+    """Release manifest v1 or v2 -> [pack entries] with "kind", "requires", "title" filled in and every byte-part url
+    made absolute (relative urls are resolved against base_url)."""
+    if not isinstance(data, dict):
+        return []
+    packs = data.get("packs")
+    if packs is None and isinstance(data.get("parts"), list):    # v2 alternative: named parts at the top level
+        packs = data["parts"]
+    out = []
+    for p in packs or []:
+        if not isinstance(p, dict) or not p.get("name"):
+            continue
+        p = dict(p)
+        chunks = p.get("parts")
+        if chunks is None:
+            chunks = p.get("chunks") if p.get("chunks") is not None else p.get("files", [])
+        norm = []
+        for c in chunks or []:
+            c = dict(c)
+            if not c.get("url") and c.get("file"):
+                c["url"] = c["file"]
+            if c.get("url"):
+                c["url"] = urllib.parse.urljoin(base_url, c["url"]) if base_url else c["url"]
+                norm.append(c)
+        p["parts"] = norm
+        p.setdefault("kind", "core" if p["name"] == "core" else "part")
+        p["requires"] = [str(r) for r in (p.get("requires") or [])]
+        p.setdefault("title", p["name"])
+        out.append(p)
+    return out
+
+
+def _names(name) -> list[str]:
+    """"keys" | "keys,band" | ["keys", "band"] | "all" (resolved later) -> list of names."""
+    if isinstance(name, (list, tuple)):
+        items = [str(n) for n in name]
+    else:
+        items = str(name or "core").split(",")
+    return list(dict.fromkeys(n.strip() for n in items if n and n.strip()))
 
 
 def _sha256(path: str | Path) -> str:
@@ -182,10 +225,29 @@ def _installed(name: str) -> list[dict]:
     return [ix for ix in index.installed_indexes() if ix["kind"] == "pack" and ix["name"] == name]
 
 
-def install(name: str = "core", version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
+def install(name="core", version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
     """Download (resumable), verify sha256, join parts, unpack safely, register. Checks free disk first
-    (needs ~2.2x pack size; refuses below that with a clear message). Returns {"name", "version", "dir", "count", "size_bytes"}."""
-    packs = [p for p in available_packs(manifest_url) if p.get("name") == name]
+    (needs ~2.2x pack size; refuses below that with a clear message). Returns {"name", "version", "dir", "count", "size_bytes"}.
+    name may also list several packs/parts ("keys,band", ["keys", "band"]) or be "all": they are installed one at a
+    time (so the disk only ever holds one download) and the result is {"installed": [...], "count", "size_bytes"}."""
+    names = _names(name)
+    if len(names) == 1 and names[0] != "all":
+        return _install_one(names[0], version, manifest_url, progress)
+    avail = available_packs(manifest_url)
+    if names == ["all"]:
+        names = list(dict.fromkeys(p["name"] for p in sorted(avail, key=lambda p: (p.get("kind") != "core", p["name"]))))
+    known = {p["name"] for p in avail}
+    missing = [n for n in names if n not in known]
+    if missing:
+        raise RocciaError(f"not in the release manifest: {', '.join(missing)}",
+                          hint="sounds_status(check_updates=True) lists the available packs and parts")
+    done = [_install_one(n, None, manifest_url, progress, _avail=avail) for n in names]
+    return {"installed": done, "count": sum(int(d.get("count") or 0) for d in done),
+            "size_bytes": sum(int(d.get("size_bytes") or 0) for d in done)}
+
+
+def _install_one(name: str, version: str | None, manifest_url: str | None, progress, _avail: list | None = None) -> dict:
+    packs = [p for p in (_avail if _avail is not None else available_packs(manifest_url)) if p.get("name") == name]
     if version is not None:
         packs = [p for p in packs if str(p.get("version")) == str(version)]
     if not packs:
@@ -240,8 +302,12 @@ def install(name: str = "core", version: str | None = None, manifest_url: str | 
         if ix["version"] != ver:
             shutil.rmtree(ix["dir"], ignore_errors=True)
     count = index._count(target / "index.sqlite")
-    return {"name": name, "version": ver, "dir": str(target), "count": count, "size_bytes": size,
-            "description": pj.get("description", "")}
+    res = {"name": name, "version": ver, "dir": str(target), "count": count, "size_bytes": size,
+           "description": pj.get("description", ""), "kind": entry.get("kind", "core")}
+    need_first = [r for r in entry.get("requires") or [] if not _installed(r)]
+    if need_first:
+        res["note"] = f"this part is meant to be used with: {', '.join(need_first)} (not installed yet)"
+    return res
 
 
 def uninstall(name: str) -> dict:
@@ -263,8 +329,41 @@ def _dir_size(p: Path) -> int:
     return t
 
 
+def list_parts(manifest_url: str | None = None, check_remote: bool = True) -> list[dict]:
+    """Every pack/part known locally or in the release manifest, with its status:
+    [{"name", "kind", "title", "description", "installed_version", "available_version", "status": "installed" | "update"
+    | "available" | "installed-only", "size_gb", "count", "requires"}]. Remote errors raise RocciaError."""
+    inst: dict[str, dict] = {}
+    for ix in index.installed_indexes():
+        if ix["kind"] == "pack" and ix["name"] not in inst:      # highest version first
+            inst[ix["name"]] = ix
+    avail: dict[str, dict] = {}
+    if check_remote:
+        for p in available_packs(manifest_url):
+            cur = avail.get(p["name"])
+            if cur is None or index.version_key(p.get("version", 0)) > index.version_key(cur.get("version", 0)):
+                avail[p["name"]] = p
+    out = []
+    for name in sorted(set(inst) | set(avail), key=lambda n: (n != "core", n)):
+        i, a = inst.get(name), avail.get(name)
+        if i and a:
+            st = "installed" if index.version_key(i["version"]) >= index.version_key(a.get("version", 0)) else "update"
+        elif i:
+            st = "installed" if not check_remote else "installed-only"
+        else:
+            st = "available"
+        size = (a or {}).get("size")
+        out.append({"name": name, "kind": (a or {}).get("kind") or ("core" if name == "core" else "part"),
+                    "title": (a or {}).get("title") or name, "description": (a or {}).get("description", ""),
+                    "installed_version": i["version"] if i else None,
+                    "available_version": str(a["version"]) if a and a.get("version") is not None else None,
+                    "status": st, "size_gb": round(int(size) / 1e9, 2) if size else None,
+                    "count": i["count"] if i else (a or {}).get("count"), "requires": (a or {}).get("requires") or []})
+    return out
+
+
 def status(check_updates: bool = False) -> dict:
-    """{"installed": [...], "starter": {...}, "disk_free_gb", "update_available": bool|None}"""
+    """{"installed": [...], "parts": [...], "starter": {...}, "disk_free_gb", "update_available": bool|None}"""
     idx = index.installed_indexes()
     inst = [{"name": ix["name"], "version": ix["version"], "dir": ix["dir"], "count": ix["count"]} for ix in idx
             if ix["kind"] == "pack"]
@@ -273,14 +372,20 @@ def status(check_updates: bool = False) -> dict:
         {"count": 0, "dir": str(paths.starter_dir()), "missing": True}
     upd = None
     notes = []
+    parts = None
     if check_updates:
         try:
-            avail = available_packs()
-            upd = any(not any(i["name"] == a["name"] and i["version"] == str(a["version"]) for i in inst) for a in avail)
+            parts = list_parts(check_remote=True)
+            upd = any(p["status"] == "update" for p in parts)
+            if any(p["status"] == "available" for p in parts):
+                notes.append("optional parts not installed: " + ", ".join(
+                    f"{p['name']} ({p['size_gb']} GB)" for p in parts if p["status"] == "available"))
         except RocciaError as e:
             notes.append(str(e))
+    if parts is None:
+        parts = list_parts(check_remote=False)
     if not inst:
         notes.append("the full sound pack is not installed: offer sounds_install('core') (size is shown first); "
                      "the starter set works meanwhile")
     return {"installed": inst, "starter": starter, "disk_free_gb": round(shutil.disk_usage(paths.packs_dir()).free / 1e9, 1),
-            "update_available": upd, "manifest_url": manifest_url(), "notes": notes}
+            "update_available": upd, "manifest_url": manifest_url(), "notes": notes, "parts": parts}

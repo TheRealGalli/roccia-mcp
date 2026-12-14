@@ -17,9 +17,52 @@ def register(server) -> None:
                           pedal: list[list[float]] | None = None, curves: list[dict] | None = None,
                           loop_bars: float | None = None, tail_s: float = 1.0) -> dict:
         """Render notes with a real sampled instrument to a WAV part (+ .roccia.json manifest with notes and credits).
-        notes: [[start, midi, duration, velocity 0..1], ...]; time_unit "seconds" or "beats" (needs bpm).
+        notes: [[start, midi, duration, velocity 0..1, (dynamics 0..1)], ...]; the optional 5th value is the mod-wheel
+        dynamics (CC1) that crossfades soft/loud layers in wind, brass and string libraries (default = velocity);
+        time_unit "seconds" or "beats" (needs bpm).
         style: produced chain (auto = instrument default, none = dry). section_voices > 1 makes a section (choir/strings).
         pedal: [[start, end], ...] sustain pedal (piano). curves: slides/bends [{"start", "points": [[dt, midi], ...],
         "duration", "velocity", "vibrato_cents", "vibrato_hz"}]. loop_bars: fold tails into a seamless loop of that length."""
         return tool_result(api.instrument_render, instrument, notes, out_path, bpm=bpm, time_unit=time_unit, style=style,
                            section_voices=section_voices, pedal=pedal, curves=curves, loop_bars=loop_bars, tail_s=tail_s)
+
+    @server.tool()
+    def sample_chop(input: str, out_dir: str, mode: str = "onsets", bpm: float | None = None,
+                    divisions: str | int | None = None, sensitivity: float = 0.5, to_bpm: float | None = None,
+                    root: str = "C1", name: str | None = None, fmt: str = "flac", start_s: float = 0.0,
+                    end_s: float | None = None, register_as: str | None = None) -> dict:
+        """Chop any sound (a break, a loop, a rendered bus, a user/pack sample) into a playable slice kit.
+        input: file path or sound ref (pack:/starter:/user:); start_s/end_s pick a region of it.
+        mode: "onsets" (one slice per hit; sensitivity 0..1, higher = also soft hits/ghost notes),
+              "grid" (fixed steps: divisions "1/4" | "1/8" | "1/16" | "1/32", "1/8t" triplets, at bpm),
+              "equal" (divisions = number of equal parts, default 8),
+              "transients+grid" (grid steps moved onto the nearest hit: musical slots, tight starts).
+        bpm: tempo of the input (estimated from the audio when omitted; pass it for half/double-time material).
+        to_bpm: time-stretch the whole sound to the project tempo first (pitch kept).
+        Slices start on zero crossings with short fades (no clicks) and trimmed tails; silent slices are skipped.
+        Output in out_dir: <name>.sfz (slice 1 on `root`, then one key per slice going up chromatically),
+        <name>_samples/*.flac (each with a .roccia.json carrying the source licence), <name>_pattern.mid.
+        Returns {"sfz", "slices": [{index, key, key_name, start_s, end_s, dur_s, peak_db, pitch_midi/pitch_note
+        when pitched}], "pattern": [[start, key, dur, vel], ...] that replays the original order, "pattern_time_unit"
+        ("beats" when the bpm is known), "bpm", "bpm_source", "key" (whole-sound key estimate), "warnings"}.
+        To hear it: instrument_render(instrument=<sfz path or register_as id>, notes=pattern, bpm=bpm,
+        time_unit=pattern_time_unit, style="none"). Re-sequence a break by rewriting the pattern's keys and times.
+        register_as: also register the kit as a user instrument id (lowercase, digits, - or _)."""
+        return tool_result(api.sample_chop, input, out_dir, mode=mode, bpm=bpm, divisions=divisions, sensitivity=sensitivity,
+                           to_bpm=to_bpm, root=root, name=name, fmt=fmt, start_s=start_s, end_s=end_s, register_as=register_as)
+
+    @server.tool()
+    def sample_resample(input: str, out_dir: str, name: str, low: str = "C1", high: str = "C6", step_st: int = 3,
+                        root: str | None = None, start_s: float = 0.0, end_s: float | None = None, fmt: str = "flac",
+                        max_len_s: float = 12.0) -> dict:
+        """Turn any sound into a playable instrument (resampling): a one-shot, a rendered bus, a vocal chop, a note
+        cut from a loop (start_s/end_s). The sound is retuned sampler-style every `step_st` semitones from `low` to
+        `high` (pitch and length move together, like an MPC/SP-404), written to out_dir as an SFZ multisample, and
+        registered as a user instrument with id = name (lowercase): then play it with
+        instrument_render(instrument=<id>, notes=[[start, midi, dur, vel], ...]).
+        root: the note the sound plays ("A3", 57...). Omit it to detect it (YIN); unpitched sounds (drums, noise)
+        need it given, any value works (e.g. "C4"). Long sounds are cut at max_len_s.
+        Returns {"instrument", "sfz", "root_midi", "notes": [sampled MIDI notes], "files", "licence", "warnings"}.
+        The licence and credit of the source travel with the instrument."""
+        return tool_result(api.sample_resample, input, out_dir, name, low=low, high=high, step_st=step_st, root=root,
+                           start_s=start_s, end_s=end_s, fmt=fmt, max_len_s=max_len_s)

@@ -41,6 +41,11 @@ analysis = [
   "transformers>=4.40",   # CLAP (laion/clap-htsat-unfused) "artificial ear"
 ]
 separation = ["demucs>=4.0.1"]
+dsp = [
+  "python-stretch>=0.3.1",   # Signalsmith Stretch (MIT): time-stretch / pitch-shift (fx.stretch); numpy fallback without it
+  "numba>=0.59",
+  "scipy>=1.11",
+]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]

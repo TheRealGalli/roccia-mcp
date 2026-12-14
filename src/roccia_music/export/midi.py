@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 
 from ..core.errors import MissingSound
@@ -7,11 +8,22 @@ from ..core.manifest import read_manifest
 from ..engine import arrangement as A
 
 TPB = 480   # ticks per beat
+BEND_RANGE = 2.0     # semitones; set on every channel that carries pitch bend (RPN 0), the General MIDI default
+BEND_EPS = 0.005     # semitones (0.5 cent): smaller deviations are written as plain notes
 GM_DRUMS = {"kick": 36, "snare": 38, "rim": 37, "clap": 39, "hat_closed": 42, "hat": 42, "hat_open": 46, "tom": 45,
             "crash": 49, "ride": 51, "cymbal": 49, "perc": 39, "shaker": 70, "cowbell": 56, "tambourine": 54}
 _WORDS = [("open", "hat_open"), ("hat", "hat"), ("hh", "hat"), ("kick", "kick"), ("bd", "kick"), ("snare", "snare"),
           ("sn", "snare"), ("clap", "clap"), ("rim", "rim"), ("tom", "tom"), ("crash", "crash"), ("ride", "ride"),
           ("cymbal", "cymbal"), ("shaker", "shaker"), ("cowbell", "cowbell"), ("tamb", "tambourine"), ("perc", "perc")]
+
+
+class _Pitch(float):
+    """A fractional pitch that remembers the key it was written on."""
+
+    def __new__(cls, value: float, key: int):
+        obj = super().__new__(cls, value)
+        obj.key = key
+        return obj
 
 
 def drum_role(track: dict, sound: dict) -> str | None:
@@ -55,8 +67,12 @@ def _notes_for_track(arr: dict, t: dict, idx: int, project_dir: str | None) -> t
     ev = A.track_events(arr, t)
     out = []
     for j, e in enumerate(ev):
-        if e["note"] is not None:
-            note, drum = int(round(e["note"])), False
+        if e["note"] is not None:   # may be fractional (microtuning / explicit cents): written as pitch bend
+            note, drum = float(e["note"]), False
+            if abs(note - round(note)) < BEND_EPS:
+                note = int(round(note))
+            elif e.get("key") is not None and abs(note - float(e["key"])) <= BEND_RANGE - 0.01:
+                note = _Pitch(note, int(round(e["key"])))     # keep the written key (E4 bent down, not Eb4 bent up)
         elif sound.get("root_midi") is not None:
             note, drum = int(round(sound["root_midi"])), False
         else:
@@ -71,6 +87,49 @@ def _notes_for_track(arr: dict, t: dict, idx: int, project_dir: str | None) -> t
     return out, is_drum
 
 
+def bend_value(semitones: float, bend_range: float = BEND_RANGE) -> int:
+    """Pitch-bend value (-8192..8191, mido's signed form) for a deviation in semitones at +-bend_range."""
+    return max(-8192, min(8191, int(round(semitones / bend_range * 8192))))
+
+
+def _bend_events(rows: list[tuple], pool: list[int]) -> tuple[list[tuple], int, list[str]]:
+    """Microtonal notes -> events with per-note pitch bend. Simple voice allocation over the channels in `pool`:
+    a note goes to a channel already at its bend whose notes do not use the same key (no bend message needed),
+    else to a free channel (a pitchwheel message just before the note-on). If every channel is busy with another bend
+    the channel that frees first is reused (a warning: the earlier note's pitch changes). Each used channel first
+    gets RPN 0 = +-BEND_RANGE semitones. Event tuples: (tick, order, kind, channel, a, b);
+    order: 0 note_off, 1 setup/bend, 2 note_on. Returns (events, channels used, warnings)."""
+    state: list[dict] = []        # per used channel: {"ch", "bend", "active": [(off_tick, key)]}
+    evs: list[tuple] = []
+    warns: list[str] = []
+    for on, off, key, b, vel in sorted(rows, key=lambda r: (r[0], r[2])):
+        bv = bend_value(b) if abs(b) >= BEND_EPS else 0
+        for st in state:
+            st["active"] = [(o, k) for o, k in st["active"] if o > on]
+        pick = next((st for st in state if st["bend"] == bv and all(k != key for _, k in st["active"])), None)
+        if pick is None:
+            pick = next((st for st in state if not st["active"]), None)
+            if pick is None and len(state) < len(pool):
+                c = pool[len(state)]
+                pick = {"ch": c, "bend": 0, "active": []}
+                state.append(pick)
+                evs += [(0, 1, "control_change", c, 101, 0), (0, 1, "control_change", c, 100, 0),
+                        (0, 1, "control_change", c, 6, int(BEND_RANGE)), (0, 1, "control_change", c, 38, 0),
+                        (0, 1, "control_change", c, 101, 127), (0, 1, "control_change", c, 100, 127)]
+            if pick is None:
+                pick = min(state, key=lambda st: max(o for o, _ in st["active"]))
+                if len(warns) < 5:
+                    warns.append(f"more than {len(pool)} overlapping microtonal notes at tick {on}: a channel was "
+                                 "re-bent while its earlier note was still sounding")
+            if pick["bend"] != bv:
+                evs.append((on, 1, "pitchwheel", pick["ch"], bv, 0))
+                pick["bend"] = bv
+        pick["active"].append((off, key))
+        evs.append((on, 2, "note_on", pick["ch"], key, vel))
+        evs.append((off, 0, "note_off", pick["ch"], key, 0))
+    return evs, max(1, len(state)), warns
+
+
 def arrangement_to_midi(arr_path: str, out_path: str, project_dir: str | None = None) -> dict:
     """Standard MIDI file (type 1) from an arrangement, for finishing in FL Studio / Ableton / any DAW:
       * one MIDI track per arrangement track; "sound" tracks -> note = track/part note (or 36+index for unpitched drums,
@@ -79,6 +138,10 @@ def arrangement_to_midi(arr_path: str, out_path: str, project_dir: str | None = 
       * tempo + time signature meta events; track names = track ids.
     Track 0 holds the tempo map; then exactly one track per arrangement track (muted tracks included, empty).
     Unpitched drums go on channel 10 (index 9); pitched tracks on channels 1-9, 11-16 in turn.
+    Microtonal notes (arrangement/track "tuning", or fractional notes) become the nearest key plus a pitch-bend message
+    before the note (bend range +-2 semitones, set with RPN 0 on each channel used). Notes that sound together with
+    different bends go on extra channels (taken from the next free ones in the rotation, one MIDI track still), so
+    every note keeps its own pitch; a DAW/synth with MPE or multi-channel input plays it as written.
     Returns {"midi": out_path, "tracks": n, "notes": n}."""
     import mido
     arr = A.load(arr_path, project_dir)
@@ -114,24 +177,41 @@ def arrangement_to_midi(arr_path: str, out_path: str, project_dir: str | None = 
         ch = 9 if is_drum else chans[ci % len(chans)]
         if not is_drum:
             ci += 1
-        evs = []
+        rows = []
         for ts, m, d, v in notes:
-            if not 0 <= m <= 127:
+            key = getattr(m, "key", None)
+            if key is None:
+                key = int(math.floor(m + 0.5))
+            if not 0 <= key <= 127:
                 continue
             on = int(round(ts / sec_per_tick))
             off = max(on + 1, int(round((ts + d) / sec_per_tick)))
             vel = max(1, min(127, int(round(v * 127))))
-            evs.append((on, 1, m, vel))
-            evs.append((off, 0, m, 0))
+            rows.append((on, off, key, float(m) - key, vel))
+        bent = (not is_drum) and any(abs(b) >= BEND_EPS for *_, b, _ in rows)
+        if bent:
+            pool = [ch] + [chans[(ci + k) % len(chans)] for k in range(len(chans) - 1)]
+            evs, used, w = _bend_events(rows, pool)
+            ci += used - 1
+            warnings += [f"{t.get('id')}: {x}" for x in w]
+        else:
+            evs = []
+            for on, off, key, _b, vel in rows:
+                evs.append((on, 2, "note_on", ch, key, vel))
+                evs.append((off, 0, "note_off", ch, key, 0))
         evs.sort(key=lambda e: (e[0], e[1]))
         now = 0
-        for tick, kind, m, vel in evs:
-            msg = "note_on" if kind else "note_off"
-            tr.append(mido.Message(msg, note=m, velocity=vel, channel=ch, time=tick - now))
+        for tick, _order, kind, c, a, b in evs:
+            if kind == "pitchwheel":
+                tr.append(mido.Message("pitchwheel", channel=c, pitch=a, time=tick - now))
+            elif kind == "control_change":
+                tr.append(mido.Message("control_change", channel=c, control=a, value=b, time=tick - now))
+            else:
+                tr.append(mido.Message(kind, note=a, velocity=b, channel=c, time=tick - now))
             now = tick
         tr.append(mido.MetaMessage("end_of_track", time=0))
         mf.tracks.append(tr)
-        total += len(evs) // 2
+        total += len(rows)
     out_path = os.path.abspath(os.path.expanduser(out_path))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     mf.save(out_path)

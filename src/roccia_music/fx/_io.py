@@ -88,9 +88,10 @@ def write_part(x: np.ndarray, out_path: str, generator: str, params: dict, sourc
             "lufs": round(_dsp.lufs(x), 2)}
 
 
-def to_notes(notes: list, time_unit: str = "seconds", bpm: float | None = None) -> list[tuple]:
-    """[[start, midi|"G2", dur, vel 0..1], ...] -> [(t_s, midi, dur_s, vel)]. time_unit "beats" needs bpm.
-    Velocities > 1 are read as MIDI velocities (0..127) and scaled."""
+def to_notes(notes: list, time_unit: str = "seconds", bpm: float | None = None, keep_dyn: bool = False) -> list[tuple]:
+    """[[start, midi|"G2", dur, vel 0..1(, dyn 0..1)], ...] -> [(t_s, midi, dur_s, vel)]. time_unit "beats" needs bpm.
+    Velocities > 1 are read as MIDI velocities (0..127) and scaled. With keep_dyn, a 5th element (dynamics, i.e. the
+    mod wheel CC1 that crossfades layers in SFZ libraries; > 1 read as 0..127) is kept: (t_s, midi, dur_s, vel, dyn)."""
     if time_unit not in ("seconds", "beats"):
         raise RocciaError(f"time_unit must be 'seconds' or 'beats', not {time_unit!r}")
     if time_unit == "beats" and not bpm:
@@ -103,5 +104,9 @@ def to_notes(notes: list, time_unit: str = "seconds", bpm: float | None = None) 
         vel = float(n[3]) if len(n) > 3 else 0.8
         if vel > 1.0:
             vel = vel / 127.0
-        out.append((float(n[0]) * k, float(note_to_midi(n[1])), float(n[2]) * k, max(0.0, min(1.0, vel))))
+        note = (float(n[0]) * k, float(note_to_midi(n[1])), float(n[2]) * k, max(0.0, min(1.0, vel)))
+        if keep_dyn and len(n) > 4 and n[4] is not None:
+            dyn = float(n[4])
+            note += (max(0.0, min(1.0, dyn / 127.0 if dyn > 1.0 else dyn)),)
+        out.append(note)
     return out

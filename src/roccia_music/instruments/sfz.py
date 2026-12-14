@@ -63,7 +63,8 @@ def read_sfz(path: str) -> list[dict]:
     """Regions of an SFZ file: <control>/<global>/<master>/<group>/<region> with opcode inheritance and default_path.
     Supports #define and #include (relative, no recursion loops; the original did not). Each region dict has the
     effective opcodes plus "_file" (absolute sample path). Note names: C4 = 60 (SFZ convention).
-    <control> note_offset / octave_offset are kept in each region as "_note_offset" (applied by zones())."""
+    <control> note_offset / octave_offset are kept in each region as "_note_offset" (applied by zones()), and
+    <control> set_ccN defaults as "_set_cc" ({N: value 0..127}) when the file has any."""
     path = os.path.abspath(path)
     text = _expand(path, {}, (), os.path.dirname(path))
     levels: dict[str, dict] = {"global": {}, "master": {}, "group": {}}
@@ -100,15 +101,28 @@ def read_sfz(path: str) -> list[dict]:
                 levels[section][k] = v
     base = os.path.dirname(path)
     out = []
+    set_cc = {}
+    for k, v in ctrl.items():
+        m = re.fullmatch(r"set_cc(\d+)", k)
+        if m:
+            try:
+                set_cc[int(m.group(1))] = min(127.0, max(0.0, float(v)))
+            except ValueError:
+                pass
     for inherited, r, c in regions:
         d = {**inherited, **r}
         if "sample" not in d or d["sample"].startswith("*"):
             continue
         rel = os.path.join(c.get("default_path", ""), d["sample"]).replace("\\", "/")
         d["_file"] = os.path.normpath(os.path.join(base, rel))
-        off = int(float(c.get("note_offset", 0))) + 12 * int(float(c.get("octave_offset", 0)))
+        try:
+            off = int(float(c.get("note_offset", 0))) + 12 * int(float(c.get("octave_offset", 0)))
+        except ValueError:
+            off = 0
         if off:
             d["_note_offset"] = off
+        if set_cc:
+            d["_set_cc"] = set_cc
         out.append(d)
     return out
 
@@ -122,11 +136,19 @@ def region_root(d: dict) -> float:
     return root
 
 
-def zone_dicts(path: str, keep=None) -> list[dict]:
-    """Like zones() but returns dicts: {"root", "layer", "rr", "file", "region"} (region = the opcodes)."""
-    regs = [d for d in read_sfz(path)
-            if d.get("trigger", "attack") in ("attack", "first", "legato") and not any(k in d for k in ("sw_last", "sw_down", "sw_up"))
-            and (keep is None or keep(d))]
+def zone_dicts(path: str, keep=None, regions: list[dict] | None = None) -> list[dict]:
+    """Like zones() but returns dicts: {"root", "layer", "rr", "file", "region"} (region = the opcodes).
+    `regions`: the output of read_sfz(path) when the caller already has it (avoids parsing twice)."""
+    regs = []
+    for d in (read_sfz(path) if regions is None else regions):
+        if d.get("trigger", "attack") in ("attack", "first", "legato") and not any(k in d for k in ("sw_last", "sw_down", "sw_up")) \
+                and (keep is None or keep(d)):
+            try:                                   # malformed numbers: skip the region, never crash
+                region_root(d)
+                float(d.get("lovel", 1)), float(d.get("lorand", 0)), float(d.get("seq_position", 1))
+            except (ValueError, TypeError):
+                continue
+            regs.append(d)
     lovels = sorted({int(float(d.get("lovel", 1))) for d in regs})
     groups: dict[tuple, list] = {}
     for d in regs:

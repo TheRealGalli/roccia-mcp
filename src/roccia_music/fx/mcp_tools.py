@@ -14,8 +14,12 @@ def register(server) -> None:
         lowcut, highcut; ir = plate-short/medium/long, room-small/medium, chamber, hall-large/huge, bottle-hall, church,
         gated-80s, or a pack IR / file), gated_reverb(rt60_s, hold_s, release_s, wet), underwater(amount 0..1 or
         {"from":0,"to":1} to dive / surface, cutoff_hz, resonance, wobble, reverb_mix), radio(degrade, static),
-        tune_to(target "G2", root, keep_length), saturate(drive), filter_sweep(mode lp/hp/bp, from_hz, to_hz, resonance),
-        bitcrush(bits, decimate, mix), widen(db, above_hz), mono_below(hz). See resource roccia://docs/fx."""
+        tune_to(target "G2", root, keep_length, keep_formants), saturate(drive), filter_sweep(mode lp/hp/bp, from_hz,
+        to_hz, resonance), bitcrush(bits, decimate, mix), widen(db, above_hz), mono_below(hz),
+        stretch(one of: ratio = new/old length | to_bpm (+ from_bpm, default the bpm argument) | to_length_s; quality
+        auto/signalsmith/pedalboard/numpy/wsola/pv, transients) = length changes, pitch stays,
+        pitch_shift(semitones, keep_formants, quality) = pitch changes, length stays,
+        paulstretch(factor 2..1000, window_s) = extreme ambient stretch. See resource roccia://docs/fx."""
         return tool_result(api.fx_apply, input_path, effect, out_path, params=params, bpm=bpm)
 
     @server.tool()

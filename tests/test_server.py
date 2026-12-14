@@ -14,7 +14,7 @@ EXPECTED_TOOLS = {
     "guide", "doctor", "plugins_install", "client_register",
     "sounds_search", "sound_info", "sound_analyze", "sound_listen", "sounds_install", "sounds_status",
     "user_samples_add", "licence_audit", "reference_analyze",
-    "instruments_list", "instrument_render", "synth_recipes", "synth_render", "synth_recipe_save",
+    "instruments_list", "instrument_render", "sample_chop", "sample_resample", "synth_recipes", "synth_render", "synth_recipe_save",
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
     "project_new", "arrangement_validate", "render", "measure_mix", "measure_compare", "export_track", "export_midi",
     "job_start", "job_status", "jobs_list",

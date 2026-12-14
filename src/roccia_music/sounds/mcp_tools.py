@@ -49,13 +49,16 @@ def register(server) -> None:
     @server.tool()
     def sounds_install(name: str = "core", version: str | None = None) -> dict:
         """Download and install a sound pack from the project's GitHub Release (free-licence sounds only, with
-        credits). Checks disk space first. Call sounds_status to see what is installed."""
+        credits). Checks disk space first. name: "core" (the main pack), an optional part ("keys", "band",
+        "drums-plus", ...), several parts comma-separated ("keys,band") or "all"; parts are installed one at a time.
+        Show the size (sounds_status(check_updates=true)) and ask before installing. Search covers every installed part."""
         return tool_result(pack.install, name, version)
 
     @server.tool()
-    def sounds_status() -> dict:
-        """Installed packs, starter set, user folders, disk space, updates."""
-        return tool_result(lambda: {**pack.status(), "user_folders": user.list_folders()})
+    def sounds_status(check_updates: bool = False) -> dict:
+        """Installed packs and parts, starter set, user folders, disk space. check_updates=true also reads the release
+        manifest (network) and lists every available part with its size and status (installed / update / available)."""
+        return tool_result(lambda: {**pack.status(check_updates=check_updates), "user_folders": user.list_folders()})
 
     @server.tool()
     def user_samples_add(path: str, licence: str, music_use: str, alias: str | None = None, author: str = "",
