@@ -138,7 +138,7 @@ def test_dry_run_writes_nothing(bpv2, tmp_path):
 def test_build_parts_and_pack(bpv2, tmp_path):
     v2 = make_v2(tmp_path)
     out = tmp_path / "parts"
-    rep = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse"])
+    rep = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--min-free-gb", "0"])
     keys = out / "keys"
     rows = _rows(keys / "index.sqlite")
     assert set(rows) == {"instruments/inst_a", "instruments/inst_b", "instruments/kit_sa",
@@ -166,13 +166,14 @@ def test_build_parts_and_pack(bpv2, tmp_path):
     assert cred["count"] == 4 and sum(cred["counts"].values()) == 4
     assert rep["parts"]["keys"]["rows"] == 4
     # rerun is idempotent
-    bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--part", "keys"])
+    bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--part", "keys", "--min-free-gb", "0"])
     assert set(_rows(keys / "index.sqlite")) == set(rows)
     # packs with build_pack --from-part-dir
     bp = _load("build_pack")
     rel = tmp_path / "release"
     r = bp.main(["--from-part-dir", str(keys), "--name", "keys", "--version", "1", "--kind", "part",
-                 "--requires", "core", "--out", str(rel), "--base-url", "https://example.org/"])
+                 "--requires", "core", "--out", str(rel), "--base-url", "https://example.org/",
+                 "--min-free-gb", "0"])
     assert r["count"] == 4 and (rel / "roccia-sounds-keys-v1.rmpack").exists()
     man = json.loads((rel / "roccia-sounds.json").read_text())
     assert man["schema"] == "roccia.release/2" and man["packs"][0]["requires"] == ["core"]
@@ -187,19 +188,19 @@ def test_policy_problems_stop_the_run(bpv2, tmp_path):
     c = v2 / "textures" / "src-c" / "CREDITS.json"
     c.write_text(json.dumps({"sources": [{"name": "Plates", "licence": "CC-BY-4.0", "credit": "Plates by Lab"}]}))
     out = tmp_path / "parts"
-    rep = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse"])
+    rep = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--min-free-gb", "0"])
     assert "stopped" in rep and not out.exists()
     probs = " | ".join(rep["parts"]["keys"]["problems"] + rep["parts"]["textures"]["problems"])
     assert "inside the BY-SA folder" in probs and "no source url" in probs
     # --skip-bad drops the rows without a source url and builds the rest
-    rep2 = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--skip-bad", "--part", "textures"])
+    rep2 = bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--skip-bad", "--part", "textures", "--min-free-gb", "0"])
     assert rep2["parts"]["textures"]["rows"] == 0
 
 
 def test_repo_credits_block(bpv2, tmp_path):
     v2 = make_v2(tmp_path)
     out = tmp_path / "parts"
-    bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse"])
+    bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--min-free-gb", "0"])
     md = tmp_path / "CREDITS.md"
     md.write_text("# Credits\n\n## Sounds\n\nold\n\n## Thanks\n\n- everyone\n")
     creds = [json.loads(p.read_text()) for p in sorted(out.glob("*/credits.json"))]
@@ -253,7 +254,7 @@ def test_merged_instrument_installed_with_its_part(mf, bpv2, tmp_path, monkeypat
         assert catalog.list_instruments(pack="keys", installed_only=True) == []
         # "install" the part: its part dir unpacked as <packs>/keys-v1/
         out = tmp_path / "parts"
-        bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--part", "keys"])
+        bpv2.main(["--v2", str(v2), "--out", str(out), "--no-analyse", "--part", "keys", "--min-free-gb", "0"])
         shutil.copytree(out / "keys", Path(os.environ["ROCCIA_MUSIC_PACKS"]) / "keys-v1")
         e = catalog.get("inst_a")
         assert e["installed"] and e["install"] is None and e["sfz_abs"].endswith("inst_a.sfz")

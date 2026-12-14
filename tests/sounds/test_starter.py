@@ -65,3 +65,21 @@ def test_no_private_paths_in_package_c_files():
     if con:
         for row in con.execute("SELECT id, path, description, quality_notes, author, source_url FROM sounds"):
             assert not any(PRIVATE_PATH.search(str(v or "")) for v in row), row
+
+
+def test_no_starter_file_is_silent_or_unreadable():
+    """Every starter sample must open with libsndfile alone (no ffmpeg) and contain sound."""
+    import numpy as np
+    import soundfile as sf
+
+    from roccia_music.core import paths
+    bad = []
+    for p in sorted(paths.starter_dir().rglob("*")):
+        if p.suffix.lower() in (".flac", ".wav"):
+            try:
+                y, _ = sf.read(str(p))
+                if y.size == 0 or float(np.abs(y).max()) < 1e-4:
+                    bad.append(f"silent: {p.name}")
+            except Exception as e:                              # noqa: BLE001
+                bad.append(f"unreadable: {p.name} ({e})")
+    assert not bad, bad

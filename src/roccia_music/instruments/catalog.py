@@ -89,6 +89,47 @@ def _pack_dirs(pack: str) -> list[Path]:
     return [d for _, d in sorted(out, reverse=True)]
 
 
+_LIBRARY_DIRS = {"salamander grand piano v3": "salamander-grand", "vsco-2-ce": "vsco2-ce", "jrhodes3d": "jrhodes3d",
+                 "emilyguitar": "emilyguitar", "hadzi-fia": "hadzi-fia-voice"}
+
+
+def _build_of(entry: dict) -> dict:
+    """The entry's build spec; an entry without one borrows it from the shipped entry that shares its sfz."""
+    b = entry.get("build") or {}
+    if b or not entry.get("sfz"):
+        return b
+    for other in _shipped().values():
+        if other.get("sfz") == entry["sfz"] and other.get("build"):
+            return other["build"]
+    return {}
+
+
+def _source_sfz_candidates(entry: dict, files: Path) -> list[Path]:
+    """Where a core instrument's program sits inside the pack: the core pack ships each library as it was staged
+    (<library>/<program>.sfz), so the curated instruments/<id>/<id>.sfz path is resolved from the build spec."""
+    b = _build_of(entry)
+    out: list[Path] = []
+    if entry.get("starter_sfz"):
+        out.append(files / entry["starter_sfz"])
+    if b.get("staging"):
+        out.append(files / b["staging"])
+    lib = (b.get("library") or "").lower()
+    libdir = next((v for k, v in _LIBRARY_DIRS.items() if lib.startswith(k)), None)
+    if not libdir:
+        return out
+    base = files / libdir
+    if b.get("source_sfz"):
+        out.append(base / b["source_sfz"])
+    if b.get("from") == "names":
+        folder = b.get("folder") or ""
+        slug = re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-")
+        for d in ([base / folder] if folder else []) + ([base / f"vsco2-{slug}"] if slug else []) + ([] if folder else [base]):
+            if d.is_dir():
+                progs = sorted(p for p in d.rglob("*.sfz") if "modules" not in p.parts)
+                out += progs[:1]
+    return out
+
+
 def sfz_path(entry: dict) -> str | None:
     """Absolute path of an entry's SFZ if installed, else None."""
     if entry.get("path"):
@@ -96,7 +137,10 @@ def sfz_path(entry: dict) -> str | None:
     rel = entry.get("sfz")
     if not rel:
         return None
-    cands = [d / rel for d in _pack_dirs(entry.get("pack", "core"))]
+    dirs = _pack_dirs(entry.get("pack", "core"))
+    cands = [d / rel for d in dirs]
+    for d in dirs:
+        cands += _source_sfz_candidates(entry, d)
     st = paths.starter_dir()
     cands += [st / "files" / rel, st / rel]
     if entry.get("starter_sfz"):

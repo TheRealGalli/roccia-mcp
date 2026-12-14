@@ -191,3 +191,56 @@ def test_catalogue_overrides_and_category_normalisation():
     assert m["category"] == "perc"
     assert all(bp.item_from_catalog(None, p)["category"] in bp.CATEGORIES
                for p in ("a/Sitar/Ssld01.flac", "b/Ukulele 2026.sfz", "c/Programs/roccia_unitra_flutes.sfz"))
+
+
+def test_float_wav_is_not_converted_to_silence(tmp_path):
+    """32-bit float WAVs were once read as integers: every sample under 1.0 became 0 (a silent FLAC)."""
+    import numpy as np
+    import soundfile as sf
+    bp = _build_pack_module()
+    t = np.arange(4800) / 48000
+    for name, amp in (("normal", 0.5), ("hot", 1.2)):
+        src = tmp_path / f"{name}.wav"
+        sf.write(src, (amp * np.sin(2 * np.pi * 220 * t)).astype("float32"), 48000, subtype="FLOAT")
+        out = bp.convert_audio(str(src), str(tmp_path / f"{name}_out"))
+        y, _ = sf.read(out)
+        assert out.endswith(".flac") and abs(np.abs(y).max() - min(amp, 0.999)) < 0.01
+
+
+def test_patch_replaces_files_of_an_installed_pack(staging, tmp_path, home):
+    from roccia_music.core.errors import RocciaError
+    from roccia_music.sounds import index, pack
+    out = tmp_path / "release"
+    _build(staging, out)
+    man_path = out / "roccia-sounds.json"
+    url = man_path.as_uri()
+    pack.install("test", manifest_url=url)
+    kick = Path(index.resolve("pack:test/drums/kick/free-drums-kick-g1"))
+    files = next(p for p in kick.parents if p.name == "files")
+    rel = kick.relative_to(files).as_posix()
+    before = kick.read_bytes()
+
+    def publish(name, members):
+        zp = out / name
+        with zipfile.ZipFile(zp, "w") as z:
+            for k, v in members.items():
+                z.writestr(k, v)
+        import hashlib
+        man = json.loads(man_path.read_text())
+        man["packs"][0]["patches"] = [{"id": name, "file": name, "size": zp.stat().st_size,
+                                       "sha256": hashlib.sha256(zp.read_bytes()).hexdigest(), "description": "fixed kick"}]
+        man_path.write_text(json.dumps(man))
+
+    publish("fix1.zip", {rel: b"new bytes", "free-drums/extra.txt": b"added"})
+    part = next(p for p in pack.list_parts(manifest_url=url) if p["name"] == "test")
+    assert part["status"] == "update" and part["fixes"] == ["fixed kick"]
+    res = pack.install("test", manifest_url=url)
+    assert res["already_installed"] and res["patched"] == ["fix1.zip"]
+    assert kick.read_bytes() == b"new bytes" != before and (files / "free-drums" / "extra.txt").read_bytes() == b"added"
+    assert pack.applied_patches(files.parent) == ["fix1.zip"]
+    assert next(p for p in pack.list_parts(manifest_url=url) if p["name"] == "test")["status"] == "installed"
+    assert "patched" not in pack.install("test", manifest_url=url)          # applied once
+    publish("fix2.zip", {"../outside.txt": b"x"})
+    with pytest.raises(RocciaError, match="unsafe"):
+        pack.install("test", manifest_url=url)
+    assert not (files.parent / "outside.txt").exists()

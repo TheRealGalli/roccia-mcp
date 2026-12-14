@@ -88,7 +88,9 @@ def available_packs(manifest_url: str | None = None) -> list[dict]:
 
 def parse_manifest(data, base_url: str = "") -> list[dict]:
     """Release manifest v1 or v2 -> [pack entries] with "kind", "requires", "title" filled in and every byte-part url
-    made absolute (relative urls are resolved against base_url)."""
+    made absolute (relative urls are resolved against base_url). A pack entry may carry "patches": [{"id", "file" or
+    "url", "size", "sha256", "description"}]: small zips of corrected files (scripts/build_core_patch.py) that
+    sounds_install unpacks over the installed pack's files/, once each (see apply_patches)."""
     if not isinstance(data, dict):
         return []
     packs = data.get("packs")
@@ -111,6 +113,15 @@ def parse_manifest(data, base_url: str = "") -> list[dict]:
                 c["url"] = urllib.parse.urljoin(base_url, c["url"]) if base_url else c["url"]
                 norm.append(c)
         p["parts"] = norm
+        fixes = []
+        for c in p.get("patches") or []:
+            c = dict(c)
+            if not c.get("url") and c.get("file"):
+                c["url"] = c["file"]
+            if c.get("url") and c.get("id"):
+                c["url"] = urllib.parse.urljoin(base_url, c["url"]) if base_url else c["url"]
+                fixes.append(c)
+        p["patches"] = fixes
         p.setdefault("kind", "core" if p["name"] == "core" else "part")
         p["requires"] = [str(r) for r in (p.get("requires") or [])]
         p.setdefault("title", p["name"])
@@ -221,6 +232,47 @@ def extract_pack(zip_path: str | Path, dest_dir: str | Path) -> dict:
         raise
 
 
+def applied_patches(pack_dir: str | Path) -> list[str]:
+    """Ids of the patches already applied to an installed pack (<pack dir>/patches.json)."""
+    try:
+        return [str(x) for x in json.loads((Path(pack_dir) / "patches.json").read_text(encoding="utf-8"))]
+    except (OSError, ValueError):
+        return []
+
+
+def pending_patches(entry: dict, pack_dir: str | Path) -> list[dict]:
+    done = set(applied_patches(pack_dir))
+    return [p for p in entry.get("patches") or [] if str(p["id"]) not in done]
+
+
+def apply_patches(entry: dict, pack_dir: str | Path, progress=None) -> list[str]:
+    """Download and apply the manifest's patches that this installed pack does not have yet. A patch is a small zip
+    of corrected files, unpacked over the pack's files/ (same safety checks as a pack). Returns the ids applied."""
+    pack_dir = Path(pack_dir)
+    files = pack_dir / "files"
+    root = files.resolve()
+    applied = []
+    for p in pending_patches(entry, pack_dir):
+        fname = Path(urllib.parse.urlparse(p["url"]).path).name
+        zp = _download(p["url"], paths.downloads_dir() / fname, p.get("size"), p.get("sha256"), progress)
+        with zipfile.ZipFile(zp) as z:
+            for zi in _safe_members(z):
+                target = (files / zi.filename).resolve()
+                if root not in target.parents:
+                    raise RocciaError(f"unsafe path in patch: {zi.filename!r}", hint="not applied")
+                if zi.is_dir():
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_name(target.name + ".partial")
+                with z.open(zi) as src, open(tmp, "wb") as out:
+                    shutil.copyfileobj(src, out, CHUNK)
+                os.replace(tmp, target)
+        zp.unlink()
+        applied.append(str(p["id"]))
+        (pack_dir / "patches.json").write_text(json.dumps(applied_patches(pack_dir) + [str(p["id"])]), encoding="utf-8")
+    return applied
+
+
 def _installed(name: str) -> list[dict]:
     return [ix for ix in index.installed_indexes() if ix["kind"] == "pack" and ix["name"] == name]
 
@@ -258,8 +310,9 @@ def _install_one(name: str, version: str | None, manifest_url: str | None, progr
     ver = str(entry["version"])
     for ix in _installed(name):
         if ix["version"] == ver:
+            fixed = apply_patches(entry, ix["dir"], progress)
             return {"name": name, "version": ver, "dir": ix["dir"], "count": ix["count"], "already_installed": True,
-                    "size_bytes": entry.get("size")}
+                    "size_bytes": entry.get("size"), **({"patched": fixed} if fixed else {})}
     size = int(entry.get("size") or sum(int(p.get("size") or 0) for p in entry["parts"]))
     dl = paths.downloads_dir()
     pdir = paths.packs_dir()
@@ -302,9 +355,11 @@ def _install_one(name: str, version: str | None, manifest_url: str | None, progr
     for ix in _installed(name):     # keep only the new version
         if ix["version"] != ver:
             shutil.rmtree(ix["dir"], ignore_errors=True)
+    fixed = apply_patches(entry, target, progress)
     count = index._count(target / "index.sqlite")
     res = {"name": name, "version": ver, "dir": str(target), "count": count, "size_bytes": size,
-           "description": pj.get("description", ""), "kind": entry.get("kind", "core")}
+           "description": pj.get("description", ""), "kind": entry.get("kind", "core"),
+           **({"patched": fixed} if fixed else {})}
     need_first = [r for r in entry.get("requires") or [] if not _installed(r)]
     if need_first:
         res["note"] = f"this part is meant to be used with: {', '.join(need_first)} (not installed yet)"
@@ -347,19 +402,22 @@ def list_parts(manifest_url: str | None = None, check_remote: bool = True) -> li
     out = []
     for name in sorted(set(inst) | set(avail), key=lambda n: (n != "core", n)):
         i, a = inst.get(name), avail.get(name)
+        fixes = pending_patches(a, i["dir"]) if i and a and str(i["version"]) == str(a.get("version")) else []
         if i and a:
             st = "installed" if index.version_key(i["version"]) >= index.version_key(a.get("version", 0)) else "update"
+            st = "update" if fixes else st
         elif i:
             st = "installed" if not check_remote else "installed-only"
         else:
             st = "available"
-        size = (a or {}).get("size")
+        size = sum(int(f.get("size") or 0) for f in fixes) if fixes else (a or {}).get("size")
         out.append({"name": name, "kind": (a or {}).get("kind") or ("core" if name == "core" else "part"),
                     "title": (a or {}).get("title") or name, "description": (a or {}).get("description", ""),
                     "installed_version": i["version"] if i else None,
                     "available_version": str(a["version"]) if a and a.get("version") is not None else None,
                     "status": st, "size_gb": round(int(size) / 1e9, 2) if size else None,
-                    "count": i["count"] if i else (a or {}).get("count"), "requires": (a or {}).get("requires") or []})
+                    "count": i["count"] if i else (a or {}).get("count"), "requires": (a or {}).get("requires") or [],
+                    **({"fixes": [f.get("description") or str(f["id"]) for f in fixes]} if fixes else {})})
     return out
 
 
@@ -381,8 +439,13 @@ def status(check_updates: bool = False) -> dict:
             todo = [p for p in parts if p["status"] in ("available", "update")]
             if todo:
                 gb = round(sum(float(p.get("size_gb") or 0) for p in todo), 1)
-                notes.append(f"the sound library is not complete ({', '.join(p['name'] for p in todo)} missing, {gb} GB to "
-                             "download): tell the user the size, ask once, then sounds_install() installs everything")
+                if all(p.get("fixes") for p in todo):
+                    notes.append("a small fix for the sound library is available (" + "; ".join(
+                        f for p in todo for f in p["fixes"]) + "): sounds_install() applies it")
+                else:
+                    notes.append(f"the sound library is not complete ({', '.join(p['name'] for p in todo)} missing, "
+                                 f"{gb} GB to download): tell the user the size, ask once, then sounds_install() "
+                                 "installs everything")
         except RocciaError as e:
             notes.append(str(e))
     if parts is None:

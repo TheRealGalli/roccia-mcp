@@ -415,7 +415,11 @@ class Instrument:
     def raw(self, z: dict) -> np.ndarray:
         """Untransposed sample (2, n) at SR, from the SFZ offset/end on."""
         def make():
-            x = load(z["file"])
+            try:
+                x = load(z["file"])
+            except Exception:                                  # a damaged sample in a library: skip it, keep rendering
+                self.warnings.append(f"{self.id}: sample {os.path.basename(z['file'])} could not be read: skipped")
+                return np.zeros((2, 1))
             reg = z["region"]
             if "offset" in reg or "end" in reg:
                 k = SR / _file_sr(z["file"])

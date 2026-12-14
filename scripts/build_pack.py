@@ -167,13 +167,23 @@ def convert_audio(src: str, dst_noext: str, decode_lossy: bool = False) -> str:
         return out
     sub = "PCM_16" if info.subtype in ("PCM_16", "PCM_U8", "PCM_S8", "MPEG_LAYER_III", "VORBIS") else "PCM_24"
     out = dst_noext + ".flac"
+    is_float = info.subtype in ("FLOAT", "DOUBLE")
+    if is_float:
+        # float samples must be read as float (libsndfile does not scale float -> int on read: everything under
+        # 1.0 would become 0, i.e. silence); a float file that goes over full scale is turned down to fit
+        peak = 0.0
+        with sf.SoundFile(src) as fin:
+            for b in fin.blocks(1 << 16, dtype="float64", always_2d=True):
+                if len(b):
+                    peak = max(peak, float(abs(b).max()))
+        gain = 0.999 / peak if peak > 1.0 else 1.0
     with sf.SoundFile(src) as fin, sf.SoundFile(out, "w", info.samplerate, info.channels, subtype=sub, format="FLAC") as fo:
-        dtype = "int16" if sub == "PCM_16" else "int32"
+        dtype = "float64" if is_float else "int16" if sub == "PCM_16" else "int32"
         while True:
             b = fin.read(1 << 16, dtype=dtype, always_2d=True)
             if not len(b):
                 break
-            fo.write(b)
+            fo.write(b * gain if is_float and gain != 1.0 else b)
     return out
 
 
