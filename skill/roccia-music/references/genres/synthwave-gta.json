@@ -1,0 +1,202 @@
+{
+ "id": "synthwave-gta",
+ "name": "GTA-style synthwave / synth rock",
+ "aliases": [
+  "synthwave",
+  "gta",
+  "gta style",
+  "gta 6",
+  "synth rock",
+  "retrowave",
+  "outrun"
+ ],
+ "description": "Modern open-world-game synthwave: a pulsing, bouncing bass as the heart, wide strings and arps drenched in reverb, a round short kick, a big bright snare with a moderate gated reverb, tom fills tuned high, everything sidechained to the kick. Real Rhodes, clean guitars and strings keep it from sounding like a cheap 80s pastiche.",
+ "bpm": [
+  100,
+  126
+ ],
+ "typical_bpm": 108,
+ "keys": [
+  "G minor",
+  "D minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 12,
+   "notes": "no drums: pulsing bass, arp, strings, lots of reverb, a signature texture; impacts (sub boom ~49 Hz + crash) every 4 bars"
+  },
+  {
+   "name": "tom_fill",
+   "bars": 1,
+   "notes": "16th toms tuned high, descending, crescendo, kick on the last two notes"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "four-on-the-floor kick, snare on 2 and 4, 16th hats accented on the off-beat 8th, cheeky bass, guitar; the main lead enters halfway"
+  },
+  {
+   "name": "break",
+   "bars": 8,
+   "notes": "drums out or filtered, Rhodes and strings, the signature texture; riser made by repeating a fragment"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "bigger: lead + real guitar solo, 80s drum fills, extra strings"
+  },
+  {
+   "name": "outro",
+   "bars": 6,
+   "notes": "groove keeps going, then a hard stop on the last hit"
+  }
+ ],
+ "sounds": {
+  "kick": "short round kick from ~93 Hz down to 44-48 Hz, -20 dB at ~90 ms, almost no click; tuned a fourth above the bass tonic",
+  "snare": "body ~180 Hz, very bright (4-7 kHz only ~8 dB under the total), moderate gated reverb ~250 ms",
+  "bass": "pulsing tonic eighths or a fast tremolo/gate, doubled, very bouncy, sidechained; tonic around 37-49 Hz with the octave",
+  "main_sound": "a 'glass' lead: FM glass bell over a warm poly-analog layer; alternative a brassy poly lead; enters mid-drop",
+  "harmony": "real Rhodes, clean guitars, wide strings; arp with the top note on a bright synth fading in",
+  "fx": "impacts every 4 bars in the intro, a theme texture (e.g. water filling a bottle), reverse cymbals, tom fills",
+  "vocals": "room for a sung or rapped hook; keep 200-500 Hz scooped in drops"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "snare": "....x.......x...",
+  "hat": "o.xoo.xoo.xoo.xo",
+  "tom_fill": "oooooooooooooxxx",
+  "impact_intro": "x..............."
+ },
+ "free_sounds": [
+  {
+   "role": "rhodes",
+   "search": {
+    "category": "keys",
+    "query": "rhodes electric piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "guitar",
+   "search": {
+    "category": "guitar",
+    "query": "clean electric guitar",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "string section sustain",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "genre": "synthwave",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "toms",
+   "search": {
+    "category": "drums",
+    "query": "tom",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 120,
+    "mono_below": 150,
+    "wide": {
+     "db": 3,
+     "above": 1500
+    },
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "main": {
+    "hp": 150,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass",
+     "music",
+     "main"
+    ],
+    "db": -7,
+    "release_ms": 160
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -7.5,
+   -4.8,
+   -7.3,
+   -10.2,
+   -12,
+   -10.4,
+   -13.8
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   15,
+   22
+  ],
+  "intro_growth_db": 5
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "long tails on lead, strings, Rhodes and textures; kick, snare body and bass dry"
+ },
+ "avoid": [
+  "cheap preset 'retro' leads: check them against 'cheap 80s toy synth' with sound_listen",
+  "synth toms that sound thin: layer real toms",
+  "a dark snare: the genre needs presence at 4-7 kHz",
+  "mids full of pads in the drop: the weight is all below 110 Hz, mids scooped"
+ ]
+}

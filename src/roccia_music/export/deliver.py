@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+
+from ..core import audio
+from ..core.errors import LicenceError, NotImplementedYet, NotInstalled, RocciaError
+
+FOOTER = "Made with Roccia Music MCP, built in collaboration with Claude."
+
+
+def fmt_bpm(bpm: float) -> str:
+    return str(int(round(bpm))) if abs(bpm - round(bpm)) < 0.05 else f"{bpm:.1f}"
+
+
+def safe_name(s: str) -> str:
+    """File-name safe on every OS (keeps spaces, accents and case)."""
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(s)).strip().strip(".")
+    return re.sub(r"\s+", " ", s) or "untitled"
+
+
+def track_file_name(title: str, genre: str, bpm: float, slowed: bool = False, ext: str = "mp3") -> str:
+    """"<Title> - <genre> (<bpm>).mp3" / "<Title> - <genre> (slowed <bpm>).mp3"."""
+    tag = f"slowed {int(round(bpm))}" if slowed else fmt_bpm(bpm)
+    return f"{safe_name(title)} - {safe_name(genre)} ({tag}).{ext}"
+
+
+def _render_files(render_dir: str, slowed: bool) -> tuple[str, dict]:
+    d = os.path.abspath(os.path.expanduser(render_dir))
+    order = ("-slowed", "") if slowed else ("", "-slowed")
+    for suf in order:
+        mix = os.path.join(d, f"mix{suf}.wav")
+        if os.path.exists(mix):
+            rep = os.path.join(d, f"report{suf}.json")
+            report = {}
+            if os.path.exists(rep):
+                with open(rep, encoding="utf-8") as f:
+                    report = json.load(f)
+            return mix, report
+    raise RocciaError(f"no mix.wav in {render_dir}", hint="render the arrangement first (render tool), then export")
+
+
+def _encode(src_wav: str, dst: str, fmt: str, warnings: list, ceiling_db: float | None = None) -> str | None:
+    if fmt == "wav":
+        shutil.copy2(src_wav, dst)
+        return dst
+    try:
+        x = audio.load(src_wav, cache=False)
+        out = audio.save(x, dst, bitrate="320k")
+        if ceiling_db is None or fmt not in ("mp3", "m4a"):
+            return out
+        # lossy encoders overshoot the master's true-peak ceiling (typically 0.2-0.5 dB): measure the decoded file
+        # and trim the gain until the delivered file itself respects the ceiling (E: integration fix)
+        from ..measure.loudness import true_peak_db
+        for _ in range(3):
+            tp = true_peak_db(audio.load(out, cache=False))
+            if tp <= ceiling_db:
+                break
+            x = x * 10 ** (-(tp - ceiling_db + 0.05) / 20)
+            out = audio.save(x, dst, bitrate="320k")
+        return out
+    except NotInstalled as e:
+        warnings.append(f"{fmt} not written: {e} ({e.hint}). The WAV is delivered instead.")
+        return None
+
+
+def _audit(arrangement: str | None, project_dir: str | None, warnings: list) -> tuple[dict, str]:
+    if not arrangement:
+        warnings.append("no arrangement given or recorded in the render report: licence audit skipped; check CREDITS by hand")
+        return {"available": False}, ""
+    from ..sounds import licences
+    try:
+        res = licences.audit(arrangement, project_dir)
+    except NotImplementedYet as e:
+        warnings.append(f"licence audit not available yet ({e}); check the licences of the sounds by hand before publishing")
+        return {"available": False}, ""
+    if res.get("blocked") or res.get("ok") is False:
+        names = [b.get("ref") or b.get("file") or str(b) if isinstance(b, dict) else str(b) for b in res.get("blocked") or []]
+        raise LicenceError("export refused: these sounds cannot be used in released music: " + ", ".join(names),
+                           hint="replace them with free sounds (sounds_search licence='free') or user samples with a licence "
+                                "that allows it; drafts can still be rendered")
+    try:
+        text = licences.credits_text(res)
+    except NotImplementedYet:
+        text = "\n".join(res.get("credits") or [])
+    return res, text
+
+
+def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: float,
+                 slowed_render_dir: str | None = None, formats: tuple[str, ...] = ("mp3", "wav"),
+                 stems: bool = False, midi: bool = True, credits: bool = True, arrangement: str | None = None) -> dict:
+    """Copy/encode deliverables with clean names:
+         "<Title> - <genre> (<bpm>).mp3" (320k), "<Title> - <genre> (slowed <bpm*factor>).mp3", optional WAV 24-bit,
+         stems/<bus>.wav, <Title>.mid (export.midi), CREDITS.txt (sounds.licences.credits_for).
+       Runs the licence audit first (sounds.licences.audit): sounds whose licence forbids distribution of the
+       resulting music block the export with core.LicenceError; attribution-required sounds go in CREDITS.txt.
+       The arrangement defaults to the one recorded in the render's report.json.
+       Returns {"files": [...], "credits": str, "audit": {...}, "warnings": [...]}."""
+    warnings: list[str] = []
+    mix, report = _render_files(render_dir, slowed=False)
+    arrangement = arrangement or report.get("arrangement")
+    project_dir = report.get("project_dir")
+    audit, credit_lines = _audit(arrangement, project_dir, warnings) if credits else ({"available": False}, "")
+    out = os.path.abspath(os.path.expanduser(export_dir))
+    os.makedirs(out, exist_ok=True)
+    files: list[str] = []
+    fmts = [f for f in formats if f in ("mp3", "wav", "flac", "m4a")] or ["mp3"]
+    jobs = [(mix, bpm, False)]
+    if slowed_render_dir:
+        smix, srep = _render_files(slowed_render_dir, slowed=True)
+        factor = float(srep.get("factor") or 0.89)
+        jobs.append((smix, bpm * factor, True))
+    ceiling = float((report.get("master") or {}).get("ceiling_db", -1.0))
+    for src, b, slow in jobs:
+        got = False
+        for fmt in fmts:
+            p = _encode(src, os.path.join(out, track_file_name(title, genre, b, slow, fmt)), fmt, warnings, ceiling)
+            if p:
+                files.append(p)
+                got = True
+        if not got:
+            files.append(_encode(src, os.path.join(out, track_file_name(title, genre, b, slow, "wav")), "wav", warnings))
+    if stems:
+        sd = os.path.join(os.path.dirname(mix), "stems")
+        if os.path.isdir(sd):
+            os.makedirs(os.path.join(out, "stems"), exist_ok=True)
+            for f in sorted(os.listdir(sd)):
+                if f.endswith(".wav") and not f.endswith("-slowed.wav"):
+                    files.append(shutil.copy2(os.path.join(sd, f), os.path.join(out, "stems", f)))
+        else:
+            warnings.append("no stems in the render folder (render with stems=true)")
+    if midi:
+        if arrangement and os.path.exists(arrangement):
+            from .midi import arrangement_to_midi
+            r = arrangement_to_midi(arrangement, os.path.join(out, safe_name(title) + ".mid"), project_dir=project_dir)
+            files.append(r["midi"])
+            warnings += r.get("warnings", [])
+        else:
+            warnings.append("MIDI not written: no arrangement file")
+    text = ""
+    if credits:
+        head = f"{title} - {genre} ({fmt_bpm(bpm)} BPM)\n\nSound credits:\n"
+        body = credit_lines.strip() or "No attribution required by the sounds used (CC0 / public domain / own sounds)."
+        if not audit.get("available", True):
+            body = "Licence audit not run: check the licences of the sounds used before publishing."
+        # credits_text() already ends with the "Made with" footer: write it only once
+        text = f"{head}{body.rstrip()}\n" if "Made with Roccia Music MCP" in body else f"{head}{body}\n\n{FOOTER}\n"
+        cp = os.path.join(out, "CREDITS.txt")
+        with open(cp, "w", encoding="utf-8") as f:
+            f.write(text)
+        files.append(cp)
+    return {"files": files, "credits": text, "audit": audit, "warnings": warnings, "export_dir": out}

@@ -1,0 +1,51 @@
+{
+ "id": "arp_bright_dx_harp",
+ "role": "arp",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s"
+ ],
+ "description": "Bright FM harp pluck (DX7 'PLK.HARP', Dexed built-in SynprezFM 10 #0), high-passed at 600 Hz: doubles an arp an octave up. Same delay/hall as arp_pluck_jp.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_10.syx",
+   "program": 0
+  }
+ ],
+ "fx": [
+  {
+   "pb": "HighpassFilter",
+   "args": {
+    "cutoff_frequency_hz": 600
+   }
+  },
+  {
+   "pb": "Delay",
+   "args": {
+    "delay_seconds": "1/8d",
+    "feedback": 0.35,
+    "mix": 0.2
+   }
+  },
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.5,
+    "depth": 0.15,
+    "mix": 0.25
+   }
+  },
+  {
+   "ir": "bottle-hall",
+   "mix": 0.22,
+   "tail_s": 2.5,
+   "lowcut": 300,
+   "highcut": 9000
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

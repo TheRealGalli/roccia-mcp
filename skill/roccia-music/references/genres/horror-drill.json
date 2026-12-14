@@ -1,0 +1,229 @@
+{
+ "id": "horror-drill",
+ "name": "Horror drill",
+ "aliases": [
+  "drill",
+  "dark drill",
+  "drill horror",
+  "uk drill horror"
+ ],
+ "description": "Drill at 140-144 BPM felt at half time, with an 808 that keeps sliding to the flat second (the 'grip'), cluster strings, a low real choir and one eerie main sound (bowed metal) that glides by a semitone instead of playing melodies. Stops are 'grips': two hits, then the space filled with reversed choir and gong.",
+ "bpm": [
+  138,
+  146
+ ],
+ "typical_bpm": 142,
+ "keys": [
+  "C minor",
+  "C phrygian"
+ ],
+ "scale_notes": "minor with the flat second (C D Eb F G Ab Bb + Db): the b2 is the colour of the grip",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "ink drone (bowed gong an octave down), harbour waves, rubbed glass, cello tremolo tonic+b2 very soft; bar 1: the main sound alone, a high tonic that tightens to the b2 and sags"
+  },
+  {
+   "name": "intro2",
+   "bars": 4,
+   "notes": "low choir 'oh' enters; filtered hats opening; bars 2-3: the 808 alone behind an opening filter (tonic sliding to b2, then an octave leap); whip on the last beat into the drop"
+  },
+  {
+   "name": "A1",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove A: 808 and kick together, snare on step 8 (felt 2 and 4 in half time) plus a displaced ghost every 4 bars, broken 16th hats with triplets, long cello clusters; a falling snare at every phrase end; last bar = DOUBLE GRIP stop"
+  },
+  {
+   "name": "A2",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove B: 808 octave jumps and grips to the b2, tuned triplet hat rolls (rising or falling a fifth), high viola clusters; whip at bar 8; tape stop + downlifter at the end"
+  },
+  {
+   "name": "release",
+   "bars": 8,
+   "notes": "the turn: drums and 808 out, full choir, full strings, the main sound plays its whole phrase; from bar 4 filtered hats and long 808 notes without kick; glides now fall (the grip opens); roll + whip into the next section"
+  },
+  {
+   "name": "B1",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove C: bouncier 808, 8th hats, short string stabs on the grip rhythm (steps 0 and 3 every two bars); last bar = DOUBLE GRIP"
+  },
+  {
+   "name": "B2",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove D, the fullest: low choir bed, violas, rising 32nd-triplet rolls, open hat; the main sound low"
+  },
+  {
+   "name": "C",
+   "bars": 16,
+   "drop": true,
+   "notes": "grooves A and B mixed; choir accent at each phrase start; final fall of the main sound from b2 to the fifth"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one dry hit: 808 tightening to b2, kick, timpani, strings, boom, whip; natural tail ~2.7 s"
+  }
+ ],
+ "sounds": {
+  "kick": "short drill kick tuned under the 808 (e.g. Bb1 for C minor)",
+  "bass": "808 on C2 (not C1) with a separate phase-coherent sub an octave below, 10 ms punch, light saturation, continuous glides with a slight swell on the grip",
+  "main_sound": "bowed vibraphone (bowed metal): three layers (the note, a copy detuned +14 cents with a different slow vibrato, the octave below quietly), chorus, a touch of saturation, long hall; glides by a semitone (tonic->b2, fifth->b6), 8 phrases in a track, never a loop",
+  "harmony": "cello and viola clusters (tonic+b2), cello tremolo; low male choir 'oh' from a real voice section",
+  "fx": "whip (whoosh aligned to end on a snap), gong scrape an octave down (dry and reversed), ocean drum, rubbed wine glasses, timpani tuned tonic and b2",
+  "vocals": "rap without hooks; keep 500 Hz-2 kHz light, the main sound is rare"
+ },
+ "drums": {
+  "kick": "x......x..x.....",
+  "snare": "........x.......",
+  "snare_ghost_shift": "........x....g..",
+  "hat": [
+   "o.o.oo.oo.o.o.oo",
+   "o.o.o.o.oooo.o.o"
+  ],
+  "double_grip": "x..x............",
+  "whip_bar8": "............x..."
+ },
+ "free_sounds": [
+  {
+   "role": "main_sound",
+   "search": {
+    "query": "bowed vibraphone bowed metal",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "cello tremolo cluster",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "male voice oh",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "timpani",
+   "search": {
+    "category": "perc",
+    "query": "timpani",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "texture",
+   "search": {
+    "category": "perc",
+    "query": "gong scrape ocean drum wine glass",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 100,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.22,
+     "hp": 250
+    }
+   },
+   "main": {
+    "hp": 150,
+    "reverb": {
+     "room": 0.95,
+     "wet": 0.35,
+     "hp": 250,
+     "damping": 0.5
+    }
+   },
+   "choir": {
+    "hp": 120,
+    "eq": [
+     [
+      300,
+      -2,
+      1.0
+     ]
+    ],
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "choir"
+    ],
+    "db": -4,
+    "release_ms": 160
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -9,
+   -5.5,
+   -6,
+   -9.8,
+   -9.3,
+   -12.5,
+   -12
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   16,
+   22
+  ],
+  "intro_growth_db": 10
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "longer tails on the main sound, choir, strings and textures; 808 and drums dry"
+ },
+ "avoid": [
+  "the 808 on C1 (32 Hz): the sub swamps (20-45 Hz at -3 dB), 70-200 Hz empty, bounce only 8 dB",
+  "a tonal 'montagem' snare that makes it sound Brazilian instead of drill",
+  "formant-synth choirs: use a real voice section",
+  "the main sound playing melodies or loops: it glides and grips"
+ ]
+}

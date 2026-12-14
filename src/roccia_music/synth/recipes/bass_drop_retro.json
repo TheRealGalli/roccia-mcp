@@ -1,0 +1,66 @@
+{
+ "id": "bass_drop_retro",
+ "role": "bass_drop",
+ "genres": [
+  "synthwave",
+  "gta",
+  "phonk"
+ ],
+ "description": "Heavy drop bass: Surge third-party 'RETRO HAKKOO' (Vospi) + sine sub, compressor, pushed tape, OTT 35 %. Long syncopated hits.",
+ "layers": [
+  {
+   "engine": "surge",
+   "patch": "patches_3rdparty/Vospi/Basses/RETRO HAKKOO.fxp",
+   "fx": [
+    {
+     "pb": "HighpassFilter",
+     "args": {
+      "cutoff_frequency_hz": 80
+     }
+    }
+   ]
+  },
+  {
+   "engine": "surge",
+   "patch": "patches_factory/Basses/Sub 1.fxp",
+   "gain_db": -2,
+   "fx": [
+    {
+     "pb": "LowpassFilter",
+     "args": {
+      "cutoff_frequency_hz": 110
+     }
+    }
+   ]
+  }
+ ],
+ "fx": [
+  {
+   "pb": "Compressor",
+   "args": {
+    "threshold_db": -20,
+    "ratio": 4,
+    "attack_ms": 5,
+    "release_ms": 80
+   }
+  },
+  {
+   "vst": "CHOWTapeModel",
+   "param": {
+    "tape_drive": 0.75,
+    "tape_saturation": 0.7,
+    "wow_flutter_on_off": false,
+    "dry_wet": 100
+   }
+  },
+  {
+   "vst": "OTT",
+   "param": {
+    "depth": 35
+   }
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

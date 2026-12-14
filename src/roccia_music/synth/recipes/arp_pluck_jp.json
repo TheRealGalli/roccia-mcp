@@ -1,0 +1,50 @@
+{
+ "id": "arp_pluck_jp",
+ "role": "arp",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s"
+ ],
+ "description": "Jupiter-style pluck arp (Surge third-party 'JP80x0 Pluck' by Rozzer), dotted-eighth delay, chorus, dark hall.",
+ "layers": [
+  {
+   "engine": "surge",
+   "patch": "patches_3rdparty/Rozzer/Plucks/JP80x0 Pluck.fxp"
+  }
+ ],
+ "fx": [
+  {
+   "pb": "HighpassFilter",
+   "args": {
+    "cutoff_frequency_hz": 180
+   }
+  },
+  {
+   "pb": "Delay",
+   "args": {
+    "delay_seconds": "1/8d",
+    "feedback": 0.35,
+    "mix": 0.2
+   }
+  },
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.5,
+    "depth": 0.15,
+    "mix": 0.25
+   }
+  },
+  {
+   "ir": "bottle-hall",
+   "mix": 0.22,
+   "tail_s": 2.5,
+   "lowcut": 300,
+   "highcut": 9000
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

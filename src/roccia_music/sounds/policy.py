@@ -1,0 +1,102 @@
+"""Licence vocabulary and policy (one place, used by the pack builder, the index, search, user folders and the audit).
+
+Licence ids are SPDX-like:  CC0-1.0 | PD | Unlicense | CC-BY-3.0 | CC-BY-4.0 | CC-BY-SA-3.0 | CC-BY-SA-4.0
+| CC-BY-NC-* | CC-Sampling-Plus-1.0 | GPL-3.0 | personal-only | royalty-free-no-redistribution | unknown
+| user-declared:<anything the user said>.
+
+music_use says what a musician may do with a sound in a released track:
+  free           CC0 / public domain / Unlicense / our own sounds
+  attribution    CC BY: allowed, the credit line must be published with the music
+  share-alike    CC BY-SA: allowed, credit + note (keep the samples as separate files when redistributing them)
+  personal-only  drafts only, never in an export
+  unknown        drafts only, never in an export (the licence audit blocks it)
+"""
+from __future__ import annotations
+
+import re
+
+FREE_LICENCES = {"CC0-1.0", "PD", "Unlicense"}
+ATTRIBUTION_LICENCES = {"CC-BY-3.0", "CC-BY-4.0"}
+SHARE_ALIKE_LICENCES = {"CC-BY-SA-3.0", "CC-BY-SA-4.0"}
+#: what may go into a redistributed sound pack (rule 1 of the project: nothing else, ever)
+PACK_ALLOWED = FREE_LICENCES | ATTRIBUTION_LICENCES | SHARE_ALIKE_LICENCES
+MUSIC_USES = ("free", "attribution", "share-alike", "personal-only", "unknown")
+VERDICTS = ("ok", "credit", "share-alike", "blocked")
+
+#: words in a licence statement that mean "not verified": the source is refused until someone checks it
+DOUBT_MARKERS = ("not verif", "unverif", "pending", "unclear", "to re-read", "to verify", "exclude", "unknown", "?")
+
+
+def normalize_licence(text: str | None) -> str:
+    """Free text ("CC0 1.0 Universal", "Creative Commons Attribution 4.0", "public domain (NASA)") -> licence id."""
+    if not text:
+        return "unknown"
+    t = str(text).strip()
+    if t.startswith("user-declared:"):
+        return t
+    s = t.lower().replace("_", "-")
+    s1 = re.sub(r"[\s\-]+", "-", s)
+    if "sampling-plus" in s1 or "sampling+" in s1:
+        return "CC-Sampling-Plus-1.0"
+    if "-nc" in s1 or "noncommercial" in s1 or "non-commercial" in s1:
+        return "CC-BY-NC"
+    if "personal" in s1:
+        return "personal-only"
+    if "cc0" in s1 or "cc-zero" in s1 or "publicdomain/zero" in s1:
+        return "CC0-1.0"
+    if "unlicense" in s1:
+        return "Unlicense"
+    if "gpl" in s1:
+        return "GPL-3.0" if "3" in s1 else "GPL"
+    sa = "-sa" in s1 or "sharealike" in s1 or "share-alike" in s1
+    by = "cc-by" in s1 or "attribution" in s1 or "creative-commons-by" in s1
+    if by or sa:
+        ver = "4.0" if "4" in s1 else ("3.0" if "3" in s1 else ("2.0" if "2" in s1 else "4.0"))
+        return f"CC-BY-SA-{ver}" if sa else f"CC-BY-{ver}"
+    if s1 in ("pd", "public-domain") or "public-domain" in s1 or "us-government" in s1:
+        return "PD"
+    if "royalty" in s1:
+        return "royalty-free-no-redistribution"
+    return "unknown"
+
+
+def has_doubt(text: str | None) -> bool:
+    """True when a licence statement itself says it is not verified (such sources are refused from packs)."""
+    s = (text or "").lower()
+    return any(m in s for m in DOUBT_MARKERS)
+
+
+def music_use_for(licence: str) -> str:
+    lic = licence[len("user-declared:"):] if licence.startswith("user-declared:") else licence
+    lic = normalize_licence(lic) if lic not in PACK_ALLOWED else lic
+    if lic in FREE_LICENCES or lic in ("own-recording", "ours"):
+        return "free"
+    if lic in ATTRIBUTION_LICENCES:
+        return "attribution"
+    if lic in SHARE_ALIKE_LICENCES:
+        return "share-alike"
+    if lic in ("personal-only", "CC-BY-NC"):
+        return "personal-only"
+    return "unknown"
+
+
+def is_free(licence: str, music_use: str | None = None) -> bool:
+    """CC0 / PD / Unlicense (also when user-declared). Used by search(licence="free")."""
+    lic = licence[len("user-declared:"):] if licence.startswith("user-declared:") else licence
+    if lic in FREE_LICENCES or lic.lower() in ("own-recording", "ours", "cc0", "pd", "public domain"):
+        return True
+    return normalize_licence(lic) in FREE_LICENCES and (music_use in (None, "free"))
+
+
+def verdict(music_use: str | None) -> str:
+    return {"free": "ok", "attribution": "credit", "share-alike": "share-alike"}.get(music_use or "unknown", "blocked")
+
+
+def normalize_music_use(value: str | None) -> str:
+    v = (value or "unknown").strip().lower().replace("_", "-").replace(" ", "-")
+    aliases = {"cc0": "free", "pd": "free", "public-domain": "free", "credit": "attribution", "cc-by": "attribution",
+               "sa": "share-alike", "personal": "personal-only", "private": "personal-only", "non-commercial": "personal-only"}
+    v = aliases.get(v, v)
+    if v not in MUSIC_USES:
+        raise ValueError(f"music_use must be one of {', '.join(MUSIC_USES)} (got {value!r})")
+    return v

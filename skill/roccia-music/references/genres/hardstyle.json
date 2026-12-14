@@ -1,0 +1,273 @@
+{
+ "id": "hardstyle",
+ "name": "Hardstyle / rawstyle",
+ "aliases": [
+  "rawstyle",
+  "raw",
+  "hardstyle rap",
+  "hardstyle slowed"
+ ],
+ "description": "Hardstyle/rawstyle energy for rap: a screeching, scratching lead as the main sound, a raw kick whose tuned tail climbs the scale before drops, a galloping bass with a hole on the 3rd sixteenth, bright off-beat noise hats and a whip. Montagem-flavoured verses leave space for the voice.",
+ "bpm": [
+  140,
+  155
+ ],
+ "typical_bpm": 150,
+ "keys": [
+  "Eb minor",
+  "F# minor"
+ ],
+ "scale_notes": "harmonic minor (raised 7th, e.g. D natural in Eb minor) for the 'hunting' tension: in the bass, the strings' major V chord and the screech's answer",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "drone of cello and wind, a far screech in a long hall; strings from bar 2 with an opening filter; whip at the end"
+  },
+  {
+   "name": "intro_opens",
+   "bars": 4,
+   "notes": "short kick in the montagem rhythm; the bass presented with long notes fading in (-9 -> -2 dB); off-beat hats; a distant screech"
+  },
+  {
+   "name": "climb",
+   "bars": 4,
+   "notes": "raw kick in quarters with its tuned tail as the bass; full strings"
+  },
+  {
+   "name": "presentation",
+   "bars": 1,
+   "notes": "the kick stops, the screech alone: a held note growing, then a long claw (two octaves down); a scraping riser starts"
+  },
+  {
+   "name": "wall_jump",
+   "bars": 3,
+   "notes": "raw kick in quarters, then 8ths, then 16ths rising up the scale; on the last bar a 'broken grip' hit (whip + bone crack) then a moment of silence"
+  },
+  {
+   "name": "drop1a",
+   "bars": 7,
+   "drop": true,
+   "notes": "impact (sub drop + tubular bell), short kick in four, galloping bass with the hole, off-beat hats; whip on step 8 from bar 4; screech call at bar 4, answer at bar 7"
+  },
+  {
+   "name": "stop1",
+   "bars": 1,
+   "notes": "downlifter with the screech collapsing"
+  },
+  {
+   "name": "drop1b",
+   "bars": 8,
+   "drop": true,
+   "notes": "rising bass line, whip on step 8 of even bars, screech twice"
+  },
+  {
+   "name": "return",
+   "bars": 8,
+   "notes": "montagem groove with the raw kick tuned to the chords, strings, whip: room for rap"
+  },
+  {
+   "name": "break",
+   "bars": 3,
+   "notes": "drone and strings, a raw heartbeat on 1"
+  },
+  {
+   "name": "build2",
+   "bars": 5,
+   "notes": "the screech in a 4-bar melody + scraping riser; raw kick quarters then 8ths; last bar 16ths rising and a broken grip"
+  },
+  {
+   "name": "drop2a",
+   "bars": 7,
+   "drop": true,
+   "notes": "as 1a, the screech every 2 bars"
+  },
+  {
+   "name": "stop2",
+   "bars": 1,
+   "notes": "broken grip on 1, then a distant claw fills"
+  },
+  {
+   "name": "drop2b",
+   "bars": 8,
+   "drop": true,
+   "notes": "rising bass, 16th hats too, screech and real staccato brass answering"
+  },
+  {
+   "name": "turn",
+   "bars": 8,
+   "notes": "half time: raw kick on 1 and the 'and' of 3, distorted snare on 3, hollow male choir, bells, the screech an octave lower, downlifters"
+  },
+  {
+   "name": "climb3",
+   "bars": 8,
+   "notes": "long scraping riser; the raw kick steps up the scale every bar, 8ths from bar 4, 16ths in the last; screech in scales; broken grip"
+  },
+  {
+   "name": "finale",
+   "bars": 8,
+   "drop": true,
+   "notes": "varied drop: loud strings, whip on step 12 every bar, screech call/answer every 2 bars, brass; tape stop + downlifter in the last bar"
+  },
+  {
+   "name": "finale2",
+   "bars": 8,
+   "drop": true,
+   "notes": "as the finale, brass at bar 4, 16th hats"
+  },
+  {
+   "name": "end",
+   "bars": 4,
+   "notes": "rhythm stays, strings closing; last bar: the last claw with raw kick and bell, then a hard cut"
+  }
+ ],
+ "sounds": {
+  "kick": "short drop kick (punchy, ~105 ms) and a raw kick: punch + tail of distorted sine and saw with a closing band-pass, ~0.4 s, retuned per hit",
+  "bass": "sine bass at the tonic with light 2nd/3rd harmonics, chopped into 16ths: steps 2 and 4 of each beat, hole on step 3 (gallop)",
+  "main_sound": "the screech: a held saw-type lead (+ hoover layer) read at variable speed for scoops, glides, vibrato and the claw (fast drops of 12-36 semitones); after the pitch: tanh + wavefold, resonant band-pass moving at 1/8 (the vowel), comb delay sweeping at 1/16 (the rasp), OTT",
+  "harmony": "real strings (major V chord of harmonic minor), real staccato brass answering the screech, male choir in the turn, tubular bells",
+  "fx": "whip (clap + click + a falling noise scratch 7 -> 1.8 kHz), scraping riser (noise in a rising comb + scraping grains + screech rising two octaves), downlifter (sine 1200 -> 40 Hz + screech collapsing), broken grip (whip + bone crack + silence)",
+  "vocals": "rap in the return and turn; 200-500 Hz kept free"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "kick_montagem": "x...x...x..x..x.",
+  "bass_gallop": ".x.x.x.x.x.x.x.x",
+  "hat_offbeat": "..o...o...o...o.",
+  "whip_step8": "........x.......",
+  "whip_step12": "............x...",
+  "raw_kick_climb": [
+   "x...x...x...x...",
+   "x.x.x.x.x.x.x.x.",
+   "xxxxxxxxxxxxxxxx"
+  ],
+  "turn_kick": "x.......x.x.....",
+  "turn_snare": "........x......."
+ },
+ "free_sounds": [
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "string section sustain staccato",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "brass",
+   "search": {
+    "category": "brass",
+    "query": "trumpet trombone staccato",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bells",
+   "search": {
+    "category": "perc",
+    "query": "tubular bells",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "male choir",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "screech",
+   "search": {
+    "category": "synth",
+    "role": "lead",
+    "genre": "hardstyle",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 25,
+    "mono_below": 150,
+    "saturate": 2.0
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 150,
+    "ott": 0.3,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.22,
+     "hp": 250
+    }
+   },
+   "music": {
+    "hp": 120,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.25,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass",
+     "music",
+     "main"
+    ],
+    "db": -6,
+    "release_ms": 110
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -6,
+   -6,
+   -13.5,
+   -12.5,
+   -11.5,
+   -7.8,
+   -8.6
+  ],
+  "band_tolerance_db": 3,
+  "bounce": [
+   20,
+   40
+  ],
+  "intro_growth_db": 8
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "long tails on screech, sound design, strings and choir; bass and drums dry"
+ },
+ "avoid": [
+  "a screech that reads as an 80s synth: check 'rawstyle screech' vs 'cheap 80s synthesizer' (ours: 0.67 vs 0.30)",
+  "a synthesised raw kick without punch: compare it with good kicks (sound_listen references)",
+  "a sub too heavy when the tonic falls in 20-45 Hz (watch big systems)",
+  "silences after the broken-grip hit longer than ~1/2 bar: they break the flow"
+ ]
+}

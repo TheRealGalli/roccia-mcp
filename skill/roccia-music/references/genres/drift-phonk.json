@@ -1,0 +1,219 @@
+{
+ "id": "drift-phonk",
+ "name": "Drift phonk",
+ "aliases": [
+  "phonk",
+  "drift",
+  "cowbell phonk",
+  "phonk drift"
+ ],
+ "description": "Drift phonk with a melodic distorted cowbell as the main sound, a swinging 808 between tonic and fifth, ping-pong hats, clap on 2 and 4, a half-time 'lean' section and a tape-stop arrest filled with sound design.",
+ "bpm": [
+  120,
+  140
+ ],
+ "typical_bpm": 130,
+ "keys": [
+  "B minor",
+  "C# minor",
+  "A minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "theme textures (e.g. a pendulum clock: tick left, tock right, on quarters), a bed of sand/metal"
+  },
+  {
+   "name": "intro2",
+   "bars": 4,
+   "notes": "the cowbell peeks in with long notes on tonic and fifth, left and right, filter closed (0.5-1.4 kHz)"
+  },
+  {
+   "name": "presentation",
+   "bars": 4,
+   "notes": "the cowbell alone and open, riff A, a reverberated hit on 1; 808 and kick enter at bar 2 with a charging ratchet; a quarter-note gap at the end filled by the reversed cowbell"
+  },
+  {
+   "name": "dropA",
+   "bars": 16,
+   "drop": true,
+   "notes": "kick, clap on 2 and 4, 8th hats ping-pong L/R with a 32nd roll every 4 bars; 808 swinging tonic-fifth (bVI-V at bar 4); cowbell riff A with a pendulum filter"
+  },
+  {
+   "name": "dropB",
+   "bars": 16,
+   "drop": true,
+   "notes": "riff B higher and busier, 16th hats and open hat, more 808 glides and octave jumps"
+  },
+  {
+   "name": "lean",
+   "bars": 8,
+   "notes": "half time, clap on 3: the beat leans; counterweight hit and sub drop on 1; long 808 notes, sparse cowbell, slower filter; tape stop at the end"
+  },
+  {
+   "name": "arrest",
+   "bars": 1,
+   "notes": "the stop filled: a band-noise pass L->R, a heavy hit whose tail swings and stops, ticks slowing to a stop, the ratchet recharging, reversed cowbell in"
+  },
+  {
+   "name": "dropC",
+   "bars": 16,
+   "drop": true,
+   "notes": "riffs A and B alternating; one whistle hit on bar 1"
+  },
+  {
+   "name": "swing_turn",
+   "bars": 8,
+   "notes": "only kick and clap, ticks instead of hats; the 808 glides from extreme to extreme every half bar; wide resonant cowbell filter (0.45-7 kHz)"
+  },
+  {
+   "name": "dropD",
+   "bars": 16,
+   "drop": true,
+   "notes": "the fullest: riffs B and A, cowbell doubled an octave below panned opposite, 16th hats"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "rhythm stays, the clock returns"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "cowbell, 808, kick, clap, impact together; ~1 s of sound and done"
+  }
+ ],
+ "sounds": {
+  "kick": "short punchy kick tuned to the tonic",
+  "snare": "808-style clap layered with a real group clap",
+  "bass": "808: clean sine sub with an 8 ms pitch punch, a saturated layer only above 95 Hz, mono, glides; the tail falls in ~160 ms to a low floor (this makes the bounce)",
+  "main_sound": "melodic cowbell built in four layers per note: two band-limited squares (note + pure fifth), band-pass with a two-stage envelope; a sine body for pitch; asymmetric tanh distortion; the first ~160 ms of a real cowbell hit retuned per note, round robin; pendulum low-pass and pan in time",
+  "harmony": "none needed: the cowbell riffs carry the harmony; textures (clock, sand, bowed brake drum) tuned to the key",
+  "fx": "tape stop, reversed cowbell for every quarter-note gap, ratchet charge, counterweight hit, sub drop, one whistle per drop at most",
+  "vocals": "no vocal chops; textures instead"
+ },
+ "drums": {
+  "kick": "x.....x...x.....",
+  "clap": "....x.......x...",
+  "hat": "x.x.x.x.x.x.x.x.",
+  "hat_roll_bar4": "x.x.x.x.x.xxxxxx",
+  "hat_dropB": "xoxoxoxoxoxoxoxo",
+  "clap_lean": "........x......."
+ },
+ "free_sounds": [
+  {
+   "role": "cowbell_metal",
+   "search": {
+    "category": "perc",
+    "query": "cowbell",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "ticks",
+   "search": {
+    "category": "perc",
+    "query": "woodblock",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "texture",
+   "search": {
+    "category": "perc",
+    "query": "ocean drum brake drum ratchet",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.5
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.2,
+     "hp": 250
+    }
+   },
+   "texture": {
+    "hp": 150,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "main",
+     "texture"
+    ],
+    "db": -4,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -14,
+   -3.5,
+   -8,
+   -12.5,
+   -11,
+   -8.6,
+   -12.7
+  ],
+  "band_tolerance_db": 3,
+  "bounce": [
+   16,
+   22
+  ],
+  "intro_growth_db": 12
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "longer tails on cowbell, FX and textures; 808 and drums dry"
+ },
+ "avoid": [
+  "a cowbell that sounds synthetic or toy: add the real metal attack, check 'toy synth' with sound_listen",
+  "Brazilian montagem figures (CLAP cannot tell them apart from phonk, so judge by pattern: no montagem bounce here)",
+  "a resonant pendulum filter that whistles (resonance above ~0.5)",
+  "riffs too dense under a rap: keep a sparse long-note version ready"
+ ]
+}

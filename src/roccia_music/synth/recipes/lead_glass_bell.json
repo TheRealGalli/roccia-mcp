@@ -1,0 +1,52 @@
+{
+ "id": "lead_glass_bell",
+ "role": "lead",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s"
+ ],
+ "description": "'Glass': FM glass bell (DX7, Dexed built-in SynprezFM 01 #8) over Surge factory 'Jupiter-8' poly (-6 dB), chorus, delay, hall.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_01.syx",
+   "program": 8
+  },
+  {
+   "engine": "surge",
+   "patch": "patches_factory/Polysynths/Jupiter-8.fxp",
+   "gain_db": -6
+  }
+ ],
+ "fx": [
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.6,
+    "depth": 0.2,
+    "centre_delay_ms": 7,
+    "feedback": 0.0,
+    "mix": 0.35
+   }
+  },
+  {
+   "pb": "Delay",
+   "args": {
+    "delay_seconds": 0.45,
+    "feedback": 0.3,
+    "mix": 0.16
+   }
+  },
+  {
+   "ir": "bottle-hall",
+   "mix": 0.22,
+   "tail_s": 3.0,
+   "lowcut": 250,
+   "highcut": 9000
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

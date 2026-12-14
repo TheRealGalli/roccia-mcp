@@ -1,0 +1,211 @@
+{
+ "id": "cinematic-ballad",
+ "name": "Cinematic ballad / boom bap",
+ "aliases": [
+  "boom bap",
+  "dark ballad",
+  "cinematic boom bap",
+  "ballad",
+  "piano boom bap",
+  "ballad boom bap"
+ ],
+ "description": "A dark cinematic ballad over a slow but hard boom bap: a real piano motif as the main sound, long strings, a round 808, dusty real drums with swing, lots of space for the voice and one dramatic turn. One of the few templates with a chorus.",
+ "bpm": [
+  68,
+  92
+ ],
+ "typical_bpm": 75,
+ "keys": [
+  "Bb minor",
+  "C minor",
+  "D minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "the piano alone playing the motif, vinyl crackle under it; a wind-breath from bar 2"
+  },
+  {
+   "name": "intro2",
+   "bars": 4,
+   "notes": "long cellos swelling, the motif again; filtered hats; bars 2-3: the 808 presented with kick and snare behind an opening low-pass; on the last beat everything breaks off, leaving the piano's suspended note"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove A: kick on steps 0, 7, 10, snare on 2 and 4, 8th hats with swung ghosts, ghost snare; round 808 on the roots, the fifth in the last bar of each round; motif fragments; violas from bar 8; stop at the end filled by a reversed piano chord"
+  },
+  {
+   "name": "chorus1",
+   "bars": 8,
+   "drop": true,
+   "notes": "crash, open hat every two bars, full strings pumped by the kick, piano block chords and a simple hook line; tape stop filled by a reversed cymbal"
+  },
+  {
+   "name": "verse2",
+   "bars": 12,
+   "drop": true,
+   "notes": "groove B, bouncier: kick also on steps 3 and 13, 16th hats, 808 octave jumps; mostly left-hand piano; the wind returns at the end"
+  },
+  {
+   "name": "turn",
+   "bars": 4,
+   "notes": "half-time drums behind a low-pass; the 808 slides down 2 semitones at the end of each bar; cello tremolo, viola cluster; the piano detunes (wow up to +/-45 cents, a detuned double, highs fading)"
+  },
+  {
+   "name": "suture",
+   "bars": 1,
+   "notes": "the piano is 'stitched' back in tune in one sixteenth; rim clicks every 16th in crescendo; kick, 808, short strings and staccato piano on steps 0, 3, 6, 9; hard stop on step 12"
+  },
+  {
+   "name": "pause",
+   "bars": 1,
+   "notes": "only a breath growing and breaking off, two sixteenths of near silence, then a reversed piano chord rising"
+  },
+  {
+   "name": "final_chorus",
+   "bars": 8,
+   "drop": true,
+   "notes": "everything back, fuller: crash, violas an octave up in the second half, a low choir 'oh' (only here), the motif an octave up"
+  },
+  {
+   "name": "outro",
+   "bars": 2,
+   "notes": "the motif's sigh alone over a long 808 note; last hit on the middle of the last bar: low tonic chord, kick, snare, crash, 808, strings; tails only"
+  }
+ ],
+ "sounds": {
+  "kick": "real kick with a sine body and tape (dusty, hard hitting)",
+  "snare": "real snare with wires in a drum room + a group clap underneath; a drier snare layer at -8 dB for the crack",
+  "bass": "round 808: sine with a touch of 2nd/3rd harmonic, very light saturation, no growl",
+  "main_sound": "real grand piano, dry and close (a little room, a touch of tape): a 4-bar motif over the i-bVI-iv-V loop that sighs, finds the painful major seventh on bVI and ends open on the leading tone; presented alone, then always in fragments",
+  "harmony": "cellos (sustain and tremolo), violas; a low choir only in the final chorus",
+  "fx": "vinyl crackle (synthesised), a wind-breath, reversed piano chords and cymbals for the stops, tape stop",
+  "vocals": "the sparsest, most dynamic template: lots of room for verses and a sung or rapped hook"
+ },
+ "drums": {
+  "kick": "x......x..x.....",
+  "kick_grooveB": "x..x...x..x..x..",
+  "snare": "....x.......x...",
+  "snare_ghost": "......g.......g.",
+  "hat": "x.g.x.g.x.g.x.g.",
+  "hat_grooveB": "xoxoxoxoxoxoxoxo",
+  "rim_suture": "oooooooooooooooo"
+ },
+ "free_sounds": [
+  {
+   "role": "piano",
+   "search": {
+    "category": "keys",
+    "query": "grand piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "cello viola sustain tremolo",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "drums",
+   "search": {
+    "category": "drums",
+    "query": "kick snare hat rim crash acoustic",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "male voice oh",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 60,
+    "reverb": {
+     "room": 0.5,
+     "wet": 0.12,
+     "hp": 200
+    }
+   },
+   "music": {
+    "hp": 100,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.25,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -4,
+    "release_ms": 180
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11.6,
+   -5.3,
+   -6.3,
+   -9.8,
+   -9.2,
+   -9,
+   -13.8
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   16,
+   22
+  ],
+  "intro_growth_db": 4
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "longer tails on piano, strings, choir and FX; drums and 808 dry"
+ },
+ "avoid": [
+  "gated 80s snares: they sound synthwave",
+  "a soft, polite beat: the drums stay hard and dusty",
+  "the motif looping everywhere: fragments, octave changes, the full statement only at the turn",
+  "an intro lifted too much by the master: thin the first bars if it should feel fragile"
+ ]
+}

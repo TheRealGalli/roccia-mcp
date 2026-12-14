@@ -1,0 +1,217 @@
+{
+ "id": "orchestral-hip-hop",
+ "name": "Epic finale / orchestral hip hop",
+ "aliases": [
+  "epic finale",
+  "orchestral hip hop",
+  "epic orchestral hip hop",
+  "epic hip hop",
+  "orchestral trap",
+  "finale"
+ ],
+ "description": "An epic orchestral hip hop finale: a motif on real piano in octaves (with tubular bells on the downbeats), strings, horns and trombones, choir and timpani over a hard 808 groove; a half-time turn that recalls earlier material, and a closing section where every layer plays the same rhythmic cell.",
+ "bpm": [
+  88,
+  106
+ ],
+ "typical_bpm": 100,
+ "keys": [
+  "D phrygian",
+  "D minor",
+  "C minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "0-2: the motif alone and slow, each note with a soft percussive 'chalk' at a different pan position and a small cymbal 'rune'; low cello tremolo; 2-4: low choir, long cellos, a rubbed glass; 4-6: the 808 alone, filtered (tonic tightening to the b2, then an octave leap); 6-8: groove filtered, the motif fast, timpani roll; a flash (reversed cymbal + crackle) lands on the drop"
+  },
+  {
+   "name": "A1",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove A: 808 with octave leaps, kick, snare on 2 and 4, 8th hats with 16ths on the off-beats; low cellos, piano at phrase starts; cello ostinato in 8ths from bar 8; bass drum, gong and timpani on bar 8; stop from beat 3 of the last bar: cello tremolo tonic+b2, timpani, reversed choir"
+  },
+  {
+   "name": "A2",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove B: busier 808, violas and cellos, ostinato; tape stop + downlifter + reversed gong at the end"
+  },
+  {
+   "name": "turn",
+   "bars": 12,
+   "notes": "half time: snare on 3, timpani, choir, full strings, gong; recalls of earlier themes (2 bars each, transposed into the key); from bar 8 the motif rebuilt slowly by horns and trombones; groove A back at bar 10; timpani roll and stop"
+  },
+  {
+   "name": "B",
+   "bars": 16,
+   "drop": true,
+   "notes": "groove C, the fullest: 808 with off-beat octave, horn phrases, trombones, open hat; the motif every 4 bars; a low choir bed in the second half; stop at the end"
+  },
+  {
+   "name": "climax",
+   "bars": 4,
+   "drop": true,
+   "notes": "the motif doubled by horns and trombones every bar, full choir 'ah', full strings, bass drum and gong on bar 1"
+  },
+  {
+   "name": "seal",
+   "bars": 4,
+   "drop": true,
+   "notes": "every layer plays only on one rhythmic cell (e.g. five hits on steps 0-3-6-9-12): 808 and kick, snare on 6 and 12, strings, staccato brass, timpani, choir shout, growing each bar"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one full hit on the tonic: 808, kick, snare, strings, brass unison, choir, piano, timpani, bass drum, gong; natural tail ~1.3 s"
+  }
+ ],
+ "sounds": {
+  "kick": "tight kick tuned under the 808",
+  "snare": "real snare layered with a clap",
+  "bass": "808 on D2 with a sub on D1, 10 ms punch, saturation; glides to the b2",
+  "main_sound": "real grand piano in octaves + tubular bells only on the downbeats; a motif that draws a shape (e.g. a five-note star through the mode: 1-5-b2-b3-b7), presented alone and slow, then one bar at phrase starts, never looped",
+  "harmony": "cellos (sustain, tremolo, ostinato), violas, horns, trombones, trumpets staccato, male choir (oh / ah / a short shout), timpani tuned tonic and fifth",
+  "fx": "flash (reversed crescendo cymbal + electric crackle), reversed gong, chalk (guiro, high-passed), small cymbals in a hall, rubbed glass",
+  "vocals": "rap without hooks; one recurring theme instead"
+ },
+ "drums": {
+  "kick": "x......x..x.....",
+  "snare": "....x.......x...",
+  "hat": "x.xox.xox.xox.xo",
+  "snare_halftime": "........x.......",
+  "cell": "x..x..x..x..x...",
+  "timpani_roll": "oooooooooooooxxx"
+ },
+ "free_sounds": [
+  {
+   "role": "piano",
+   "search": {
+    "category": "keys",
+    "query": "grand piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bells",
+   "search": {
+    "category": "perc",
+    "query": "tubular bells",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "brass",
+   "search": {
+    "category": "brass",
+    "query": "horn trombone trumpet staccato",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "cello viola tremolo ostinato",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "percussion",
+   "search": {
+    "category": "perc",
+    "query": "timpani gong bass drum guiro",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 80,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.2,
+     "hp": 200
+    }
+   },
+   "music": {
+    "hp": 90,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.28,
+     "hp": 250
+    }
+   },
+   "choir": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "choir"
+    ],
+    "db": -4,
+    "release_ms": 160
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -9.6,
+   -5.9,
+   -6.1,
+   -8.9,
+   -9.2,
+   -11,
+   -15.3
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   15,
+   22
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "longer tails on piano, bells, strings, brass, choir and FX; bass and drums dry"
+ },
+ "avoid": [
+  "piano + bells sounding like a music box: bells only on downbeats and low in the intro (CLAP 'cheap toy' must lose clearly)",
+  "recalls that are just pasted audio: re-render quoted material in the new key and tempo",
+  "the 'seal' cell losing all bounce: measure it (16 dB is fine)",
+  "pre-master peaks of +7 dB on the big hits: lower the impacts"
+ ]
+}

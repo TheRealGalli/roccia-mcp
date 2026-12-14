@@ -1,0 +1,42 @@
+{
+ "id": "epiano_dx_rhodes",
+ "role": "keys",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s",
+  "rnb"
+ ],
+ "description": "FM electric piano (DX7 'DL RHODES4', Dexed built-in SynprezFM 08 #0), chorus, reverb. For a real Rhodes use the instrument 'rhodes'.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_08.syx",
+   "program": 0
+  }
+ ],
+ "fx": [
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.9,
+    "depth": 0.25,
+    "centre_delay_ms": 7,
+    "mix": 0.45
+   }
+  },
+  {
+   "pb": "Reverb",
+   "args": {
+    "room_size": 0.55,
+    "damping": 0.5,
+    "wet_level": 0.2,
+    "dry_level": 0.85,
+    "width": 1.0
+   }
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

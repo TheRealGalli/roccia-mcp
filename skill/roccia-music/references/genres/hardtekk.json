@@ -1,0 +1,225 @@
+{
+ "id": "hardtekk",
+ "name": "Hardtekk",
+ "aliases": [
+  "hard tekk",
+  "tekk",
+  "hardtek",
+  "hardtekk slowed",
+  "montagem tekk"
+ ],
+ "description": "Hard, driving four-on-the-floor where the distorted, tuned kick IS the bass. Blocks of 8 bars, 16-bar drops, builds without kick that end in a kick roll and a one-beat stop. The scene's versions are often slowed (tape-style) and very loud; we keep the energy and the structure but master to our target and leave room for a voice.",
+ "bpm": [
+  125,
+  160
+ ],
+ "typical_bpm": 130,
+ "keys": [
+  "G minor",
+  "F minor",
+  "F# minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "no kick, no sub: the main sound is presented behind a low-pass that opens over 8 bars; chords at 200-500 Hz; off-beat hats and a filtered tresillo perc from bar 5; reversed bass into bar 8"
+  },
+  {
+   "name": "build",
+   "bars": 8,
+   "notes": "still no kick: clap on 2 and 4 thickening to every 8th, off-beat hats; last bar = 16th kick roll on its second half, then a one-beat stop filled by a zap/reverse"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "kick-bass on a tonic pedal (or following the chords), off-beat hats, main sound in short phrases; bar 1 of each phrase = impact + double kick, bar 5 = extra kick on step 6, bar 8 = kick roll or stop, always filled"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "notes": "room for rap: shorter kick tail or the montagem kick, tresillo perc, clap 2 and 4, 808/bass long notes on odd bars, no lead; 300 Hz-3 kHz free"
+  },
+  {
+   "name": "break",
+   "bars": 8,
+   "notes": "no kick, highs filtered, call-and-response stabs/chops on the first half of each bar; real brass or strings take over; riser in the last 2 bars"
+  },
+  {
+   "name": "build2",
+   "bars": 8,
+   "notes": "as the first build, with a different fill sound"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "the biggest drop: main sound answered by another good sound (real brass), new bass figure in the second half"
+  },
+  {
+   "name": "verse2",
+   "bars": 8,
+   "notes": "montagem groove variant, sparse"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "rhythm keeps going; last phrase of the main sound"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "one hard hit on the tonic, tail 1-2 s, nothing after"
+  }
+ ],
+ "sounds": {
+  "kick": "hardtekk kick: click + fast pitch drop + distorted tonal tail tuned to the tonic (e.g. G1 = 49 Hz); crest 5-8 dB; no separate sub",
+  "bass": "the kick tail itself in the drops; in verses an 808 or a short sine bass with harmonics on odd bars",
+  "main_sound": "a hard, recognisable lead used sparingly: a bell plus a short 'laser' stab (detuned saw stack diving ~24 semitones in ~35 ms over a sine sub, distorted, short reverb), presented as bell + three hits with the last one opening into the reverb; real brass for the big moments",
+  "harmony": "minor chords at 200-500 Hz in intro and break only; strings or brass instead of synth pads",
+  "fx": "zaps, reversed bass, impacts on phrase bar 1, risers that end on the downbeat, a whistle or vocal chop to fill stops",
+  "vocals": "space for rap in the verses; hook chants (real voices) on phrase ends"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "kick_phrase_bar1": "xx..x...x...x...",
+  "kick_phrase_bar5": "x...x.x.x...x...",
+  "kick_phrase_bar8": "x...x...x..xxxxx",
+  "kick_montagem": "x...x...x..x..x.",
+  "hat_offbeat": "..o...o...o...o.",
+  "clap": "....x.......x...",
+  "clap_build_end": "....x...x...xxxx",
+  "perc_tresillo": "...o..o...o....."
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "genre": "hardtekk",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hat",
+   "search": {
+    "category": "drums",
+    "role": "hat_closed",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "brass",
+   "search": {
+    "category": "brass",
+    "query": "trombone horn staccato",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "impact",
+   "search": {
+    "category": "fx",
+    "role": "transition",
+    "query": "impact",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 25,
+    "saturate": 2.0,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 120,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.2,
+     "hp": 250
+    }
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.28,
+     "hp": 250,
+     "damping": 0.4
+    }
+   },
+   "fx": {
+    "hp": 60,
+    "mono_below": 150
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "main"
+    ],
+    "db": -5,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -7,
+   -5,
+   -7,
+   -10,
+   -11,
+   -10,
+   -13
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   16,
+   25
+  ],
+  "intro_growth_db": 8
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "long tails on the main sound, brass and FX; kick-bass dry. The scene also likes 0.75-0.8 'hyper slowed' versions: then compose the low end an octave up."
+ },
+ "avoid": [
+  "acid 303 lines and trance supersaw stabs that sound like 80s presets",
+  "clean sine 'Morse' beeps as the hook",
+  "the main sound in every bar: use it as a gesture, then real brass/strings",
+  "a separate sub under the kick-bass in the drops (mud, no punch)",
+  "text-to-speech shouts",
+  "copying the scene's -5 LUFS clipped masters: keep -9/-10 LUFS"
+ ]
+}

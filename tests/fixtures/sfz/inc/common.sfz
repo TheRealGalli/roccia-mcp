@@ -1,0 +1,6 @@
+// included file: <global> and <master> opcodes every later region inherits, and an include loop that must be cut
+#include "../main.sfz"
+<global>
+ampeg_release=0.3
+<master>
+volume=-1

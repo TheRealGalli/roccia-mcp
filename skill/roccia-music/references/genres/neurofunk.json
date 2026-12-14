@@ -1,0 +1,214 @@
+{
+ "id": "neurofunk",
+ "name": "Neurofunk / drum and bass",
+ "aliases": [
+  "neuro",
+  "drum and bass",
+  "dnb",
+  "drum & bass",
+  "neurofunk rap"
+ ],
+ "description": "Fast (170-175 BPM) two-step drum and bass with a growling, talking reese as the main sound, real-sounding breaks, half-time sections for rap, electric sound design (sparks, short circuits) and dry, tight lows.",
+ "bpm": [
+  168,
+  176
+ ],
+ "typical_bpm": 172,
+ "keys": [
+  "F minor",
+  "E minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 11,
+   "notes": "the network switches on: mains hum tuned to the tonic, real strings closed then opening, sparks; a far, filtered signal motif from bar 4; the break enters filtered at bar 7 and opens"
+  },
+  {
+   "name": "reese_presentation",
+   "bars": 4,
+   "notes": "a spark, then the reese alone: a held tonic that opens and 'talks' with an accelerating wah, then the drop riff opening fully; electric riser under it"
+  },
+  {
+   "name": "short_circuit",
+   "bars": 1,
+   "notes": "1/32 stutter of the reese rising, hum rising and distorting, a pop on step 12, then one beat of near silence"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "two-step: real break + top kick and snare, reese riff A, sub, 16th hats; impact on bar 1; signal motif in bars 8-12; fill at the end"
+  },
+  {
+   "name": "halftime",
+   "bars": 16,
+   "notes": "snare on 3, long reese, strings: room for rap; the network switches off at the end"
+  },
+  {
+   "name": "turn",
+   "bars": 8,
+   "notes": "no drums: the signal motif up front over strings and hum; the filtered break returns at bar 4; second short circuit at the end"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "rolling break (B), reese B more syncopated, signal motif in the middle"
+  },
+  {
+   "name": "halftime2",
+   "bars": 8,
+   "notes": "tape stop on the second half of the last bar, filled by a branching spark"
+  },
+  {
+   "name": "drop3",
+   "bars": 16,
+   "drop": true,
+   "notes": "the fullest: breaks A and B alternating, reese A then B, strings under"
+  },
+  {
+   "name": "outro",
+   "bars": 8,
+   "notes": "rhythm stays, the reese closes its filter, strings remain"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "hard end on the last spark and pop (~0.6 s)"
+  }
+ ],
+ "sounds": {
+  "kick": "real kick (skin) with a body falling 200->58 Hz and a stick click; layered with the break's kick",
+  "snare": "real snare tuned up ~1.5 st, body ~195 Hz, noise 2.5-11 kHz, crack, short room",
+  "break": "a break played hit by hit from multisampled drums: kick, snares with and without wires, round-robin ghost notes, 4-dynamics hats, human micro-timing; glued with a drum-room reverb, compression, saturation and tape",
+  "bass": "reese an octave above a short sine sub that plays only on the heavy hits, sidechained to kick and snare",
+  "main_sound": "neuro reese: two detuned saw patches (Surge XT), distortion -> deep phaser at 1/4 note (the 'talk') -> second distortion -> OTT -> high-pass 95 Hz -> mono centre",
+  "harmony": "real violas and cellos, closed then opening",
+  "fx": "mains hum, electric buzz, relay clicks, sparks, a 'transmission' motif (metal/FM plucks + relay click + cable band + a little bitcrush, echo at 3/16)",
+  "vocals": "rap in the half-time sections; 500 Hz-2 kHz left to the voice"
+ },
+ "drums": {
+  "kick": "x.........x.....",
+  "snare": "....x.......x...",
+  "hat": "gogogogogogogogo",
+  "snare_halftime": "........x.......",
+  "break_rolling": "x.g.o.gxg.x.o.g.",
+  "short_circuit_stutter": "xxxxxxxxxxxx...."
+ },
+ "free_sounds": [
+  {
+   "role": "break",
+   "search": {
+    "category": "drums",
+    "query": "snare ghost note brush hat multisample",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "viola cello sustain",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "electric",
+   "search": {
+    "category": "foley",
+    "query": "electric buzz hum spark switch",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "reese",
+   "search": {
+    "category": "synth",
+    "role": "bass",
+    "genre": "neurofunk",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.5,
+    "density": 0.2
+   },
+   "bass": {
+    "mono_below": 150,
+    "ott": 0.3
+   },
+   "music": {
+    "hp": 120,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.2,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 80,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.25,
+     "hp": 300
+    }
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick",
+     "snare"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -6,
+    "release_ms": 90
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -8.8,
+   -5,
+   -6.2,
+   -9.3,
+   -10.6,
+   -13,
+   -12
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   16,
+   24
+  ],
+  "intro_growth_db": 12
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "longer tails on the transmission motif, sparks, strings and beds; drums and bass dry"
+ },
+ "avoid": [
+  "a filter that opens on every reese note: it read as 'cheap 80s synth bass' (0.50) more than neurofunk (0.37)",
+  "a clean beep for the signal motif: darken it or drop it",
+  "a programmed-sounding break: use round robins, ghost notes and micro-timing",
+  "sub under the reese all the time: sub only on the heavy hits"
+ ]
+}

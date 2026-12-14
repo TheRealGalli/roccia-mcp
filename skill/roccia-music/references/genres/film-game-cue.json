@@ -1,0 +1,179 @@
+{
+ "id": "film-game-cue",
+ "name": "Film / game cue",
+ "aliases": [
+  "film cue",
+  "game cue",
+  "game music",
+  "film music",
+  "cinematic cue",
+  "soundtrack",
+  "score",
+  "trailer",
+  "stinger",
+  "boss theme"
+ ],
+ "description": "Instrumental music for picture or games: a leitmotif on a real instrument, a clear energy curve, sync points, and (for games) seamless loops and stems. The same method applies: research, one main sound presented well, real instruments, measured balance, a hard ending or a clean loop point.",
+ "bpm": [
+  60,
+  150
+ ],
+ "typical_bpm": 100,
+ "keys": [
+  "D minor",
+  "D phrygian",
+  "C minor",
+  "E minor"
+ ],
+ "form": [
+  {
+   "name": "establish",
+   "bars": 4,
+   "notes": "texture + the leitmotif presented alone (solo instrument or a tuned sound-design gesture)"
+  },
+  {
+   "name": "develop",
+   "bars": 8,
+   "notes": "ostinato (strings or a pulse), harmony moves, the motif in another register or instrument"
+  },
+  {
+   "name": "rise",
+   "bars": 4,
+   "notes": "build: percussion density, risers that END on the downbeat, brass swells"
+  },
+  {
+   "name": "peak",
+   "bars": 8,
+   "drop": true,
+   "notes": "full statement: motif on brass/choir, low percussion (taiko/timpani/hybrid hits), 808 or sub only if the style wants it"
+  },
+  {
+   "name": "resolve",
+   "bars": 4,
+   "notes": "sting on the downbeat and tail, or the loop return (for games: the last bar must flow into the first)"
+  }
+ ],
+ "sounds": {
+  "kick": "hybrid hits: concert bass drum + timpani + a short sub drop; taiko layers for action",
+  "bass": "low strings and a sub pedal; an 808 only for trailer/hip hop hybrids",
+  "main_sound": "a leitmotif of 3-7 notes on a real instrument with character (solo cello, horn, piano, duduk-like woodwind, choir, an unusual instrument or a tuned real-world sound)",
+  "harmony": "string section ostinati, brass (horns, trombones), choir, piano, harp/celesta for colour",
+  "fx": "risers, downlifters, impacts, braams (sparingly), reversed swells, drones, tuned field recordings",
+  "stems": "for games deliver stems by layer (percussion, bass, harmony, melody, FX) so the engine can mix intensity"
+ },
+ "drums": {
+  "pulse": "x.x.x.x.x.x.x.x.",
+  "taiko": "x.....x...x.....",
+  "hybrid_hit": "x...............",
+  "ostinato": "xoxoxoxoxoxoxoxo"
+ },
+ "free_sounds": [
+  {
+   "role": "strings",
+   "search": {
+    "category": "strings",
+    "query": "string section ostinato spiccato sustain",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "brass",
+   "search": {
+    "category": "brass",
+    "query": "horn ensemble trombone",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "percussion",
+   "search": {
+    "category": "perc",
+    "query": "timpani concert bass drum taiko",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "choir ah",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "ambience",
+   "search": {
+    "category": "ambience",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "perc": {
+    "hp": 30,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 60,
+    "mono_below": 120,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 200
+    }
+   },
+   "main": {
+    "hp": 80,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 200
+    }
+   },
+   "fx": {
+    "hp": 40
+   }
+  },
+  "sidechain": [],
+  "master": {
+   "lufs": -14.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -18,
+   -11
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -7,
+   -7.5,
+   -9,
+   -8.5,
+   -9,
+   -14
+  ],
+  "band_tolerance_db": 4,
+  "bounce": [
+   6,
+   25
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "optional for cues; useful as an 'ambient/menu' variant of a game theme"
+ },
+ "avoid": [
+  "braam and trailer-hit spam: one big gesture at a time",
+  "everything at once: one protagonist at a time, the rest 8-12 dB below",
+  "loops that click or jump at the loop point: render with the tail of the last bar folded into the first",
+  "beat-style loudness when the cue sits under dialogue or gameplay: -14 to -16 LUFS is typical"
+ ]
+}

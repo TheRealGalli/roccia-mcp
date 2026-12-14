@@ -1,0 +1,33 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+.venv*/
+venv/
+# renders and local outputs never go in git
+out/
+renders/
+*.rmpack
+*.rmpack.part*
+*.rmpack.*
+/roccia-sounds.json
+/SHA256SUMS
+# large audio stays out of git except the curated starter set
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aif
+*.aiff
+!src/roccia_music/sounds/starter/**/*.wav
+!src/roccia_music/sounds/starter/**/*.flac
+!tests/fixtures/**/*.wav
+.DS_Store

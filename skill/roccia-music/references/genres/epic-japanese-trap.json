@@ -1,0 +1,237 @@
+{
+ "id": "epic-japanese-trap",
+ "name": "Epic Japanese trap",
+ "aliases": [
+  "japanese trap",
+  "epic trap",
+  "taiko trap",
+  "trap epico"
+ ],
+ "description": "Massive, slow trap (80 BPM, hats at 160 feel) with Japanese instruments: a plucked shamisen as the main sound, koto and shakuhachi, a taiko ensemble instead of only trap drums, war horns calling left and right, a low monk choir, big 'smash' impacts. Built for impact and affirmation.",
+ "bpm": [
+  70,
+  90
+ ],
+ "typical_bpm": 80,
+ "keys": [
+  "E phrygian",
+  "D phrygian"
+ ],
+ "scale_notes": "Japanese In scale (e.g. E F A B C: no G, no D); the b2 'sigh' (F -> E) closes phrases",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "wind with a low drone, a distant conch, distant o-daiko, the shakuhachi alone; accelerating wooden clappers at bar 1; koto rising at bar 3"
+  },
+  {
+   "name": "presentation",
+   "bars": 2,
+   "notes": "the shamisen alone in the hall: open strings buzzing, a run up the scale to a held high tonic with a push bend, half of the riff"
+  },
+  {
+   "name": "build",
+   "bars": 2,
+   "notes": "shamisen riff, the 808 opening (low-pass 140 Hz -> open), a growing shime roll, o-daiko; the last half bar is the run-up: reversed gong and o-daiko plus rising noise"
+  },
+  {
+   "name": "verse1",
+   "bars": 12,
+   "drop": true,
+   "notes": "SMASH on bar 1 (o-daiko, gong fff, impact, sub drop 70 -> 30 Hz, braam, crash). 808 on the tonic with slides b2->1; short kick; war snare on 2 and 4 (real clap + snare + nagado + 'ka'); 16th hats with 32nd and triplet rolls; o-daiko every 2 bars; shamisen riff / answer / riff; last half bar: clappers + the horn's answer"
+  },
+  {
+   "name": "horns1",
+   "bars": 4,
+   "notes": "two horns call (left) and answer (right) in the scale over a monk choir with overtone singing; taiko ensemble (don, nagado, ka, shime); long 808s; no shamisen"
+  },
+  {
+   "name": "verse2",
+   "bars": 12,
+   "drop": true,
+   "notes": "the groove turn: the 808 calls in the first half of the bar, the taiko answer in the second; a stone bouncing closer and higher every 4 bars; triplet hats; koto replaces the shamisen, then high shakuhachi, then the shamisen answers; ends with a COLLAPSE: tape stop on everything, stones, crash, rumble"
+  },
+  {
+   "name": "ruins",
+   "bars": 6,
+   "notes": "the last stone bounces, low choir 'oh', distant drum heartbeat, shakuhachi, wind; then the conch close, koto, shime roll, the 808 back filtered, the run-up"
+  },
+  {
+   "name": "final_drop",
+   "bars": 12,
+   "drop": true,
+   "notes": "SMASH again; shamisen riff B from the high octave, open hats on the off-beat, shime, nagado fills, braams, the horn's answer every 4 bars"
+  },
+  {
+   "name": "horns2",
+   "bars": 4,
+   "notes": "bigger: horns and monks louder, 16th hats, braam, gong"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "rhythm keeps going: riff B, the horn's answer once more"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "hard close on don + braam + gong + 808"
+  }
+ ],
+ "sounds": {
+  "kick": "short synthetic trap kick under the 808",
+  "snare": "war snare: real clap + real snare + a nagado-style tom + a wooden 'ka' on 2 and 4",
+  "bass": "808 on the tonic (E1) with slides b2->1 and from the minor sixth, octave leaps",
+  "main_sound": "shamisen: plucked string (Karplus-Strong) with a light buzz on open strings, the plectrum slapping the skin (frame drum + clave click), body resonances, push bends; never continuous: riff, answer, riff",
+  "harmony": "koto runs, shakuhachi (additive tone + breath), war horns (real horn + trombone an octave below, gliding), a low monk choir (real voice section, drone tonic+fifth, a slow moving voice, a growl an octave below, a narrow band-pass gliding between harmonics for overtone singing)",
+  "fx": "o-daiko (concert bass drum + timpani + frame drum layered), nagado, shime, wooden clappers accelerating, gong, conch, wind, stones and gravel, impacts and sub drops",
+  "vocals": "rap without hook; the horns + monks sections are the 'chorus' without words"
+ },
+ "drums": {
+  "kick": "x.......x.x.....",
+  "snare": "....x.......x...",
+  "hat": "xoooxoooxoooxoxx",
+  "hat_triplet_feel": "x.ox.ox.ox.ox.xx",
+  "odaiko_every2bars": "x...............",
+  "nagado": "......x.....x.x.",
+  "ka": "..o...o...o...o."
+ },
+ "free_sounds": [
+  {
+   "role": "taiko_layers",
+   "search": {
+    "category": "perc",
+    "query": "concert bass drum frame drum timpani mallet tom",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "horns",
+   "search": {
+    "category": "brass",
+    "query": "french horn trombone",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "male voice drone",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "gong",
+   "search": {
+    "category": "perc",
+    "query": "gong",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "wood",
+   "search": {
+    "category": "perc",
+    "query": "claves woodblock rim",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "taiko": {
+    "hp": 35,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.15,
+     "hp": 200
+    }
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "main": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.22,
+     "hp": 250
+    }
+   },
+   "choir": {
+    "hp": 120,
+    "eq": [
+     [
+      280,
+      -2.5,
+      1.0
+     ]
+    ],
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 40
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "main",
+     "choir"
+    ],
+    "db": -4,
+    "release_ms": 150
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -7.2,
+   -4.4,
+   -7.9,
+   -10.4,
+   -13.6,
+   -11,
+   -12.1
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   15,
+   22
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.9,
+  "notes": "long tails on shamisen, koto, shakuhachi, choirs, monks, horns, taiko and FX; bass and drums dry"
+ },
+ "avoid": [
+  "shouted chants ('HA! HO!'): they were rejected; use horns and a monk choir",
+  "a synthetic shamisen that sounds like a plastic string: compare it with CLAP against a transformed real guitar and a banjo/koto description",
+  "the chant sections piling up 200-500 Hz over the voice",
+  "horns in a note that clashes with the call (keep braams in the tonic there)"
+ ]
+}

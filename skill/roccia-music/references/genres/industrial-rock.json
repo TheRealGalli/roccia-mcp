@@ -1,0 +1,227 @@
+{
+ "id": "industrial-rock",
+ "name": "Industrial rock",
+ "aliases": [
+  "industrial",
+  "rock industrial",
+  "cyberpunk rock",
+  "industrial metal rap"
+ ],
+ "description": "Heavy industrial rock for rap: a real distorted guitar is the protagonist (riffs, open chords, a solo), half-time verses with a hammer/anvil on the snare, choir drops, brass 'braams', forge-like sound design. Rhythm never stops in the outro.",
+ "bpm": [
+  130,
+  150
+ ],
+ "typical_bpm": 140,
+ "keys": [
+  "G# phrygian",
+  "E phrygian",
+  "D minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 6,
+   "notes": "the forge: ambience bed, anvil strikes getting louder, a clean dark guitar opening slowly, distant choir 'oh' from bar 2, a scatter of metal at bar 4"
+  },
+  {
+   "name": "presentation",
+   "bars": 2,
+   "notes": "the main sound alone: an open power chord ringing 2 bars with amp feedback rising, hammer, cymbal, braam"
+  },
+  {
+   "name": "riff_alone",
+   "bars": 4,
+   "notes": "riff A with an opening filter; bass from bar 2, kick from bar 3; the last half bar is a stop filled by the theme's creature/roar gesture (max 2 times in the track)"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "notes": "half-time: snare + anvil on 3, palm-muted riff A doubled L/R, bass following the riff, braam on bar 1; last half bar stop filled (e.g. water on hot metal)"
+  },
+  {
+   "name": "choir_drop1",
+   "bars": 8,
+   "drop": true,
+   "notes": "open chords, choir and strings, hammers every 2 bars, tribal toms, braam"
+  },
+  {
+   "name": "verse2",
+   "bars": 16,
+   "drop": true,
+   "notes": "the groove turn: running rock beat, snare on 2 and 4, riff B, hats; off-beat hammers from bar 8; tape stop filled at the end"
+  },
+  {
+   "name": "break",
+   "bars": 8,
+   "notes": "clean guitar, choir 'oh', ambience, anvil; kick like a heartbeat from bar 2; half-time snare from bar 4; roll; second and last creature gesture"
+  },
+  {
+   "name": "final_drop",
+   "bars": 16,
+   "drop": true,
+   "notes": "riff A + guitar solo (doubled, dotted-8th echo), choirs, braam, running drums with ride"
+  },
+  {
+   "name": "outro",
+   "bars": 8,
+   "notes": "rhythm keeps going: riff B, low choir, hammers"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "hard close: chord, hammer, kick, snare and cymbal together"
+  }
+ ],
+ "sounds": {
+  "kick": "real kick (multisampled kit), tight",
+  "snare": "real snare layered with an anvil or a hammer on a brake drum in half-time sections",
+  "bass": "bass following the riff, with a DI guitar layer; short on power chords for bounce",
+  "main_sound": "real DI electric guitar through an amp chain (mid-push pre-EQ, two oversampled saturation stages, tone stack, cabinet IR, post-EQ, small room); riff doubled L/R with different takes; palm mutes as short damped notes; power chords root-fifth-octave",
+  "harmony": "real choir section ('oh'), strings under the choir, brass braams (trombones + horns), timpani",
+  "fx": "forge ambience, anvil, hammers, metal scatter (glockenspiel/chimes), water hissing on hot metal, a creature roar built from public-domain animal recordings (pitched down, layered)",
+  "vocals": "rap without hook; the choir is colour and weight in the drops"
+ },
+ "drums": {
+  "kick_halftime": "x.....x...x.....",
+  "snare_halftime": "........x.......",
+  "kick_running": "x.....x.x.....x.",
+  "snare_running": "....x.......x...",
+  "hat_running": "x.x.x.x.x.x.x.x.",
+  "hammer_offbeat": "..o...o...o...o.",
+  "toms_tribal": "x..x..x...x.x..."
+ },
+ "free_sounds": [
+  {
+   "role": "guitar",
+   "search": {
+    "category": "guitar",
+    "query": "electric guitar DI",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "choir",
+   "search": {
+    "category": "choir",
+    "query": "male choir oh",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "brass",
+   "search": {
+    "category": "brass",
+    "query": "trombone horn sustain",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "anvil",
+   "search": {
+    "category": "perc",
+    "query": "anvil brake drum hammer",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "drums",
+   "search": {
+    "category": "drums",
+    "query": "rock kit snare kick",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "guitar": {
+    "hp": 80,
+    "eq": [
+     [
+      4500,
+      -2,
+      1.0
+     ]
+    ],
+    "mono_below": 120
+   },
+   "choir": {
+    "hp": 120,
+    "reverb": {
+     "room": 0.9,
+     "wet": 0.3,
+     "hp": 250
+    }
+   },
+   "music": {
+    "hp": 100,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.25,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -5,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -15.5,
+   -3.6,
+   -9.8,
+   -11.5,
+   -9,
+   -8,
+   -13.4
+  ],
+  "band_tolerance_db": 3,
+  "bounce": [
+   12,
+   20
+  ],
+  "intro_growth_db": 12
+ },
+ "slowed": {
+  "factor": 0.9,
+  "notes": "long tails on guitars, solo, choir, brass, forge and FX; bass and drums dry"
+ },
+ "avoid": [
+  "synth-sounding braams: make them brass (horn + trombone samples)",
+  "fizz above 4 kHz on the amp: tame it",
+  "a formant-synth choir: replace it with a real voice section",
+  "held bass and chords everywhere: bounce drops to ~10 dB; shorten the bass on power chords"
+ ]
+}

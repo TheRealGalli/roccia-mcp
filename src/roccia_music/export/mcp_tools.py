@@ -1,0 +1,22 @@
+from __future__ import annotations
+
+from ..core.toolkit import tool_result
+from . import deliver, midi
+
+
+def register(server) -> None:
+    @server.tool()
+    def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: float,
+                     slowed_render_dir: str | None = None, wav: bool = True, stems: bool = False,
+                     midi_file: bool = True, arrangement_path: str | None = None) -> dict:
+        """Produce the final deliverables: MP3 320k (+ slowed version if rendered), optional WAV, stems, MIDI,
+        CREDITS.txt. Runs the licence audit first and refuses sounds that cannot be distributed."""
+        fmts = ("mp3", "wav") if wav else ("mp3",)
+        return tool_result(deliver.export_track, render_dir, export_dir, title, genre, bpm,
+                           slowed_render_dir=slowed_render_dir, formats=fmts, stems=stems, midi=midi_file,
+                           arrangement=arrangement_path)
+
+    @server.tool()
+    def export_midi(arrangement_path: str, out_path: str, project_dir: str | None = None) -> dict:
+        """Export an arrangement as a MIDI file (one track per arrangement track) to finish it in a DAW."""
+        return tool_result(midi.arrangement_to_midi, arrangement_path, out_path, project_dir=project_dir)

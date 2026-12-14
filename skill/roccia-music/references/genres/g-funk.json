@@ -1,0 +1,202 @@
+{
+ "id": "g-funk",
+ "name": "West Coast G-funk",
+ "aliases": [
+  "gfunk",
+  "g funk",
+  "west coast",
+  "west coast g-funk",
+  "san andreas"
+ ],
+ "description": "Laid-back West Coast funk-rap: a whistled sine lead with heavy vibrato, a squelchy gliding bass, Rhodes creeping in the background, a guitar with one sliding note, simple hats, a solid layered snare, and the 'holy trinity' of vibraslap and flexatone. One of the few templates built for a sung or rapped chorus.",
+ "bpm": [
+  86,
+  98
+ ],
+ "typical_bpm": 92,
+ "keys": [
+  "A dorian",
+  "D dorian",
+  "G minor"
+ ],
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "tuned mains hum and creaking wood; Rhodes rising out of a filter; bar 2: the whistle alone, first note rising an octave, then the phrase; bar 4: the bass, filtered and opening, rim on 2 and 4; bar 6: hats, a riser and the guitar slide note"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "drop": true,
+   "notes": "vibraslap + impact on bar 1; kick, layered snare, 8th hats, bass A; Rhodes on beats 1 and 4 with a bell EQ moving on the mids; guitar from bar 8; a flexatone hit at bar 7; last beat = a stop filled (switch/scissors + vibraslap)"
+  },
+  {
+   "name": "chorus1",
+   "bars": 8,
+   "drop": true,
+   "notes": "reverse cymbal in; the whistle sings the hook over the chorus progression; bass R, swung 16th hats, tambourine on 2 and 4"
+  },
+  {
+   "name": "verse2",
+   "bars": 16,
+   "drop": true,
+   "notes": "bass B more syncopated, jazzy Rhodes line doubled an octave up; bars 8-12 a sparse turn (bowed metal tuned to the key, hum, Rhodes filtered, kick on 1, rim, slide note); regrowth at 12; tape stop filled by a flexatone at the end"
+  },
+  {
+   "name": "chorus2",
+   "bars": 8,
+   "drop": true,
+   "notes": "talk-box doubling the whistle an octave below, guitar an octave up, open hats; tape stop + fast flexatone at the end"
+  },
+  {
+   "name": "final",
+   "bars": 8,
+   "drop": true,
+   "notes": "over the verse, the whistle sings freely (the intro theme with answers)"
+  },
+  {
+   "name": "end",
+   "bars": 1,
+   "notes": "kick, tuned impact, Rhodes chord, the last whistle and the vibraslap; ends dry ~2 s later"
+  }
+ ],
+ "sounds": {
+  "kick": "warm kick tuned to the tonic (A1 for A dorian), with a short 808 layer",
+  "snare": "solid layered snare (real snare + clap + body) in a small room",
+  "bass": "squelchy analog-style mono bass (Moog-like) + a resonant squelch layer high-passed at -20 dB; 70 ms glides made by resampling",
+  "main_sound": "the G-funk whistle: sine with ~38 cents vibrato at ~5.7 Hz entering after ~120 ms, attack rising from below, 2nd harmonic at -9 dB, a little breath; no mono/legato, no delay",
+  "harmony": "real Rhodes (doubled by a brighter FM e-piano an octave up), clean guitar with a note that slides down 3 semitones and back, talk-box line in the second chorus",
+  "fx": "vibraslap, two flexatones, tambourine, reverse cymbals, theme textures (wires, wood, hum) tuned to the key",
+  "vocals": "verses free of the whistle (mids for the rap); the whistle sings in choruses and the final"
+ },
+ "drums": {
+  "kick": "x......x..x.....",
+  "snare": "....x.......x...",
+  "hat": "x.x.x.x.x.x.x.x.",
+  "hat_chorus_swing": "xoxoxoxoxoxoxoxo",
+  "tambourine": "....x.......x...",
+  "rim_intro": "....x.......x..."
+ },
+ "free_sounds": [
+  {
+   "role": "rhodes",
+   "search": {
+    "category": "keys",
+    "query": "rhodes electric piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "guitar",
+   "search": {
+    "category": "guitar",
+    "query": "clean electric guitar",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "vibraslap",
+   "search": {
+    "category": "perc",
+    "query": "vibraslap flexatone",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "tambourine",
+   "search": {
+    "category": "perc",
+    "query": "tambourine",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 100,
+    "mono_below": 150,
+    "reverb": {
+     "room": 0.75,
+     "wet": 0.2,
+     "hp": 250
+    }
+   },
+   "main": {
+    "hp": 200,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.22,
+     "hp": 250
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -14,
+   -4.3,
+   -7.5,
+   -9.9,
+   -10,
+   -7.7,
+   -15.5
+  ],
+  "band_tolerance_db": 2.5,
+  "bounce": [
+   18,
+   27
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "long tails on the whistle, Rhodes, guitar and textures; bass and drums dry"
+ },
+ "avoid": [
+  "a pure sine whistle: it reads as theremin/toy; add the 2nd harmonic and breath",
+  "a formant talk-box that sounds cheap: keep it low or remove it",
+  "overusing the vibraslap/flexatone: on bar 1 of drops, in stops and a few slaps",
+  "too many layers on the turn: hum and filtered Rhodes crowd 110-500 Hz"
+ ]
+}

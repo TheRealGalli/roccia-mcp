@@ -1,0 +1,61 @@
+{
+ "id": "bass_pulse_dx",
+ "role": "bass",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s"
+ ],
+ "description": "Pulsing 80s FM bass: DX7 'SYNBASS' voice (Dexed built-in SynprezFM 13 #13) high-passed, over a pure Surge sine sub; compressor and tape. Bouncy eighth-note octave lines.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_13.syx",
+   "program": 13,
+   "fx": [
+    {
+     "pb": "HighpassFilter",
+     "args": {
+      "cutoff_frequency_hz": 90
+     }
+    }
+   ]
+  },
+  {
+   "engine": "surge",
+   "patch": "patches_factory/Basses/Sub 1.fxp",
+   "gain_db": -4,
+   "fx": [
+    {
+     "pb": "LowpassFilter",
+     "args": {
+      "cutoff_frequency_hz": 110
+     }
+    }
+   ]
+  }
+ ],
+ "fx": [
+  {
+   "pb": "Compressor",
+   "args": {
+    "threshold_db": -18,
+    "ratio": 3,
+    "attack_ms": 8,
+    "release_ms": 90
+   }
+  },
+  {
+   "vst": "CHOWTapeModel",
+   "param": {
+    "tape_drive": 0.35,
+    "tape_saturation": 0.4,
+    "wow_flutter_on_off": false,
+    "dry_wet": 100
+   }
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

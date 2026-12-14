@@ -1,0 +1,78 @@
+{
+ "id": "guitar_synth_dx_strat",
+ "role": "lead",
+ "genres": [
+  "synthwave",
+  "80s"
+ ],
+ "description": "FM 'Strat' (DX7 'StratocaMS', Dexed built-in SynprezFM 27 #30) through a simulated amp and cab. WEAK: fallback only; prefer the sampled instruments guitar_clean / guitar_distorted.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_27.syx",
+   "program": 30
+  }
+ ],
+ "fx": [
+  {
+   "pb": "HighpassFilter",
+   "args": {
+    "cutoff_frequency_hz": 110
+   }
+  },
+  {
+   "pb": "Distortion",
+   "args": {
+    "drive_db": 18
+   }
+  },
+  {
+   "pb": "PeakFilter",
+   "args": {
+    "cutoff_frequency_hz": 1800,
+    "gain_db": 4,
+    "q": 0.8
+   }
+  },
+  {
+   "pb": "LowpassFilter",
+   "args": {
+    "cutoff_frequency_hz": 5200
+   }
+  },
+  {
+   "pb": "LowpassFilter",
+   "args": {
+    "cutoff_frequency_hz": 6500
+   }
+  },
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.4,
+    "depth": 0.15,
+    "mix": 0.25
+   }
+  },
+  {
+   "pb": "Delay",
+   "args": {
+    "delay_seconds": 0.45,
+    "feedback": 0.25,
+    "mix": 0.15
+   }
+  },
+  {
+   "pb": "Reverb",
+   "args": {
+    "room_size": 0.6,
+    "wet_level": 0.18,
+    "dry_level": 0.85,
+    "width": 1.0
+   }
+  }
+ ],
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

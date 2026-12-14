@@ -1,0 +1,244 @@
+"""Roccia Music MCP server (stdio). Every package registers its own tools in <package>/mcp_tools.py:register(server);
+this module wires them, adds structured output + JSON-safe results to every tool, the background-job tools, and the
+command line (`roccia-music-mcp` serves; `roccia-music-mcp setup|doctor|plugins` help the AI install it).
+Work package E owns this file."""
+from __future__ import annotations
+
+import argparse
+import functools
+import importlib
+import inspect
+import json
+import logging
+import math
+import sys
+import threading
+import time
+import traceback
+import uuid
+from pathlib import Path
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+
+from . import __version__
+
+REPO_URL = "https://github.com/TheRealGalli/rocciamusic-mcp"
+
+INSTRUCTIONS = (
+    "Roccia Music makes real music through code: beats, songs, film/game music, sound design and effects. "
+    "Start every session with the `guide` tool (topic 'start') and `doctor`. Talk to the user in their language. "
+    "The user decides genre, theme, main sound, taste and the final listen; you do research, sound casting, "
+    "composition (arrangement JSON), rendering, measuring and fixing. Use subagents for parallel work. "
+    "If a tool call may run longer than your client allows (renders of long tracks, CLAP, Demucs), start it with "
+    "`job_start` and poll `job_status`."
+)
+
+PACKAGES = ["method", "install", "sounds", "research", "instruments", "synth", "fx", "drums", "engine", "measure", "export"]
+
+log = logging.getLogger("roccia_music")
+
+
+# ------------------------------------------------------------------ JSON-safe, structured results
+def jsonable(x: Any) -> Any:
+    """Make a tool result strictly JSON-serialisable: numpy scalars/arrays -> Python, Path -> str, tuples/sets -> lists,
+    NaN/inf -> None (strict JSON has no NaN; some clients reject it)."""
+    if isinstance(x, dict):
+        return {str(k): jsonable(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple, set, frozenset)):
+        return [jsonable(v) for v in x]
+    if isinstance(x, bool) or x is None or isinstance(x, str):
+        return x
+    if isinstance(x, int):
+        return int(x)
+    if isinstance(x, float):
+        return float(x) if math.isfinite(x) else None
+    if isinstance(x, Path):
+        return str(x)
+    tolist = getattr(x, "tolist", None)   # numpy scalar or array
+    if callable(tolist):
+        return jsonable(tolist())
+    if isinstance(x, bytes):
+        return x.decode("utf-8", "replace")
+    return str(x)
+
+
+class _Registrar:
+    """What packages receive as `server`: same decorators as MCPServer, but every dict-returning tool gets
+    structured output (outputSchema + structuredContent; the JSON text content is still sent for older clients),
+    JSON-safe results, and is remembered so `job_start` can run it in the background."""
+
+    def __init__(self, server: MCPServer):
+        self._server = server
+        self.functions: dict[str, Any] = {}
+
+    def __getattr__(self, name):   # resource(), prompt(), ... pass straight through
+        return getattr(self._server, name)
+
+    def tool(self, *dargs, **dkw):
+        if dargs and callable(dargs[0]) and len(dargs) == 1 and not dkw:
+            return self.tool()(dargs[0])
+
+        def deco(fn):
+            sig = inspect.signature(fn, eval_str=True)
+            structured = sig.return_annotation in (dict, dict[str, Any]) and not inspect.iscoroutinefunction(fn)
+            if not structured:
+                self.functions[dkw.get("name") or fn.__name__] = fn
+                return self._server.tool(*dargs, **dkw)(fn)
+
+            @functools.wraps(fn)
+            def wrapper(*a, **kw):
+                return jsonable(fn(*a, **kw))
+            wrapper.__signature__ = sig.replace(return_annotation=dict[str, Any])
+            wrapper.__annotations__ = {**{k: p.annotation for k, p in sig.parameters.items()}, "return": dict[str, Any]}
+            del wrapper.__wrapped__   # make the MCP SDK read our signature, not the original one
+            self.functions[dkw.get("name") or fn.__name__] = wrapper
+            dkw.setdefault("structured_output", True)
+            return self._server.tool(*dargs, **dkw)(wrapper)
+        return deco
+
+
+# ------------------------------------------------------------------ background jobs
+class Jobs:
+    """Run any tool in a background thread and poll it. Heavy tools still take the machine-wide heavy lock."""
+
+    def __init__(self, functions: dict[str, Any], keep: int = 50):
+        self.functions = functions
+        self.jobs: dict[str, dict] = {}
+        self.keep = keep
+        self._lock = threading.Lock()
+
+    def start(self, tool: str, arguments: dict | None = None) -> dict:
+        if tool in ("job_start", "job_status", "jobs_list"):
+            raise ValueError("jobs cannot start jobs")
+        fn = self.functions.get(tool)
+        if fn is None:
+            raise ValueError(f"unknown tool {tool!r}")
+        jid = uuid.uuid4().hex[:10]
+        job = {"job_id": jid, "tool": tool, "arguments": arguments or {}, "status": "running",
+               "started": time.time(), "finished": None, "result": None, "error": None}
+        with self._lock:
+            self.jobs[jid] = job
+            for old in sorted(self.jobs.values(), key=lambda j: j["started"])[:-self.keep]:
+                if old["status"] != "running":
+                    self.jobs.pop(old["job_id"], None)
+
+        def run():
+            try:
+                job["result"] = fn(**(arguments or {}))
+                job["status"] = "done" if not (isinstance(job["result"], dict) and job["result"].get("ok") is False) else "failed"
+            except Exception as e:
+                job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"
+                log.error("job %s (%s) failed: %s", jid, tool, traceback.format_exc(limit=3))
+            job["finished"] = time.time()
+        threading.Thread(target=run, name=f"roccia-job-{jid}", daemon=True).start()
+        return {"job_id": jid, "status": "running", "tool": tool,
+                "message": "poll job_status(job_id, wait_s=...) until status is done or failed"}
+
+    def status(self, job_id: str, wait_s: float = 0.0) -> dict:
+        job = self.jobs.get(job_id)
+        if job is None:
+            raise ValueError(f"unknown job {job_id!r} (jobs live in the server process; a restart forgets them)")
+        t_end = time.time() + max(0.0, min(float(wait_s), 50.0))
+        while job["status"] == "running" and time.time() < t_end:
+            time.sleep(0.25)
+        out = {k: job[k] for k in ("job_id", "tool", "status", "error")}
+        out["elapsed_s"] = round((job["finished"] or time.time()) - job["started"], 1)
+        if job["status"] != "running":
+            out["result"] = job["result"]
+        return out
+
+    def list(self) -> dict:
+        return {"jobs": [{"job_id": j["job_id"], "tool": j["tool"], "status": j["status"],
+                          "elapsed_s": round((j["finished"] or time.time()) - j["started"], 1)} for j in self.jobs.values()]}
+
+
+def _register_jobs(reg: _Registrar) -> Jobs:
+    from .core.toolkit import tool_result
+    jobs = Jobs(reg.functions)
+
+    @reg.tool()
+    def job_start(tool: str, arguments: dict[str, Any] | None = None) -> dict:
+        """Run any other tool in the background (same arguments as calling it directly) and return a job_id at once.
+        Use it for calls that may outlast your client's timeout: long renders, sound_listen/CLAP, reference_analyze
+        with separation. Then poll job_status."""
+        return tool_result(jobs.start, tool, arguments)
+
+    @reg.tool()
+    def job_status(job_id: str, wait_s: float = 20.0) -> dict:
+        """Status of a background job; waits up to wait_s seconds (max 50) for it to finish. When status is "done"
+        or "failed", "result" holds exactly what the tool returned."""
+        return tool_result(jobs.status, job_id, wait_s)
+
+    @reg.tool()
+    def jobs_list() -> dict:
+        """Background jobs of this server process (running and recent)."""
+        return tool_result(jobs.list)
+    return jobs
+
+
+def build_server() -> MCPServer:
+    server = MCPServer(name="roccia-music", title="Roccia Music", instructions=INSTRUCTIONS, version=__version__,
+                       website_url=REPO_URL)
+    reg = _Registrar(server)
+    for pkg in PACKAGES:
+        try:
+            mod = importlib.import_module(f"roccia_music.{pkg}.mcp_tools")
+            mod.register(reg)
+        except Exception as e:  # a broken package must not take the whole server down
+            log.error("could not register %s tools: %s", pkg, e)
+    _register_jobs(reg)
+    server.roccia_functions = reg.functions   # for tests and in-process callers
+    return server
+
+
+# ------------------------------------------------------------------ command line
+def _print_json(d: dict) -> None:
+    print(json.dumps(jsonable(d), indent=2))   # CLI mode only: the MCP server is not running here
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    p = argparse.ArgumentParser(prog="roccia-music-mcp", description="Roccia Music MCP server (no arguments: serve over stdio).")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd")
+    sub.add_parser("serve", help="run the MCP server over stdio (default)")
+    sub.add_parser("doctor", help="print the environment report as JSON")
+    s = sub.add_parser("setup", help="register the server with an AI client (dry run unless --apply)")
+    s.add_argument("client", choices=["claude-code", "claude-desktop", "cursor", "vscode", "windsurf", "codex"])
+    s.add_argument("--scope", choices=["user", "project"], default="user")
+    s.add_argument("--apply", action="store_true", help="really write/run it (after the user said yes)")
+    s.add_argument("--uvx", action="store_true", help="start the server through uvx instead of this venv's Python")
+    s.add_argument("--no-skill", action="store_true", help="do not copy the skill folder (Claude Code)")
+    pl = sub.add_parser("plugins", help="show the free-plugin install plan (never installs from the CLI)")
+    pl.add_argument("names", nargs="*")
+    a = p.parse_args(argv)
+
+    if a.cmd in (None, "serve"):
+        logging.basicConfig(level=logging.WARNING, stream=sys.stderr)   # stdout is the MCP channel: never print to it
+        build_server().run("stdio")
+        return
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    from .core.errors import RocciaError
+    try:
+        if a.cmd == "doctor":
+            from .install.doctor import doctor
+            _print_json(doctor())
+        elif a.cmd == "setup":
+            from .install.clients import register
+            r = register(a.client, scope=a.scope, dry_run=not a.apply, mode="uvx" if a.uvx else "venv",
+                         install_skill=not a.no_skill)
+            diff = r.pop("diff", None)
+            _print_json(r)
+            if diff:
+                print(diff)
+        elif a.cmd == "plugins":
+            from .install.plugins import plan
+            _print_json(plan(a.names or None))
+    except RocciaError as e:
+        print(f"error: {e}" + (f"\nhint: {e.hint}" if getattr(e, "hint", None) else ""), file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

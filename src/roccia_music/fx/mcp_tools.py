@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from ..core.toolkit import tool_result
+from . import api
+
+
+def register(server) -> None:
+    @server.tool()
+    def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = None, bpm: float | None = None) -> dict:
+        """Process a sound or part (file path or sound ref) and write a WAV + manifest. Effects and main params:
+        tape_stop(duration_s, shape, start_s), stutter(grid "1/16", repeats, pitch_from_st, pitch_to_st, accelerate; needs bpm),
+        reverse, reverse_swell(reverb_tail_s, with_dry, ir), echo_throw(repeats, feedback, division "1/8d", degrade; bpm),
+        granular(duration_s, from_s, to_s, semitones, grain_s, hop_s), convolution_reverb(ir, mix, tail_s, predelay_ms,
+        lowcut, highcut; ir = plate-short/medium/long, room-small/medium, chamber, hall-large/huge, bottle-hall, church,
+        gated-80s, or a pack IR / file), gated_reverb(rt60_s, hold_s, release_s, wet), underwater(amount 0..1 or
+        {"from":0,"to":1} to dive / surface, cutoff_hz, resonance, wobble, reverb_mix), radio(degrade, static),
+        tune_to(target "G2", root, keep_length), saturate(drive), filter_sweep(mode lp/hp/bp, from_hz, to_hz, resonance),
+        bitcrush(bits, decimate, mix), widen(db, above_hz), mono_below(hz). See resource roccia://docs/fx."""
+        return tool_result(api.fx_apply, input_path, effect, out_path, params=params, bpm=bpm)
+
+    @server.tool()
+    def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | None = None,
+                     source: str | None = None, params: dict | None = None) -> dict:
+        """Create transition/impact sounds in time with the track: riser, downlifter, impact, sub_drop, drone
+        (exact length in bars at bpm; risers peak on the last sample, so place them ending on the downbeat).
+        note = the key note (e.g. "G1" for sub_drop/impact, "G2" for drone). `source` (sound ref or file) builds them
+        from a given sound (e.g. a riser made from the main sound). Any fx_apply effect name also works with a source."""
+        return tool_result(api.sound_design, kind, out_path, bpm, bars=bars, note=note, source=source, params=params)

@@ -1,0 +1,68 @@
+# Synth recipes and synthesis lessons
+
+## 1. Recipes (tools)
+
+- `synth_recipes(role=None, genre=None)` lists the shipped recipes and whether each one is available (it may need a
+  free plugin: Surge XT, Dexed or Odin2).
+- `synth_render(recipe, notes, out_path, bpm=..., time_unit="beats", ...)` plays new notes through a recipe and
+  normalises the result (about -16 LUFS, peak <= -1 dBFS) with a manifest.
+- `synth_recipe_save(recipe)` stores a new recipe (plugin + patch or parameters + effect chain + notes about range).
+- A recipe = an instrument (Surge XT patch from its factory/third-party library, a Dexed voice we authored or one shipped
+  with the official install, Odin2 parameters, or a built-in numpy synth) + an effect chain + metadata (role, genre,
+  usable range, character notes).
+- Audio rendered from free plugins is yours; the plugins are installed from their official pages
+  (`plugins_install(...)`, with the user's OK).
+
+## 1b. Recipe effect chains
+
+A recipe's `fx` is a list applied in order after the synth layers:
+
+- `{"pb": "Chorus", "args": {"rate_hz": 0.8, "mix": 0.3}}`: any built-in pedalboard effect (Reverb, Delay, Chorus,
+  Compressor, Distortion, LadderFilter, Phaser, ...). Time arguments accept note values resolved at the render `bpm`:
+  `{"pb": "Delay", "args": {"delay_seconds": "1/8d", "feedback": 0.3, "mix": 0.2}}`.
+- `{"vst": "CHOWTapeModel", "param": {...}}` (plugin units) or `"raw": {...}` (0..1): a free plugin; skipped with a
+  warning (never an error) when it is not installed.
+- `{"ir": "plate-medium", "mix": 0.2, "tail_s": 3, "predelay_ms": 20, "lowcut": 200, "highcut": 8000}`: convolution
+  space. `ir` = a synthetic preset (`plate-short|medium|long`, `room-small|medium`, `chamber`, `hall-large|huge`,
+  `bottle-hall`, `church`, `gated-80s`), a dict `{"kind": ..., "rt60_s": ..., "darkness_hz": ...}`, a file path or a
+  sound ref (`pack:...`, `user:...`). The tail stays inside the note tails (`tail_s` of the render).
+
+## 2. Lessons that cost us time
+
+- **Check every synth against "cheap 80s"** with `sound_listen(...)` before using it. Several first versions failed:
+  a filter that opened on every note sounded "cheap 80s synth bass" (0.50 vs genre 0.37); the kept version reversed it.
+- **Glides**: Surge hosted through pedalboard ignores portamento. Render the note held and make the glide by
+  reading it at variable speed (resampling curve), 60-80 ms for funk basses, longer for 808 slides.
+- **Octave offsets**: some patches sound an octave below the MIDI note. Measure the pitch of a test note
+  (`sound_analyze`) before writing the part.
+- **Pitch after, character before**: for screeches and expressive leads, render a held note, apply the pitch curve
+  (scoops, glides, vibrato, drops), THEN the formant filter/comb/distortion: formants stay fixed while the note
+  moves, like a real screech.
+- Hand-written oscillator synths inside the engine usually sound worse than sampled instruments or good plugin
+  patches. Use them for basses, subs and simple layers; use samples for anything "acoustic".
+
+## 3. Role recipes (starting points)
+
+| Role | Build | Notes |
+|---|---|---|
+| **808** | sine at the note + sine an octave below (phase-coherent), 8-10 ms pitch punch, light 2nd/3rd harmonic, saturation only above ~95 Hz, mono | tail falls in ~150-200 ms for bounce; glides by resampling; never a distorted synth layer under it |
+| **Hard (tekk) kick-bass** | click + pitch drop to the tonic in 20-40 ms + saturated tonal tail that follows the chords or stays on a pedal | the kick IS the bass: no separate sub |
+| **Raw kick** | punch + tail of distorted sine and saw with a closing band-pass, 0.3-0.4 s, retuned per hit | scales and climbs before drops |
+| **Reese (neurofunk)** | two detuned saws an octave above the sub; distortion -> deep phaser at 1/4 note (the "talk") -> second distortion -> OTT -> high-pass 95 Hz -> mono centre; separate short sine sub on the heavy hits with sidechain | present it alone before the first drop |
+| **Screech (rawstyle)** | held saw-type lead (plus a hoover layer); pitch curve with scoop, glide, vibrato and fast "claw" drops of 12-36 semitones; then tanh + wavefold, resonant band-pass moving at 1/8 (the vowel), comb delay sweeping at 1/16 (the rasp), OTT | 1-bar call/answer phrases, never a carpet |
+| **G-funk whistle** | sine with strong vibrato (~38 cents at ~5.7 Hz, entering after ~120 ms), attack rising from below, 2nd harmonic at about -9 dB, a little breath noise; no mono/legato, no delay | the pure sine scored "theremin/toy"; the 2nd harmonic fixed it |
+| **Squelchy funk bass** | warm analog-style mono bass (Moog-like patch) + a resonant "squelch" layer high-passed at -20 dB; 70 ms glides | staccato for bounce |
+| **Talk-box line** | saw filtered by three moving formants (u -> a -> o) per note, an octave below the lead | keep low; remove if it sounds cheap |
+| **Synthwave glass lead** | FM glass bell (DX-style) over a warm poly-analog layer | enters mid-drop; alternative: a brass-like poly |
+| **Synthwave pulsing bass** | tonic eighths or a fast tremolo/gate (~14 Hz possible), doubled, sidechained to the kick | the heart of the beat |
+| **Melodic cowbell (phonk)** | two band-limited squares at the note and its fifth, band-pass, two-stage envelope, a sine body for pitch, asymmetric tanh, plus the first ~160 ms of a real cowbell hit (round robin), pendulum low-pass and pan | the real metal layer moves CLAP from "toy" to "phonk cowbell" |
+| **Shamisen / koto** | Karplus-Strong string, light buzz, plectrum slap on a skin (frame drum + clave click), body resonances, bends | compare against a transformed real guitar with CLAP; keep the one that reads as the instrument |
+| **Shakuhachi** | additive tone + breath noise, slow vibrato, pitch bends at phrase starts | check "flute" vs "synth" with CLAP |
+| **Distorted guitar (real)** | real DI guitar samples through an amp chain: pre-EQ (mid push), two saturation stages oversampled 4x, tone stack, cabinet IR, post-EQ, small room; doubled L/R with different takes | palm mutes = shorter, softer, damped notes before the amp |
+| **Choir** | real voice section (6-8 voices from one singer's samples, detuned and offset) on "oh/ah" | replace any formant-synth choir |
+| **Harmonic (overtone) chant** | drone of a real voice + a very narrow +17 dB band-pass gliding between harmonics | check it is beautiful, not a gimmick |
+
+## 4. Saving what works
+
+When a sound wins a casting and may be reused, save it with `synth_recipe_save(...)`: role, genre tags, range, the
+chain, and a one-line description of why it works. Future castings will find it through `synth_recipes(...)`.

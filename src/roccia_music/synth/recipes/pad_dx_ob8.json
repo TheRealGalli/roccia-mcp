@@ -1,0 +1,40 @@
+{
+ "id": "pad_dx_ob8",
+ "role": "pad",
+ "genres": [
+  "synthwave",
+  "gta",
+  "80s",
+  "cinematic"
+ ],
+ "description": "Warm 80s pad (DX7 'OB8 PAD', Dexed built-in SynprezFM 02 #4), slow chorus, church-size space.",
+ "layers": [
+  {
+   "engine": "dexed",
+   "cartridge": "SynprezFM/SynprezFM_02.syx",
+   "program": 4
+  }
+ ],
+ "fx": [
+  {
+   "pb": "Chorus",
+   "args": {
+    "rate_hz": 0.35,
+    "depth": 0.3,
+    "centre_delay_ms": 8,
+    "mix": 0.4
+   }
+  },
+  {
+   "ir": "church",
+   "mix": 0.3,
+   "tail_s": 4.0,
+   "lowcut": 200,
+   "highcut": 7000
+  }
+ ],
+ "tail_s": 4.0,
+ "licence": "CC0-1.0",
+ "author": "Roccia Music",
+ "test_phrase": "G minor, 108 BPM: Gm - Eb - Bb - F"
+}

@@ -1,0 +1,1463 @@
+{
+ "_comment": "Owned by work package B. One entry per playable instrument; see instruments/catalog.py for the fields. 'build' tells the pack builder (package C) how the pack SFZ is made: from note-named files (names) via instruments.sfz.write_sfz_from_names, or by copying an existing SFZ (sfz; 'staging' = path inside the staging folder).",
+ "_not_included": "Sonatina Symphonic Orchestra / Virtual Playing Orchestra choir (dubious provenance): see docs/NOT-INCLUDED.md. SCC Taiko Drums (licence chain not verifiable): held. Percussion-only libraries (Gogodze Phu bobobo/cajon, FreePats world percussion) belong to drum one-shots, not here.",
+ "piano": {
+  "pack": "core",
+  "sfz": "instruments/piano/piano.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.7,
+  "default_style": "piano",
+  "credit": "Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0",
+  "licence": "CC-BY-3.0",
+  "star": true,
+  "notes": "Yamaha C5 concert grand. Warm, full, very real; the default piano for ballads, trap/drill keys, cinematic. Use pedal for chords; best register C2-C6. Style 'piano' adds the produced chain (EQ, parallel drive, small room).",
+  "build": {
+   "from": "names",
+   "library": "Salamander Grand Piano V3",
+   "pattern": "(?P<n>[A-G][#sb]?\\d)",
+   "octave_offset": 0,
+   "why": "files named by note (A0, C1, Ds1, Fs1 ...), one sample every minor third; any velocity layer subset works"
+  }
+ },
+ "violas": {
+  "pack": "core",
+  "sfz": "instruments/violas/violas.sfz",
+  "family": "strings",
+  "range": [
+   "C3",
+   "E6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.07,
+  "release_s": 0.16,
+  "threshold_db": -26,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Viola section, sustain with vibrato. Slow bow attack (lead_s pre-roll keeps notes on time). Pads, cinematic swells, dark trap/drill strings in the middle register. Pair with cellos for full sections.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Viola Section/susvib",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "cellos": {
+  "pack": "core",
+  "sfz": "instruments/cellos/cellos.sfz",
+  "starter_sfz": "vsco2-ce/vsco2-strings-cello-section-susvib/vsco2-strings-cello-section-susvib.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "F5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.07,
+  "release_s": 0.16,
+  "threshold_db": -26,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Cello section, sustain with vibrato. Deep, warm; long notes, bass lines for orchestral/drill, epic trap.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Strings/Cello Section/susvib",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "trombone": {
+  "pack": "core",
+  "sfz": "instruments/trombone/trombone.sfz",
+  "family": "brass",
+  "range": [
+   "Bb1",
+   "F4"
+  ],
+  "max_st": 5,
+  "lead_s": 0.025,
+  "release_s": 0.12,
+  "threshold_db": -26,
+  "vel_curve": 1.3,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Tenor trombone sustain, 2 layers. Heavy, menacing brass stabs and swells (horror drill, epic trap). Sparse sampling: transposes up to 5 semitones.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/Tenor Trombone/sus",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "trumpet": {
+  "pack": "core",
+  "sfz": "instruments/trumpet/trumpet.sfz",
+  "family": "brass",
+  "range": [
+   "F#3",
+   "D6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.03,
+  "release_s": 0.15,
+  "threshold_db": -26,
+  "vel_curve": 1.3,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Trumpet sustain, 2 layers. Bright fanfares, heroic lines, Latin/brass hooks.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/Trumpet/sus",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "trumpet_stac": {
+  "pack": "core",
+  "sfz": "instruments/trumpet_stac/trumpet_stac.sfz",
+  "family": "brass",
+  "range": [
+   "F#3",
+   "D6"
+  ],
+  "max_st": 3,
+  "lead_s": 0.01,
+  "release_s": 0.08,
+  "threshold_db": -26,
+  "vel_curve": 1.3,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Trumpet staccato, 3 layers with round robins. Short stabs and rhythmic brass hits.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/Trumpet/stac",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "horn": {
+  "pack": "core",
+  "sfz": "instruments/horn/horn.sfz",
+  "family": "brass",
+  "range": [
+   "B1",
+   "F5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.04,
+  "release_s": 0.2,
+  "threshold_db": -26,
+  "vel_curve": 1.3,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "French horn sustain, 4 layers. Noble, round, cinematic themes and pads; great doubled with cellos.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/F Horn/sus",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "horn_stac": {
+  "pack": "core",
+  "sfz": "instruments/horn_stac/horn_stac.sfz",
+  "family": "brass",
+  "range": [
+   "B1",
+   "F5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.015,
+  "release_s": 0.1,
+  "threshold_db": -26,
+  "vel_curve": 1.3,
+  "default_style": "brass",
+  "credit": "VSCO 2 Community Edition by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "French horn staccato, 3 layers with round robins. Epic rhythmic ostinatos and hits.",
+  "build": {
+   "from": "names",
+   "library": "VSCO-2-CE",
+   "folder": "Brass/F Horn/stac",
+   "pattern": "_(?P<n>[A-G]#?\\d)_v(?P<v>\\d)_rr(?P<rr>\\d)",
+   "octave_offset": 1,
+   "why": "VSCO-2 file names are one octave below the sounding pitch (D2 sounds as D3)"
+  }
+ },
+ "rhodes": {
+  "pack": "core",
+  "sfz": "instruments/rhodes/rhodes.sfz",
+  "family": "keys",
+  "range": [
+   "E1",
+   "E7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.9,
+  "default_style": "rhodes",
+  "credit": "jRhodes3d by Jeff Learman (samples CC BY 4.0), https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "Rhodes Mark I Stage 73 (1977), 5 layers, light stereo. Synthwave/GTA chords, neo-soul, lo-fi. Style 'rhodes' adds chorus, eighth-note tremolo and a room (uses bpm).",
+  "build": {
+   "from": "sfz",
+   "library": "jRhodes3d",
+   "source_sfz": "jRhodes3d-st-no-xfade.sfz"
+  }
+ },
+ "rhodes_vibrato": {
+  "pack": "core",
+  "sfz": "instruments/rhodes_vibrato/rhodes_vibrato.sfz",
+  "family": "keys",
+  "range": [
+   "E1",
+   "E7"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 0.9,
+  "default_style": "rhodes",
+  "credit": "jRhodes3d by Jeff Learman (samples CC BY 4.0), https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "Same Rhodes with the suitcase stereo vibrato baked in: wide, wobbly, dreamy.",
+  "build": {
+   "from": "sfz",
+   "library": "jRhodes3d",
+   "source_sfz": "jRhodes3d-sv-no-xfade.sfz"
+  }
+ },
+ "guitar_clean": {
+  "pack": "core",
+  "sfz": "instruments/guitar_clean/guitar_clean.sfz",
+  "family": "guitar",
+  "range": [
+   "E2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "guitar_clean",
+  "credit": "Emilyguitar by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Epiphone electric guitar, direct input, 4 layers x 3 round robins, a note every 3 semitones. Style 'guitar_clean' = 80s clean amp, chorus, dotted-eighth delay, reverb. Supports slides/bends (curves).",
+  "region_filter": {
+   "path_contains": "/notes/"
+  },
+  "build": {
+   "from": "sfz",
+   "library": "Emilyguitar",
+   "source_sfz": "emily_clean.sfz",
+   "why": "only the regions whose sample is under notes/ are playable notes (the rest are noises/releases)"
+  }
+ },
+ "guitar_distorted": {
+  "pack": "core",
+  "sfz": "instruments/guitar_clean/guitar_clean.sfz",
+  "family": "guitar",
+  "range": [
+   "E2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 0.7,
+  "default_style": "guitar_distorted",
+  "credit": "Emilyguitar by Karoryfer Samples, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "The same DI guitar through the 'guitar_distorted' chain: mid push, heavy drive, 4x12 cab, delay and big reverb. Over-the-top 80s lead; power chords for industrial rock. Shares the guitar_clean samples.",
+  "region_filter": {
+   "path_contains": "/notes/"
+  }
+ },
+ "choir_men": {
+  "pack": "core",
+  "sfz": "instruments/choir_men/choir_men.sfz",
+  "family": "choir",
+  "range": [
+   "C2",
+   "Bb3"
+  ],
+  "max_st": 3,
+  "lead_s": 0.05,
+  "release_s": 0.35,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Hadzi-Fia voice by Karoryfer Samples, CC0 excerpt in https://github.com/sfzinstruments/legato_vocal_tutorial",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "ONE real deep male voice singing 'a' (5-6 s sustains). Render with section_voices 4-8 to get a men's choir; styles choir (big church), choir_oh (dark 'oh' for horror), choir_war (dry, compressed).",
+  "build": {
+   "from": "names",
+   "library": "Hadzi-Fia (legato_vocal_tutorial)",
+   "folder": "Samples/vowel_sustain",
+   "pattern": "_rr(?P<rr>\\d)",
+   "pitch_map": "measured per take (YIN median)",
+   "why": "file names are one octave ABOVE the sound and the singer drifts up to half a semitone: use measured pitches"
+  }
+ },
+ "choir_men_stac": {
+  "pack": "core",
+  "sfz": "instruments/choir_men_stac/choir_men_stac.sfz",
+  "starter_sfz": "hadzi-fia-voice/Samples/vowel_short/hadzi-fia-vowel-short.sfz",
+  "family": "choir",
+  "range": [
+   "C2",
+   "Bb3"
+  ],
+  "max_st": 3,
+  "lead_s": 0.01,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir_war",
+  "credit": "Hadzi-Fia voice by Karoryfer Samples, CC0 excerpt in https://github.com/sfzinstruments/legato_vocal_tutorial",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "The same voice, short 'ha!' syllables (0.3 s), 4 round robins: war chants, rhythmic hits. Use section_voices.",
+  "build": {
+   "from": "names",
+   "library": "Hadzi-Fia (legato_vocal_tutorial)",
+   "folder": "Samples/vowel_short",
+   "pattern": "_rr(?P<rr>\\d)",
+   "pitch_map": "measured per take (YIN median)"
+  }
+ },
+ "honky_tonk_piano": {
+  "pack": "core",
+  "sfz": "instruments/honky_tonk_piano/honky_tonk_piano.sfz",
+  "family": "keys",
+  "range": [
+   "G#0",
+   "C8"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.5,
+  "default_style": "piano",
+  "credit": "Piano FB by Piotr Barcz / FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Historic Francis Bacon player piano, every key, long tails, natural chorus-like detune. Characterful: old-time, western, lo-fi, horror music box feel. One velocity layer.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-old-piano-fb/PianoFB SFZ+FLAC-20200401/PianoFB 20200401.sfz"
+  }
+ },
+ "upright_piano": {
+  "pack": "core",
+  "sfz": "instruments/upright_piano/upright_piano.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.3,
+  "threshold_db": -30,
+  "vel_curve": 1.5,
+  "default_style": "piano",
+  "credit": "Upright Piano KW by the FreePats project (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Kawai upright in a living room, 2 layers, slightly boxy. Lo-fi and boom bap keys with saturation; not a hero piano.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-upright-piano-kw/UprightPianoKW-SFZ+FLAC-20220221/UprightPianoKW-20220221.sfz"
+  }
+ },
+ "wurlitzer": {
+  "pack": "core",
+  "sfz": "instruments/wurlitzer/wurlitzer.sfz",
+  "family": "keys",
+  "range": [
+   "A1",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.2,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "rhodes",
+  "credit": "Wurlitzer EP200 / Yamaha CP80 / Hohner Pianet T samples by Greg Sullivan (sullivang.net), CC BY 3.0; SFZ mapping by kinwie (sfzinstruments)",
+  "licence": "CC-BY-3.0",
+  "star": true,
+  "notes": "Real Wurlitzer EP200, 4 layers; authentic bark at ff. Soul, lo-fi, R&B, indie. Add tremolo/chorus (style rhodes).",
+  "build": {
+   "from": "sfz",
+   "staging": "greg-sullivan-epianos/Wurlitzer EP200/Wurlitzer EP200-flat.sfz"
+  }
+ },
+ "pianet": {
+  "pack": "core",
+  "sfz": "instruments/pianet/pianet.sfz",
+  "family": "keys",
+  "range": [
+   "F1",
+   "E6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Wurlitzer EP200 / Yamaha CP80 / Hohner Pianet T samples by Greg Sullivan (sullivang.net), CC BY 3.0; SFZ mapping by kinwie (sfzinstruments)",
+  "licence": "CC-BY-3.0",
+  "star": true,
+  "notes": "Real Hohner Pianet T, 2 layers, very clean, plucky reed tone. Works as a clavinet substitute with a little drive (funk, G-funk).",
+  "build": {
+   "from": "sfz",
+   "staging": "greg-sullivan-epianos/Pianet T/Pianet T-flat.sfz"
+  }
+ },
+ "cp80": {
+  "pack": "core",
+  "sfz": "instruments/cp80/cp80.sfz",
+  "family": "keys",
+  "range": [
+   "A0",
+   "C8"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "piano",
+  "credit": "Wurlitzer EP200 / Yamaha CP80 / Hohner Pianet T samples by Greg Sullivan (sullivang.net), CC BY 3.0; SFZ mapping by kinwie (sfzinstruments)",
+  "licence": "CC-BY-3.0",
+  "star": false,
+  "notes": "Real Yamaha CP80 electric grand, 4 layers, long sustains. Strongly 80s (ballads, synth-pop); check by ear.",
+  "build": {
+   "from": "sfz",
+   "staging": "greg-sullivan-epianos/CP80/CP80-flat.sfz"
+  }
+ },
+ "harpsichord": {
+  "pack": "core",
+  "sfz": "instruments/harpsichord/harpsichord.sfz",
+  "family": "keys",
+  "range": [
+   "F#1",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 0.6,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (VCSL) by Versilian Studios, CC0",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Italian harpsichord, stereo, very clean. Baroque/horror, dark trap melodies, eerie arps. No dynamics (1 layer).",
+  "build": {
+   "from": "sfz",
+   "staging": "vcsl-keys/roccia_harpsichord_italian.sfz",
+   "why": "VCSL names are one octave low; this SFZ (ours) already adds +12, verified by f0"
+  }
+ },
+ "pipe_organ": {
+  "pack": "core",
+  "sfz": "instruments/pipe_organ/pipe_organ.sfz",
+  "family": "keys",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.02,
+  "release_s": 0.5,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (CC0); pipe organ sampled by Simon Dalzell (Ivy Audio)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real pipe organ, loud registration, wide stereo with room, ~12 s sustains. Horror, epic, church, dark drill. The loud registration includes a 16-foot rank: low and middle notes carry a strong sub-octave.",
+  "build": {
+   "from": "sfz",
+   "staging": "vcsl-keys/roccia_pipe_organ_loud.sfz",
+   "why": "VCSL names one octave low; +12 in this SFZ"
+  }
+ },
+ "pipe_organ_quiet": {
+  "pack": "core",
+  "sfz": "instruments/pipe_organ_quiet/pipe_organ_quiet.sfz",
+  "family": "keys",
+  "range": [
+   "C2",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.02,
+  "release_s": 0.5,
+  "threshold_db": -30,
+  "vel_curve": 0.5,
+  "default_style": "none",
+  "credit": "Versilian Community Sample Library (CC0); pipe organ sampled by Simon Dalzell (Ivy Audio)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Same organ, quiet registration (flutes): soft, intimate; recorded low so room noise is audible on long tails.",
+  "build": {
+   "from": "sfz",
+   "staging": "vcsl-keys/roccia_pipe_organ_quiet.sfz",
+   "why": "VCSL names one octave low; +12 in this SFZ"
+  }
+ },
+ "jazz_guitar": {
+  "pack": "core",
+  "sfz": "instruments/jazz_guitar/jazz_guitar.sfz",
+  "family": "guitar",
+  "range": [
+   "B1",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Electric Guitar FSBS (jazz) by FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Fender through an amp, jazz tone, 3 layers, stereo. Warm chords and single lines (lo-fi, jazz rap, R&B). A few samples hit 0 dBFS: keep some headroom.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-eguitar-fsbs-jazz/EGuitarFSBS-jazz SFZ+FLAC-20260807/EGuitarFSBS-jazz bridge 20260807.sfz"
+  }
+ },
+ "nylon_guitar": {
+  "pack": "core",
+  "sfz": "instruments/nylon_guitar/nylon_guitar.sfz",
+  "family": "guitar",
+  "range": [
+   "F1",
+   "E6"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Spanish Classical Guitar by FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Spanish classical (nylon) guitar, every note, mono, noise-filtered recording. Trap/latin guitar loops after EQ and reverb; listen for filtering artefacts.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-spanish-classical-guitar/SpanishClassicalGuitar-SFZ+FLAC-20190618/SpanishClassicalGuitar-20190618.sfz"
+  }
+ },
+ "ukulele": {
+  "pack": "core",
+  "sfz": "instruments/ukulele/ukulele.sfz",
+  "family": "guitar",
+  "range": [
+   "B2",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.12,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Ukulele by Mateusz Dabrowski / FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Tenor ukulele, clean, recent recording. Light, happy plucks; lo-fi and pop.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-ukulele/Ukulele SFZ+FLAC-20260811/Ukulele 20260811.sfz"
+  }
+ },
+ "electric_bass": {
+  "pack": "core",
+  "sfz": "instruments/electric_bass/electric_bass.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "C5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.08,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Growlybass by Karoryfer Samples (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Squier Jazz Bass, DI, 4 layers x 4 round robins: the best real electric bass here. Funk, G-funk, rock, boom bap bass lines.",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-growlybass/growlybass_dirty.sfz",
+   "why": "Karoryfer maps its basses one octave above the sounding pitch: tune_st -12 (verified by f0)"
+  },
+  "tune_st": -12
+ },
+ "electric_bass_staccato": {
+  "pack": "core",
+  "sfz": "instruments/electric_bass_staccato/electric_bass_staccato.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "C5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.05,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Growlybass by Karoryfer Samples (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Same jazz bass, short punchy staccato notes with 5 round robins: 16th-note lines.",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-growlybass/growlybass_vicious.sfz",
+   "why": "Karoryfer maps its basses one octave above the sounding pitch: tune_st -12 (verified by f0)"
+  },
+  "tune_st": -12
+ },
+ "bass_vi": {
+  "pack": "core",
+  "sfz": "instruments/bass_vi/bass_vi.sfz",
+  "family": "bass",
+  "range": [
+   "A0",
+   "F6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Pastabass by Karoryfer Samples (CC0); Squier Bass VI recorded by spacecoyote, edited by D. Smolken",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Squier Bass VI, flatwounds, picked and muted: dark but clicky, baritone-guitar twang (spaghetti western, surf, darkwave, phonk).",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-pastabass/tagliatelle.sfz",
+   "why": "Karoryfer maps its basses one octave above the sounding pitch: tune_st -12 (verified by f0)"
+  },
+  "tune_st": -12
+ },
+ "double_bass_pizz": {
+  "pack": "core",
+  "sfz": "instruments/double_bass_pizz/double_bass_pizz.sfz",
+  "family": "bass",
+  "range": [
+   "C1",
+   "C4"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.1,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Double bass by D. Smolken / Karoryfer Samples (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "1958 Otto Rubner double bass, pizzicato, 3 layers with round robins. Jazz rap, lo-fi, noir, orchestral pizzicato bass.",
+  "build": {
+   "from": "sfz",
+   "staging": "dsmolken-double-bass/d_smolken_rubner_bass_pizz.sfz",
+   "why": "noise regions point to a folder that is not shipped; the reader skips missing files"
+  }
+ },
+ "electric_bass_pick": {
+  "pack": "core",
+  "sfz": "instruments/electric_bass_pick/electric_bass_pick.sfz",
+  "family": "bass",
+  "range": [
+   "D1",
+   "A#2"
+  ],
+  "max_st": 3,
+  "lead_s": 0.0,
+  "release_s": 0.06,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Bass Guitar YR by Andrea Biasior / FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Yamaha RBX picked, one octave sampled (E1-E2), one layer: punchy but tiny range; electric_bass is better.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-bass-yr/PickedBassYR SFZ+FLAC-20190930/PickedBassYR 20190930.sfz"
+  }
+ },
+ "violins": {
+  "pack": "core",
+  "sfz": "instruments/violins/violins.sfz",
+  "family": "strings",
+  "range": [
+   "G3",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.1,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Violin section, real vibrato, 2 dynamics, round-tone sample every 3rd;",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-violins_sus.sfz"
+  }
+ },
+ "violins_trem": {
+  "pack": "core",
+  "sfz": "instruments/violins_trem/violins_trem.sfz",
+  "family": "strings",
+  "range": [
+   "G3",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.023,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "tension/pad",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-violins_trem.sfz"
+  }
+ },
+ "violins_pizz": {
+  "pack": "core",
+  "sfz": "instruments/violins_pizz/violins_pizz.sfz",
+  "family": "strings",
+  "range": [
+   "G3",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "pluck/ostinato",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-violins_pizz.sfz"
+  }
+ },
+ "violins_spic": {
+  "pack": "core",
+  "sfz": "instruments/violins_spic/violins_spic.sfz",
+  "family": "strings",
+  "range": [
+   "G3",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "strings",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Short bouncing bows, 2 dyn x 2 rr: driving ostinati.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-violins_spic.sfz"
+  }
+ },
+ "cellos_spic": {
+  "pack": "core",
+  "sfz": "instruments/cellos_spic/cellos_spic.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "F5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "strings",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "bass ostinato",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-celli_spic.sfz"
+  }
+ },
+ "cellos_pizz": {
+  "pack": "core",
+  "sfz": "instruments/cellos_pizz/cellos_pizz.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "F5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Cello section pizzicato, 2 dyn x 2 rr.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-celli_pizz.sfz"
+  }
+ },
+ "solo_violin": {
+  "pack": "core",
+  "sfz": "instruments/solo_violin/solo_violin.sfz",
+  "family": "strings",
+  "range": [
+   "G3",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.01,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "lead",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-solo_violin.sfz"
+  }
+ },
+ "harp": {
+  "pack": "core",
+  "sfz": "instruments/harp/harp.sfz",
+  "family": "strings",
+  "range": [
+   "E1",
+   "F7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Concert harp, single dynamic (mf).",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-harp.sfz"
+  }
+ },
+ "flute": {
+  "pack": "core",
+  "sfz": "instruments/flute/flute.sfz",
+  "family": "woodwind",
+  "range": [
+   "C4",
+   "C7"
+  ],
+  "max_st": 2,
+  "lead_s": 0.022,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Flute with vibrato, one layer, a note every 3 semitones: the trap 'flute' lead but real.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-flute.sfz"
+  }
+ },
+ "clarinet": {
+  "pack": "core",
+  "sfz": "instruments/clarinet/clarinet.sfz",
+  "family": "woodwind",
+  "range": [
+   "D3",
+   "F#6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.043,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Clarinet long sustains, 2 layers (v1 soft, v3 loud;",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-clarinet.sfz"
+  }
+ },
+ "oboe": {
+  "pack": "core",
+  "sfz": "instruments/oboe/oboe.sfz",
+  "family": "woodwind",
+  "range": [
+   "A#3",
+   "F6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.007,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Oboe with vibrato, 2 layers. clean measurements.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-oboe.sfz"
+  }
+ },
+ "bassoon": {
+  "pack": "core",
+  "sfz": "instruments/bassoon/bassoon.sfz",
+  "family": "woodwind",
+  "range": [
+   "A#1",
+   "D#5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.01,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Bassoon sustain, 2 dynamics.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-bassoon.sfz"
+  }
+ },
+ "bassoon_stac": {
+  "pack": "core",
+  "sfz": "instruments/bassoon_stac/bassoon_stac.sfz",
+  "family": "woodwind",
+  "range": [
+   "A#1",
+   "C5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Orchestral samples: VSCO 2 Community Edition by Versilian Studios (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Bassoon staccato 2 dyn x 2 rr.",
+  "build": {
+   "from": "sfz",
+   "staging": "vsco2-ce-extra/roccia-bassoon_stac.sfz"
+  }
+ },
+ "cello_solo": {
+  "pack": "core",
+  "sfz": "instruments/cello_solo/cello_solo.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "strings",
+  "credit": "Cello: Karoryfer x bigcat cello (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Solo cello, close and dry, no vibrato, 4 dynamics x 2 takes, every minor third. they use #include so are not readable by the simple parser.",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-bigcat-cello/Karoryfer_Bigcat_cello/roccia-cello_sus.sfz"
+  }
+ },
+ "cello_solo_stac": {
+  "pack": "core",
+  "sfz": "instruments/cello_solo_stac/cello_solo_stac.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "C6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Cello: Karoryfer x bigcat cello (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Solo cello staccato, 4 dyn x 4 rr.",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-bigcat-cello/Karoryfer_Bigcat_cello/roccia-cello_stac.sfz"
+  }
+ },
+ "cello_solo_pizz": {
+  "pack": "core",
+  "sfz": "instruments/cello_solo_pizz/cello_solo_pizz.sfz",
+  "family": "strings",
+  "range": [
+   "C2",
+   "C5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Cello: Karoryfer x bigcat cello (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Solo cello pizzicato, 4 rr.",
+  "build": {
+   "from": "sfz",
+   "staging": "karoryfer-bigcat-cello/Karoryfer_Bigcat_cello/roccia-cello_pizz.sfz"
+  }
+ },
+ "erhu": {
+  "pack": "core",
+  "sfz": "instruments/erhu/erhu.sfz",
+  "family": "world",
+  "range": [
+   "D4",
+   "A5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.013,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Erhu: aliexpress-erhu, sfzinstruments (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Real erhu, stereo, 2 rr; cheap instrument played by a violinist: authentic nasal tone.",
+  "build": {
+   "from": "sfz",
+   "staging": "sfz-aliexpress-erhu/roccia-erhu_sus.sfz"
+  }
+ },
+ "erhu_stac": {
+  "pack": "core",
+  "sfz": "instruments/erhu_stac/erhu_stac.sfz",
+  "family": "world",
+  "range": [
+   "D4",
+   "A5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Erhu: aliexpress-erhu, sfzinstruments (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Erhu short notes, 4 rr.",
+  "build": {
+   "from": "sfz",
+   "staging": "sfz-aliexpress-erhu/roccia-erhu_stac.sfz"
+  }
+ },
+ "erhu_sul_tasto": {
+  "pack": "core",
+  "sfz": "instruments/erhu_sul_tasto/erhu_sul_tasto.sfz",
+  "family": "world",
+  "range": [
+   "D4",
+   "D6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.047,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Erhu: aliexpress-erhu, sfzinstruments (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Erhu sul tasto: softer, airy.",
+  "build": {
+   "from": "sfz",
+   "staging": "sfz-aliexpress-erhu/roccia-erhu_sul_tasto.sfz"
+  }
+ },
+ "choir_soprano_ah": {
+  "pack": "core",
+  "sfz": "instruments/choir_soprano_ah/choir_soprano_ah.sfz",
+  "family": "choir",
+  "range": [
+   "C4",
+   "F#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.113,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "Real singers (3-10 per sample, VocalSet). Women's choir, CC BY 4.0. Slow natural onset (~0.2 s). CC BY 4.0: the credit line must be shown with the track. Use section_voices 2-4 for a bigger choir.",
+  "build": {
+   "from": "sfz",
+   "staging": "epic-choir/roccia-S_ah.sfz"
+  }
+ },
+ "choir_soprano_oo": {
+  "pack": "core",
+  "sfz": "instruments/choir_soprano_oo/choir_soprano_oo.sfz",
+  "family": "choir",
+  "range": [
+   "C4",
+   "F#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.086,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "star": true,
+  "notes": "Soprano 'oo' vowel, softer and darker. CC BY 4.0: the credit line must be shown with the track. Use section_voices 2-4 for a bigger choir.",
+  "build": {
+   "from": "sfz",
+   "staging": "epic-choir/roccia-S_oo.sfz"
+  }
+ },
+ "choir_soprano_oh": {
+  "pack": "core",
+  "sfz": "instruments/choir_soprano_oh/choir_soprano_oh.sfz",
+  "family": "choir",
+  "range": [
+   "C4",
+   "F#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.084,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Soprano 'oh'. CC BY 4.0: the credit line must be shown with the track. Use section_voices 2-4 for a bigger choir.",
+  "build": {
+   "from": "sfz",
+   "staging": "epic-choir/roccia-S_oh.sfz"
+  }
+ },
+ "choir_soprano_ee": {
+  "pack": "core",
+  "sfz": "instruments/choir_soprano_ee/choir_soprano_ee.sfz",
+  "family": "choir",
+  "range": [
+   "C4",
+   "F#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.078,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Soprano 'ee'; widest intonation spread of the vowels. CC BY 4.0: the credit line must be shown with the track. Use section_voices 2-4 for a bigger choir.",
+  "build": {
+   "from": "sfz",
+   "staging": "epic-choir/roccia-S_ee.sfz"
+  }
+ },
+ "choir_soprano_eh": {
+  "pack": "core",
+  "sfz": "instruments/choir_soprano_eh/choir_soprano_eh.sfz",
+  "family": "choir",
+  "range": [
+   "C4",
+   "F#5"
+  ],
+  "max_st": 3,
+  "lead_s": 0.097,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "choir",
+  "credit": "Choir samples derived from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0, https://doi.org/10.5281/zenodo.1442513 - epic-choir by thepok",
+  "licence": "CC-BY-4.0",
+  "star": false,
+  "notes": "Soprano 'eh'. CC BY 4.0: the credit line must be shown with the track. Use section_voices 2-4 for a bigger choir.",
+  "build": {
+   "from": "sfz",
+   "staging": "epic-choir/roccia-S_eh.sfz"
+  }
+ },
+ "hang": {
+  "pack": "core",
+  "sfz": "instruments/hang/hang.sfz",
+  "family": "world",
+  "range": [
+   "A3",
+   "D5"
+  ],
+  "max_st": 1,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Hang: FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Hang D minor, only its own 9 notes (max_stretch 1 semitone: the README warns that repitching breaks its harmonics). Normalised to 0 dBFS (no flat-top clipping).",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-hang/Hang-D-minor SFZ+FLAC-20220330/roccia-hang.sfz"
+  }
+ },
+ "bagpipe": {
+  "pack": "core",
+  "sfz": "instruments/bagpipe/bagpipe.sfz",
+  "family": "world",
+  "range": [
+   "F4",
+   "G5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.001,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Bagpipe: FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Bagpipe chanter; measured ~40 cents sharp of A440 (pipe tuning), corrected with tune= in the flat SFZ. use the original SFZ. The D#5 sample is mostly high partials (weak fundamental): avoid holding D#5.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-bagpipe/Bagpipe SFZ+FLAC-20260806/roccia-bagpipe.sfz"
+  }
+ },
+ "accordion": {
+  "pack": "core",
+  "sfz": "instruments/accordion/accordion.sfz",
+  "family": "keys",
+  "range": [
+   "B2",
+   "G5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.011,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Accordion: FreePats (CC0)",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Hohner button accordion, musette detune (two reeds), file names one octave above sounding pitch; samples are short loops (~2 s): use the original SFZ for loop points.",
+  "build": {
+   "from": "sfz",
+   "staging": "freepats-accordion/Button Accordion HN SFZ+FLAC-20240329/roccia-accordion.sfz"
+  }
+ },
+ "steel_drum": {
+  "pack": "core",
+  "sfz": "instruments/steel_drum/steel_drum.sfz",
+  "family": "world",
+  "range": [
+   "C4",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Steel drum: jSteelDrum by Jeff Learman (public domain)",
+  "licence": "Unlicense",
+  "star": true,
+  "notes": "Trinidad steel pan C4-B5, 5 layers, mid-side stereo; normalised to 0 dBFS (no flat-top clipping);",
+  "build": {
+   "from": "sfz",
+   "staging": "jlearman-steeldrum/jSteelDrum-noxfade.sfz"
+  }
+ },
+ "sitar": {
+  "pack": "core",
+  "sfz": "instruments/sitar/sitar.sfz",
+  "family": "world",
+  "range": [
+   "C2",
+   "G5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Sitar and shehnai: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Sitar plucks, one layer. Licence evidence is only a CC0 line in the original SFZ header: kept out of the starred set.",
+  "build": {
+   "from": "sfz",
+   "staging": "discordgm-sitar-shanai/roccia-sitar.sfz"
+  }
+ },
+ "shehnai": {
+  "pack": "core",
+  "sfz": "instruments/shehnai/shehnai.sfz",
+  "family": "world",
+  "range": [
+   "C3",
+   "C6"
+  ],
+  "max_st": 2,
+  "lead_s": 0.004,
+  "release_s": 0.25,
+  "threshold_db": -30,
+  "vel_curve": 1.2,
+  "default_style": "none",
+  "credit": "Sitar and shehnai: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank",
+  "licence": "CC0-1.0",
+  "star": false,
+  "notes": "Shehnai (Indian double reed): the nearest open-licence stand-in for duduk/zurna. Licence evidence is only a CC0 line in the original SFZ header: kept out of the starred set.",
+  "build": {
+   "from": "sfz",
+   "staging": "discordgm-sitar-shanai/roccia-shehnai.sfz"
+  }
+ },
+ "dan_tranh": {
+  "pack": "core",
+  "sfz": "instruments/dan_tranh/dan_tranh.sfz",
+  "family": "world",
+  "range": [
+   "B2",
+   "B5"
+  ],
+  "max_st": 2,
+  "lead_s": 0.0,
+  "release_s": 0.15,
+  "threshold_db": -30,
+  "vel_curve": 1.0,
+  "default_style": "none",
+  "credit": "Dan Tranh: Versilian Community Sample Library (CC0)",
+  "licence": "CC0-1.0",
+  "star": true,
+  "notes": "Very clean (noise < -95 dB) but mono and quiet;",
+  "build": {
+   "from": "sfz",
+   "staging": "vcsl-world/roccia-dan_tranh.sfz"
+  }
+ }
+}

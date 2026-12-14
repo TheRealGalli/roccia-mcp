@@ -1,0 +1,98 @@
+{
+ "count": 50,
+ "size_mb": 49.1,
+ "sources": [
+  {
+   "key": "field-pd-basel",
+   "name": "Public-domain recordings: Basel",
+   "licence": "PD",
+   "author": "Basel",
+   "url": "https://commons.wikimedia.org/wiki/File%3APeitschen.ogg",
+   "credit": "Basel (public domain)",
+   "music_use": "free"
+  },
+  {
+   "key": "field-pd-nps",
+   "name": "Public-domain recordings: NPS (Natural Sounds and Night Skies Division)",
+   "licence": "PD",
+   "author": "NPS (Natural Sounds and Night Skies Division)",
+   "url": "https://www.nps.gov/subjects/sound/sounds-thunder.htm",
+   "credit": "NPS (Natural Sounds and Night Skies Division) (public domain)",
+   "music_use": "free"
+  },
+  {
+   "key": "hadzi-fia-voice",
+   "name": "Hadzi-Fia voice (excerpt)",
+   "licence": "CC0-1.0",
+   "author": "Karoryfer Samples",
+   "url": "https://github.com/sfzinstruments/legato_vocal_tutorial",
+   "credit": "Hadzi-Fia voice by Karoryfer Samples (CC0)",
+   "music_use": "free"
+  },
+  {
+   "key": "karoryfer-big-rusty-drums",
+   "name": "Big Rusty Drums",
+   "licence": "CC0-1.0",
+   "author": "Karoryfer Samples",
+   "url": "https://shop.karoryfer.com/pages/free-big-rusty-drums",
+   "credit": "",
+   "music_use": "free"
+  },
+  {
+   "key": "karoryfer-frankensnare",
+   "name": "Frankensnare",
+   "licence": "CC0-1.0",
+   "author": "Karoryfer Samples",
+   "url": "https://shop.karoryfer.com/pages/free-frankensnare",
+   "credit": "",
+   "music_use": "free"
+  },
+  {
+   "key": "renoise-forum-cc0",
+   "name": "Renoise community instruments (CC0 selection)",
+   "licence": "CC0-1.0",
+   "author": "per kit, see each subfolder",
+   "url": "https://files.renoise.com/forum/downloads/Instruments/",
+   "credit": "",
+   "music_use": "free"
+  },
+  {
+   "key": "roccia-original",
+   "name": "Roccia Music MCP original sounds",
+   "licence": "CC0-1.0",
+   "author": "Roccia Industries (made with Claude)",
+   "url": "https://github.com/TheRealGalli/rocciamusic-mcp",
+   "credit": "Roccia Music MCP original sounds (CC0)",
+   "music_use": "free"
+  },
+  {
+   "key": "vcsl",
+   "name": "Versilian Community Sample Library (VCSL)",
+   "licence": "CC0-1.0",
+   "author": "Versilian Studios (Sam Gossner)",
+   "url": "https://github.com/sgossner/VCSL",
+   "credit": "VCSL by Versilian Studios (CC0)",
+   "music_use": "free"
+  },
+  {
+   "key": "vsco2-ce",
+   "name": "VSCO 2 Community Edition",
+   "licence": "CC0-1.0",
+   "author": "Versilian Studios (Sam Gossner)",
+   "url": "https://github.com/sgossner/VSCO-2-CE",
+   "credit": "VSCO 2 CE by Versilian Studios (CC0)",
+   "music_use": "free"
+  }
+ ],
+ "counts": {
+  "field-pd-basel": 1,
+  "field-pd-nps": 1,
+  "hadzi-fia-voice": 1,
+  "karoryfer-big-rusty-drums": 2,
+  "karoryfer-frankensnare": 2,
+  "renoise-forum-cc0": 5,
+  "roccia-original": 33,
+  "vcsl": 4,
+  "vsco2-ce": 1
+ }
+}
