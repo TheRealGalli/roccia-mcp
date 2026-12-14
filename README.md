@@ -1,6 +1,41 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Roccia Music MCP: make beats, songs, film music and sound design with your AI" width="100%">
+  <img src="docs/hero.svg" alt="Roccia Music MCP: make beats, songs, film and game music and sound design with your AI" width="100%">
 </p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/code-Apache%202.0-2bb24c?style=for-the-badge" alt="License: Apache 2.0"></a>
+  <a href="CREDITS.md"><img src="https://img.shields.io/badge/sounds-CC0%20%2F%20CC%20BY-2bb24c?style=for-the-badge" alt="Sounds: CC0 / CC BY"></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-111111?style=for-the-badge" alt="Python 3.10+"></a>
+  <a href="https://www.anthropic.com/claude"><img src="https://img.shields.io/badge/made%20with-Claude-d97757?style=for-the-badge" alt="Made in collaboration with Claude"></a>
+</p>
+
+<p align="center">
+  <a href="#start-in-one-sentence"><b>Start</b></a> ·
+  <a href="#what-your-ai-gets"><b>What your AI gets</b></a> ·
+  <a href="#how-it-thinks"><b>How it thinks</b></a> ·
+  <a href="#example"><b>Example</b></a> ·
+  <a href="#free-and-open"><b>Free and open</b></a> ·
+  <a href="CREDITS.md"><b>Credits</b></a>
+</p>
+
+```text
+██████╗  ██████╗  ██████╗ ██████╗██╗ █████╗
+██╔══██╗██╔═══██╗██╔════╝██╔════╝██║██╔══██╗
+██████╔╝██║   ██║██║     ██║     ██║███████║
+██╔══██╗██║   ██║██║     ██║     ██║██╔══██║
+██║  ██║╚██████╔╝╚██████╗╚██████╗██║██║  ██║
+╚═╝  ╚═╝ ╚═════╝  ╚═════╝ ╚═════╝╚═╝╚═╝  ╚═╝
+  ███╗   ███╗██╗   ██╗███████╗██╗ ██████╗
+  ████╗ ████║██║   ██║██╔════╝██║██╔════╝
+  ██╔████╔██║██║   ██║███████╗██║██║
+  ██║╚██╔╝██║██║   ██║╚════██║██║██║
+  ██║ ╚═╝ ██║╚██████╔╝███████║██║╚██████╗
+  ╚═╝     ╚═╝ ╚═════╝ ╚══════╝╚═╝ ╚═════╝
+
+▁▂▃▅▇█▇▅▃▂▁▂▄▆█▆▄▂▁▃▅▇▅▃▁▂▃▅▇█▇▅▃▂▁▂▄▆█▆▄▂▁▃
+ M C P  ·  music by code, made with your AI
+```
 
 # Roccia Music MCP: make beats, songs, film music and sound design with Claude
 
@@ -8,11 +43,15 @@
 through code: beats, full songs, cinematic and game music, sound design and sound effects, built from a big free sample
 library of real instruments and delivered as MP3, stems and MIDI.
 
-[![License: Apache 2.0](https://img.shields.io/badge/code-Apache%202.0-blue.svg)](LICENSE)
-[![Sounds: CC0 / CC BY](https://img.shields.io/badge/sounds-CC0%20%2F%20CC%20BY-green.svg)](CREDITS.md)
-[![MCP server](https://img.shields.io/badge/MCP-server-black.svg)](https://modelcontextprotocol.io)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](pyproject.toml)
-[![Made in collaboration with Claude](https://img.shields.io/badge/made%20in%20collaboration%20with-Claude%20(Anthropic)-d97757.svg)](https://www.anthropic.com/claude)
+<table align="center">
+  <tr>
+    <td align="center"><h3>3,224</h3>free sounds</td>
+    <td align="center"><h3>61</h3>real instruments</td>
+    <td align="center"><h3>12</h3>genre guides</td>
+    <td align="center"><h3>32</h3>MCP tools</td>
+    <td align="center"><h3>0 €</h3>forever</td>
+  </tr>
+</table>
 
 ## Start in one sentence
 
@@ -57,6 +96,26 @@ an engine and a sound library, so the AI works like a producer and every decisio
   **slowed version** rendered separately with longer tails.
 
 ## How it thinks
+
+```text
+   you: "a storm, hardtekk, 130"
+            │
+            ▼
+ ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐
+ │  1  RESEARCH     │──▶│  2  SOUND DESIGN │──▶│  3  ARRANGEMENT  │
+ │  genre · refs    │   │  casting · drums │   │  intro · drops   │
+ │  tempo · key     │   │  main sound      │   │  stops · ending  │
+ └──────────────────┘   └──────────────────┘   └────────┬─────────┘
+                                                        │
+ ┌──────────────────┐   ┌──────────────────┐   ┌────────▼─────────┐
+ │  6  DELIVER      │◀──│  5  MEASURE+FIX  │◀──│  4  RENDER       │
+ │  mp3 · stems     │   │  LUFS · peaks    │   │  buses · sidech. │
+ │  MIDI · slowed   │   │  bounce · bands  │   │  reverbs · master│
+ └──────────────────┘   └──────────────────┘   └──────────────────┘
+            │
+            ▼
+   you listen and have the last word
+```
 
 1. **Research.** Genre template or a reference track: tempo, key, form bar by bar, drum patterns, band balance.
 2. **Sound design.** Casting: search the library, audition, analyse pitch and envelope, build and tune the drums, pick

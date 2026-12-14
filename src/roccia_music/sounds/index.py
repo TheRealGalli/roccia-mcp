@@ -350,7 +350,8 @@ def info(ref: str) -> dict:
 
 def find_by_path(path: str) -> dict | None:
     """Reverse lookup: an absolute file path inside an installed pack, the starter set or a user folder -> info()."""
-    ap = os.path.normcase(os.path.abspath(path))
+    raw = os.path.abspath(path)
+    ap = os.path.normcase(raw)   # compare case-insensitively on Windows, but keep the real case for ids
     for ix in installed_indexes():
         if ix["kind"] == "user":
             con = connect(ix["db"], readonly=True)
@@ -364,7 +365,7 @@ def find_by_path(path: str) -> dict | None:
             for f in folders:
                 base = os.path.normcase(os.path.abspath(f["path"]))
                 if ap.startswith(base + os.sep):
-                    rel = os.path.relpath(ap, base).replace(os.sep, "/")
+                    rel = raw[len(base) + 1:].replace(os.sep, "/")
                     try:
                         return info(f"user:{f['alias']}/{rel}")
                     except MissingSound:
@@ -373,7 +374,7 @@ def find_by_path(path: str) -> dict | None:
         base = os.path.normcase(os.path.abspath(ix["files_dir"]))
         if not ap.startswith(base + os.sep):
             continue
-        rel = os.path.relpath(ap, base).replace(os.sep, "/")
+        rel = raw[len(base) + 1:].replace(os.sep, "/")
         con = connect(ix["db"], readonly=True)
         try:
             r = con.execute("SELECT id FROM sounds WHERE path = ?", (rel,)).fetchone()

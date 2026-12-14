@@ -65,7 +65,7 @@ def test_audit_walks_part_manifests(home, tmp_path):
     verdicts = {(s.get("ref") or s.get("file")): s["verdict"] for s in a["sources"]}
     assert verdicts["pack:core/keys/piano/x"] == "credit"
     assert "Piano by A. Author, CC BY 3.0" in a["credits"]
-    assert any(v == "blocked" for k, v in verdicts.items() if k.endswith("bass_808_G1.wav"))
+    assert any(v == "blocked" for k, v in verdicts.items() if k.lower().endswith("bass_808_g1.wav"))
     assert a["ok"] is False
     # a plain file with no manifest and no index entry is unknown -> blocked
     tone(proj / "mystery.wav", 300, 0.2)
