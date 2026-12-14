@@ -34,7 +34,8 @@ def test_a7_midi_of_example(tmp_path, monkeypatch):
 
 def test_midi_stem_notes_from_manifest(tmp_path):
     stem = save(np.zeros((2, 4 * SR)), str(tmp_path / "parts" / "hook.wav"))   # 2 bars at 120 BPM
-    write_manifest(stem, "instrument_render", notes=[[0.0, 67, 0.5, 0.8], [1.0, 70, 0.5, 0.8], [3.5, 74, 0.5, 0.8]])
+    # a note may carry more than 4 values (dynamics, slide, accent): the export uses the first four
+    write_manifest(stem, "instrument_render", notes=[[0.0, 67, 0.5, 0.8], [1.0, 70, 0.5, 0.8, 0.6], [3.5, 74, 0.5, 0.8, 1, 0]])
     arr = {"bpm": 120, "bars": 8, "sounds": {},
            "tracks": [{"id": "hook", "bus": "music", "stem": "parts/hook.wav", "parts": [{"from": 2, "to": 7, "length_bars": 2}]}]}
     (tmp_path / "a.json").write_text(json.dumps(arr))

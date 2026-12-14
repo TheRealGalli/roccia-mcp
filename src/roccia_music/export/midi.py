@@ -56,7 +56,7 @@ def _notes_for_track(arr: dict, t: dict, idx: int, project_dir: str | None) -> t
             seconds = max((n[0] + n[2] for n in notes), default=bar)
         out = []
         for lp in A.stem_loops(arr, t, seconds):
-            for n0, m, d, v in notes:
+            for n0, m, d, v in (n[:4] for n in notes):          # a note may carry more (dynamics, slide, accent)
                 tt = lp["t"] + n0
                 if lp["cut_at"] is not None and tt >= lp["cut_at"]:
                     continue
