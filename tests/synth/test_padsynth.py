@@ -115,7 +115,7 @@ def test_build_sfz_plays_through_sampler(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "darwin" and not sys.platform.startswith("linux"), reason="ru_maxrss")
 def test_ram_under_200mb():
-    import resource                                               # Unix only (the skipif keeps Windows out)
+    import resource  # Unix only (the skipif keeps Windows out)
     before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     ps._table_cached.cache_clear()
     for m in (24, 60, 96):
