@@ -60,7 +60,8 @@ Open Claude (or any AI app that supports MCP), paste this link and say what you 
 > **https://github.com/TheRealGalli/rocciamusic-mcp: install this and make me a beat.**
 
 That is the whole setup. Your AI downloads it, installs it, connects it to itself and starts working. You never touch a
-file. From then on, just ask:
+file. It is **one package** (about 8 GB with the sound library and the "ear"): the AI tells you the size, asks once and
+installs everything, with nothing to choose. From then on, just ask:
 
 - *"Make me a hard techno beat at 130 BPM with a screaming lead."*
 - *"A sad piano and strings song for the end credits of my short film."*
@@ -81,8 +82,8 @@ an engine and a sound library, so the AI works like a producer and every decisio
   checklist.
 - **A big free sound library.** Real orchestra (strings, brass, woodwinds, timpani), pianos, Rhodes and electric pianos,
   guitars and basses, choirs and solo voices, world instruments and percussion, real 808 and 909 drum machines, acoustic
-  and electronic drum kits, impulse responses of real spaces, field recordings and FX. A small starter set ships with
-  the code; the whole library (about 5.6 GB) downloads once, on first use, after your AI asks you. Inside it the
+  and electronic drum kits, impulse responses of real spaces, field recordings and FX. The whole library (about 5.6 GB) is part
+  of the package and downloads with the rest of the installation. Inside it the
   sounds are organised in sections, and the AI always has all of them to mix: `keys` (grand, felt and prepared pianos, organs, mallets), `band` (guitars, basses, guitar techniques),
   `drums-plus` (brushes, jazz kit, latin percussion), `winds-orch` (saxes, tuba, extra strings and winds),
   `synths-vintage` (Juno, Jupiter, SH-2, JD-800 and modular samples), `textures-space` (halls, plates, vinyl),
@@ -104,7 +105,8 @@ an engine and a sound library, so the AI works like a producer and every decisio
   sidechain, automation, tape stops, a hard ending. The engine renders it, mixes the buses and masters to a loudness
   target with a true-peak limiter.
 - **Ears made of numbers.** Integrated LUFS, true peak, band balance, per-section energy and bounce, per-bar loudness,
-  stereo correlation, lows in mono, comparison with a reference. Optional CLAP "artificial ear" and Demucs stem separation.
+  stereo correlation, lows in mono, comparison with a reference. A CLAP "artificial ear" that compares
+  sounds with descriptions and references, and Demucs stem separation to study a reference track: both built in.
 - **Finished deliverables.** MP3 (and WAV), stems, a MIDI file to keep working in your DAW, a credits file, and a
   **slowed version** rendered separately with longer tails.
 

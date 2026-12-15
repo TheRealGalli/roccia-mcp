@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "roccia-music-mcp"
-version = "0.2.1"
+version = "0.3.0"
 description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
 readme = "README.md"
 license = "Apache-2.0"
@@ -33,19 +33,18 @@ dependencies = [
   "soxr>=0.3",            # high-quality resampling (pitching samples)
   "mido>=1.3",            # MIDI in/out (synth hosting + MIDI export)
   "platformdirs>=4",      # cross-platform cache / data dirs
+  # One package, nothing optional: the ear, the stem separation and the pro time-stretch are always installed.
+  "torch>=2.2",              # CLAP "artificial ear" and Demucs
+  "transformers>=4.40",      # CLAP (laion/clap-htsat-unfused)
+  "demucs>=4.0.1",           # stem separation of reference tracks (analysis only)
+  "python-stretch>=0.3.1",   # Signalsmith Stretch (MIT): time-stretch / pitch-shift (fx.stretch)
 ]
 
 [project.optional-dependencies]
-analysis = [
-  "torch>=2.2",
-  "transformers>=4.40",   # CLAP (laion/clap-htsat-unfused) "artificial ear"
-]
-separation = ["demucs>=4.0.1"]
-dsp = [
-  "python-stretch>=0.3.1",   # Signalsmith Stretch (MIT): time-stretch / pitch-shift (fx.stretch); numpy fallback without it
-  "numba>=0.59",
-  "scipy>=1.11",
-]
+# kept as empty names so old install commands (".[analysis]", ".[separation]", ".[dsp]") still work
+analysis = []
+separation = []
+dsp = []
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]

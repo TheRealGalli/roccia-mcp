@@ -113,7 +113,7 @@ def _harmonics(m: np.ndarray, sr: int, f0: float | None) -> list[float] | None:
 def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True) -> dict:
     """{"duration_s", "root_midi", "root_note", "pitch_confidence", "lufs", "peak_db", "crest_db",
     "attack_ms", "t20_ms" (time to -20 dB), "t60_ms", "bands": [7], "centroid_hz", "stereo_width",
-    "is_loop": bool, "bpm_guess", "key_guess", "clap_tags": [[tag, score], ...] (if analysis extra installed)}.
+    "is_loop": bool, "bpm_guess", "key_guess", "clap_tags": [[tag, score], ...]}.
     Ported from the original sound-analysis and drum-measurement code."""
     x, sr, p = _load(ref_or_path)
     out = {"path": p, **analyze_array(x, sr, bpm)}
@@ -128,5 +128,5 @@ def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True) -> di
             except Exception as e:
                 out["clap_note"] = f"CLAP failed: {e}"
         else:
-            out["clap_note"] = "CLAP tags need the optional analysis extra (torch + transformers)"
+            out["clap_note"] = "CLAP tags skipped: torch/transformers failed to import (reinstall the package: pip install -e .)"
     return out

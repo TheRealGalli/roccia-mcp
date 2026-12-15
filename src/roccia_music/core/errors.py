@@ -13,7 +13,7 @@ class RocciaError(Exception):
 
 
 class NotInstalled(RocciaError):
-    """A plugin, binary (ffmpeg), optional extra (analysis/separation) or the sound pack is missing."""
+    """A plugin, binary (ffmpeg), library, model or the sound library is missing."""
 
 
 class MissingSound(RocciaError):

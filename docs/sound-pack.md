@@ -5,7 +5,7 @@ Roccia Music uses three kinds of sound libraries, all searched together by `soun
 | Library | Where | Ref prefix | Licence |
 |---|---|---|---|
 | Starter set (about 45 MB) | inside the package (`src/roccia_music/sounds/starter/`), works offline | `starter:<id>` (also answers `pack:core/<id>`) | CC0 / public domain only |
-| Core sound pack (`roccia-sounds-core-vN.rmpack`) | downloaded from the GitHub Release by `sounds_install("core")` into the user data dir | `pack:core/<id>` | CC0, public domain, CC BY, CC BY-SA (each with its credit line) |
+| Core sound pack (`roccia-sounds-core-vN.rmpack`) | downloaded from the GitHub Release by `sounds_install()` (with every other part) into the user data dir | `pack:core/<id>` | CC0, public domain, CC BY, CC BY-SA (each with its credit line) |
 | The user's own folders | stay where they are, only indexed (`user_samples_add`) | `user:<alias>/<relative path>` | whatever the user declares |
 
 ## Licence rules (what may ship)

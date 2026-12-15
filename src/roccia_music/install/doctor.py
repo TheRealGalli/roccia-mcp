@@ -1,5 +1,5 @@
-"""Environment report the AI reads before working: Python, OS, ffmpeg, libraries, optional extras, plugins, sound
-packs + starter set, skill, heavy-job lock holder, RAM, disk, and concrete next steps."""
+"""Environment report the AI reads before working: Python, OS, ffmpeg, libraries, whether the installation is complete
+(sound library, ear model, separation model), plugins, skill, heavy-job lock holder, RAM, disk, and concrete next steps."""
 from __future__ import annotations
 
 import importlib.util as u
@@ -11,8 +11,7 @@ import sys
 
 from .. import __version__
 from ..core import paths, plugins
-
-CORE_DEPS = ("numpy", "pedalboard", "soundfile", "soxr", "mido", "platformdirs", "mcp")
+from .complete import LIBRARIES as CORE_DEPS  # every library is a core dependency: nothing is optional
 
 
 def ram_gb() -> dict:
@@ -81,6 +80,14 @@ def _packs() -> dict:
         return {"error": f"{type(e).__name__}: {e}"}
 
 
+def _installation() -> dict:
+    try:
+        from .complete import components
+        return components()
+    except Exception as e:  # must never break the doctor
+        return {"complete": False, "missing": [], "error": f"{type(e).__name__}: {e}"}
+
+
 def _ffmpeg_hint() -> str:
     if sys.platform == "darwin":
         return "brew install ffmpeg" if shutil.which("brew") else "install Homebrew (https://brew.sh) then: brew install ffmpeg"
@@ -103,8 +110,7 @@ def doctor() -> dict:
         "os": f"{platform.system()} {platform.release()} {platform.machine()}",
         "ffmpeg": shutil.which("ffmpeg"),
         "deps": {m: bool(u.find_spec(m)) for m in CORE_DEPS},
-        "extras": {"analysis (CLAP)": bool(u.find_spec("torch") and u.find_spec("transformers")),
-                   "separation (Demucs)": bool(u.find_spec("demucs"))},
+        "installation": _installation(),
         "plugins": found,
         "surge_data": next((str(d) for d in paths.surge_data_dirs() if d.exists()), None),
         "dexed_cartridges": next((str(d) for d in paths.dexed_cartridge_dirs() if d.exists()), None),
@@ -118,23 +124,30 @@ def doctor() -> dict:
     }
     ns = out["next_steps"]
     if not all(out["deps"].values()):
-        ns.append("some core libraries are missing: run `pip install -e .` in the repo venv")
+        ns.append("some libraries are missing (" + ", ".join(m for m, ok in out["deps"].items() if not ok)
+                  + "): run `pip install -e .` in the repo venv; every library is part of the package")
+    inst = out["installation"]
+    todo = [m for m in inst.get("missing", []) if m != "libraries"]
+    if todo:
+        names = {"sounds": "the sound library", "ear_model": "the ear model", "separation_model": "the stem-separation model"}
+        gb = inst.get("download_gb")
+        ns.append("the installation is not complete (missing: " + ", ".join(names.get(m, m) for m in todo) + "): tell the "
+                  f"user the download size (about {gb} GB; sounds_status(check_updates=true) gives the exact figure), ask "
+                  "once, then sounds_install() downloads everything. It is one package: nothing in it is optional")
     if not out["ffmpeg"]:
-        ns.append(f"install ffmpeg (needed only for MP3/M4A delivery): ask the user, then run `{_ffmpeg_hint()}`")
-    snd = out["sounds"]
-    if isinstance(snd, dict) and not snd.get("installed"):
-        ns.append("sound library not installed: call sounds_status(check_updates=true), tell the user the download size "
-                  "(about 5.6 GB), ask once, then sounds_install() installs all of it")
+        ns.append(f"ffmpeg is missing (MP3/M4A delivery): it is part of the full setup; tell the user, then run `{_ffmpeg_hint()}`")
     missing = [k for k, v in found.items() if not v]
     if missing:
-        ns.append(f"optional free plugins missing: {', '.join(missing)} -> plugins_install (plan first, user says yes)")
+        ns.append(f"free synth plugins not installed yet ({', '.join(missing)}): part of the full setup -> plugins_install "
+                  "shows the plan; after the user's yes it opens the official installers and the user clicks through")
     if found.get("Dexed") and not out["dexed_cartridges"]:
         ns.append("Dexed is installed but its cartridges are not unpacked yet: ask the user to open Dexed once")
     ram = out["ram"].get("total_gb")
     if ram and ram <= 8.5:
         ns.append(f"{ram} GB RAM: run one heavy job (render, CLAP, Demucs) at a time; subagents share the heavy lock")
     if out["disk_free_gb"] < 5:
-        ns.append(f"only {out['disk_free_gb']} GB free disk: the full sound pack needs ~2.2x its size while installing")
+        ns.append(f"only {out['disk_free_gb']} GB free disk: the sound library is about 5.6 GB and each part needs ~2.2x "
+                  "its size while it unpacks")
     if out["lock"].get("busy"):
         ns.append(f"a heavy job is running ({out['lock'].get('holder')}): renders will wait for it")
     return out

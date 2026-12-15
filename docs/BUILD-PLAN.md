@@ -146,12 +146,13 @@ Possible later tools (not in v0.1): `jobs` (background renders with status polli
 
 1. Clone or download the repo into the current folder (or a new one the user names).
 2. `python -m venv .venv && .venv/bin/pip install -e .` (or `uvx --from <repo-or-git-url> roccia-music-mcp`).
-   Optional extras only with the user's OK (they are big): `[analysis]` (CLAP, ~2 GB with torch), `[separation]` (Demucs).
+   Since v0.3.0 nothing is optional: CLAP and Demucs are ordinary dependencies and `python -m roccia_music install --apply`
+   downloads the whole sound library and the listening models (one package, one question to the user).
 3. Register the MCP server with the AI's own client (Claude Code: `claude mcp add roccia-music -- <venv python> -m roccia_music`;
    other clients: write their JSON config entry after showing the user). Install the skill folder where the client
    supports skills. Restart/reload the client if required.
 4. `doctor` -> report; `guide(topic="start")` -> the AI introduces itself in the user's language.
-5. First sound use: `sounds_status`; if the full pack is missing, the server offers `sounds_install("core")` (download from
+5. If the installation is not complete, `doctor` says so and `sounds_install()` downloads everything that is missing (from
    the GitHub Release, size shown first). The starter set works meanwhile.
 6. Plugins: `plugins_install(names)` returns a plan (official pages, sizes); after the user's yes it downloads the official
    installers and opens them (the user clicks through; no silent installs, no accounts). Everything works without

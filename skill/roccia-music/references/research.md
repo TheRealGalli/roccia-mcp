@@ -13,8 +13,8 @@ no loops, no stems, no chops. Use it for analysis and comparison only.
 
 ### 1.2 Analysis steps
 1. `reference_analyze(path, separate=False)`: tempo, key, form (sections in bars), per-section loudness, bands and
-   bounce, drum patterns. With the `[separation]` extra, `separate=True` gives stems (drums, bass, vocals, other)
-   to measure each part on its own.
+   bounce, drum patterns. `separate=True` also gives stems (drums, bass, vocals, other) with Demucs, to measure each
+   part on its own (heavy: several minutes; start it with `job_start`).
 2. **Tempo and slowed versions**: measure the tempo on the kick onsets of the drop, not on the intro (a pulsing bass
    can fool tempo trackers). Read the tuning offset in cents: a track detuned by -20..-35 cents (or a key two
    semitones below the original) is probably a slowed version; estimate the factor (pitch ratio = factor).

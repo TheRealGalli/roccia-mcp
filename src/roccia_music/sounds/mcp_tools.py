@@ -14,8 +14,8 @@ def register(server) -> None:
                       similar_to: str | None = None, describe: str | None = None, limit: int = 20) -> dict:
         """Search the sound library (installed pack + starter set + the user's registered folders) by text, category,
         role, genre, key, nearest note, bpm, licence ("free" = CC0/PD only), kind (oneshot|loop|multisample|ir).
-        similar_to / describe rank by CLAP similarity if the analysis extra is installed. Returns refs usable in
-        arrangements ("pack:...")."""
+        similar_to (a ref or file) / describe (free text) rank the results by how they sound, with the CLAP ear.
+        Returns refs usable in arrangements ("pack:...")."""
         def run():
             from ..core.notes import note_to_midi
             return _s.search_ex(query, category=category, role=role, genre=genre, key=key,
@@ -31,36 +31,49 @@ def register(server) -> None:
     @server.tool()
     def sound_analyze(ref_or_path: str, bpm: float | None = None) -> dict:
         """Analyse a sound: pitch/note, envelope (attack, decay times), loudness, crest, band balance, stereo width,
-        loop/bpm/key guesses and (if available) CLAP tags. Use it to choose sounds without ears."""
+        loop/bpm/key guesses and CLAP tags (what the ear thinks it is). Use it to choose sounds."""
         return tool_result(_an.analyze, ref_or_path, bpm=bpm)
 
     @server.tool()
     def sound_listen(files: list[str], describe: list[str] | None = None, references: list[str] | None = None,
                      seconds: float = 4.0) -> dict:
-        """CLAP "artificial ear": how close each file sounds to text descriptions and/or reference files.
-        Needs the optional analysis extra (torch). Heavy: waits for the heavy-job lock."""
+        """CLAP "artificial ear": how close each file sounds to text descriptions and/or reference files. Use it to pick
+        between candidates, to check a sound against a reference and to check that a kit is coherent. It does not
+        judge a mix (use measure_mix). Heavy: waits for the heavy-job lock; the first call loads the model."""
         def run():
             if not ear.available():
                 from ..core import NotInstalled
-                raise NotInstalled("CLAP needs the analysis extra", hint="pip install 'roccia-music-mcp[analysis]' (~2 GB, ask the user)")
+                raise NotInstalled("the CLAP ear did not start (torch/transformers failed to import)", hint=ear.BROKEN_HINT)
             return {"results": ear.similarity(files, describe, references, seconds)}
         return tool_result(run)
 
     @server.tool()
     def sounds_install(name: str = "all", version: str | None = None) -> dict:
-        """Download and install the free sound library from the project's GitHub Release (free-licence sounds only,
-        with credits). The default "all" installs everything (core + every section: keys, band, drums-plus, winds-orch,
-        synths-vintage, textures-space, world, crate; about 5.6 GB), one file at a time, checking disk space first.
-        This is the normal setup: on first use tell the user the size (sounds_status(check_updates=true)), ask once,
-        then call it with no arguments. A single name ("core", "keys") is only for repairs or updates.
-        Search and instruments cover every section, so you can mix sounds across them."""
-        return tool_result(pack.install, name, version)
+        """Complete the installation: download everything that is not on this computer yet. The default "all" gets the
+        whole free sound library from the project's GitHub Release (core + every section: keys, band, drums-plus,
+        winds-orch, synths-vintage, textures-space, world, crate; about 5.6 GB, free-licence sounds only, with credits)
+        and the two listening models (CLAP ear about 0.6 GB, Demucs stem separation about 0.1 GB), one file at a
+        time, checking disk space first. It is one package and nothing in it is optional: on first use tell the user
+        the total size (doctor() / sounds_status(check_updates=true)), ask once, then call it with no arguments (long:
+        use job_start). Safe to repeat: it fetches only what is missing and applies fixes. A single name ("core",
+        "keys") is only for repairing one part. Search and instruments cover every section at once."""
+        def run():
+            if str(name).strip().lower() in ("all", ""):
+                from ..install.complete import install_all
+                return install_all(version)
+            return pack.install(name, version)
+        return tool_result(run)
 
     @server.tool()
     def sounds_status(check_updates: bool = False) -> dict:
-        """Installed packs and parts, starter set, user folders, disk space. check_updates=true also reads the release
-        manifest (network) and lists every available part with its size and status (installed / update / available)."""
-        return tool_result(lambda: {**pack.status(check_updates=check_updates), "user_folders": user.list_folders()})
+        """What is installed: packs and parts, starter set, user folders, disk space, and "installation" (complete or
+        not: sound library, ear model, stem-separation model). check_updates=true also reads the release manifest
+        (network): every part with its size and status (installed / update / available) and the exact download size."""
+        def run():
+            from ..install.complete import components
+            return {**pack.status(check_updates=check_updates), "user_folders": user.list_folders(),
+                    "installation": components(check_remote=check_updates)}
+        return tool_result(run)
 
     @server.tool()
     def user_samples_add(path: str, licence: str, music_use: str, alias: str | None = None, author: str = "",

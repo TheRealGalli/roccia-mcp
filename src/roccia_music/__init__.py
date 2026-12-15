@@ -16,4 +16,4 @@ Package layout (each folder is owned by one work package, see docs/BUILD-PLAN.md
   server.py    tool registration only                                                      [E]
 """
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"

@@ -210,6 +210,9 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--apply", action="store_true", help="really write/run it (after the user said yes)")
     s.add_argument("--uvx", action="store_true", help="start the server through uvx instead of this venv's Python")
     s.add_argument("--no-skill", action="store_true", help="do not copy the skill folder (Claude Code)")
+    ins = sub.add_parser("install", help="complete the installation: the whole sound library and the listening models "
+                                         "(shows what is missing and its size unless --apply)")
+    ins.add_argument("--apply", action="store_true", help="really download (after the user said yes)")
     pl = sub.add_parser("plugins", help="show the free-plugin install plan (never installs from the CLI)")
     pl.add_argument("names", nargs="*")
     a = p.parse_args(argv)
@@ -232,6 +235,23 @@ def main(argv: list[str] | None = None) -> None:
             _print_json(r)
             if diff:
                 print(diff)
+        elif a.cmd == "install":
+            from .install import complete
+            if not a.apply:
+                _print_json({**complete.components(check_remote=True),
+                             "next": "tell the user the download size, then run the same command with --apply"})
+            else:
+                last = [None]
+
+                def progress(name, have, size):          # one line per file and per 10 %, on stderr
+                    step = (name, int(10 * have / size) if size else 0)
+                    if step != last[0]:
+                        last[0] = step
+                        print(f"  {name}: {have / 1e9:.2f} / {(size or 0) / 1e9:.2f} GB", file=sys.stderr, flush=True)
+                r = complete.install_all(progress=progress)
+                _print_json(r)
+                if not r.get("complete"):
+                    sys.exit(1)
         elif a.cmd == "plugins":
             from .install.plugins import plan
             _print_json(plan(a.names or None))

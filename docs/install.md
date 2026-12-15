@@ -2,9 +2,16 @@
 
 The short version for AIs is [AGENTS.md](../AGENTS.md). This page has the details for every client and OS.
 
-Requirements: Python 3.10-3.13 (64-bit), ~200 MB for the code and libraries, ~50 MB starter sounds (included). Optional:
-ffmpeg (MP3/M4A delivery), the full sound pack (downloaded on first use, size shown before downloading), free plugins
-(synth recipes), the `[analysis]` extra (CLAP "artificial ear", ~2 GB with PyTorch) and `[separation]` (Demucs).
+Roccia Music MCP is one package and nothing in it is optional. A complete installation is about 8 GB:
+
+| part | size | how it arrives |
+|---|---|---|
+| code and libraries (PyTorch, CLAP "artificial ear", Demucs stem separation, Signalsmith stretch included) | ~1.3 GB | `pip install -e .` |
+| the whole free sound library (core + every section) | ~5.6 GB | `python -m roccia_music install --apply` (or the `sounds_install` tool) |
+| listening models (CLAP ear 0.6 GB, Demucs 0.1 GB) | ~0.7 GB | same command |
+
+Requirements: Python 3.10-3.13 (64-bit). Two more things belong to the setup but are installed by the operating
+system, with the user: ffmpeg (MP3/M4A delivery) and the free synth plugins (synth recipes).
 
 ## 1. Get the code and install it
 
@@ -15,10 +22,13 @@ git clone https://github.com/TheRealGalli/rocciamusic-mcp
 cd rocciamusic-mcp
 python3 -m venv .venv
 .venv/bin/pip install -e .            # Windows: .venv\Scripts\pip install -e .
-.venv/bin/python -m roccia_music doctor
+.venv/bin/python -m roccia_music install            # what is missing and how big it is
+.venv/bin/python -m roccia_music install --apply    # download everything: sounds + listening models
+.venv/bin/python -m roccia_music doctor             # "installation": {"complete": true}
 ```
 
-Optional extras (big; ask first): `.venv/bin/pip install -e ".[analysis]"`, `".[separation]"`.
+`install --apply` can be run again at any time: it only downloads what is missing (and small fixes to the library).
+The names `.[analysis]`, `.[separation]` and `.[dsp]` from older versions still work and install the same thing.
 
 ### uv / uvx (no clone)
 
@@ -59,9 +69,11 @@ The skill (`skill/roccia-music/`) is also served by the server itself: the `guid
 ## 3. First run
 
 - `doctor` reports Python, ffmpeg, libraries, plugins, sound packs, the heavy-job lock, RAM and disk, with next steps.
-- Sounds: the starter set works offline. `sounds_install("core")` downloads the full pack from the GitHub Release
-  (resumable, SHA-256 verified, needs ~2.2x its size free while unpacking) into the user data folder
-  (`ROCCIA_MUSIC_HOME` overrides it).
+- Sounds and models: if `doctor` says the installation is not complete, `sounds_install()` (no arguments) downloads
+  everything that is missing: every part of the sound library from the GitHub Release (one file at a time, resumable,
+  SHA-256 verified, each part needs ~2.2x its size free while it unpacks) into the user data folder
+  (`ROCCIA_MUSIC_HOME` overrides it), then the CLAP and Demucs models into their usual caches
+  (`~/.cache/huggingface`). The small starter set inside the code only keeps things working meanwhile.
 - Plugins: `plugins_install(["Surge XT", "Dexed"])` returns a plan (official source, file, size). After the user's yes,
   `plugins_install([...], user_confirmed=true)` downloads the official installers into the Downloads folder and opens
   them; the user clicks through. Nothing is installed silently and no account is needed. Sources:

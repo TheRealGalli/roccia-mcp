@@ -8,8 +8,11 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 Sounds distributed in the Roccia sound packs are NOT covered by the Apache License: each sound keeps its own
 licence (CC0, public domain, CC BY, CC BY-SA), listed with its author and source in CREDITS.md and inside each pack.
 
-Optional extra [dsp]: python-stretch, Copyright (c) Gregorio Andrea Giudici, MIT licence; it wraps Signalsmith Stretch,
-Copyright (c) Geraint Luff / Signalsmith Audio, MIT licence.
+Libraries installed with the package by pip (dependencies, not copied into this repository; each keeps its own
+licence): PyTorch, Hugging Face Transformers (Apache 2.0), Demucs (MIT) and python-stretch, Copyright (c) Gregorio
+Andrea Giudici, MIT licence, which wraps Signalsmith Stretch, Copyright (c) Geraint Luff / Signalsmith Audio, MIT
+licence. The complete installation also downloads two models from the Hugging Face hub, each under the licence
+stated on its own page: laion/clap-htsat-unfused (the CLAP "artificial ear") and adefossez/HTDemucs (stem separation).
 
 fx/stretch.py: own implementations of the Paulstretch algorithm by Paul Nasca (public domain), of WSOLA (Verhelst &
 Roelands 1993) and of a phase-locked phase vocoder. The SFZ sampler follows the SFZ format specification

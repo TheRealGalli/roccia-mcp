@@ -1,6 +1,8 @@
-"""CLAP "artificial ear" (optional extra `analysis`: torch + transformers, model laion/clap-htsat-unfused,
-downloaded by transformers on first use into its own cache). Every call runs inside lock.heavy_job("clap").
-Embeddings cached in core.paths.cache_dir()/clap/ keyed by (path, mtime, seconds).
+"""CLAP "artificial ear" (always installed with the package: torch + transformers, model laion/clap-htsat-unfused).
+The model itself (about 0.6 GB) is downloaded by the complete installation (`sounds_install()` /
+`python -m roccia_music install --apply`) into the Hugging Face cache, or on first use if that step was skipped.
+Every call runs inside lock.heavy_job("clap"). Embeddings cached in core.paths.cache_dir()/clap/ keyed by
+(path, mtime, seconds).
 
 What it is good at (measured on our kits: 78 % of roles recognised vs 12 % by chance): "does this sound belong to the
 family of X", "which of these candidates is closest to the reference/description", "is this kit coherent".
@@ -22,13 +24,41 @@ _proc = None
 
 
 def available() -> bool:
-    """True if torch + transformers import."""
+    """True if torch + transformers import (they are part of the package; False means a broken installation)."""
     try:
         import torch  # noqa: F401
         import transformers  # noqa: F401
         return True
     except Exception:
         return False
+
+
+BROKEN_HINT = "the ear is part of the package: reinstall it in the server's environment (pip install -e .), then doctor()"
+
+
+def model_ready() -> bool:
+    """True if the CLAP model files are already on this computer (file check only: no network, no torch import)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except Exception:
+        return False
+
+    def has(name: str) -> bool:
+        try:
+            p = try_to_load_from_cache(MODEL, name)
+        except Exception:
+            return False
+        return isinstance(p, str) and os.path.exists(p)
+
+    return has("config.json") and (has("model.safetensors") or has("pytorch_model.bin"))
+
+
+def download_model() -> dict:
+    """Make sure the CLAP model is on this computer (about 0.6 GB the first time; then it works offline)."""
+    had = model_ready()
+    with heavy_job("clap"):
+        _load_model()
+    return {"model": MODEL, "ready": model_ready(), "downloaded": not had}
 
 
 def _load_model():

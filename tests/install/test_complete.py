@@ -1,0 +1,123 @@
+"""One package, nothing optional: every library is a hard dependency, and one call downloads the rest (the whole
+sound library and the two listening models)."""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from ..sounds.conftest import home  # noqa: F401  (isolated data dir)
+from ..sounds.test_pack_build_install import _build, staging  # noqa: F401
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_every_library_is_a_hard_dependency():
+    """The ear, the separation and the stretch are in [project.dependencies], and they import here."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:                      # Python 3.10
+        import tomli as tomllib
+    proj = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+    deps = " ".join(proj["dependencies"])
+    for name in ("torch", "transformers", "demucs", "python-stretch"):
+        assert name in deps, name
+    extras = proj["optional-dependencies"]
+    assert not extras["analysis"] and not extras["separation"] and not extras["dsp"]   # old names install nothing extra
+
+    from roccia_music.install import complete
+    libs = next(c for c in complete.components()["components"] if c["id"] == "libraries")
+    assert libs["ready"], libs
+
+
+def test_components_report_what_is_missing(home, monkeypatch):  # noqa: F811
+    from roccia_music.install import complete
+    from roccia_music.research import separate
+    from roccia_music.sounds import ear
+    monkeypatch.setattr(ear, "model_ready", lambda: False)
+    monkeypatch.setattr(separate, "model_ready", lambda *a: False)
+    c = complete.components()
+    assert [x["id"] for x in c["components"]] == ["libraries", "sounds", "ear_model", "separation_model"]
+    assert c["complete"] is False and {"sounds", "ear_model", "separation_model"} <= set(c["missing"])
+    assert c["download_gb"] >= 6.0                    # sounds 5.6 + ear 0.6 + separation 0.1
+
+    from roccia_music.install.doctor import doctor
+    d = doctor()
+    assert d["installation"]["complete"] is False
+    step = next(s for s in d["next_steps"] if "not complete" in s)
+    assert "sounds_install()" in step and "nothing in it is optional" in step
+    assert all(d["deps"].values()), d["deps"]
+
+
+def test_install_all_gets_sounds_and_models(staging, tmp_path, home, monkeypatch):  # noqa: F811
+    from roccia_music.install import complete
+    from roccia_music.research import separate
+    from roccia_music.sounds import ear, pack
+    out = tmp_path / "release"
+    _build(staging, out)
+    url = (out / "roccia-sounds.json").as_uri()
+    got = {"ear": False, "sep": False}
+    monkeypatch.setattr(ear, "model_ready", lambda: got["ear"])
+    monkeypatch.setattr(separate, "model_ready", lambda *a: got["sep"])
+    monkeypatch.setattr(ear, "download_model", lambda: got.update(ear=True) or {"ready": True, "downloaded": True})
+    monkeypatch.setattr(separate, "download_model", lambda *a: got.update(sep=True) or {"ready": True, "downloaded": True})
+
+    r = complete.install_all(manifest_url=url)
+    assert [p["name"] for p in r["installed"]] == ["test"] and r["count"] >= 2
+    assert r["models"]["ear"]["ready"] and r["models"]["separation"]["ready"]
+    assert got == {"ear": True, "sep": True}
+    assert pack.status()["installed"]
+
+    # a model that cannot be downloaded is reported, and the sounds are still installed
+    def boom():
+        raise OSError("no network")
+    got["ear"] = False
+    monkeypatch.setattr(ear, "download_model", boom)
+    r = complete.install_all(manifest_url=url)
+    assert r["models"]["ear"]["ready"] is False and "no network" in r["models"]["ear"]["error"]
+    assert r["complete"] is False and "ear_model" in r["missing"] and r["installed"]
+
+
+def test_model_checks_read_the_caches(tmp_path, monkeypatch):
+    import huggingface_hub.constants as hc
+
+    from roccia_music.research import separate
+    monkeypatch.setattr(hc, "HF_HUB_CACHE", str(tmp_path / "hub"))
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
+    assert separate.model_ready() is False
+    snap = tmp_path / "hub" / "models--adefossez--HTDemucs" / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "955717e8.safetensors").write_bytes(b"x")
+    assert separate.model_ready() is True
+    assert separate._hf_repo("htdemucs_6s") == "HTDemucs-6s" and separate._hf_repo("mdx") == "Demucs-mdx"
+
+
+def test_sounds_install_tool_completes_the_installation(monkeypatch):
+    from roccia_music.install import complete
+    from roccia_music.server import build_server
+    from roccia_music.sounds import pack
+    calls = []
+    monkeypatch.setattr(complete, "install_all", lambda version=None: calls.append("all") or {"complete": True})
+    monkeypatch.setattr(pack, "install", lambda name, version=None: calls.append(name) or {"name": name})
+    server = build_server()
+    r = asyncio.run(server.call_tool("sounds_install", {})).structured_content
+    assert r["ok"] and r["complete"] is True
+    asyncio.run(server.call_tool("sounds_install", {"name": "keys"}))
+    assert calls == ["all", "keys"]
+    tools = asyncio.run(server.list_tools())
+    assert len(tools) == 35
+    doc = next(t.description for t in tools if t.name == "sounds_install")
+    assert "nothing in it is optional" in doc and "ear" in doc
+
+
+def test_cli_install_preview_downloads_nothing(monkeypatch, capsys):
+    from roccia_music import server
+    from roccia_music.install import complete
+    monkeypatch.setattr(complete, "components", lambda check_remote=False: {"complete": False, "missing": ["sounds"],
+                                                                         "download_gb": 6.3, "components": []})
+    monkeypatch.setattr(complete, "install_all", lambda **k: pytest.fail("the preview must not download"))
+    server.main(["install"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["download_gb"] == 6.3 and "--apply" in out["next"]

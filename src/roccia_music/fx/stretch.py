@@ -1,7 +1,7 @@
 """Time-stretch and pitch-shift with length and pitch independent, plus Paulstretch for extreme ambient stretches.
 
 Engines (quality="auto" picks the first available):
-  * "signalsmith": Signalsmith Stretch through the `python-stretch` package (MIT; optional extra [dsp]);
+  * "signalsmith": Signalsmith Stretch through the `python-stretch` package (MIT; installed with the package);
   * "pedalboard": pedalboard.time_stretch (already a dependency);
   * "numpy": our own code, no optional package: WSOLA (waveform-similarity overlap-add, after Verhelst & Roelands
     1993, structured like the MIT-licensed audiotsm) for percussive material, a phase vocoder with identity phase
@@ -63,7 +63,7 @@ def _engine(quality: str) -> str:
         return backends()["auto"]
     if quality == "signalsmith" and not _has_signalsmith():
         raise RocciaError("python-stretch (Signalsmith Stretch) is not installed",
-                          hint='pip install "roccia-music-mcp[dsp]" or use quality="auto"')
+                          hint='reinstall the package (pip install -e .) or use quality="auto"')
     if quality == "pedalboard" and not _has_pedalboard():
         raise RocciaError("pedalboard is not installed", hint='use quality="numpy"')
     return quality

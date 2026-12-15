@@ -168,7 +168,7 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
 def _clap_rank(rows, similar_to, text_clap, warnings):
     from . import ear
     if not ear.available():
-        warnings.append("CLAP ranking skipped: the analysis extra (torch + transformers) is not installed")
+        warnings.append("CLAP ranking skipped: torch/transformers failed to import (reinstall the package: pip install -e .)")
         return rows
     try:
         targets = []
@@ -209,7 +209,7 @@ def search(query: str | None = None, category: str | None = None, role: str | No
            similar_to: str | None = None, text_clap: str | None = None, limit: int = 20) -> list[dict]:
     """Search all installed indexes (packs + starter + user). Full-text on query; filters combine with AND;
     licence accepts "free" (CC0/PD only) or an SPDX id; similar_to (sound ref) / text_clap (description) rank by
-    CLAP embedding similarity when the analysis extra is installed (else ignored with a warning field).
+    CLAP embedding similarity (the ear is part of the package; a broken install is reported in the warnings field).
     Returns compact rows: {ref, category, role, root_note, bpm, duration_s, licence, music_use, description, path}."""
     r = search_ex(query, category, role, genre, key, root_midi_near, bpm, licence, music_use, kind, similar_to, text_clap, limit)
     if r["warnings"]:

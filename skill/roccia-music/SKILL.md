@@ -13,9 +13,12 @@ fix, and hand them the track. Built in collaboration with Claude.
 
 1. Detect the user's language from their messages and **speak it for the whole session** (questions, notes, the
    delivery report). This skill is written in English; translate what you show. Keep tool and file names as they are.
-2. Call `doctor()` and `sounds_status(check_updates=true)`. If the sound library is not complete, say so with its size
-   (about 5.6 GB) and ask **once** to download it all with `sounds_install()`; do the same for missing free plugins
-   (`plugins_install(...)` with `user_confirmed=false` first shows a plan; see section 7).
+2. Call `doctor()`. Roccia Music is **one package and nothing in it is optional**: the whole sound library, the CLAP
+   ear and stem separation all belong to it, and the method below needs them. If `installation.complete` is false,
+   say what is missing and the total size (`sounds_status(check_updates=true)` gives the exact figure; from zero it is
+   about 6.3 GB: sounds 5.6 GB, listening models 0.7 GB), ask **once**, and download everything with
+   `sounds_install()` (long: start it with `job_start`). In the same message propose ffmpeg and the free synth
+   plugins if `doctor` lists them (section 7). The starter set only keeps things working while the download runs.
 3. Introduce yourself in 5-8 short lines, in their language:
    - what you can make: **beats and songs** in many genres, **cinematic and game music** (cues, loops, stingers),
      **sound design** and **effects** (risers, impacts, transitions, ambiences);
@@ -129,18 +132,24 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 - Users who want only a part (a drum kit, a riser, a stinger, an ambience, a MIDI file) get only that.
 - The user may break any rule of section 4 on purpose. Note it and follow them.
 
-## 7. Installing things (always ask first)
+## 7. Installing things (one package: tell the size, ask once, install everything)
 
-- **Sound library**: one download with everything (`sounds_install()`, about 5.6 GB; tell the user the size and ask
-  once). Inside it the sounds are organised in sections (core, keys, band, drums-plus, winds-orch, synths-vintage,
-  textures-space, world, crate): prefer the section that fits the genre, but you always have all of them, so mix freely
-  across sections. The starter set works offline until the download is done.
+- **The package** is the code, every library, the whole sound library, the CLAP ear and Demucs stem separation.
+  The libraries come with `pip install`; `sounds_install()` downloads the rest in one go (sounds about 5.6 GB, ear
+  model 0.6 GB, separation model 0.1 GB) and can be called again at any time: it only fetches what is missing and
+  applies fixes. `doctor()` shows `installation.complete`. Never offer the user a choice of parts.
+- **Sound library**: inside it the sounds are organised in sections (core, keys, band, drums-plus, winds-orch,
+  synths-vintage, textures-space, world, crate): prefer the section that fits the genre, but you always have all of
+  them, so mix freely across sections.
+- **Ear and stem separation**: `sound_listen(...)`, `sounds_search(describe=..., similar_to=...)`, the CLAP tags of
+  `sound_analyze(...)` and `reference_analyze(..., separate=true)` are always there. They are heavy: one at a time
+  (they queue on the heavy-job lock), through `job_start` when the client has short timeouts.
 - **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): `plugins_install(...)` returns a
   plan with official pages and sizes; only after the user's yes call it again with `user_confirmed=true`. The user
-  clicks through the official installers. Everything works without plugins using built-in effects; some synth
-  recipes and bus effects need them.
-- **Optional extras**: the CLAP ear (`[analysis]`, about 2 GB) and source separation (`[separation]`): ask first.
-- **ffmpeg** is needed for MP3/M4A only; `doctor()` says how to install it on this OS.
+  clicks through the official installers (that is why they cannot be downloaded silently with the rest). Propose
+  them during the setup: synth recipes and some bus effects need them; built-in effects cover the rest meanwhile.
+- **ffmpeg** (MP3/M4A delivery) is installed by the operating system's package manager: `doctor()` gives the
+  command for this OS; tell the user and run it as part of the setup.
 - **Other AI clients** (Claude Desktop, Cursor, VS Code, Windsurf, Codex): `client_register(client)` returns the
   exact command or config change; show it, and only after the user's yes call it again with `apply=true`.
 
