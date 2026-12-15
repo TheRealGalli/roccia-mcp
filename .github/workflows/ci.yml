@@ -54,7 +54,7 @@ jobs:
       - name: Light tests
         run: pytest -m "not heavy and not plugins and not pack and not network" -q
       - name: Every library of the package imports (ear and separation included)
-        run: python -c "import torch, transformers, demucs, python_stretch; from roccia_music.install.complete import components; c = components(); print(c['missing']); assert 'libraries' not in c['missing']"
+        run: python -c "import torch, transformers, demucs, python_stretch, imageio_ffmpeg; from roccia_music.install.complete import components; c = components(); print(c['missing']); assert 'libraries' not in c['missing']"
       - name: Server starts over stdio and lists tools
         run: python -c "import asyncio; from roccia_music.server import build_server; print(len(asyncio.run(build_server().list_tools())), 'tools')"
 

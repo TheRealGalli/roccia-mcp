@@ -146,7 +146,7 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
             try:
                 mp3_path = audio.save(mix, os.path.join(out_dir, f"mix{suffix}.mp3"), bitrate="320k")
             except (NotInstalled, OSError) as e:
-                warnings.append(f"mp3 not written ({e}); the WAV is complete. Install ffmpeg (see doctor) for MP3.")
+                warnings.append(f"mp3 not written ({e}); the WAV is complete. ffmpeg is part of the package: see doctor.")
         meas = None
         if measure:
             from ..measure.report import measure_array

@@ -104,11 +104,13 @@ def doctor() -> dict:
     disk = shutil.disk_usage(paths.data_dir())
     found = plugins.available()
     skill = paths.skill_dir()
+    from ..core.audio import ffmpeg_info
+    _ff = ffmpeg_info()
     out = {
         "version": __version__,
         "python": sys.version.split()[0], "python_executable": sys.executable,
         "os": f"{platform.system()} {platform.release()} {platform.machine()}",
-        "ffmpeg": shutil.which("ffmpeg"),
+        "ffmpeg": _ff["path"], "ffmpeg_source": _ff["source"],
         "deps": {m: bool(u.find_spec(m)) for m in CORE_DEPS},
         "installation": _installation(),
         "plugins": found,
@@ -135,11 +137,14 @@ def doctor() -> dict:
                   f"user the download size (about {gb} GB; sounds_status(check_updates=true) gives the exact figure), ask "
                   "once, then sounds_install() downloads everything. It is one package: nothing in it is optional")
     if not out["ffmpeg"]:
-        ns.append(f"ffmpeg is missing (MP3/M4A delivery): it is part of the full setup; tell the user, then run `{_ffmpeg_hint()}`")
+        ns.append("ffmpeg is missing (MP3/M4A delivery) although it is part of the package: run `pip install -e .` again in "
+                  f"the repo venv, or install the system one with `{_ffmpeg_hint()}`")
     missing = [k for k, v in found.items() if not v]
     if missing:
-        ns.append(f"free synth plugins not installed yet ({', '.join(missing)}): part of the full setup -> plugins_install "
-                  "shows the plan; after the user's yes it opens the official installers and the user clicks through")
+        from .plugins import WHY
+        ns.append(f"IMPORTANT, last step of the setup: the free plugins are not installed yet ({', '.join(missing)}). {WHY}. "
+                  "Propose all of them now: plugins_install shows the plan; after the user's yes it opens the official "
+                  "installers and the user clicks through them")
     if found.get("Dexed") and not out["dexed_cartridges"]:
         ns.append("Dexed is installed but its cartridges are not unpacked yet: ask the user to open Dexed once")
     ram = out["ram"].get("total_gb")

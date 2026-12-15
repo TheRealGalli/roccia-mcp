@@ -6,12 +6,14 @@ Roccia Music MCP is one package and nothing in it is optional. A complete instal
 
 | part | size | how it arrives |
 |---|---|---|
-| code and libraries (PyTorch, CLAP "artificial ear", Demucs stem separation, Signalsmith stretch included) | ~1.3 GB | `pip install -e .` |
+| code and libraries (PyTorch, CLAP "artificial ear", Demucs stem separation, Signalsmith stretch and ffmpeg included) | ~1.2 GB | `pip install -e .` |
 | the whole free sound library (core + every section) | ~5.6 GB | `python -m roccia_music install --apply` (or the `sounds_install` tool) |
 | listening models (CLAP ear 0.6 GB, Demucs 0.1 GB) | ~0.7 GB | same command |
 
-Requirements: Python 3.10-3.13 (64-bit). Two more things belong to the setup but are installed by the operating
-system, with the user: ffmpeg (MP3/M4A delivery) and the free synth plugins (synth recipes).
+Requirements: Python 3.10-3.13 (64-bit). The last step of the setup is the free synth and effect plugins (Surge XT,
+Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): they are other authors' programs with their own installers, so
+the user finishes each one with a few clicks. They matter: without them the synth recipes cannot play and the tape,
+console and multiband colour of the mix is skipped.
 
 ## 1. Get the code and install it
 
@@ -88,8 +90,8 @@ The skill (`skill/roccia-music/`) is also served by the server itself: the `guid
   | TDR Nova | tokyodawn.net/tdr-nova | .zip (installers) | .zip (installers) | none |
   | Airwindows Consolidated | airwindows.com/consolidated (GitHub releases) | .dmg | setup .exe | .zip |
 
-- ffmpeg (MP3/M4A only): macOS `brew install ffmpeg`, Windows `winget install --id Gyan.FFmpeg -e`, Linux your
-  package manager. Without it the deliverables are WAV.
+- ffmpeg (MP3/M4A delivery) comes with the package (the `imageio-ffmpeg` dependency ships the program for every OS).
+  If a system ffmpeg is on PATH it is used instead; `doctor` shows which one (`ffmpeg_source`).
 
 ## 4. Long renders and timeouts
 

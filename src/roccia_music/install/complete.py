@@ -1,8 +1,9 @@
 """The complete installation, in one step.
 
 Roccia Music MCP is one package and nothing in it is optional. `pip install` brings the code and every library (the
-CLAP "artificial ear", Demucs stem separation and the Signalsmith time-stretch included); `install_all()` then
-downloads everything else: the whole free sound library (core + every section) and the two listening models.
+CLAP "artificial ear", Demucs stem separation, the Signalsmith time-stretch and an ffmpeg program included);
+`install_all()` then downloads everything else: the whole free sound library (core + every section) and the two
+listening models. The free synth and effect plugins are the last step of the same setup (install/plugins.py).
 `components()` says what a complete installation is made of and what is still missing on this computer."""
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import importlib.util as u
 from ..core.errors import RocciaError
 
 LIBRARIES = ("mcp", "numpy", "pedalboard", "soundfile", "soxr", "mido", "platformdirs",
-             "torch", "transformers", "demucs", "python_stretch")
+             "torch", "transformers", "demucs", "python_stretch", "imageio_ffmpeg")
 EAR_MODEL_GB = 0.6
 SEPARATION_MODEL_GB = 0.1
 LIBRARY_GB = 5.6          # the sound library, used only when the release manifest cannot be read (offline)

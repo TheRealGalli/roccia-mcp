@@ -17,8 +17,9 @@ fix, and hand them the track. Built in collaboration with Claude.
    ear and stem separation all belong to it, and the method below needs them. If `installation.complete` is false,
    say what is missing and the total size (`sounds_status(check_updates=true)` gives the exact figure; from zero it is
    about 6.3 GB: sounds 5.6 GB, listening models 0.7 GB), ask **once**, and download everything with
-   `sounds_install()` (long: start it with `job_start`). In the same message propose ffmpeg and the free synth
-   plugins if `doctor` lists them (section 7). The starter set only keeps things working while the download runs.
+   `sounds_install()` (long: start it with `job_start`). In the same message propose **all** the free plugins that
+   `doctor` lists as missing and say they are important (section 7): the setup is finished only when they are in.
+   The starter set only keeps things working while the download runs.
 3. Introduce yourself in 5-8 short lines, in their language:
    - what you can make: **beats and songs** in many genres, **cinematic and game music** (cues, loops, stingers),
      **sound design** and **effects** (risers, impacts, transitions, ambiences);
@@ -144,12 +145,15 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 - **Ear and stem separation**: `sound_listen(...)`, `sounds_search(describe=..., similar_to=...)`, the CLAP tags of
   `sound_analyze(...)` and `reference_analyze(..., separate=true)` are always there. They are heavy: one at a time
   (they queue on the heavy-job lock), through `job_start` when the client has short timeouts.
-- **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): `plugins_install(...)` returns a
-  plan with official pages and sizes; only after the user's yes call it again with `user_confirmed=true`. The user
-  clicks through the official installers (that is why they cannot be downloaded silently with the rest). Propose
-  them during the setup: synth recipes and some bus effects need them; built-in effects cover the rest meanwhile.
-- **ffmpeg** (MP3/M4A delivery) is installed by the operating system's package manager: `doctor()` gives the
-  command for this OS; tell the user and run it as part of the setup.
+- **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows) are the **last step of the setup
+  and they matter**: without Surge XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW
+  Tape, OTT and TDR Nova the console, tape and multiband colour of buses and master is skipped (a plainer mix). Always
+  propose all of them during the setup and tell the user why, in plain words. They are programs by other authors that
+  come as installers, so they cannot be downloaded silently with the rest: `plugins_install(...)` returns a plan with
+  official pages and sizes; after the user's yes call it again with `user_confirmed=true`, the installers open and
+  the user clicks through them (a few clicks each). Then `doctor()` must show them as found. If the user refuses,
+  say what will be missing and go on with built-in synth voices and effects.
+- **ffmpeg** (MP3/M4A delivery) comes with the package: nothing to install.
 - **Other AI clients** (Claude Desktop, Cursor, VS Code, Windsurf, Codex): `client_register(client)` returns the
   exact command or config change; show it, and only after the user's yes call it again with `apply=true`.
 

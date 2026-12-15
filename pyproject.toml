@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "roccia-music-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
 readme = "README.md"
 license = "Apache-2.0"
@@ -38,6 +38,7 @@ dependencies = [
   "transformers>=4.40",      # CLAP (laion/clap-htsat-unfused)
   "demucs>=4.0.1",           # stem separation of reference tracks (analysis only)
   "python-stretch>=0.3.1",   # Signalsmith Stretch (MIT): time-stretch / pitch-shift (fx.stretch)
+  "imageio-ffmpeg>=0.5.1",   # ships an ffmpeg program for every OS: MP3/M4A delivery works with no system install
 ]
 
 [project.optional-dependencies]

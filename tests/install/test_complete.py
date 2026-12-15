@@ -22,7 +22,7 @@ def test_every_library_is_a_hard_dependency():
         import tomli as tomllib
     proj = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
     deps = " ".join(proj["dependencies"])
-    for name in ("torch", "transformers", "demucs", "python-stretch"):
+    for name in ("torch", "transformers", "demucs", "python-stretch", "imageio-ffmpeg"):
         assert name in deps, name
     extras = proj["optional-dependencies"]
     assert not extras["analysis"] and not extras["separation"] and not extras["dsp"]   # old names install nothing extra
@@ -121,3 +121,39 @@ def test_cli_install_preview_downloads_nothing(monkeypatch, capsys):
     server.main(["install"])
     out = json.loads(capsys.readouterr().out)
     assert out["download_gb"] == 6.3 and "--apply" in out["next"]
+
+
+def test_ffmpeg_comes_with_the_package(tmp_path, monkeypatch):
+    """With no system ffmpeg at all, MP3 and M4A are still written, by the program bundled with the package."""
+    import os
+    import shutil
+
+    import numpy as np
+
+    from roccia_music.core import audio
+    real_which, real_exists = shutil.which, os.path.exists
+    monkeypatch.setattr(shutil, "which", lambda n, *a, **k: None if n == "ffmpeg" else real_which(n, *a, **k))
+    monkeypatch.setattr(os.path, "exists", lambda p: False if str(p).endswith("/bin/ffmpeg") else real_exists(p))
+    info = audio.ffmpeg_info()
+    assert info["source"] == "bundled" and info["path"], info
+    t = np.arange(audio.SR) / audio.SR
+    x = 0.4 * np.sin(2 * np.pi * 220 * t)
+    for ext in ("mp3", "m4a"):
+        p = audio.save(np.stack([x, x]), str(tmp_path / f"t.{ext}"))
+        y = audio.load(p, cache=False)
+        assert abs(y.shape[1] / audio.SR - 1.0) < 0.1 and 0.2 < float(np.abs(y).max()) < 0.6, ext
+
+    from roccia_music.install.doctor import doctor
+    d = doctor()
+    assert d["ffmpeg"] and d["ffmpeg_source"] == "bundled"
+    assert not any("ffmpeg is missing" in s for s in d["next_steps"])
+
+
+def test_doctor_says_the_plugins_are_an_important_last_step(monkeypatch):
+    from roccia_music.core import plugins
+    from roccia_music.install.doctor import doctor
+    monkeypatch.setattr(plugins, "available", lambda: {k: None for k in plugins.ALIASES})
+    step = next(s for s in doctor()["next_steps"] if "plugins" in s)
+    assert step.startswith("IMPORTANT") and "synth recipes cannot play" in step and "plugins_install" in step
+    from roccia_music.install.plugins import plan
+    assert "important part of the setup" in plan(["Dexed"], online=False)["message"]

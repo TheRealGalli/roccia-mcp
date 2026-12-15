@@ -27,6 +27,8 @@ from ..core import plugins as core_plugins
 from ..core.errors import RocciaError
 
 log = logging.getLogger("roccia_music.install")
+WHY = ("without Surge XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW Tape, OTT and TDR "
+       "Nova the console, tape and multiband colour of buses and master is skipped (a plainer mix)")
 USER_AGENT = "roccia-music-mcp"
 TIMEOUT = 30
 CHECKED = "2026-12-14"
@@ -216,7 +218,7 @@ def plan(names: list[str] | None = None, online: bool = True) -> dict:
     return {"confirmed": False, "os": os_key(), "downloads_dir": str(downloads_dir()), "plan": items,
             "message": "Show this plan to the user (names, sizes, official sources). Only after a clear yes in chat, "
                        "call plugins_install again with user_confirmed=true. Installers are opened, never run silently. "
-                       "Everything also works without plugins (built-in effects)."}
+                       "Tell the user these plugins are an important part of the setup: " + WHY + "."}
 
 
 def _download(url: str, dest: Path) -> Path:

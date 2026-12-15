@@ -14,11 +14,14 @@ def register(server) -> None:
 
     @server.tool()
     def plugins_install(names: list[str], user_confirmed: bool = False) -> dict:
-        """Install free plugins (Surge XT, Dexed, Odin2, CHOWTapeModel, OTT, TDR Nova, Airwindows Consolidated) from
-        their official sites. First call with user_confirmed=false to get the plan (official source, file, size), show
-        it to the user, and only after a clear yes call again with user_confirmed=true: the installers are downloaded
-        to the user's Downloads folder and OPENED (the user clicks through them; never silent, no accounts).
-        Everything works without plugins (built-in effects); synth recipes and some bus effects need them."""
+        """Install the free synth and effect plugins (Surge XT, Dexed, Odin2, CHOWTapeModel, OTT, TDR Nova, Airwindows
+        Consolidated) from their official sites. They are the last step of the setup and they matter: without Surge
+        XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW Tape, OTT and TDR Nova the
+        console, tape and multiband colour of buses and master is skipped (a plainer mix). Propose ALL of them during
+        the setup and tell the user why. They are programs by other authors that come as installers, so the user
+        finishes each one with a few clicks: call with user_confirmed=false to get the plan (official source, file,
+        size), show it, and after a clear yes call again with user_confirmed=true: the installers are downloaded to
+        the Downloads folder and OPENED (never silent, no accounts). Then doctor() confirms they are found."""
         return tool_result(plugins.install, names, user_confirmed=user_confirmed)
 
     @server.tool()

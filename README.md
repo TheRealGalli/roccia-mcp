@@ -172,8 +172,10 @@ Your music is made on your computer.
 - **The music you make is yours.** CC BY sounds only ask for a line in the credits, and the AI writes it for you.
 - **Bring your own samples.** Point the AI at your own folders of samples and instruments (SFZ); it indexes them, keeps
   track of their licence and warns you before exporting anything you cannot release.
-- **Free plugins, only with your OK.** Synth recipes can use free plugins; the AI shows you the official download first
-  and only opens the official installer after you say yes. Without plugins everything still works with built-in effects.
+- **Free plugins, the last step of the setup.** The synth recipes and the tape, console and multiband colour of the mix
+  use free plugins by other authors (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows). They are important
+  for the full sound, so the AI proposes all of them when it installs: it shows you the official downloads, and after
+  your yes it opens the official installers for you to click through. Nothing is installed behind your back.
 
 ## For AIs and developers
 

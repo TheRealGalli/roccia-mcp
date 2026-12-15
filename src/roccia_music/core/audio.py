@@ -1,7 +1,9 @@
 """Audio I/O and tiny helpers. All audio is float64 (2, n) at SR.
 
 Reading: WAV/FLAC/OGG/AIFF (and MP3 with recent libsndfile) through soundfile; anything else (M4A/AAC, video)
-through ffmpeg if it is on PATH. Writing: WAV (24-bit default) / FLAC through soundfile; MP3 / M4A through ffmpeg.
+through ffmpeg. Writing: WAV (24-bit default) / FLAC through soundfile; MP3 / M4A through ffmpeg.
+ffmpeg is part of the package (the `imageio-ffmpeg` dependency ships the program for every OS); a system ffmpeg on
+PATH is preferred when there is one.
 """
 from __future__ import annotations
 
@@ -17,14 +19,30 @@ SR = 48000
 _cache: dict[tuple, np.ndarray] = {}
 
 
-def ffmpeg() -> str:
-    """Path of the ffmpeg binary or raise NotInstalled (the AI should offer to install it, see install/doctor)."""
+def ffmpeg_info() -> dict:
+    """{"path": str | None, "source": "system" | "bundled" | None}. System first (PATH and the usual folders), then
+    the program that comes with the package."""
     p = shutil.which("ffmpeg")
     if not p:
-        for c in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"):
-            if os.path.exists(c):
-                return c
-        raise NotInstalled("ffmpeg not found", hint="run the `doctor` tool; it explains how to install ffmpeg for this OS")
+        p = next((c for c in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg") if os.path.exists(c)), None)
+    if p:
+        return {"path": p, "source": "system"}
+    try:
+        import imageio_ffmpeg
+        b = imageio_ffmpeg.get_ffmpeg_exe()
+        if b and os.path.exists(b):
+            return {"path": b, "source": "bundled"}
+    except Exception:
+        pass
+    return {"path": None, "source": None}
+
+
+def ffmpeg() -> str:
+    """Path of the ffmpeg program (system or the one bundled with the package) or raise NotInstalled."""
+    p = ffmpeg_info()["path"]
+    if not p:
+        raise NotInstalled("ffmpeg not found", hint="it is part of the package: reinstall it in the server's environment "
+                                                  "(pip install -e .), then run the `doctor` tool")
     return p
 
 
