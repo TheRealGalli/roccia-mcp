@@ -6,9 +6,9 @@ language; ask only where marked **(ask)**.
 ## Install (once)
 
 Roccia Music MCP is **one package**: the code, every library (the CLAP "ear" and Demucs stem separation included),
-the whole free sound library and the listening models. **Nothing is optional and there is nothing to choose: install
-all of it.** Before you start, tell the user the size (about 8 GB of disk: libraries 1.2 GB with ffmpeg, sounds
-5.6 GB, models 0.7 GB) and ask once **(ask)**.
+the five free plugins, the whole free sound library and the listening models. **Nothing is optional and there is
+nothing to choose: install all of it.** Before you start, tell the user the size (about 8 GB of disk: libraries 1.2 GB
+with ffmpeg, plugins 0.6 GB, sounds 5.6 GB, models 0.7 GB) and ask once **(ask)**. Nothing has to be clicked.
 
 1. Get the code into the current folder (or a new folder the user names):
    `git clone https://github.com/TheRealGalli/rocciamusic-mcp` (no git: download
@@ -33,11 +33,11 @@ server and `... roccia-music-mcp install --apply` downloads the rest.
 1. Call `guide(topic="start")` and follow it; call `doctor()` and read `installation` and `next_steps`.
 2. If `installation.complete` is false (step 3 above was skipped or interrupted), `sounds_install()` finishes it from
    inside the conversation: it downloads only what is missing. Tell the user the size first **(ask)**.
-3. Last step of the setup, **important**: the free synth and effect plugins (Surge XT, Dexed, Odin2, CHOW Tape,
-   OTT, TDR Nova, Airwindows). Without them the synth recipes cannot play and the tape/console/multiband colour of
-   the mix is skipped. They are other authors' programs with their own installers, so propose all of them, say why,
-   and after a yes **(ask)** call `plugins_install(names, user_confirmed=true)`: the official installers open and the
-   user clicks through them. `doctor()` then shows them as found. (ffmpeg comes with the package.)
+3. The five free plugins (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with Surge's patches
+   and Dexed's cartridges) are part of the same installation: `sounds_install()` / `install --apply` downloads the
+   file made for this computer and unpacks it, no installer and no clicks. `plugins_install()` (no arguments) repairs
+   or updates them alone. OTT and TDR Nova are closed source and not part of the package; nothing needs them (the mix
+   uses Roccia's own multiband instead of OTT). ffmpeg comes with the package too.
 4. Make the music: follow the skill (research -> sound design -> arrangement -> render -> measure -> fix -> deliver).
    Long calls: `job_start(tool, arguments)` + `job_status(job_id)`.
 

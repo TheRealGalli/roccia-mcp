@@ -8,9 +8,11 @@
 Roccia Music MCP, Apache 2.0, Roccia Industries, built in collaboration with Claude.
 
 Third-party Python libraries are installed from PyPI under their own licences (numpy, pedalboard, soundfile, soxr,
-mido, platformdirs, mcp; optional torch, transformers, demucs). Plugins (Surge XT, Dexed, Odin2, CHOWTapeModel, OTT,
-TDR Nova, Airwindows Consolidated) are never bundled: the installer downloads them from their official sites with the
-user's permission.
+mido, platformdirs, mcp, torch, transformers, demucs, python-stretch, imageio-ffmpeg). The five free plugins that come
+with the package are their authors' own builds, unchanged, each under its own licence: Surge XT (Surge Synth Team,
+GPL-3.0), Dexed (Pascal Gauthier and contributors, GPL-3.0), Odin2 (TheWaveWarden, GPL-3.0), CHOW Tape Model (Jatin
+Chowdhury, GPL-3.0) and Airwindows Consolidated (Chris Johnson / Airwindows and Paul Walker, MIT); their licences,
+SOURCES.md and complete source code are on the release plugins-v1. OTT and TDR Nova are not included.
 
 ## Sounds
 
@@ -272,7 +274,7 @@ CC0 / public domain (no credit required, gladly given):
   Creative Commons contributor named in this file.
 - NOAA, the U.S. National Park Service, the U.S. Geological Survey and NASA for their public-domain recordings
   (no endorsement implied).
-- The free tools some of our own sounds were made with (none are bundled): Surge XT (Surge Synth Team), Odin2,
-  CHOW Tape Model, OTT, TDR Nova, Airwindows, Valhalla DSP.
+- The free tools some of our own sounds were made with: Surge XT (Surge Synth Team), Odin2, CHOW Tape Model,
+  Airwindows (these four come with the package as plugins), OTT, TDR Nova, Valhalla DSP (not included).
 - The Discord producer community, for inspiration: none of their sounds are included.
 - Roccia Music MCP was built in collaboration with Claude by Anthropic.

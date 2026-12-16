@@ -15,6 +15,16 @@ licence; and imageio-ffmpeg (BSD 2-Clause), which brings an FFmpeg program (a GP
 program for MP3/M4A files, not linked into this software). The complete installation also downloads two models from the Hugging Face hub, each under the licence
 stated on its own page: laion/clap-htsat-unfused (the CLAP "artificial ear") and adefossez/HTDemucs (stem separation).
 
+Free plugins redistributed with the package (the plugin files roccia-plugins-<os>-v1.zip on the GitHub release
+plugins-v1, downloaded by the installer; not copied into this repository and not linked into this software, they are
+separate programs loaded at run time). Each is its authors' own build, unchanged, under its own licence, with the
+licence texts, SOURCES.md and the complete corresponding source code on the same release:
+- Surge XT 1.3.4 with its patches and wavetables, Copyright the Surge Synth Team, GPL-3.0-or-later.
+- Dexed 1.1.1 with its built-in cartridges, Copyright Pascal Gauthier and the Dexed contributors, GPL-3.0-or-later.
+- Odin2 2.4.2, Copyright TheWaveWarden, GPL-3.0-or-later.
+- CHOW Tape Model 2.11.4, Copyright Jatin Chowdhury, GPL-3.0.
+- Airwindows Consolidated, Copyright Chris Johnson (Airwindows) and Paul Walker, MIT licence.
+
 fx/stretch.py: own implementations of the Paulstretch algorithm by Paul Nasca (public domain), of WSOLA (Verhelst &
 Roelands 1993) and of a phase-locked phase vocoder. The SFZ sampler follows the SFZ format specification
 (sfzformat.com, CC0); no third-party code is included.

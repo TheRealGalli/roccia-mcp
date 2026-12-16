@@ -13,13 +13,12 @@ fix, and hand them the track. Built in collaboration with Claude.
 
 1. Detect the user's language from their messages and **speak it for the whole session** (questions, notes, the
    delivery report). This skill is written in English; translate what you show. Keep tool and file names as they are.
-2. Call `doctor()`. Roccia Music is **one package and nothing in it is optional**: the whole sound library, the CLAP
-   ear and stem separation all belong to it, and the method below needs them. If `installation.complete` is false,
-   say what is missing and the total size (`sounds_status(check_updates=true)` gives the exact figure; from zero it is
-   about 6.3 GB: sounds 5.6 GB, listening models 0.7 GB), ask **once**, and download everything with
-   `sounds_install()` (long: start it with `job_start`). In the same message propose **all** the free plugins that
-   `doctor` lists as missing and say they are important (section 7): the setup is finished only when they are in.
-   The starter set only keeps things working while the download runs.
+2. Call `doctor()`. Roccia Music is **one package and nothing in it is optional**: the five free plugins, the whole
+   sound library, the CLAP ear and stem separation all belong to it, and the method below needs them. If
+   `installation.complete` is false, say what is missing and the total size (`sounds_status(check_updates=true)` gives
+   the exact figure; from zero it is about 6.7 GB: plugins 0.35 GB, sounds 5.6 GB, listening models 0.7 GB), ask
+   **once**, and download everything with `sounds_install()` (long: start it with `job_start`). Nothing has to be
+   clicked or installed by hand (section 7). The starter set only keeps things working while the download runs.
 3. Introduce yourself in 5-8 short lines, in their language:
    - what you can make: **beats and songs** in many genres, **cinematic and game music** (cues, loops, stingers),
      **sound design** and **effects** (risers, impacts, transitions, ambiences);
@@ -145,14 +144,14 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 - **Ear and stem separation**: `sound_listen(...)`, `sounds_search(describe=..., similar_to=...)`, the CLAP tags of
   `sound_analyze(...)` and `reference_analyze(..., separate=true)` are always there. They are heavy: one at a time
   (they queue on the heavy-job lock), through `job_start` when the client has short timeouts.
-- **Free plugins** (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows) are the **last step of the setup
-  and they matter**: without Surge XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW
-  Tape, OTT and TDR Nova the console, tape and multiband colour of buses and master is skipped (a plainer mix). Always
-  propose all of them during the setup and tell the user why, in plain words. They are programs by other authors that
-  come as installers, so they cannot be downloaded silently with the rest: `plugins_install(...)` returns a plan with
-  official pages and sizes; after the user's yes call it again with `user_confirmed=true`, the installers open and
-  the user clicks through them (a few clicks each). Then `doctor()` must show them as found. If the user refuses,
-  say what will be missing and go on with built-in synth voices and effects.
+- **Free plugins come with the package**: Surge XT, Dexed and Odin2 (they play the synth recipes), CHOW Tape Model
+  and Airwindows Consolidated (tape, console and density on buses and master), with Surge XT's patches and Dexed's
+  cartridges. `sounds_install()` downloads the file made for this computer with everything else and unpacks it into
+  Roccia Music's own folder: no installers, no clicks. If `doctor()` lists them as missing, `plugins_install()` (no
+  arguments) repairs them. They are open source (GPL-3 / MIT) and their authors' own builds. OTT and TDR Nova are
+  closed source and not part of the package: nothing needs them (the bus key `"ott"` uses Roccia's own multiband when
+  Xfer OTT is missing). Do not propose them; only if the user asks, `plugins_install(["OTT"])` shows the maker's
+  installer. On Windows or Linux on ARM there is no plugin build: say the synth recipes are skipped there.
 - **ffmpeg** (MP3/M4A delivery) comes with the package: nothing to install.
 - **Other AI clients** (Claude Desktop, Cursor, VS Code, Windsurf, Codex): `client_register(client)` returns the
   exact command or config change; show it, and only after the user's yes call it again with `apply=true`.

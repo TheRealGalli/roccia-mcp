@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, windows-latest, ubuntu-22.04]
+        os: [macos-latest, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     env:
       ROCCIA_MUSIC_NO_LOCK: "1"
@@ -79,6 +79,35 @@ jobs:
         env:
           ROCCIA_MUSIC_PLUGINS: ${{ runner.temp }}/roccia/plugins
         run: python -c "from roccia_music.synth import recipes; r = recipes.list_recipes(); bad = [x['id'] for x in r if not x['available'] or x['optional_fx_missing']]; print(len(r), 'recipes'); assert not bad, bad"
+      - name: Diagnose a plugin that does not load
+        if: failure()
+        shell: python
+        run: |
+          import ctypes, os, pathlib, sys
+          roots = [pathlib.Path(os.environ["RUNNER_TEMP"]) / "roccia" / "plugins" / "VST3",
+                   pathlib.Path("build") / f"stage-{'win' if sys.platform == 'win32' else 'mac' if sys.platform == 'darwin' else 'linux'}" / "VST3"]
+          if sys.platform == "win32":
+              roots.append(pathlib.Path(os.environ.get("CommonProgramFiles", r"C:\Program Files\Common Files")) / "VST3")
+          from pedalboard import load_plugin
+          for root in roots:
+              print("==", root, root.exists())
+              for b in sorted(root.glob("*.vst3")) if root.exists() else []:
+                  files = [p for p in b.rglob("*")] if b.is_dir() else [b]
+                  print(b.name, "folder" if b.is_dir() else "file", len(files), "entries")
+                  for p in files[:12]:
+                      print("   ", p.relative_to(root), p.stat().st_size if p.is_file() else "")
+                  if sys.platform == "win32":
+                      dll = b if b.is_file() else next((p for p in b.rglob("*.vst3") if p.is_file()), None)
+                      try:
+                          ctypes.WinDLL(str(dll))
+                          print("   LoadLibrary ok:", dll)
+                      except OSError as e:
+                          print("   LoadLibrary FAILED:", dll, e)
+                  try:
+                      load_plugin(str(b))
+                      print("   pedalboard ok")
+                  except Exception as e:
+                      print("   pedalboard FAILED:", str(e).replace("\n", " ")[:300])
       - uses: actions/upload-artifact@v4
         with:
           name: plugins-${{ runner.os }}

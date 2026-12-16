@@ -210,10 +210,11 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--apply", action="store_true", help="really write/run it (after the user said yes)")
     s.add_argument("--uvx", action="store_true", help="start the server through uvx instead of this venv's Python")
     s.add_argument("--no-skill", action="store_true", help="do not copy the skill folder (Claude Code)")
-    ins = sub.add_parser("install", help="complete the installation: the whole sound library and the listening models "
-                                         "(shows what is missing and its size unless --apply)")
+    ins = sub.add_parser("install", help="complete the installation: the five free plugins, the whole sound library and "
+                                         "the listening models (shows what is missing and its size unless --apply)")
     ins.add_argument("--apply", action="store_true", help="really download (after the user said yes)")
-    pl = sub.add_parser("plugins", help="show the free-plugin install plan (never installs from the CLI)")
+    pl = sub.add_parser("plugins", help="where each free plugin is (the five of the package; OTT / TDR Nova: the maker's "
+                                        "installer plan, never installed from the CLI)")
     pl.add_argument("names", nargs="*")
     a = p.parse_args(argv)
 
@@ -253,8 +254,9 @@ def main(argv: list[str] | None = None) -> None:
                 if not r.get("complete"):
                     sys.exit(1)
         elif a.cmd == "plugins":
-            from .install.plugins import plan
-            _print_json(plan(a.names or None))
+            from .install.plugins import EXTRAS, canonical, plan, status
+            extras = [canonical(n) for n in a.names if canonical(n) in EXTRAS]
+            _print_json({"plugins": status(), **({"extras_plan": plan(extras)} if extras else {})})
     except RocciaError as e:
         print(f"error: {e}" + (f"\nhint: {e.hint}" if getattr(e, "hint", None) else ""), file=sys.stderr)
         sys.exit(1)

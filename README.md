@@ -60,8 +60,8 @@ Open Claude (or any AI app that supports MCP), paste this link and say what you 
 > **https://github.com/TheRealGalli/rocciamusic-mcp: install this and make me a beat.**
 
 That is the whole setup. Your AI downloads it, installs it, connects it to itself and starts working. You never touch a
-file. It is **one package** (about 8 GB with the sound library and the "ear"): the AI tells you the size, asks once and
-installs everything, with nothing to choose. From then on, just ask:
+file. It is **one package** (about 8 GB with the free plugins, the sound library and the "ear"): the AI tells you the size,
+asks once and installs everything, with nothing to choose and no installer to click through. From then on, just ask:
 
 - *"Make me a hard techno beat at 130 BPM with a screaming lead."*
 - *"A sad piano and strings song for the end credits of my short film."*
@@ -97,7 +97,7 @@ an engine and a sound library, so the AI works like a producer and every decisio
 - **Synths and sound design.** Built-in synth voices that need no plugin: a TB-303 acid line, an amapiano log drum,
   PADsynth pads, a wavetable synth, tuned string and bell resonators (they can make any sound ring at a note),
   physically modelled shakers, and modelled 808/909/hardtekk drum voices; a numpy OTT-style multiband compressor.
-  Synth recipes through free plugins (Surge XT, Dexed, Odin2), plus built-in sound design:
+  Synth recipes through the free plugins that come with the package (Surge XT, Dexed, Odin2), plus built-in sound design:
   risers, impacts, sub drops, drones, downlifters, tape stops, stutters, reverse swells, echo throws, granular textures,
   underwater and radio effects, synthetic and recorded reverbs. A drum factory layers, tunes and shapes kicks, snares
   and 808s into a coherent kit.
@@ -172,10 +172,14 @@ Your music is made on your computer.
 - **The music you make is yours.** CC BY sounds only ask for a line in the credits, and the AI writes it for you.
 - **Bring your own samples.** Point the AI at your own folders of samples and instruments (SFZ); it indexes them, keeps
   track of their licence and warns you before exporting anything you cannot release.
-- **Free plugins, the last step of the setup.** The synth recipes and the tape, console and multiband colour of the mix
-  use free plugins by other authors (Surge XT, Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows). They are important
-  for the full sound, so the AI proposes all of them when it installs: it shows you the official downloads, and after
-  your yes it opens the official installers for you to click through. Nothing is installed behind your back.
+- **Free plugins included.** The synth recipes and the tape, console and density colour of the mix use five free,
+  open-source plugins by other authors: Surge XT, Dexed, Odin2, CHOW Tape Model (GPL-3) and Airwindows Consolidated
+  (MIT). They come with the package, with Surge XT's patches and Dexed's cartridges: one file made for your computer
+  (macOS, Windows x64 or Linux x64), downloaded with the rest and unpacked into Roccia Music's own folder. No
+  installers, no clicks, no admin password. They are their authors' own builds, unchanged, with their licences and
+  complete source code on the [plugins release](https://github.com/TheRealGalli/rocciamusic-mcp/releases/tag/plugins-v1).
+  OTT and TDR Nova are free but closed source, so they are not included and nothing needs them: the mix uses our own
+  multiband where OTT is missing (and the real OTT if you already have it).
 
 ## For AIs and developers
 

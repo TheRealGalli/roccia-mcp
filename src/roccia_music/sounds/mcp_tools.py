@@ -50,6 +50,8 @@ def register(server) -> None:
     @server.tool()
     def sounds_install(name: str = "all", version: str | None = None) -> dict:
         """Complete the installation: download everything that is not on this computer yet. The default "all" gets the
+        five free plugins made for this computer (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with
+        Surge's patches and Dexed's cartridges; about 0.35 GB, no installer, no clicks), the
         whole free sound library from the project's GitHub Release (core + every section: keys, band, drums-plus,
         winds-orch, synths-vintage, textures-space, world, crate; about 5.6 GB, free-licence sounds only, with credits)
         and the two listening models (CLAP ear about 0.6 GB, Demucs stem separation about 0.1 GB), one file at a

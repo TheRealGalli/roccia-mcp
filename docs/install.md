@@ -7,13 +7,13 @@ Roccia Music MCP is one package and nothing in it is optional. A complete instal
 | part | size | how it arrives |
 |---|---|---|
 | code and libraries (PyTorch, CLAP "artificial ear", Demucs stem separation, Signalsmith stretch and ffmpeg included) | ~1.2 GB | `pip install -e .` |
-| the whole free sound library (core + every section) | ~5.6 GB | `python -m roccia_music install --apply` (or the `sounds_install` tool) |
+| the five free plugins for this computer, with Surge XT's patches and Dexed's cartridges | ~0.35 GB (0.6 GB unpacked) | `python -m roccia_music install --apply` (or the `sounds_install` tool) |
+| the whole free sound library (core + every section) | ~5.6 GB | same command |
 | listening models (CLAP ear 0.6 GB, Demucs 0.1 GB) | ~0.7 GB | same command |
 
-Requirements: Python 3.10-3.13 (64-bit). The last step of the setup is the free synth and effect plugins (Surge XT,
-Dexed, Odin2, CHOW Tape, OTT, TDR Nova, Airwindows): they are other authors' programs with their own installers, so
-the user finishes each one with a few clicks. They matter: without them the synth recipes cannot play and the tape,
-console and multiband colour of the mix is skipped.
+Requirements: Python 3.10-3.13 (64-bit). Nothing has to be installed by hand: no plugin installers, no clicks, no
+admin password. The plugins exist for macOS (Apple Silicon and Intel), Windows x64 and Linux x64; on other
+processors (Windows or Linux on ARM) everything else works and the synth recipes and plugin colours are skipped.
 
 ## 1. Get the code and install it
 
@@ -25,7 +25,7 @@ cd rocciamusic-mcp
 python3 -m venv .venv
 .venv/bin/pip install -e .            # Windows: .venv\Scripts\pip install -e .
 .venv/bin/python -m roccia_music install            # what is missing and how big it is
-.venv/bin/python -m roccia_music install --apply    # download everything: sounds + listening models
+.venv/bin/python -m roccia_music install --apply    # download everything: plugins + sounds + listening models
 .venv/bin/python -m roccia_music doctor             # "installation": {"complete": true}
 ```
 
@@ -76,19 +76,29 @@ The skill (`skill/roccia-music/`) is also served by the server itself: the `guid
   SHA-256 verified, each part needs ~2.2x its size free while it unpacks) into the user data folder
   (`ROCCIA_MUSIC_HOME` overrides it), then the CLAP and Demucs models into their usual caches
   (`~/.cache/huggingface`). The small starter set inside the code only keeps things working meanwhile.
-- Plugins: `plugins_install(["Surge XT", "Dexed"])` returns a plan (official source, file, size). After the user's yes,
-  `plugins_install([...], user_confirmed=true)` downloads the official installers into the Downloads folder and opens
-  them; the user clicks through. Nothing is installed silently and no account is needed. Sources:
+- Plugins: the same step installs the five free plugins. The release manifest lists one file per OS
+  (`roccia-plugins-mac|win|linux-v1.zip` on the release `plugins-v1`); the one for this computer is downloaded
+  (resumable, SHA-256 verified) and unpacked into `<data folder>/plugins` (`ROCCIA_MUSIC_PLUGINS` overrides it). They
+  are found there before any copy installed by hand, so every computer plays the same versions. `plugins_install()`
+  repairs or updates them alone. What is inside, and where it comes from:
 
-  | plugin | official source | macOS | Windows | Linux |
-  |---|---|---|---|---|
-  | Surge XT | surge-synthesizer.github.io (GitHub releases) | .dmg | setup .exe | .deb |
-  | Dexed | asb2m10.github.io/dexed (GitHub releases) | .dmg | .exe | .zip |
-  | Odin2 | thewavewarden.com/odin2 | .pkg | .exe | .deb |
-  | CHOW Tape Model | chowdsp.com (GitHub releases) | .dmg | .exe | .deb |
-  | OTT | xferrecords.com/freeware | .dmg | .exe | none |
-  | TDR Nova | tokyodawn.net/tdr-nova | .zip (installers) | .zip (installers) | none |
-  | Airwindows Consolidated | airwindows.com/consolidated (GitHub releases) | .dmg | setup .exe | .zip |
+  | plugin | version | licence | official source |
+  |---|---|---|---|
+  | Surge XT (+ its patches and wavetables) | 1.3.4 | GPL-3.0 | surge-synthesizer.github.io |
+  | Dexed (+ its built-in cartridges) | 1.1.1 | GPL-3.0 | asb2m10.github.io/dexed |
+  | Odin2 | 2.4.2 | GPL-3.0 | thewavewarden.com/odin2 |
+  | CHOW Tape Model | 2.11.4 | GPL-3.0 | chowdsp.com |
+  | Airwindows Consolidated | 2026-12-13 build | MIT | airwindows.com/consolidated |
+
+  Each file is built from the authors' official release files (sha256-pinned in `scripts/build_plugins.py`), with
+  the bundles unchanged (macOS code signatures intact), `LICENSES/` and `SOURCES.md`; the complete source code of every
+  plugin is attached to the same release. The `Plugins` workflow builds the three files, installs each one the way
+  users get it and plays every recipe on macOS, Windows and Linux before publishing.
+  On Linux the plugins need the usual desktop libraries (freetype, fontconfig, X11, ALSA), present on any desktop.
+- OTT (Xfer) and TDR Nova (Tokyo Dawn) are free but closed source, so they cannot be redistributed and are not part of
+  the package. Nothing needs them: the bus key `"ott"` and recipes that name OTT use Roccia's own multiband
+  (`fx/multiband.py`) when Xfer OTT is not installed, and the real one when it is. If a user asks for them,
+  `plugins_install(["OTT"])` shows the maker's installer and, after a yes, opens it for them.
 
 - ffmpeg (MP3/M4A delivery) comes with the package (the `imageio-ffmpeg` dependency ships the program for every OS).
   If a system ffmpeg is on PATH it is used instead; `doctor` shows which one (`ffmpeg_source`).
@@ -101,8 +111,9 @@ use `job_start(tool="render", arguments={...})` and poll `job_status(job_id, wai
 ## 5. Environment variables
 
 `ROCCIA_MUSIC_HOME` (data root), `ROCCIA_MUSIC_PACKS` (pack folder), `ROCCIA_MUSIC_LOCK` (heavy-job lock file),
-`ROCCIA_MUSIC_NO_LOCK=1` (disable the lock on big machines/CI), `ROCCIA_MUSIC_VST3` (extra plugin folder),
-`ROCCIA_MUSIC_SURGE_DATA`, `ROCCIA_MUSIC_DEXED_CARTRIDGES`, `ROCCIA_MUSIC_DOWNLOADS` (where plugin installers go),
+`ROCCIA_MUSIC_NO_LOCK=1` (disable the lock on big machines/CI), `ROCCIA_MUSIC_PLUGINS` (where the package's plugins
+are unpacked), `ROCCIA_MUSIC_VST3` (extra plugin folder, searched first), `ROCCIA_MUSIC_SURGE_DATA`,
+`ROCCIA_MUSIC_DEXED_CARTRIDGES`, `ROCCIA_MUSIC_DOWNLOADS` (where the OTT / TDR Nova installers go, if asked for),
 `ROCCIA_MUSIC_MANIFEST_URL` (alternative sound-pack manifest).
 
 ## 6. Uninstall
