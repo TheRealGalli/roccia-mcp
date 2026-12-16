@@ -8,6 +8,7 @@ it the mix uses our own multiband, fx/multiband.py) and "TDR Nova" (no recipe ne
 from __future__ import annotations
 
 import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -63,11 +64,25 @@ def _surge_data_for(path: Path) -> None:
         os.environ["SURGE_DATA_HOME"] = str(data)
 
 
+def _inner_module(path: Path) -> Path | None:
+    """The plugin module inside a VST3 bundle folder on Windows (Contents/x86_64-win/<name>.vst3), or None."""
+    inner = path / "Contents" / "x86_64-win" / path.name
+    return inner if inner.is_file() else None
+
+
 @lru_cache(maxsize=32)
 def _load_cached(path: str, key: str):
     from pedalboard import load_plugin
     with quiet_stdout():   # native plugin code may print while loading: never on the MCP channel
-        return load_plugin(path)
+        try:
+            return load_plugin(path)
+        except ImportError:
+            # pedalboard on Windows cannot scan VST3 bundle folders ("unable to scan plugin"), while the module inside
+            # the bundle loads like a single-file VST3: checked on Windows Server 2022 with all five package plugins
+            inner = _inner_module(Path(path)) if sys.platform == "win32" else None
+            if inner is None:
+                raise
+            return load_plugin(str(inner))
 
 
 def load(name: str, key: str = ""):

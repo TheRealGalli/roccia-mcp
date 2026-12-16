@@ -196,3 +196,30 @@ def test_every_package_plugin_loads_and_makes_sound():
     for out in (buses.process_bus("check", x, {"density": 0.3})[0], master._console(x), taped):
         assert out.shape[0] == 2 and np.isfinite(out).all() and np.abs(out).max() > 0.01
     assert not np.allclose(buses.process_bus("check", x, {"density": 0.3})[0], x), "Airwindows Density2 did nothing"
+
+
+def test_windows_loads_the_module_inside_a_bundle(tmp_path, monkeypatch):
+    """pedalboard on Windows refuses VST3 bundle folders; the module inside the bundle is loaded instead."""
+    import pedalboard
+
+    from roccia_music.core import plugins as core_plugins
+    b = tmp_path / "Dexed.vst3"
+    inner = b / "Contents" / "x86_64-win" / "Dexed.vst3"
+    inner.parent.mkdir(parents=True)
+    inner.write_bytes(b"MZ")
+    tried = []
+
+    def fake_load(path):
+        tried.append(path)
+        if Path(path).is_dir():
+            raise ImportError("Unable to scan plugin: unsupported plugin format or scan failure.")
+        return "plugin"
+    monkeypatch.setattr(pedalboard, "load_plugin", fake_load)
+    monkeypatch.setattr(sys, "platform", "win32")
+    core_plugins.clear_cache()
+    assert core_plugins._load_cached(str(b), "k") == "plugin" and tried == [str(b), str(inner)]
+    monkeypatch.setattr(sys, "platform", "linux")
+    core_plugins.clear_cache()
+    with pytest.raises(ImportError):
+        core_plugins._load_cached(str(b), "k2")
+    core_plugins.clear_cache()
