@@ -33,30 +33,38 @@ def test_every_library_is_a_hard_dependency():
 
 
 def test_components_report_what_is_missing(home, monkeypatch):  # noqa: F811
-    from roccia_music.install import complete
+    from roccia_music.install import complete, plugins
     from roccia_music.research import separate
     from roccia_music.sounds import ear
     monkeypatch.setattr(ear, "model_ready", lambda: False)
     monkeypatch.setattr(separate, "model_ready", lambda *a: False)
+    monkeypatch.setattr(plugins, "missing", lambda: ["Surge XT", "Surge XT patches"])
     c = complete.components()
-    assert [x["id"] for x in c["components"]] == ["libraries", "sounds", "ear_model", "separation_model"]
-    assert c["complete"] is False and {"sounds", "ear_model", "separation_model"} <= set(c["missing"])
-    assert c["download_gb"] >= 6.0                    # sounds 5.6 + ear 0.6 + separation 0.1
+    assert [x["id"] for x in c["components"]] == ["libraries", "plugins", "sounds", "ear_model", "separation_model"]
+    assert c["complete"] is False and {"plugins", "sounds", "ear_model", "separation_model"} <= set(c["missing"])
+    assert c["download_gb"] >= 6.4                    # plugins 0.4 + sounds 5.6 + ear 0.6 + separation 0.1
 
     from roccia_music.install.doctor import doctor
     d = doctor()
     assert d["installation"]["complete"] is False
     step = next(s for s in d["next_steps"] if "not complete" in s)
-    assert "sounds_install()" in step and "nothing in it is optional" in step
+    assert "sounds_install()" in step and "nothing in it is optional" in step and "the five free plugins" in step
+    assert "no installer" in step
     assert all(d["deps"].values()), d["deps"]
 
 
-def test_install_all_gets_sounds_and_models(staging, tmp_path, home, monkeypatch):  # noqa: F811
+def test_install_all_gets_plugins_sounds_and_models(staging, tmp_path, home, monkeypatch):  # noqa: F811
+    from roccia_music.core import plugins as core_plugins
     from roccia_music.install import complete
     from roccia_music.research import separate
     from roccia_music.sounds import ear, pack
+
+    from .test_plugins import fake_plugin_release
     out = tmp_path / "release"
     _build(staging, out)
+    man = json.loads((out / "roccia-sounds.json").read_text())
+    man["plugins"] = fake_plugin_release(out)
+    (out / "roccia-sounds.json").write_text(json.dumps(man))
     url = (out / "roccia-sounds.json").as_uri()
     got = {"ear": False, "sep": False}
     monkeypatch.setattr(ear, "model_ready", lambda: got["ear"])
@@ -66,6 +74,8 @@ def test_install_all_gets_sounds_and_models(staging, tmp_path, home, monkeypatch
 
     r = complete.install_all(manifest_url=url)
     assert [p["name"] for p in r["installed"]] == ["test"] and r["count"] >= 2
+    assert sorted(r["plugins"]["installed"]) == sorted(core_plugins.BUNDLED)
+    assert all(core_plugins.bundled(core_plugins.find(n)) for n in core_plugins.BUNDLED)
     assert r["models"]["ear"]["ready"] and r["models"]["separation"]["ready"]
     assert got == {"ear": True, "sep": True}
     assert pack.status()["installed"]
@@ -149,11 +159,11 @@ def test_ffmpeg_comes_with_the_package(tmp_path, monkeypatch):
     assert not any("ffmpeg is missing" in s for s in d["next_steps"])
 
 
-def test_doctor_says_the_plugins_are_an_important_last_step(monkeypatch):
-    from roccia_music.core import plugins
+def test_doctor_says_the_plugins_come_with_the_package(home, monkeypatch):  # noqa: F811
+    from roccia_music.install import plugins
     from roccia_music.install.doctor import doctor
-    monkeypatch.setattr(plugins, "available", lambda: {k: None for k in plugins.ALIASES})
-    step = next(s for s in doctor()["next_steps"] if "plugins" in s)
-    assert step.startswith("IMPORTANT") and "synth recipes cannot play" in step and "plugins_install" in step
-    from roccia_music.install.plugins import plan
-    assert "important part of the setup" in plan(["Dexed"], online=False)["message"]
+    monkeypatch.setattr(plugins, "missing", lambda: ["Surge XT", "Dexed"])
+    step = next(s for s in doctor()["next_steps"] if s.startswith("the free plugins"))
+    assert "part of the package" in step and "sounds_install()" in step and "click" not in step
+    assert "synth recipes" in step
+    assert "not part of the package" in plugins.plan(["OTT"], online=False)["message"]

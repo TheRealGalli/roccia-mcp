@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "roccia-music-mcp"
-version = "0.3.1"
+version = "0.4.0"
 description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
 readme = "README.md"
 license = "Apache-2.0"

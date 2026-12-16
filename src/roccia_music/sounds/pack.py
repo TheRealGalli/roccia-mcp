@@ -18,6 +18,9 @@ FORMAT  roccia-sounds-<name>-v<N>.rmpack  = a ZIP (stored, no compression for au
   <name>-v<N>/ folder, and search merges every installed index. A v2 manifest may list them under "parts" instead of
   "packs" and call their byte chunks "chunks" or "files"; both shapes are normalised by parse_manifest(). A v1
   manifest (core only) keeps working unchanged.
+  Plugins: the manifest's top-level "plugins" list holds the free plugins for each OS ({"name": "plugins", "os": "mac" |
+  "win" | "linux", "arch", "version", "file" or "url", "size", "sha256", "unpacked_size", "plugins": {name: version}});
+  install/plugins.py installs the one for this computer. It is a separate key so that older clients never see it.
 
 CACHE  core.paths.packs_dir()/<name>-v<N>/ (unpacked) ; downloads in core.paths.downloads_dir() (resumable, verified
        with sha256 before unpacking; zip-slip safe extraction; never executes anything from the pack).
@@ -72,9 +75,10 @@ def _check_scheme(url: str) -> None:
         raise RocciaError(f"unsupported URL scheme in {url!r}", hint="packs are downloaded over https")
 
 
-def available_packs(manifest_url: str | None = None) -> list[dict]:
-    """Read the release manifest (network)."""
-    url = manifest_url or globals()["manifest_url"]()
+def read_manifest(url: str | None = None) -> dict:
+    """The release manifest as it is (network). Besides "packs" it may carry "plugins": one entry per OS for the free
+    plugins that come with the package (install/plugins.py); older versions of this code ignore that key."""
+    url = url or globals()["manifest_url"]()
     _check_scheme(url)
     try:
         f, _ = _open(url)
@@ -83,7 +87,13 @@ def available_packs(manifest_url: str | None = None) -> list[dict]:
     except Exception as e:
         raise RocciaError(f"cannot read the pack manifest at {url}: {e}",
                           hint="check the internet connection; the starter set keeps working offline") from e
-    return parse_manifest(data, url)
+    return data if isinstance(data, dict) else {}
+
+
+def available_packs(manifest_url: str | None = None) -> list[dict]:
+    """Read the release manifest (network)."""
+    url = manifest_url or globals()["manifest_url"]()
+    return parse_manifest(read_manifest(url), url)
 
 
 def parse_manifest(data, base_url: str = "") -> list[dict]:

@@ -1,16 +1,21 @@
-"""Find and load free audio plugins (VST3) through pedalboard. Missing plugin -> NotInstalled with an install hint.
+"""Find and load audio plugins (VST3) through pedalboard. Missing plugin -> NotInstalled with an install hint.
 
-Known free plugins (official sources are in install/plugins.py, owned by package E):
-  "Surge XT", "Dexed", "Odin2", "CHOWTapeModel", "OTT", "TDR Nova", "Airwindows Consolidated".
+BUNDLED: the five free, open-source plugins that come with the package (sounds_install() unpacks them into
+core.paths.plugins_dir(); install/plugins.py): "Surge XT", "Dexed", "Odin2", "CHOWTapeModel", "Airwindows Consolidated".
+Also known, used only when the user already has them (closed-source freeware we may not redistribute): "OTT" (without
+it the mix uses our own multiband, fx/multiband.py) and "TDR Nova" (no recipe needs it).
 """
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
 from .errors import NotInstalled
-from .paths import vst3_dirs
+from .paths import plugins_dir, vst3_dirs
 from .stdio import quiet_stdout
+
+BUNDLED = ("Surge XT", "Dexed", "Odin2", "CHOWTapeModel", "Airwindows Consolidated")
 
 # canonical name -> bundle file names seen in the wild
 ALIASES = {
@@ -39,6 +44,25 @@ def available() -> dict[str, str | None]:
     return {k: (str(p) if (p := find(k)) else None) for k in ALIASES}
 
 
+def bundled(path: Path | str | None) -> bool:
+    """True when this plugin path is one of the plugins that came with the package."""
+    if not path:
+        return False
+    try:
+        return (plugins_dir() / "VST3").resolve() in Path(path).resolve().parents
+    except OSError:
+        return False
+
+
+def _surge_data_for(path: Path) -> None:
+    """Surge XT on macOS looks for its patches and wavetables only in Application Support, unless SURGE_DATA_HOME says
+    where they are (Windows and Linux also find them beside the plugin). Point it at the copy that came with the package,
+    unless the user set the variable."""
+    data = path.parent / "SurgeXTData"
+    if "SURGE_DATA_HOME" not in os.environ and data.is_dir():
+        os.environ["SURGE_DATA_HOME"] = str(data)
+
+
 @lru_cache(maxsize=32)
 def _load_cached(path: str, key: str):
     from pedalboard import load_plugin
@@ -51,6 +75,19 @@ def load(name: str, key: str = ""):
     Use different keys when you need independent instances of the same plugin (e.g. two synth layers)."""
     p = find(name)
     if p is None:
-        raise NotInstalled(f"plugin {name!r} not installed",
-                           hint=f"call the `plugins_install` tool to install {name} from its official site (asks the user first)")
+        if name in BUNDLED:
+            hint = (f"{name} comes with the package: call sounds_install() (or plugins_install()) to download the "
+                    "plugins for this computer, no installer and no clicks")
+        elif name == "OTT":
+            hint = "Xfer OTT is not installed: the mix uses Roccia's own multiband instead (fx multiband preset 'ott')"
+        else:
+            hint = f"{name} is not part of the package: install it from its maker's site if the user wants it"
+        raise NotInstalled(f"plugin {name!r} not installed", hint=hint)
+    if name == "Surge XT" and bundled(p):
+        _surge_data_for(p)
     return _load_cached(str(p), key or name)
+
+
+def clear_cache() -> None:
+    """Forget loaded instances (after the bundled plugins are installed or replaced)."""
+    _load_cached.cache_clear()

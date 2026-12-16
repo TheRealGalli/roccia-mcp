@@ -2,8 +2,9 @@
 
 Roccia Music MCP is one package and nothing in it is optional. `pip install` brings the code and every library (the
 CLAP "artificial ear", Demucs stem separation, the Signalsmith time-stretch and an ffmpeg program included);
-`install_all()` then downloads everything else: the whole free sound library (core + every section) and the two
-listening models. The free synth and effect plugins are the last step of the same setup (install/plugins.py).
+`install_all()` then downloads everything else, for this computer, with no installer to click through: the five free
+plugins (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with Surge's patches and Dexed's cartridges;
+install/plugins.py), the whole free sound library (core + every section) and the two listening models.
 `components()` says what a complete installation is made of and what is still missing on this computer."""
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ def components(check_remote: bool = False) -> dict:
     check_remote=True reads the release manifest (network) for the exact size of the missing sound parts."""
     from ..research import separate
     from ..sounds import ear, pack
+    from . import plugins
 
     libs = {m: _found(m) for m in LIBRARIES}
     comps = [{"id": "libraries", "what": "Python libraries (ear, stem separation and time-stretch included)",
@@ -54,6 +56,7 @@ def components(check_remote: bool = False) -> dict:
                 snd["download_gb"] = LIBRARY_GB if not installed else None
     except RocciaError as e:
         snd.update(ready=False, note=str(e), download_gb=LIBRARY_GB)
+    comps.insert(1, plugins.readiness(check_remote=check_remote))
     comps.append(snd)
 
     ear_ok = ear.model_ready()
@@ -63,20 +66,26 @@ def components(check_remote: bool = False) -> dict:
     comps.append({"id": "separation_model", "what": f"Demucs stem-separation model ({separate.MODEL})", "ready": sep_ok,
                   **({} if sep_ok else {"download_gb": SEPARATION_MODEL_GB})})
 
-    missing = [c["id"] for c in comps if not c["ready"]]
+    # a computer with no plugin build (Windows or Linux on ARM) is complete without them; the component says why
+    missing = [c["id"] for c in comps if not c["ready"] and not c.get("unsupported")]
     return {"complete": not missing, "missing": missing,
             "download_gb": round(sum(float(c.get("download_gb") or 0) for c in comps), 1), "components": comps}
 
 
 def install_all(version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
-    """Download everything that is not on this computer yet: every sound pack and section (one file at a time, disk
-    space checked first), then the ear model and the stem-separation model. Safe to call again: it only fetches what
-    is missing. A failed step is reported under its name and the others still run.
-    -> {"installed": [...], "count", "size_bytes", "models": {...}, "complete": bool, "missing": [...]}"""
+    """Download everything that is not on this computer yet: the five free plugins for this OS, every sound pack and
+    section (one file at a time, disk space checked first), then the ear model and the stem-separation model. Safe to
+    call again: it only fetches what is missing. A failed step is reported under its name and the others still run.
+    -> {"plugins": {...}, "installed": [...], "count", "size_bytes", "models": {...}, "complete": bool, "missing": [...]}"""
     from ..research import separate
     from ..sounds import ear, pack
+    from . import plugins
 
     out: dict = {}
+    try:
+        out["plugins"] = plugins.install_bundled(manifest_url, progress)
+    except RocciaError as e:
+        out["plugins"] = {"error": str(e), "hint": getattr(e, "hint", None)}
     try:
         out.update(pack.install("all", version, manifest_url, progress))
     except RocciaError as e:

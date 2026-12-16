@@ -1,37 +1,49 @@
-"""Free plugins: official sources only, installed ONLY after the user says yes in chat. Never bundled in the repo.
+"""The free plugins. Five come with the package; the other two are never needed.
 
-Flow (the `plugins_install` tool):
-  1. `install(names)` (user_confirmed=False) returns a PLAN: for each plugin the official page, the installer file that
-     would be downloaded for this OS, its size (HEAD request) and what it is used for. The AI shows it to the user.
-  2. Only after a clear yes in chat: `install(names, user_confirmed=True)` downloads each installer from the vendor's
-     own server into the user's Downloads folder, verifies the vendor's checksum where one is published, and OPENS it
-     (Finder/Explorer/xdg-open). The user clicks through the vendor installer. No silent installs, no admin commands,
-     no accounts. Where no direct download exists for this OS, only the page is returned.
+Part of the package, installed by sounds_install() with everything else (plugins_install() repairs or updates them on
+their own): Surge XT, Dexed and Odin2 (the synths of the recipes), CHOW Tape Model (tape) and Airwindows Consolidated
+(console and density on buses and master), together with Surge XT's patches and wavetables and Dexed's built-in
+cartridges. They are free and open source (GPL-3 / MIT), so Roccia Music redistributes their authors' own builds,
+unchanged, in one file per operating system: roccia-plugins-<os>-v<N>.zip on the GitHub release plugins-v<N>, built from
+the official files and tested on real macOS, Windows and Linux machines by scripts/build_plugins.py and
+.github/workflows/plugins.yml, with the complete source code of every plugin on the same release. The release manifest
+(roccia-sounds.json) lists them under "plugins", one entry per OS. They are unpacked into core.paths.plugins_dir(): no
+installer, no clicks, no admin password, nothing written outside Roccia Music's own folder.
 
-Installer URLs are resolved at plan time from the vendor's official download page or GitHub release (so new versions
-are picked up), with fallback URLs checked on the vendors' sites on 2026-12-14.
+Not part of the package: OTT (Xfer Records) and TDR Nova (Tokyo Dawn Records) are free but closed source and their
+licences do not let us redistribute them. Nothing needs them: where OTT is missing the buses use Roccia's own multiband
+(fx/multiband.py, preset "ott"), and no recipe uses TDR Nova. Only if the user asks for them,
+plugins_install(["OTT"], user_confirmed=True) downloads the maker's installer and opens it (the user clicks through it).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
+import platform
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
+from ..core import paths
 from ..core import plugins as core_plugins
-from ..core.errors import RocciaError
+from ..core.errors import NotInstalled, RocciaError
 
 log = logging.getLogger("roccia_music.install")
-WHY = ("without Surge XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW Tape, OTT and TDR "
-       "Nova the console, tape and multiband colour of buses and master is skipped (a plainer mix)")
+BUNDLED = core_plugins.BUNDLED
+EXTRAS = ("OTT", "TDR Nova")
+WHY = ("Surge XT, Dexed and Odin2 play the synth recipes, and Airwindows Consolidated and CHOW Tape Model give buses and "
+       "master their console, density and tape colour")
+PLUGINS_GB = 0.4            # one OS's plugin file, used only when the release manifest cannot be read (offline)
 USER_AGENT = "roccia-music-mcp"
 TIMEOUT = 30
-CHECKED = "2026-12-14"
+CHECKED = "2026-12-16"
 
 
 def os_key() -> str:
@@ -42,53 +54,29 @@ def os_key() -> str:
     return "linux"
 
 
-_GH = "https://github.com/{}/releases/download/{}/{}"
+def machine() -> str:
+    m = platform.machine().lower()
+    return {"amd64": "x86_64", "x64": "x86_64", "aarch64": "arm64"}.get(m, m)
 
-# Each entry: official page, licence, role, and how to find the installer per OS:
-#   "github": (repo, tag or "latest") -> assets of that release, picked by regex per OS ("patterns")
-#   "scrape": page whose links are matched by regex per OS
-#   "fixed":  {os: url} vendor download endpoints
-# "fallback": {os: url} used when resolving fails (offline, page changed).
+
+# Every plugin Roccia Music knows. The five "bundled" ones come with the package; the two extras have the maker's own
+# installer, resolved per OS:
+#   "scrape": page whose links are matched by regex per OS ("patterns"); "fixed": {os: url} vendor endpoints;
+#   "fallback": {os: url} used when resolving fails (offline, page changed).
 OFFICIAL: dict[str, dict] = {
-    "Surge XT": {
-        "page": "https://surge-synthesizer.github.io/", "licence": "GPL-3.0", "role": "synth (recipes)",
-        "github": ("surge-synthesizer/releases-xt", "latest"),
-        "patterns": {"mac": r"surge-xt-macOS-[\d.]+\.dmg$", "win": r"surge-xt-win64-[\d.]+-setup\.exe$",
-                     "linux": r"surge-xt-linux-x64-[\d.]+\.deb$"},
-        "checksum": (r"md5sum\.txt$", "md5"),
-        "fallback": {"mac": _GH.format("surge-synthesizer/releases-xt", "1.3.4", "surge-xt-macOS-1.3.4.dmg"),
-                     "win": _GH.format("surge-synthesizer/releases-xt", "1.3.4", "surge-xt-win64-1.3.4-setup.exe"),
-                     "linux": _GH.format("surge-synthesizer/releases-xt", "1.3.4", "surge-xt-linux-x64-1.3.4.deb")},
-    },
-    "Dexed": {
-        "page": "https://asb2m10.github.io/dexed/", "licence": "GPL-3.0", "role": "FM synth (recipes)",
-        "github": ("asb2m10/dexed", "latest"),
-        "patterns": {"mac": r"Dexed-[\d.]+-macOS\.dmg$", "win": r"Dexed-[\d.]+-win\.exe$", "linux": r"Dexed-[\d.]+-lnx\.zip$"},
-        "checksum": (r"artifact_sha256sum\.txt$", "sha256"),
-        "fallback": {"mac": _GH.format("asb2m10/dexed", "v1.1.1", "Dexed-1.1.1-macOS.dmg"),
-                     "win": _GH.format("asb2m10/dexed", "v1.1.1", "Dexed-1.1.1-win.exe"),
-                     "linux": _GH.format("asb2m10/dexed", "v1.1.1", "Dexed-1.1.1-lnx.zip")},
-        "after": "open Dexed once (standalone app or in a DAW): it unpacks its built-in cartridges on first run",
-    },
-    "Odin2": {
-        "page": "https://thewavewarden.com/odin2", "licence": "GPL-3.0", "role": "synth (recipes)",
-        "scrape": "https://thewavewarden.com/odin2",
-        "patterns": {"mac": r"Odin2[\d.]*MacInstaller\.pkg", "win": r"Odin2[\d.]*WinInstaller\.exe",
-                     "linux": r"Odin2-synth_[\d.\-]+\.deb"},
-        "fallback": {},
-    },
-    "CHOWTapeModel": {
-        "page": "https://chowdsp.com/products.html#tape", "licence": "GPL-3.0/BSD", "role": "tape saturation",
-        "github": ("jatinchowdhury18/AnalogTapeModel", "latest"),
-        "patterns": {"mac": r"ChowTapeModel-Mac-[\d.]+\.dmg$", "win": r"ChowTapeModel-Win-64bit-[\d.]+\.exe$",
-                     "linux": r"ChowTapeModel-Linux-x64-[\d.]+\.deb$"},
-        "fallback": {"mac": _GH.format("jatinchowdhury18/AnalogTapeModel", "v2.11.4", "ChowTapeModel-Mac-2.11.4.dmg"),
-                     "win": _GH.format("jatinchowdhury18/AnalogTapeModel", "v2.11.4", "ChowTapeModel-Win-64bit-2.11.4.exe"),
-                     "linux": _GH.format("jatinchowdhury18/AnalogTapeModel", "v2.11.4", "ChowTapeModel-Linux-x64-2.11.4.deb")},
-    },
+    "Surge XT": {"page": "https://surge-synthesizer.github.io/", "licence": "GPL-3.0", "role": "synth (recipes)",
+                 "bundled": True},
+    "Dexed": {"page": "https://asb2m10.github.io/dexed/", "licence": "GPL-3.0", "role": "FM synth (recipes)",
+              "bundled": True},
+    "Odin2": {"page": "https://thewavewarden.com/odin2", "licence": "GPL-3.0", "role": "synth (recipes)",
+              "bundled": True},
+    "CHOWTapeModel": {"page": "https://chowdsp.com/products.html#tape", "licence": "GPL-3.0", "role": "tape saturation",
+                      "bundled": True},
+    "Airwindows Consolidated": {"page": "https://www.airwindows.com/consolidated/", "licence": "MIT",
+                                "role": "console, density (bus and master colour)", "bundled": True},
     "OTT": {
-        "page": "https://xferrecords.com/freeware", "licence": "freeware (Xfer Records)",
-        "role": "multiband upward/downward compression",
+        "page": "https://xferrecords.com/freeware", "licence": "freeware (Xfer Records), not redistributable",
+        "role": "multiband upward/downward compression (Roccia's own multiband is used when it is missing)",
         # the vendor's own download endpoints (they redirect to Xfer's storage); no Linux build exists
         "fixed": {"mac": "https://xferrecords.com/product_downloads/24/freeware",
                   "win": "https://xferrecords.com/product_downloads/25/freeware"},
@@ -96,20 +84,13 @@ OFFICIAL: dict[str, dict] = {
         "fallback": {},
     },
     "TDR Nova": {
-        "page": "https://www.tokyodawn.net/tdr-nova/", "licence": "freeware (Tokyo Dawn Records)", "role": "dynamic EQ",
+        "page": "https://www.tokyodawn.net/tdr-nova/", "licence": "freeware (Tokyo Dawn Records), not redistributable",
+        "role": "dynamic EQ (no recipe needs it)",
         "scrape": "https://www.tokyodawn.net/tdr-nova/",
         # one archive with the macOS and Windows installers; no Linux build
         "patterns": {"mac": r"TDR Nova \(installer\)\.zip$", "win": r"TDR Nova \(installer\)\.zip$"},
         "fallback": {"mac": "https://www.tokyodawn.net/labs/Nova/2.2.3/TDR Nova (installer).zip",
                      "win": "https://www.tokyodawn.net/labs/Nova/2.2.3/TDR Nova (installer).zip"},
-    },
-    "Airwindows Consolidated": {
-        "page": "https://www.airwindows.com/consolidated/", "licence": "MIT", "role": "console, density (bus and master colour)",
-        "github": ("baconpaul/airwin2rack", "DAWPlugin"),
-        "patterns": {"mac": r"airwindows-consolidated-macOS-[^/]*\.dmg$",
-                     "win": r"AirwindowsConsolidated-[^/]*-Windows-64bit-setup\.exe$",
-                     "linux": r"AirwindowsConsolidated-[^/]*-Linux\.zip$"},
-        "fallback": {},
     },
 }
 
@@ -125,6 +106,181 @@ def canonical(name: str) -> str:
     return _ALIASES[k]
 
 
+# ------------------------------------------------------------------ the five that come with the package
+def manifest_entries(manifest_url: str | None = None) -> list[dict]:
+    """The "plugins" entries of the release manifest (network), urls made absolute."""
+    from ..sounds import pack
+    url = manifest_url or pack.manifest_url()
+    data = pack.read_manifest(url)
+    out = []
+    for e in data.get("plugins") or []:
+        if not isinstance(e, dict) or not e.get("os") or not (e.get("url") or e.get("file")):
+            continue
+        e = dict(e)
+        e["url"] = urllib.parse.urljoin(url, e.get("url") or e["file"])
+        out.append(e)
+    return out
+
+
+def entry_for_this_computer(entries: list[dict]) -> dict | None:
+    """The newest entry for this OS and processor, or None (e.g. Windows on ARM, Linux on ARM: no builds exist)."""
+    m = machine()
+    ok = [e for e in entries if e.get("os") == os_key() and (not e.get("arch") or m in e["arch"])]
+    return max(ok, key=lambda e: int(e.get("version") or 0)) if ok else None
+
+
+def installed_info() -> dict | None:
+    """plugins.json of the installed plugin part, or None."""
+    try:
+        return json.loads((paths.plugins_dir() / "plugins.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def missing() -> list[str]:
+    """What the recipes and the mix still lack on this computer (the five plugins and their content), wherever they
+    are installed (the package's own copy or one installed by hand)."""
+    miss = [n for n in BUNDLED if core_plugins.find(n) is None]
+    if not any((d / "patches_factory").is_dir() for d in paths.surge_data_dirs()):
+        miss.append("Surge XT patches")
+    if not any((d / "SynprezFM").is_dir() for d in paths.dexed_cartridge_dirs()):
+        miss.append("Dexed cartridges")
+    return miss
+
+
+def _unsupported() -> str | None:
+    if os_key() == "win" and machine() != "x86_64":
+        return f"no plugin build for Windows on {machine()}"
+    if os_key() == "linux" and machine() != "x86_64":
+        return f"no plugin build for Linux on {machine()}"
+    return None
+
+
+def readiness(check_remote: bool = False, manifest_url: str | None = None) -> dict:
+    """The "plugins" component of the complete installation (install/complete.py)."""
+    comp: dict = {"id": "plugins", "what": "the five free plugins (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows "
+                                           "Consolidated) with Surge XT's patches and Dexed's cartridges"}
+    miss = missing()
+    info = installed_info()
+    comp["ready"] = not miss
+    if info:
+        comp["installed_version"] = info.get("version")
+    if miss:
+        comp["missing"] = miss
+        comp["download_gb"] = PLUGINS_GB
+    if check_remote:
+        try:
+            entries = manifest_entries(manifest_url)
+            e = entry_for_this_computer(entries)
+            if not entries:
+                comp["note"] = "the release manifest does not list the plugin files yet: update Roccia Music or try later"
+            elif e is None:
+                comp["unsupported"] = (f"no plugin build for {platform.system()} on {machine()}: the synth recipes and "
+                                       "the plugin colours of the mix are skipped on this computer")
+            else:
+                comp["available_version"] = e.get("version")
+                if info and int(info.get("version") or 0) < int(e.get("version") or 0):
+                    comp.update(ready=False, update=True)
+                if not comp["ready"]:
+                    comp["download_gb"] = round(int(e.get("size") or 0) / 1e9, 2) or PLUGINS_GB
+        except RocciaError as ex:
+            comp["note"] = str(ex)
+    elif miss and _unsupported():
+        comp["unsupported"] = _unsupported()
+    if comp.get("unsupported"):
+        comp.pop("download_gb", None)
+    return comp
+
+
+def _extract(zip_path: Path, dest: Path) -> dict:
+    """Safely unpack the plugin zip into dest (beside it first, checked, then swapped in). Returns its plugins.json."""
+    from ..sounds.pack import CHUNK, _safe_members
+    tmp = dest.with_name("." + dest.name + ".partial")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    root = tmp.resolve()
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            for zi in _safe_members(z):
+                target = (tmp / zi.filename).resolve()
+                if root not in target.parents:
+                    raise RocciaError(f"unsafe path in the plugin file: {zi.filename!r}", hint="not extracted")
+                if zi.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(zi) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out, CHUNK)
+                mode = (zi.external_attr >> 16) & 0o777
+                if mode and os.name != "nt":
+                    os.chmod(target, mode | 0o600)
+        info = json.loads((tmp / "plugins.json").read_text(encoding="utf-8"))
+        for name, m in (info.get("plugins") or {}).items():
+            if not (tmp / "VST3" / m.get("bundle", name + ".vst3")).exists():
+                raise RocciaError(f"the plugin file has no {name}", hint="the download is damaged: run plugins_install() again")
+        core_plugins.clear_cache()
+        old = dest.with_name("." + dest.name + ".old")
+        if old.exists():
+            shutil.rmtree(old, ignore_errors=True)
+        if dest.exists():
+            os.replace(dest, old)
+        os.replace(tmp, dest)
+        shutil.rmtree(old, ignore_errors=True)   # on Windows a plugin still loaded elsewhere may keep it: harmless
+        return info
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def install_bundled(manifest_url: str | None = None, progress=None, force: bool = False) -> dict:
+    """Download the plugin file for this computer (resumable, sha256-checked) and unpack it into
+    core.paths.plugins_dir(). Safe to call again: nothing is downloaded when the installed version is current.
+    -> {"installed": [names], "version", "dir", "size_bytes"} or {"already_installed": True, ...}."""
+    from ..sounds import pack
+    entries = manifest_entries(manifest_url)
+    if not entries:
+        raise RocciaError("the release manifest does not list the plugin files yet",
+                          hint="update Roccia Music (git pull / pip install -U) or try again later")
+    e = entry_for_this_computer(entries)
+    if e is None:
+        raise NotInstalled(f"there is no plugin build for {platform.system()} on {machine()}",
+                           hint="the plugins exist for macOS (Apple Silicon and Intel), Windows x64 and Linux x64; on "
+                                "this computer the synth recipes and the plugin colours of the mix are skipped")
+    dest = paths.plugins_dir()
+    info = installed_info()
+    names = list((e.get("plugins") or {}).keys()) or list(BUNDLED)
+    if not force and info and int(info.get("version") or 0) >= int(e.get("version") or 0) and not missing():
+        return {"already_installed": True, "version": info.get("version"), "dir": str(dest), "installed": names}
+    size = int(e.get("size") or 0)
+    need = size + int(e.get("unpacked_size") or 2.5 * size)
+    dl = paths.downloads_dir()
+    free = shutil.disk_usage(dl).free
+    if free < need:
+        raise NotInstalled(f"not enough disk space for the plugins: about {need / 1e9:.1f} GB needed, "
+                           f"{free / 1e9:.1f} GB free", hint="free some space and run sounds_install() again")
+    fname = e.get("file") or Path(urllib.parse.urlparse(e["url"]).path).name
+    zp = pack._download(e["url"], dl / fname, size or None, e.get("sha256"), progress)
+    got = _extract(zp, dest)
+    zp.unlink(missing_ok=True)
+    return {"installed": list(got.get("plugins") or names), "version": got.get("version"), "dir": str(dest),
+            "size_bytes": size}
+
+
+# ------------------------------------------------------------------ status
+def status() -> dict:
+    """{plugin: {"installed", "path", "from": "package" | "installed by hand" | None, "part_of_package", "page", "role",
+    "licence"}}"""
+    out = {}
+    for k, v in OFFICIAL.items():
+        p = core_plugins.find(k)
+        out[k] = {"installed": bool(p), "path": str(p) if p else None,
+                  "from": ("package" if core_plugins.bundled(p) else "installed by hand") if p else None,
+                  "part_of_package": bool(v.get("bundled")), "page": v["page"], "role": v["role"], "licence": v["licence"]}
+    return out
+
+
+# ------------------------------------------------------------------ the two extras: the maker's own installer
 def downloads_dir() -> Path:
     """The user's Downloads folder (platformdirs), created if missing. Override: ROCCIA_MUSIC_DOWNLOADS."""
     from platformdirs import user_downloads_dir
@@ -147,42 +303,28 @@ def _links(page_url: str) -> list[str]:
     return [urllib.parse.urljoin(page_url, h.replace("&amp;", "&")) for h in re.findall(r'href="([^"]+)"', html)]
 
 
-def _github_assets(repo: str, tag: str) -> list[str]:
-    """Asset URLs of a GitHub release, read from the public release page (no API token, no API rate limit)."""
-    if tag == "latest":
-        with _get(f"https://github.com/{repo}/releases/latest") as r:
-            tag = r.geturl().rstrip("/").rsplit("/", 1)[-1]
-    return [u for u in _links(f"https://github.com/{repo}/releases/expanded_assets/{tag}") if "/releases/download/" in u]
-
-
 def resolve(name: str, os_name: str | None = None, online: bool = True) -> dict:
-    """{"name", "page", "url" (or None), "file", "checksum_url", "checksum_algo", "resolved_from"} for this OS."""
+    """For OTT and TDR Nova: {"name", "page", "url" (or None), "file", "resolved_from", ...} for this OS."""
     name = canonical(name)
     e = OFFICIAL[name]
+    if e.get("bundled"):
+        raise RocciaError(f"{name} comes with the package", hint="plugins_install() installs it, no installer needed")
     osk = os_name or os_key()
-    url, ck, how = None, None, "page only"
+    url, how = None, "page only"
     pat = (e.get("patterns") or {}).get(osk)
     if e.get("fixed"):
         url, how = e["fixed"].get(osk), "vendor download endpoint"
-    elif online and pat:
+    elif online and pat and e.get("scrape"):
         try:
-            if e.get("github"):
-                assets = _github_assets(*e["github"])
-                url = next((u for u in assets if re.search(pat, urllib.parse.unquote(u))), None)
-                if url and e.get("checksum"):
-                    ck = next((u for u in assets if re.search(e["checksum"][0], u)), None)
-                how = "official GitHub release"
-            elif e.get("scrape"):
-                url = next((u for u in _links(e["scrape"]) if re.search(pat, urllib.parse.unquote(u.split("?")[0]))), None)
-                how = "official download page"
+            url = next((u for u in _links(e["scrape"]) if re.search(pat, urllib.parse.unquote(u.split("?")[0]))), None)
+            how = "official download page"
         except Exception as ex:  # offline or the page changed: use the checked fallback
             log.warning("could not resolve %s from its official source: %s", name, ex)
     if not url and e.get("fallback", {}).get(osk):
         url, how = e["fallback"][osk], f"fallback URL (checked {CHECKED})"
     fname = (e.get("files") or {}).get(osk) or (Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name if url else None)
     return {"name": name, "page": e["page"], "licence": e["licence"], "role": e["role"], "url": url, "file": fname,
-            "checksum_url": ck, "checksum_algo": e["checksum"][1] if ck else None, "resolved_from": how,
-            "after": e.get("after")}
+            "resolved_from": how}
 
 
 def _size(url: str) -> int | None:
@@ -194,62 +336,31 @@ def _size(url: str) -> int | None:
         return None
 
 
-def status() -> dict:
-    """{plugin: {"installed": bool, "path", "page", "role", "licence"}}"""
-    found = core_plugins.available()
-    return {k: {"installed": bool(found.get(k)), "path": found.get(k), "page": v["page"], "role": v["role"],
-                "licence": v["licence"]} for k, v in OFFICIAL.items()}
-
-
-def plan(names: list[str] | None = None, online: bool = True) -> dict:
-    """What would be downloaded. No side effects apart from reading the vendors' pages (and HEAD requests for sizes)."""
-    names = [canonical(n) for n in (names or list(OFFICIAL))]
-    st = status()
+def plan(names: list[str], online: bool = True) -> dict:
+    """What would be downloaded for OTT / TDR Nova. No side effects apart from reading the makers' pages."""
     items = []
-    for n in dict.fromkeys(names):
+    for n in dict.fromkeys(canonical(x) for x in names):
         r = resolve(n, online=online)
-        r["installed"] = st[n]["installed"]
+        r["installed"] = bool(core_plugins.find(n))
         size = _size(r["url"]) if (online and r["url"] and not r["installed"]) else None
         r["size_mb"] = round(size / 1e6, 1) if size else None
         r["action"] = ("already installed: nothing to do" if r["installed"] else
-                       f"download {r['file']} into {downloads_dir()} and open it (you click through the installer)" if r["url"] else
-                       f"no direct download for this OS: open {r['page']} and follow the vendor's instructions")
+                       f"download {r['file']} into {downloads_dir()} and open it (the user clicks through the installer)"
+                       if r["url"] else f"no build for this OS: {r['page']}")
         items.append(r)
     return {"confirmed": False, "os": os_key(), "downloads_dir": str(downloads_dir()), "plan": items,
-            "message": "Show this plan to the user (names, sizes, official sources). Only after a clear yes in chat, "
-                       "call plugins_install again with user_confirmed=true. Installers are opened, never run silently. "
-                       "Tell the user these plugins are an important part of the setup: " + WHY + "."}
+            "message": "These are not part of the package and nothing needs them (OTT is replaced by Roccia's own "
+                       "multiband). Only if the user wants them: show this plan and, after a clear yes, call "
+                       "plugins_install again with user_confirmed=true. The installer is opened, never run silently."}
 
 
-def _download(url: str, dest: Path) -> Path:
+def _download_file(url: str, dest: Path) -> Path:
     tmp = dest.with_name(dest.name + ".part")
     with _get(url) as r, open(tmp, "wb") as f:
         while chunk := r.read(1 << 20):
             f.write(chunk)
     tmp.replace(dest)
     return dest
-
-
-def _verify(path: Path, checksum_url: str | None, algo: str | None) -> str:
-    if not checksum_url or not algo:
-        return "no checksum published by the vendor"
-    try:
-        with _get(checksum_url) as r:
-            text = r.read(200_000).decode("utf-8", "replace")
-    except Exception as e:
-        return f"checksum file not reachable ({e})"
-    want = next((ln.split()[0].lower() for ln in text.splitlines() if path.name in ln and ln.split()), None)
-    if not want:
-        return "file not listed in the vendor's checksum file"
-    h = hashlib.new(algo)
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    if h.hexdigest().lower() != want:
-        path.unlink(missing_ok=True)
-        raise RocciaError(f"{path.name}: {algo} does not match the vendor's published checksum (file deleted)",
-                          hint="try again later or download it from the official page by hand")
-    return f"{algo} verified"
 
 
 def open_file(path: Path) -> None:
@@ -262,31 +373,44 @@ def open_file(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def install(names: list[str], user_confirmed: bool = False, open_installer: bool = True) -> dict:
-    """user_confirmed must be True (the AI asked the user in chat and got a yes). Otherwise returns the plan
-    (what, from where, size) for the AI to show the user."""
+def _install_extras(names: list[str], user_confirmed: bool, open_installer: bool = True) -> dict:
     if not user_confirmed:
         return plan(names)
     results = []
-    for n in dict.fromkeys(canonical(x) for x in (names or [])):
+    for n in dict.fromkeys(canonical(x) for x in names):
         if core_plugins.find(n):
             results.append({"name": n, "status": "already installed"})
             continue
         r = resolve(n)
         if not r["url"]:
             results.append({"name": n, "status": "manual", "page": r["page"],
-                            "message": "no direct download for this OS: give the user the official page"})
+                            "message": "no build for this OS: give the user the maker's page"})
             continue
         dest = downloads_dir() / r["file"]
         try:
-            _download(r["url"], dest)
-            check = _verify(dest, r["checksum_url"], r["checksum_algo"])
+            _download_file(r["url"], dest)
+            h = hashlib.sha256(dest.read_bytes()).hexdigest()
             if open_installer:
                 open_file(dest)
             results.append({"name": n, "status": "downloaded and opened" if open_installer else "downloaded",
-                            "file": str(dest), "checksum": check, "page": r["page"], "after": r.get("after")})
+                            "file": str(dest), "sha256": h, "page": r["page"]})
         except Exception as e:
             results.append({"name": n, "status": "failed", "error": str(e), "page": r["page"]})
     return {"confirmed": True, "results": results,
-            "next": "Ask the user to finish each vendor installer (VST3 format, default folders), then call doctor to "
-                    "confirm the plugins are found. On macOS a .dmg opens a window: run or drag the installer inside."}
+            "next": "Ask the user to finish the maker's installer (VST3 format, default folders), then call doctor."}
+
+
+def install(names: list[str] | None = None, user_confirmed: bool = False, manifest_url: str | None = None,
+            progress=None) -> dict:
+    """No names (or any of the five): install or repair the plugins that come with the package, for this computer, with
+    no installer and no clicks (sounds_install() already does it as part of the whole installation).
+    names among OTT / TDR Nova: the maker's installer, only after the user's yes (user_confirmed=True)."""
+    wanted = [canonical(n) for n in (names or []) if str(n).strip().lower() not in ("all", "")]
+    extras = [n for n in wanted if n in EXTRAS]
+    out: dict = {}
+    if not wanted or any(n in BUNDLED for n in wanted):
+        out["package_plugins"] = install_bundled(manifest_url, progress, force=False)
+        out["missing"] = missing()
+    if extras:
+        out["extras"] = _install_extras(extras, user_confirmed)
+    return out

@@ -1,13 +1,15 @@
 """Plugin hosting through pedalboard: load, set state/params, play MIDI, render. Cross-platform via core.plugins.
 
 Engines:
-  "surge": patch = path RELATIVE to the installed Surge XT data dir (core.paths.surge_data_dirs()), e.g.
-           "patches_factory/Basses/Sub 1.fxp". Patches are never copied into our repo (they ship with Surge).
+  "surge": patch = path RELATIVE to the Surge XT data dir (core.paths.surge_data_dirs(): the copy that comes with the
+           package first), e.g. "patches_factory/Basses/Sub 1.fxp". Patches are Surge's own content, never copied
+           into our repo (they come with the plugin part of the package, as Surge ships them).
            Load: parse the .fxp (CcnK/FPCh chunk) and set it as plugin state (see original _imposta/strumento()).
   "dexed": a cartridge that ships WITH the official Dexed install + program number, or "voice": a 155-byte single
            voice (hex, DX7 VCED order) that WE authored (CC0). Third-party cartridges of unclear origin are never
-           referenced. Verified: the official Dexed binary embeds "Dexed_01.syx" and "SynprezFM/SynprezFM_01..32.syx"
-           and unpacks them into its Cartridges folder on first run (open Dexed once if the folder is missing).
+           referenced. Verified: Dexed's own assets/builtin_pgm.zip holds "Dexed_01.syx" and
+           "SynprezFM/SynprezFM_01..32.syx" (the official Dexed unpacks them on its first run); the plugin part of the
+           package ships them in Dexed/Cartridges.
   "odin":  "param"/"raw" only (Odin2 is open source; init patch + our parameters).
 Params: "param" in plugin units, "raw" normalised 0..1.
 """
@@ -83,7 +85,7 @@ def find_surge_patch(rel: str) -> Path:
         if c.exists():
             return c
     raise MissingSound(f"Surge XT patch {rel!r} not found in the Surge data folders",
-                       hint="install Surge XT (plugins_install); its factory and third-party patches ship with it")
+                       hint="Surge XT and its patches come with the package: plugins_install() repairs them")
 
 
 # moved to core (re-exported under the old name for B's code and tests)
@@ -96,7 +98,7 @@ def find_cartridge(rel: str) -> Path:
         if c.exists():
             return c
     raise MissingSound(f"Dexed cartridge {rel!r} not found",
-                       hint="install Dexed (plugins_install) and open it once: it unpacks its built-in cartridges")
+                       hint="Dexed and its built-in cartridges come with the package: plugins_install() repairs them")
 
 
 def cartridge_voice_names(rel: str) -> list[str]:
@@ -266,7 +268,8 @@ def _tempo(v, bpm):
 
 def fx_chain(spec: list[dict], bpm: float | None = None):
     """[{"pb": "Chorus", "args": {...}} | {"vst": "CHOWTapeModel", "param": {...}} | {"ir": "plate-medium", "mix": 0.2, ...}]
-    -> callable(x, sr) -> x. "ir" uses fx.space.convolution_reverb. Missing VST -> skipped with a warning.
+    -> callable(x, sr) -> x. "ir" uses fx.space.convolution_reverb. Missing VST -> skipped with a warning, except OTT,
+    replaced by Roccia's own multiband (fx.multiband.ott) at the same depth.
     pb args may use note values ("delay_seconds": "1/8d") resolved at bpm. The callable has .warnings and .plugins."""
     import pedalboard as pb
     steps, warnings, used = [], [], []
@@ -287,6 +290,13 @@ def fx_chain(spec: list[dict], bpm: float | None = None):
             steps.append(lambda x, sr, _ir=e["ir"], _kw=kw: convolution_reverb(x, _ir, **_kw)[:, :x.shape[1]])
         elif "vst" in e:
             name = e["vst"]
+            if name == "OTT" and plugins.find("OTT") is None:
+                # Xfer OTT is closed source and not part of the package: Roccia's own multiband at the same depth
+                from ..fx import multiband
+                d = multiband.depth_fraction((e.get("param") or {}).get("depth", 100.0))
+                steps.append(lambda x, sr, _d=d: multiband.ott(x, "ott", depth=_d)[:, :x.shape[1]])
+                used.append("Roccia multiband (OTT)")
+                continue
             try:
                 p = _quiet_load(name, f"fx:{name}:{i}")
                 _set_params(p, e.get("param"), e.get("raw"))

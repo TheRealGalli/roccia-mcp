@@ -32,7 +32,7 @@ import numpy as np
 from ..core.audio import SR
 from . import _dsp
 
-__all__ = ["PRESETS", "BAND_NAMES", "ott", "split_bands", "band_gains_db", "describe_presets"]
+__all__ = ["PRESETS", "BAND_NAMES", "ott", "split_bands", "band_gains_db", "describe_presets", "depth_fraction"]
 
 BAND_NAMES = ("low", "mid", "high")
 
@@ -219,6 +219,13 @@ def band_gains_db(band: np.ndarray, params: dict, upward: float = 1.0, downward:
 
 
 # ------------------------------------------------------------------ public
+
+def depth_fraction(v) -> float:
+    """An OTT depth as a fraction 0..1. Values above 1 are read as percent (the Xfer OTT plug-in's own unit), so 0.3
+    and 30 mean the same depth wherever a depth is written (bus key "ott", recipe {"vst": "OTT", "param": {"depth"}})."""
+    d = float(v)
+    return max(0.0, min(1.0, d / 100.0 if d > 1.0 else d))
+
 
 def ott(x, preset: str = "ott", *, depth: float | None = None, upward: float | None = None,
         downward: float | None = None, time: float | None = None, in_gain_db: float | None = None,

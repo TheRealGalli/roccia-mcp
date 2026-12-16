@@ -1,6 +1,7 @@
 """Bus processing chain (order matters, keep the original): hp -> lp -> reverb (parallel send) -> eq bells ->
-saturate -> density (Airwindows) -> OTT -> wide -> mono_below. Missing plugins are skipped with a warning
-(returned, not printed). Reverb with "ir" uses fx.space.convolution_reverb (package B contract)."""
+saturate -> density (Airwindows) -> OTT -> wide -> mono_below. Airwindows comes with the package; a missing plugin is
+skipped with a warning (returned, not printed). "ott" uses Xfer OTT when the user has it, otherwise Roccia's own
+multiband (fx/multiband.py, preset "ott") at the same depth. Reverb with "ir" uses fx.space.convolution_reverb."""
 from __future__ import annotations
 
 import numpy as np
@@ -21,6 +22,31 @@ def _airwindows(effect: str, key: str):
     p = plugins.load("Airwindows Consolidated", key)
     airwindows(p, effect)
     return p
+
+
+def ott_depth(v) -> float:
+    """OTT depth as a fraction 0..1 (values above 1 are percent): fx.multiband.depth_fraction."""
+    from ..fx.multiband import depth_fraction
+    return depth_fraction(v)
+
+
+def ott(x: np.ndarray, depth, key: str = "ott") -> tuple[np.ndarray, list[str]]:
+    """Multiband upward/downward compression at `depth` (0..1, or percent): Xfer OTT when it is installed (the plug-in's
+    depth is in percent), otherwise Roccia's own multiband (fx.multiband.ott, preset "ott"), which needs no plug-in."""
+    from ..core import plugins
+    from ..core.errors import NotInstalled
+    d = ott_depth(depth)
+    try:
+        p = plugins.load("OTT", key)
+    except NotInstalled:
+        from ..fx import multiband
+        return multiband.ott(x, "ott", depth=d), []
+    try:
+        p.depth = d * 100.0
+        with quiet_stdout():   # plugin process: never on the MCP channel
+            return _pb(p, x), []
+    except Exception as e:  # a plugin that refuses: skip, never crash a render
+        return x, [f"OTT skipped ({e})"]
 
 
 def reverb_send(x: np.ndarray, rv: dict) -> tuple[np.ndarray, list[str]]:
@@ -67,14 +93,8 @@ def process_bus(name: str, x: np.ndarray, cfg: dict) -> tuple[np.ndarray, list[s
         except Exception as e:  # missing plugin or a plugin that refuses the state: skip, never crash a render
             warns.append(f"bus {name}: density skipped ({e})")
     if c.get("ott"):
-        try:
-            from ..core import plugins
-            p = plugins.load("OTT", f"ott-{name}")
-            p.depth = float(c["ott"])
-            with quiet_stdout():
-                x = _pb(p, x)
-        except Exception as e:
-            warns.append(f"bus {name}: OTT skipped ({e})")
+        x, w = ott(x, c["ott"], f"ott-{name}")
+        warns += [f"bus {name}: {m}" for m in w]
     if c.get("wide"):
         w = c["wide"]
         x = dsp.widen(x, w.get("db", 3), w.get("above", 1500))

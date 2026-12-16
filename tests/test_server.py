@@ -157,26 +157,31 @@ def test_register_rejects_unknown_client():
 
 
 # ------------------------------------------------------------------ plugins
-def test_plugins_plan_offline_has_official_sources():
+def test_extras_plan_offline_has_official_sources():
+    """OTT and TDR Nova are not part of the package: only their makers' pages and installers, never ours."""
+    from roccia_music.core.errors import RocciaError
     from roccia_music.install import plugins
-    p = plugins.plan(online=False)
-    assert p["confirmed"] is False and len(p["plan"]) == len(plugins.OFFICIAL)
+    p = plugins.plan(["OTT", "TDR Nova"], online=False)
+    assert p["confirmed"] is False and [i["name"] for i in p["plan"]] == ["OTT", "TDR Nova"]
     for item in p["plan"]:
         assert item["page"].startswith("https://")
         assert item["url"] is None or item["url"].startswith("https://")
-    for osk in ("mac", "win", "linux"):
-        r = plugins.resolve("Dexed", osk, online=False)
-        assert r["url"] and "github.com/asb2m10/dexed" in r["url"]
+    assert "not part of the package" in p["message"]
+    with pytest.raises(RocciaError):          # the five come with the package: there is no installer to resolve
+        plugins.resolve("Dexed", "mac", online=False)
 
 
-def test_plugins_install_needs_confirmation(monkeypatch):
+def test_extras_need_confirmation_and_the_five_need_none(monkeypatch):
     from roccia_music.core.errors import RocciaError
     from roccia_music.install import plugins
-    monkeypatch.setattr(plugins, "_download", lambda *a, **k: pytest.fail("downloaded without confirmation"))
+    monkeypatch.setattr(plugins, "_download_file", lambda *a, **k: pytest.fail("downloaded without confirmation"))
     monkeypatch.setattr(plugins, "_size", lambda url: None)
     monkeypatch.setattr(plugins, "_links", lambda url: [])
-    monkeypatch.setattr(plugins, "_github_assets", lambda *a: [])
-    assert plugins.install(["surge", "ott"], user_confirmed=False)["confirmed"] is False
+    calls = []
+    monkeypatch.setattr(plugins, "install_bundled", lambda *a, **k: calls.append("bundled") or {"installed": []})
+    r = plugins.install(["surge", "ott"], user_confirmed=False)
+    assert calls == ["bundled"] and r["extras"]["confirmed"] is False
+    assert "extras" not in plugins.install()
     with pytest.raises(RocciaError):
         plugins.canonical("some other plugin")
 

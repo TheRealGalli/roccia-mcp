@@ -8,20 +8,22 @@ from . import doctor as _doctor
 def register(server) -> None:
     @server.tool()
     def doctor() -> dict:
-        """Check the environment: Python, ffmpeg, libraries, whether the installation is complete, free plugins, sound packs and
-        starter set, skill, heavy-job lock holder, RAM, disk. Returns next_steps. Call it once at the start of a session."""
+        """Check the environment: Python, ffmpeg, libraries, whether the installation is complete (free plugins, sound
+        library, ear and separation models), starter set, skill, heavy-job lock holder, RAM, disk. Returns next_steps.
+        Call it once at the start of a session."""
         return tool_result(_doctor.doctor)
 
     @server.tool()
-    def plugins_install(names: list[str], user_confirmed: bool = False) -> dict:
-        """Install the free synth and effect plugins (Surge XT, Dexed, Odin2, CHOWTapeModel, OTT, TDR Nova, Airwindows
-        Consolidated) from their official sites. They are the last step of the setup and they matter: without Surge
-        XT, Dexed and Odin2 the synth recipes cannot play, and without Airwindows, CHOW Tape, OTT and TDR Nova the
-        console, tape and multiband colour of buses and master is skipped (a plainer mix). Propose ALL of them during
-        the setup and tell the user why. They are programs by other authors that come as installers, so the user
-        finishes each one with a few clicks: call with user_confirmed=false to get the plan (official source, file,
-        size), show it, and after a clear yes call again with user_confirmed=true: the installers are downloaded to
-        the Downloads folder and OPENED (never silent, no accounts). Then doctor() confirms they are found."""
+    def plugins_install(names: list[str] | None = None, user_confirmed: bool = False) -> dict:
+        """Install, repair or update the five free plugins that are part of the package: Surge XT, Dexed and Odin2
+        (they play the synth recipes), CHOW Tape Model and Airwindows Consolidated (tape, console and density on buses
+        and master), with Surge XT's patches and Dexed's cartridges. One download made for this computer (macOS,
+        Windows x64 or Linux x64; about 0.35 GB), unpacked into Roccia Music's own folder: no installer, no clicks, no
+        admin password. sounds_install() already does this as part of the whole installation; call this with no names
+        only to repair or update the plugins alone. Xfer OTT and TDR Nova are closed-source freeware we may not
+        redistribute and nothing needs them (without OTT the mix uses Roccia's own multiband): only if the user asks
+        for them, names=["OTT"] returns the maker's installer plan and, after a clear yes, user_confirmed=true
+        downloads it and opens it for the user to click through."""
         return tool_result(plugins.install, names, user_confirmed=user_confirmed)
 
     @server.tool()

@@ -81,7 +81,8 @@ def _optional(r: dict) -> list[str]:
     names = [e["vst"] for e in r.get("fx", []) if "vst" in e]
     for L in r.get("layers", []):
         names += [e["vst"] for e in L.get("fx", []) if "vst" in e]
-    return sorted({n for n in names if plugins.find(n) is None})
+    # OTT is never missing: without Xfer OTT the chain uses Roccia's own multiband (synth/host.py fx_chain)
+    return sorted({n for n in names if n != "OTT" and plugins.find(n) is None})
 
 
 def list_recipes(role: str | None = None, genre: str | None = None) -> list[dict]:

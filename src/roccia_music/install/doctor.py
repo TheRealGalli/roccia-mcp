@@ -1,5 +1,6 @@
 """Environment report the AI reads before working: Python, OS, ffmpeg, libraries, whether the installation is complete
-(sound library, ear model, separation model), plugins, skill, heavy-job lock holder, RAM, disk, and concrete next steps."""
+(the five free plugins, sound library, ear model, separation model), skill, heavy-job lock holder, RAM, disk, and
+concrete next steps."""
 from __future__ import annotations
 
 import importlib.util as u
@@ -114,6 +115,7 @@ def doctor() -> dict:
         "deps": {m: bool(u.find_spec(m)) for m in CORE_DEPS},
         "installation": _installation(),
         "plugins": found,
+        "plugins_dir": str(paths.plugins_dir()),
         "surge_data": next((str(d) for d in paths.surge_data_dirs() if d.exists()), None),
         "dexed_cartridges": next((str(d) for d in paths.dexed_cartridge_dirs() if d.exists()), None),
         "sounds": _packs(),
@@ -131,22 +133,24 @@ def doctor() -> dict:
     inst = out["installation"]
     todo = [m for m in inst.get("missing", []) if m != "libraries"]
     if todo:
-        names = {"sounds": "the sound library", "ear_model": "the ear model", "separation_model": "the stem-separation model"}
+        names = {"plugins": "the five free plugins", "sounds": "the sound library", "ear_model": "the ear model",
+                 "separation_model": "the stem-separation model"}
         gb = inst.get("download_gb")
         ns.append("the installation is not complete (missing: " + ", ".join(names.get(m, m) for m in todo) + "): tell the "
                   f"user the download size (about {gb} GB; sounds_status(check_updates=true) gives the exact figure), ask "
-                  "once, then sounds_install() downloads everything. It is one package: nothing in it is optional")
+                  "once, then sounds_install() downloads everything for this computer, with no installer to click "
+                  "through. It is one package: nothing in it is optional")
     if not out["ffmpeg"]:
         ns.append("ffmpeg is missing (MP3/M4A delivery) although it is part of the package: run `pip install -e .` again in "
                   f"the repo venv, or install the system one with `{_ffmpeg_hint()}`")
-    missing = [k for k, v in found.items() if not v]
-    if missing:
+    plug = next((c for c in inst.get("components", []) if c.get("id") == "plugins"), {})
+    if plug.get("unsupported"):
+        ns.append(plug["unsupported"] + ": tell the user the synth recipes and the plugin colours of the mix are skipped "
+                  "on this computer (everything else works)")
+    elif plug.get("missing") and "plugins" in todo:
         from .plugins import WHY
-        ns.append(f"IMPORTANT, last step of the setup: the free plugins are not installed yet ({', '.join(missing)}). {WHY}. "
-                  "Propose all of them now: plugins_install shows the plan; after the user's yes it opens the official "
-                  "installers and the user clicks through them")
-    if found.get("Dexed") and not out["dexed_cartridges"]:
-        ns.append("Dexed is installed but its cartridges are not unpacked yet: ask the user to open Dexed once")
+        ns.append(f"the free plugins are part of the package and are not here yet ({', '.join(plug['missing'])}): {WHY}. "
+                  "sounds_install() brings them with everything else (plugins_install() alone repairs just them)")
     ram = out["ram"].get("total_gb")
     if ram and ram <= 8.5:
         ns.append(f"{ram} GB RAM: run one heavy job (render, CLAP, Demucs) at a time; subagents share the heavy lock")

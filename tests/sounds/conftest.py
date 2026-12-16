@@ -10,11 +10,12 @@ SR = 48000
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """Isolated ROCCIA_MUSIC_HOME / packs dir / starter dir for one test."""
+    """Isolated ROCCIA_MUSIC_HOME / packs dir / plugins dir / starter dir for one test."""
     from roccia_music.core import paths
     h = tmp_path / "home"
     monkeypatch.setenv("ROCCIA_MUSIC_HOME", str(h))
     monkeypatch.setenv("ROCCIA_MUSIC_PACKS", str(h / "packs"))
+    monkeypatch.setenv("ROCCIA_MUSIC_PLUGINS", str(h / "plugins"))
     monkeypatch.setenv("ROCCIA_MUSIC_NO_LOCK", "1")
     starter = tmp_path / "starter"
     starter.mkdir()
