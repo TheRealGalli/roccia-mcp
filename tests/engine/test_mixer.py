@@ -81,3 +81,49 @@ def test_choke_max_s_align_end_and_stem_cut(snd):
     music = b["music"][0]
     assert np.max(np.abs(music[int(6.0 * SR) + 5:])) < 1e-9       # last loop cut at bar 3
     assert np.max(np.abs(music[int(5.5 * SR):int(6.0 * SR) - 400])) > 0.4
+
+
+def _dc_track(auto, bars=4):
+    return {"bpm": 120, "bars": bars, "sounds": {},
+            "tracks": [{"id": "dc", "bus": "music", "stem": "dc.wav", "automation": auto,
+                        "parts": [{"from": 0, "to": bars, "length_bars": 2}]}]}
+
+
+def test_volume_and_pan_automation(snd):
+    # volume: -60 dB at bar 0 to 0 dB at bar 2 (straight line in dB), then held
+    a = A.load(_dc_track([{"type": "volume", "points": [[0, -60], [2, 0]]}]), snd["dir"])
+    assert A.validate(a, snd["dir"])["errors"] == []
+    bus = Mixer(a).run()["music"][0]
+    assert bus[10] == pytest.approx(0.5 * 10 ** (-60 / 20), rel=1e-3)
+    assert bus[int(2.0 * SR)] == pytest.approx(0.5 * 10 ** (-30 / 20), rel=1e-2)       # bar 1 = halfway
+    assert bus[int(5.0 * SR)] == pytest.approx(0.5, rel=1e-6)
+    # pan: hard left at bar 0, centre at bar 2, hard right at bar 4 (balance law)
+    a = A.load(_dc_track([{"type": "pan", "points": [[0, -1], [2, 0], [4, 1]]}]), snd["dir"])
+    b = Mixer(a).run()["music"]
+    assert b[0, 10] == pytest.approx(0.5) and b[1, 10] == pytest.approx(0.0, abs=1e-4)
+    assert b[0, int(4.0 * SR)] == pytest.approx(0.5) and b[1, int(4.0 * SR)] == pytest.approx(0.5)
+    assert b[0, int(7.99 * SR)] == pytest.approx(0.0, abs=1e-2) and b[1, int(7.99 * SR)] == pytest.approx(0.5)
+
+
+def test_reverb_send_opens_and_the_tail_rings_on(snd):
+    a = A.load({"bpm": 120, "bars": 4, "sounds": {"kick": {"file": "kick.wav"}},
+                "tracks": [{"id": "kick", "bus": "drums", "sound": "kick", "parts": [{"hits": [[0, 0, 1.0], [2, 0, 1.0]]}],
+                            "automation": [{"type": "reverb", "points": [[0, 0], [1.9, 0], [2, 1], [2.2, 0]],
+                                            "reverb": {"room": 0.9, "hp": 100}}]}]}, snd["dir"])
+    assert A.validate(a, snd["dir"])["errors"] == []
+    dry = A.load({**a, "tracks": [{**a["tracks"][0], "automation": []}]}, snd["dir"])
+    wet_bus, dry_bus = Mixer(a).run()["drums"], Mixer(dry).run()["drums"]
+    def rms(x, s0, s1):
+        return float(np.sqrt(np.mean(x[:, int(s0 * SR):int(s1 * SR)] ** 2)))
+    assert rms(wet_bus, 1.5, 1.9) == pytest.approx(rms(dry_bus, 1.5, 1.9), abs=1e-9)    # first hit: send closed
+    assert rms(wet_bus, 5.5, 6.5) > 10 * rms(dry_bus, 5.5, 6.5) + 1e-6                   # second hit: it rings on
+
+
+def test_automation_values_are_checked(snd):
+    v = A.validate(A.load(_dc_track([{"type": "pan", "points": [[0, -2]]}, {"type": "volume", "points": []},
+                                     {"type": "width", "points": [[0, 1]]},
+                                     {"type": "lp", "points": [[0, 500]], "reverb": {"room": 1}}]), snd["dir"]),
+                   snd["dir"])
+    errs = " | ".join(v["errors"])
+    assert "pan values must be -1..1" in errs and "needs points [[bar, dB]" in errs
+    assert "type must be one of" in errs and "'reverb' settings only go with type 'reverb'" in errs

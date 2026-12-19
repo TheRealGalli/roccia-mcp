@@ -23,7 +23,9 @@ Full reference with examples: docs/arrangement-format.md.
         "vel": 1.0, "note": 31, "gain_db": 0},
        {"hits": [[bar, step16, vel, note_or_null, dur_steps_or_null], ...]}
      ],
-     "automation": [{"type": "lp", "points": [[bar_float, hz], ...], "q": 0.8}]   # optional filter automation
+     "automation": [{"type": "lp", "points": [[bar_float, hz], ...], "q": 0.8},   # optional: filter "lp"/"hp" (Hz),
+                    {"type": "volume", "points": [[bar, dB]]}, {"type": "pan", "points": [[bar, -1..1]]},
+                    {"type": "reverb", "points": [[bar, send 0..1]], "reverb": {"room": 0.85, "hp": 250 | "ir": ...}}]
     },
     {"id": "hook", "bus": "music", "stem": "parts/hook_8b.wav",  # rendered part looped from "from"
      "gain_db": -2, "parts": [{"from": 32, "to": 48, "length_bars": 8, "gain_db": 0}]}
@@ -84,7 +86,9 @@ SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
 TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
               "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
 PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars"}
-AUTOMATION_KEYS = {"type", "points", "q"}
+AUTOMATION_KEYS = {"type", "points", "q", "reverb"}
+AUTOMATION_TYPES = {"lp": (20, 22000, "hz"), "hp": (20, 22000, "hz"), "volume": (-80, 12, "dB"), "pan": (-1, 1, "-1..1"),
+                    "reverb": (0, 1, "send 0..1")}
 BUS_KEYS = {"hp", "lp", "eq", "saturate", "wide", "mono_below", "density", "ott", "reverb"}
 WIDE_KEYS = {"db", "above"}
 REVERB_KEYS = {"room", "wet", "hp", "damping", "width", "ir", "tail_s", "predelay_ms", "lowcut", "highcut"}
@@ -447,10 +451,22 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
         for k, au in enumerate(t.get("automation") or []):
             _unknown(au, AUTOMATION_KEYS, f"{where}.automation[{k}]", E)
             if isinstance(au, dict):
-                if au.get("type") not in ("lp", "hp"):
-                    E.append(f"{where}.automation[{k}]: type must be 'lp' or 'hp'")
-                if not au.get("points"):
-                    E.append(f"{where}.automation[{k}]: needs points [[bar, hz], ...]")
+                typ = au.get("type")
+                if typ not in AUTOMATION_TYPES:
+                    E.append(f"{where}.automation[{k}]: type must be one of {sorted(AUTOMATION_TYPES)}")
+                elif not au.get("points"):
+                    E.append(f"{where}.automation[{k}]: needs points [[bar, {AUTOMATION_TYPES[typ][2]}], ...]")
+                else:
+                    lo, hi, unit = AUTOMATION_TYPES[typ]
+                    try:
+                        vals = [float(v) for _b, v in au["points"]]
+                        bad = [v for v in vals if not lo <= v <= hi]
+                        if bad:
+                            E.append(f"{where}.automation[{k}]: {typ} values must be {lo}..{hi} ({unit}), got {bad[:3]}")
+                    except (TypeError, ValueError):
+                        E.append(f"{where}.automation[{k}]: points must be [[bar, value], ...]")
+                if au.get("reverb") is not None and typ != "reverb":
+                    E.append(f"{where}.automation[{k}]: 'reverb' settings only go with type 'reverb'")
         if not t.get("parts"):
             W.append(f"{where}: no parts (the track is silent)")
         for j, p in enumerate(t.get("parts") or []):

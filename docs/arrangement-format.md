@@ -61,7 +61,7 @@ Every track has an `id` (unique), a `bus` and exactly one of `sound` or `stem`.
 | `choke` | false | a new hit cuts the previous one (4 ms fade): monophonic 808s, bass |
 | `max_s` | – | maximum length of each hit in seconds |
 | `align_end` | false | the sample ENDS at the hit time (risers, reverse cymbals, "into the drop" sounds) |
-| `automation` | – | `[{"type": "lp"|"hp", "points": [[bar, hz], ...], "q": 0.8}]`: the track is rendered alone, filtered with an automated state-variable filter (log-interpolated cutoff), then added to its bus |
+| `automation` | – | a list of moves, applied in this order to the track rendered alone, then added to its bus: `{"type": "lp"|"hp", "points": [[bar, hz], ...], "q": 0.8}` filter (log-interpolated cutoff); `{"type": "volume", "points": [[bar, dB], ...]}` fades and swells (-80..+12 dB, straight lines in dB); `{"type": "pan", "points": [[bar, -1..1], ...]}` the sound moves left/right (balance law); `{"type": "reverb", "points": [[bar, send 0..1], ...], "reverb": {"room", "hp", "damping", "width"} or {"ir", "tail_s", ...}}` a reverb send whose level moves (a throw on the last word of a phrase): the tail keeps ringing after the send closes. Before the first point and after the last the value is held |
 | `main` | false | marks the main sound (validation warns if it plays in more than 70 % of the bars) |
 | `mute` | false | skip the track |
 

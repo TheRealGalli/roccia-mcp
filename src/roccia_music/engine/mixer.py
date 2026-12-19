@@ -6,7 +6,8 @@ Behaviour to preserve from the original (tested by acceptance tests):
   * choke: a hit ends where the next hit of the same track starts (4 ms fade); max_s caps length;
   * align_end: the sound is placed so it ENDS at the hit time;
   * stems loop every length_bars from "from", last loop cut at "to" (4 ms fade);
-  * automation: track rendered to a temporary bus, filtered with core.dsp.svf_automated, summed into its bus;
+  * automation: track rendered to a temporary bus, then in order: filtered with core.dsp.svf_automated ("lp"/"hp"),
+    volume in dB, pan (balance law) and a reverb send whose level moves ("reverb"), summed into its bus;
   * sidechain: gain curve 1 -> 10^(db/20) with exponential release, 2 ms pre-attack, applied to destination buses;
   * tape stops via core.dsp.varispeed_stop (rate 1 -> 0 over `steps`, 30 ms fade to zero at the end); then silence
     for the optional `silence_steps` (the rest of the stop window, filled by fx/sd buses).
@@ -72,11 +73,34 @@ class Mixer:
             if x is None:
                 return
             for au in track["automation"]:
-                pts = [(b * self.bar, hz) for b, hz in au["points"]]
-                x = dsp.svf_automated(x, au["type"], pts, au.get("q", 0.8))
+                x = self._automate(x, au)
             self.buffer(track["bus"])[:] += x
             return
         self._add(track, track["bus"])
+
+    def _curve(self, points: list) -> np.ndarray:
+        """[[bar, value], ...] -> one value per sample (straight lines, held before the first and after the last)."""
+        pts = sorted((float(b) * self.bar, float(v)) for b, v in points)
+        t = np.arange(self.n) / SR
+        return np.interp(t, [p[0] for p in pts], [p[1] for p in pts])
+
+    def _automate(self, x: np.ndarray, au: dict) -> np.ndarray:
+        typ = au["type"]
+        if typ in ("lp", "hp"):
+            return dsp.svf_automated(x, typ, [(b * self.bar, hz) for b, hz in au["points"]], au.get("q", 0.8))
+        c = self._curve(au["points"])
+        if typ == "volume":
+            return x * 10 ** (c / 20)
+        if typ == "pan":
+            c = np.clip(c, -1, 1)
+            return x * np.vstack([np.minimum(1, 1 - c), np.minimum(1, 1 + c)])
+        if typ == "reverb":                       # send level 0..1 moves; the tail keeps ringing after it closes
+            from .buses import reverb_send
+            s = x * np.clip(c, 0, 1)
+            rv = {"room": 0.85, "hp": 250, **(au.get("reverb") or {}), "wet": 1.0}
+            y, _w = reverb_send(s, rv)
+            return x + (y - s)
+        raise ValueError(f"unknown automation type {typ!r}")
 
     def _add(self, T: dict, bus: str) -> None:
         g0 = 10 ** (T.get("gain_db", 0) / 20)
