@@ -6,17 +6,27 @@ from . import api
 
 def register(server) -> None:
     @server.tool()
-    def synth_recipes(role: str | None = None, genre: str | None = None) -> dict:
+    def synth_recipes(role: str | None = None, genre: str | None = None, presets: str | None = None,
+                      limit: int = 40) -> dict:
         """List synth recipes (Surge XT / Dexed / Odin2 layered patches with fx): id, role, genres, description,
         available (all synths and their factory content installed), missing, optional_fx_missing (skipped with a warning).
-        Also "voices": the built-in numpy voices for synth_voice (no plugins needed) with their presets."""
+        Also "voices": the built-in numpy voices for synth_voice (no plugins needed) with their presets.
+        presets: search instead the synths' own presets, about 3,000 Surge XT patches (factory and third-party sound
+        designers) and 1,056 Dexed DX7 voices: words that must all appear in engine, author, category or name, e.g.
+        "bass", "warm pad", "luna bells", "dexed piano", "surge brass" ("" = everything, with counts per role).
+        role filters them too (bass, pad, lead, pluck, keys, bell, brass, strings, winds, guitar, arp, perc, fx,
+        chords, poly, other). Each preset has an id that synth_render plays directly as recipe (e.g.
+        "surge:Basses/Sub 1", "dexed:SynprezFM_03/12") and a `layer` to put it in a saved recipe with fx."""
+        if presets is not None:
+            return tool_result(api.presets.find, presets, role=role, limit=limit)
         return tool_result(lambda: {"recipes": api.list_recipes(role, genre), "voices": api.list_voices()})
 
     @server.tool()
     def synth_render(recipe: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,
                      time_unit: str = "seconds", tail_s: float = 2.0, normalize: bool = True,
                      loop_bars: float | None = None, midi: str | dict | None = None) -> dict:
-        """Render notes with a synth recipe to a WAV part (+ .roccia.json manifest with notes, plugins, sources).
+        """Render notes with a synth recipe or a synth preset to a WAV part (+ .roccia.json manifest with notes, plugins,
+        sources). recipe: a recipe id (synth_recipes) or a preset id (synth_recipes presets=...), e.g. "surge:Leads/Supersaw".
         notes: [[start, midi, duration, velocity 0..1]] in seconds, or in beats with time_unit="beats" and bpm.
         Output about -16 LUFS, peak <= -1 dBFS (normalize=true). loop_bars + bpm: exact-length seamless loop with tails
         wrapped to the start. bpm also resolves note-value delay times ("1/8d") in recipe fx.

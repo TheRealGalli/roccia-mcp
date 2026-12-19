@@ -101,6 +101,10 @@ def list_recipes(role: str | None = None, genre: str | None = None) -> list[dict
 
 
 def get(recipe_id: str) -> dict:
+    """A recipe by id, or a synth preset id ("surge:Basses/Sub 1", "dexed:SynprezFM_03/12") as a one-layer recipe."""
+    from . import presets
+    if presets.is_preset_id(recipe_id):
+        return presets.recipe_for(recipe_id)
     a = _all()
     if recipe_id not in a:
         raise MissingSound(f"unknown recipe {recipe_id!r}", hint="call synth_recipes to list them")

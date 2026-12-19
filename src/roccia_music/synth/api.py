@@ -7,7 +7,7 @@ from ..core.errors import RocciaError
 from ..fx import _io
 from ..instruments.sampler import fold_loop
 from ..lock import heavy_job
-from . import recipes
+from . import presets, recipes  # noqa: F401  (presets: searched through mcp_tools)
 from .recipes import list_recipes  # noqa: F401
 from .recipes import save as save_recipe  # noqa: F401
 
