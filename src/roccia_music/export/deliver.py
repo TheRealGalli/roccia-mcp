@@ -88,15 +88,69 @@ def _audit(arrangement: str | None, project_dir: str | None, warnings: list) -> 
     return res, text
 
 
+def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangement: str | None,
+              project_dir: str | None, warnings: list) -> list[str]:
+    """<export>/DAW: numbered stems that all start at bar 1 and have the same length (so they fall in time when dragged
+    to the start of a playlist), one MIDI file with a track per arrangement track and the tempo, the mastered mix as a
+    reference, and HOW TO OPEN.txt. FL Studio's own project format is closed, so no .flp is written."""
+    d = os.path.join(out, "DAW")
+    os.makedirs(d, exist_ok=True)
+    files: list[str] = []
+    sd = os.path.join(os.path.dirname(mix), "stems")
+    stems = sorted(f for f in os.listdir(sd) if f.endswith(".wav") and not f.endswith("-slowed.wav")) \
+        if os.path.isdir(sd) else []
+    if not stems:
+        warnings.append("DAW folder without stems: render with stems=true")
+    import soundfile as sf
+    lengths = set()
+    for i, f in enumerate(stems, 1):
+        dst = os.path.join(d, f"{i:02d} {f}")
+        files.append(shutil.copy2(os.path.join(sd, f), dst))
+        lengths.add(sf.info(dst).frames)
+    if len(lengths) > 1:
+        warnings.append("the stems do not all have the same length: align them at bar 1 by hand")
+    files.append(shutil.copy2(mix, os.path.join(d, f"00 {safe_name(title)} (mastered mix, reference).wav")))
+    key, notes = None, 0
+    if arrangement and os.path.exists(arrangement):
+        from .midi import arrangement_to_midi
+        r = arrangement_to_midi(arrangement, os.path.join(d, safe_name(title) + ".mid"), project_dir=project_dir)
+        files.append(r["midi"])
+        notes = r.get("notes", 0)
+        try:
+            with open(arrangement, encoding="utf-8") as f:
+                key = json.load(f).get("key")
+        except (OSError, ValueError):
+            key = None
+    else:
+        warnings.append("DAW folder without MIDI: no arrangement file")
+    lines = [f"{title}: {fmt_bpm(bpm)} BPM" + (f", key {key}" if key else "") + ", 4/4", "",
+             "FL Studio (or any DAW):",
+             f"1. Set the project tempo to {fmt_bpm(bpm)} BPM.",
+             "2. Drag every numbered WAV into the Playlist (or the arrangement) at the very start, bar 1.",
+             "   They all start at bar 1 and have the same length, so they fall in time with each other.",
+             f"3. Drag {safe_name(title)}.mid in as well: one track per part of the beat ({notes} notes), tempo included.",
+             "   In FL Studio pick 'Import MIDI' and give each part the instrument you like.",
+             "4. The stems are the buses before the master (drums, bass, music...): together they make the mix",
+             "   before mastering. Put a limiter on your master, or compare with the 00 mastered mix.",
+             "", FOOTER]
+    rp = os.path.join(d, "HOW TO OPEN.txt")
+    with open(rp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    files.append(rp)
+    return files
+
+
 def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: float,
                  slowed_render_dir: str | None = None, formats: tuple[str, ...] = ("mp3", "wav"),
-                 stems: bool = False, midi: bool = True, credits: bool = True, arrangement: str | None = None) -> dict:
+                 stems: bool = False, midi: bool = True, credits: bool = True, arrangement: str | None = None,
+                 daw_pack: bool = False) -> dict:
     """Copy/encode deliverables with clean names:
          "<Title> - <genre> (<bpm>).mp3" (320k), "<Title> - <genre> (slowed <bpm*factor>).mp3", optional WAV 24-bit,
          stems/<bus>.wav, <Title>.mid (export.midi), CREDITS.txt (sounds.licences.credits_for).
        Runs the licence audit first (sounds.licences.audit): sounds whose licence forbids distribution of the
        resulting music block the export with core.LicenceError; attribution-required sounds go in CREDITS.txt.
        The arrangement defaults to the one recorded in the render's report.json.
+       daw_pack: also a "DAW" folder to finish the track in FL Studio or any DAW (see daw_pack()).
        Returns {"files": [...], "credits": str, "audit": {...}, "warnings": [...]}."""
     warnings: list[str] = []
     mix, report = _render_files(render_dir, slowed=False)
@@ -139,6 +193,8 @@ def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: 
             warnings += r.get("warnings", [])
         else:
             warnings.append("MIDI not written: no arrangement file")
+    if daw_pack:
+        files += _daw_pack(mix, report, out, title, bpm, arrangement, project_dir, warnings)
     text = ""
     if credits:
         head = f"{title} - {genre} ({fmt_bpm(bpm)} BPM)\n\nSound credits:\n"

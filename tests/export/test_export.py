@@ -118,3 +118,22 @@ def test_credits_footer_written_once(tmp_path, monkeypatch):
     deliver.export_track(str(tmp_path / "r"), str(tmp_path / "exp"), "T", "trap", 140, formats=("wav",), midi=False)
     text = open(tmp_path / "exp" / "CREDITS.txt").read()
     assert text.count("Made with Roccia Music MCP") == 1 and "Piano by A. Author" in text
+
+
+def test_daw_pack_for_fl_studio(tmp_path, monkeypatch):
+    arr = tmp_path / "arr.json"
+    arr.write_text(json.dumps({**A.example(), "key": "G minor"}))
+    _fake_render(str(tmp_path / "r"), arrangement=str(arr))
+    _mock_licences(monkeypatch, {"ok": True, "blocked": [], "sources": [], "credits": []})
+    r = deliver.export_track(str(tmp_path / "r"), str(tmp_path / "exp"), "Night Drive", "hardtekk", 130,
+                             formats=("wav",), daw_pack=True)
+    d = tmp_path / "exp" / "DAW"
+    names = sorted(os.listdir(d))
+    assert names[0] == "00 Night Drive (mastered mix, reference).wav"
+    stems = [n for n in names if n[:2].isdigit() and n[:2] != "00"]
+    assert stems and all(n.endswith(".wav") for n in stems) and "Night Drive.mid" in names
+    import soundfile as sf
+    assert len({sf.info(str(d / n)).frames for n in stems}) == 1             # same length, all from bar 1
+    how = (d / "HOW TO OPEN.txt").read_text()
+    assert "130 BPM, key G minor" in how and "bar 1" in how and "Import MIDI" in how
+    assert str(d / "HOW TO OPEN.txt") in r["files"] and not r["warnings"]
