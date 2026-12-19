@@ -97,6 +97,13 @@ def test_render_every_shipped_recipe(rid, tmp_path):
     r = api.synth_render(rid, [list(n) for n in NOTES], str(tmp_path / f"{rid}.wav"), bpm=108)
     from roccia_music.core import load
     x = load(r["path"])
+    if np.abs(x).max() <= 0.01:          # tell which layer is silent on this OS
+        lay = []
+        for i, L in enumerate(recipes.get(rid)["layers"]):
+            p = host.load_layer(L, key=f"diag{i}")
+            y = host.play(p, [tuple(n) for n in NOTES], 4.0, L.get("transpose", 0))
+            lay.append((L["engine"], float(np.abs(y).max()), float(np.abs(host.fx_chain(L.get("fx"), 108)(y)).max())))
+        pytest.fail(f"{rid} is silent: per layer (engine, peak, peak after layer fx) = {lay}, warnings {r['warnings']}")
     assert np.abs(x).max() > 0.01
     assert abs(_dsp.lufs(x) - (-16.0)) <= 1.0
     assert 20 * np.log10(np.abs(x).max()) <= -1.0 + 0.05

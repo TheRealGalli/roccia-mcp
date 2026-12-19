@@ -44,9 +44,16 @@ def test_still_knob_changes_nothing_and_a_moving_knob_is_heard():
         pytest.skip(f"Dexed cartridges not installed: {e}")
     a = host.play(p, NOTES, 9.0)
     p = host.load_layer(L, key="auto")
+    a2 = host.play(p, NOTES, 9.0)
+    p = host.load_layer(L, key="auto")
     now = float(p.parameters["cutoff"].raw_value)
     b = host.play_automated(p, NOTES, 9.0, {"cutoff": (np.array([0.0]), np.array([now]))})
-    assert np.array_equal(a[:, :b.shape[1]], b[:, :a.shape[1]])           # blocks join without a trace
+    n = min(a.shape[1], a2.shape[1], b.shape[1])
+    rms = [float(np.sqrt(np.mean(v[:, :n] ** 2))) for v in (a, a2, b, a[:, :n] - a2[:, :n], a[:, :n] - b[:, :n])]
+    # a still knob sounds like no automation: as close to the plain render as two plain renders are to each other
+    # (bit-identical where the synth is deterministic, as on macOS)
+    assert rms[0] > 1e-3 and rms[2] > 1e-3, rms
+    assert rms[4] <= rms[3] * 1.5 + 1e-6, rms
     p = host.load_layer(L, key="auto")
     c = host.play_automated(p, NOTES, 9.0, {"cutoff": (np.array([0.0, 8.0]), np.array([0.05, 1.0]))})
     assert _centroid(c, 0.5) < 0.6 * _centroid(c, 7.0)                     # the filter opens over the part
