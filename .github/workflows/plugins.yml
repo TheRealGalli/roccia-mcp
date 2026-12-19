@@ -74,7 +74,7 @@ jobs:
       - name: Every package plugin and every recipe plays on this OS
         env:
           ROCCIA_MUSIC_PLUGINS: ${{ runner.temp }}/roccia/plugins
-        run: pytest tests/install/test_plugins.py tests/synth/test_synth.py -m "plugins" -v -rs -p no:cacheprovider
+        run: pytest tests/install/test_plugins.py tests/synth -m "plugins" -v -rs -p no:cacheprovider
       - name: Nothing was skipped
         env:
           ROCCIA_MUSIC_PLUGINS: ${{ runner.temp }}/roccia/plugins
