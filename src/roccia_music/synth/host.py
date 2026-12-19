@@ -245,6 +245,66 @@ def notes_to_midi(notes: list[tuple], transpose: int = 0, vel_scale: float = 1.0
     return [m.copy(time=t) for t, _, m in ev]
 
 
+# the knobs worth turning on each synth (every other parameter can still be named; see knobs())
+KNOBS = {
+    "surge": ["a_filter_1_cutoff", "a_filter_1_resonance", "a_filter_2_cutoff", "a_filter_2_resonance", "a_volume",
+              "a_amp_eg_attack", "a_amp_eg_release", "a_osc_1_unison_detune", "a_lfo_1_rate", "a_portamento",
+              "a_send_fx_1_level", "a_send_fx_2_level", "b_filter_1_cutoff", "b_filter_1_resonance", "global_volume"],
+    "dexed": ["cutoff", "resonance", "output", "master_tune_adj", "portamento_tm"],
+    "odin": ["filter1_frequency", "filter1_resonance", "filter2_frequency", "filter2_resonance", "master", "glide",
+             "lfo1_frequency", "unison_detune", "osc1_detune"],
+}
+
+
+def knob_info(p, name: str) -> dict:
+    q = p.parameters[name]
+    try:
+        scale = {str(v): q.get_text_for_raw_value(v) for v in (0, 0.25, 0.5, 0.75, 1)}
+    except Exception:          # some parameters do not describe their values
+        scale = {}
+    return {"name": name, "now": round(float(q.raw_value), 4), "scale": scale}
+
+
+def knobs(p, engine: str, words: list[str] | None = None, limit: int = 60) -> dict:
+    """The plugin's knobs: the useful ones (KNOBS) or every parameter whose name has all the words.
+    -> {"count": all parameters, "knobs": [{"name", "now" (raw 0..1), "scale": {raw: text}}]}."""
+    names = list(p.parameters)
+    if words:
+        pick = [n for n in names if all(w.lower() in n.lower() for w in words)]
+    else:
+        pick = [n for n in KNOBS.get(engine, []) if n in p.parameters]
+    return {"count": len(names), "knobs": [knob_info(p, n) for n in pick[:limit]]}
+
+
+def play_automated(plugin, notes: list[tuple], duration_s: float, curves: dict, transpose: int = 0,
+                   vel_scale: float = 1.0, block: int = 256) -> np.ndarray:
+    """play() while knobs move: curves {parameter name: (times_s, raw values 0..1)}. The audio is made in blocks of
+    `block` samples (5.8 ms at 44.1 kHz) and every knob is set, interpolated, at the start of each block."""
+    msgs = notes_to_midi(notes, transpose, vel_scale)
+    total = int(round(duration_s * SR))
+    out = np.zeros((2, total))
+    params = {k: plugin.parameters[k] for k in curves}
+    i, mi, first = 0, 0, True
+    while i < total:
+        nb = min(block, total - i)
+        t0, t1 = i / SR, (i + nb) / SR
+        for k, (ts, vs) in curves.items():
+            params[k].raw_value = float(np.clip(np.interp(t0, ts, vs), 0.0, 1.0))
+        ev = []
+        while mi < len(msgs) and msgs[mi].time < t1 - 0.5 / SR:
+            ev.append(msgs[mi].copy(time=max(0.0, msgs[mi].time - t0)))
+            mi += 1
+        y = np.asarray(plugin(ev, duration=(nb + 0.25) / SR, sample_rate=SR, num_channels=2, buffer_size=nb,
+                              reset=first), dtype=np.float64)
+        first = False
+        if y.shape[0] == 1:
+            y = np.vstack([y, y])
+        k = min(nb, y.shape[1])
+        out[:, i:i + k] = y[:, :k]
+        i += nb
+    return out
+
+
 def play(plugin, notes: list[tuple], duration_s: float, transpose: int = 0, vel_scale: float = 1.0) -> np.ndarray:
     y = plugin(notes_to_midi(notes, transpose, vel_scale), duration=duration_s, sample_rate=SR, num_channels=2,
                buffer_size=512, reset=True)

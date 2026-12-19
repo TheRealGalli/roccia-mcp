@@ -7,7 +7,7 @@ from . import api
 def register(server) -> None:
     @server.tool()
     def synth_recipes(role: str | None = None, genre: str | None = None, presets: str | None = None,
-                      limit: int = 40) -> dict:
+                      limit: int = 40, knobs: str | None = None) -> dict:
         """List synth recipes (Surge XT / Dexed / Odin2 layered patches with fx): id, role, genres, description,
         available (all synths and their factory content installed), missing, optional_fx_missing (skipped with a warning).
         Also "voices": the built-in numpy voices for synth_voice (no plugins needed) with their presets.
@@ -16,7 +16,13 @@ def register(server) -> None:
         "bass", "warm pad", "luna bells", "dexed piano", "surge brass" ("" = everything, with counts per role).
         role filters them too (bass, pad, lead, pluck, keys, bell, brass, strings, winds, guitar, arp, perc, fx,
         chords, poly, other). Each preset has an id that synth_render plays directly as recipe (e.g.
-        "surge:Basses/Sub 1", "dexed:SynprezFM_03/12") and a `layer` to put it in a saved recipe with fx."""
+        "surge:Basses/Sub 1", "dexed:SynprezFM_03/12") and a `layer` to put it in a saved recipe with fx.
+        knobs: a recipe or preset id -> the knobs of its synths that synth_render can move (automation): the useful
+        ones (filter cutoff and resonance, volume, envelope, unison, LFO rate, sends...) with the current raw value
+        and what raw 0 / 0.25 / 0.5 / 0.75 / 1 mean (e.g. cutoff 0.5 = 587 Hz); with presets="words" too, every
+        knob whose name has those words (Surge XT has ~775 knobs, Dexed ~184, Odin2 ~259)."""
+        if knobs:
+            return tool_result(api.knobs, knobs, presets, limit)
         if presets is not None:
             return tool_result(api.presets.find, presets, role=role, limit=limit)
         return tool_result(lambda: {"recipes": api.list_recipes(role, genre), "voices": api.list_voices()})
@@ -24,7 +30,8 @@ def register(server) -> None:
     @server.tool()
     def synth_render(recipe: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,
                      time_unit: str = "seconds", tail_s: float = 2.0, normalize: bool = True,
-                     loop_bars: float | None = None, midi: str | dict | None = None) -> dict:
+                     loop_bars: float | None = None, midi: str | dict | None = None,
+                     automation: dict | None = None) -> dict:
         """Render notes with a synth recipe or a synth preset to a WAV part (+ .roccia.json manifest with notes, plugins,
         sources). recipe: a recipe id (synth_recipes) or a preset id (synth_recipes presets=...), e.g. "surge:Leads/Supersaw".
         notes: [[start, midi, duration, velocity 0..1]] in seconds, or in beats with time_unit="beats" and bpm.
@@ -33,9 +40,13 @@ def register(server) -> None:
         midi: instead of notes, a .mid file (a melody from FL Studio or any DAW, a keyboard take) or {"path", "track":
         index or part of the name, "channel": 1..16, "transpose": semitones, "from_beat", "to_beat"}; its notes are
         read in beats and played at bpm (default: the file's tempo); the result lists the tracks it found.
+        automation: knobs that move during the part, {knob: [[time, raw 0..1], ...]} with times in the notes' unit
+        (beats when midi is given), straight lines between points: a filter opening into the drop
+        {"a_filter_1_cutoff": [[0, 0.3], [16, 0.85]]}, a wobble (many points), a slow detune. synth_recipes(knobs=...)
+        lists the knobs of a recipe or preset and what their values mean.
         Needs the free synths installed (synth_recipes shows 'available'; plugins_install if missing)."""
         return tool_result(api.synth_render, recipe, notes, out_path, bpm=bpm, time_unit=time_unit, tail_s=tail_s,
-                           normalize=normalize, loop_bars=loop_bars, midi=midi)
+                           normalize=normalize, loop_bars=loop_bars, midi=midi, automation=automation)
 
     @server.tool()
     def synth_voice(voice: str, out_path: str, notes: list[list] | None = None, bpm: float | None = None,

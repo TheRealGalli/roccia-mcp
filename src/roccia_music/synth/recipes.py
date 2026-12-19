@@ -162,8 +162,9 @@ def save(recipe: dict, overwrite: bool = False) -> str:
 
 
 def render_info(recipe: str | dict, notes: list[tuple], tail_s: float = 2.0, normalize: bool = True,
-                bpm: float | None = None) -> tuple[np.ndarray, dict]:
-    """render() + {"plugins": [...], "warnings": [...], "recipe": id}."""
+                bpm: float | None = None, automation: dict | None = None) -> tuple[np.ndarray, dict]:
+    """render() + {"plugins": [...], "warnings": [...], "recipe": id}. automation: {knob: (times_s, raw values)}
+    turned on every layer whose synth has that knob (see host.play_automated)."""
     r = get(recipe) if isinstance(recipe, str) else validate(recipe)
     if not notes:
         raise RocciaError("no notes", hint="notes: [[start, midi, duration, velocity 0..1], ...]")
@@ -175,21 +176,33 @@ def render_info(recipe: str | dict, notes: list[tuple], tail_s: float = 2.0, nor
     tail = max(float(tail_s), float(r.get("tail_s", 0)))
     end = max(t + d for t, _, d, _ in notes) + tail
     with host.quiet_stdout():
-        mix, used, warnings = _render_layers(r, notes, end, bpm)
+        mix, used, warnings, moved = _render_layers(r, notes, end, bpm, automation or {})
     if not np.isfinite(mix).all():
         raise RocciaError("the synth produced invalid samples (NaN/inf)", hint="check the recipe parameters")
     if normalize:
         mix = _dsp.normalize_loudness(mix, -16.0, -1.0, 4.0)
-    return mix, {"plugins": sorted(set(used)), "warnings": warnings, "recipe": r["id"]}
+    return mix, {"plugins": sorted(set(used)), "warnings": warnings, "recipe": r["id"], "automated": moved}
 
 
-def _render_layers(r: dict, notes: list[tuple], end: float, bpm: float | None):
+def _render_layers(r: dict, notes: list[tuple], end: float, bpm: float | None, automation: dict):
     mix = np.zeros((2, int(end * SR)))
     used, warnings = [], []
-    for i, L in enumerate(r["layers"]):
-        p = host.load_layer(L, key=f"{i}")
+    loaded = [host.load_layer(L, key=f"{i}") for i, L in enumerate(r["layers"])]
+    moved = {k: [i for i, p in enumerate(loaded) if k in p.parameters] for k in automation}
+    lost = [k for k, v in moved.items() if not v]
+    if lost:
+        import difflib
+        names = sorted({n for p in loaded for n in p.parameters})
+        sug = {k: difflib.get_close_matches(k, names, 3, 0.5) for k in lost}
+        raise RocciaError(f"no synth of this recipe has the knob(s) {lost}",
+                          hint=f"close names: {sug}; synth_recipes(knobs=<recipe or preset>) lists the knobs")
+    for i, (L, p) in enumerate(zip(r["layers"], loaded, strict=True)):
         used.append(host.ENGINES[L["engine"]])
-        y = host.play(p, notes, end, L.get("transpose", 0), L.get("vel_scale", 1.0))
+        curves = {k: c for k, c in automation.items() if i in moved[k]}
+        if curves:
+            y = host.play_automated(p, notes, end, curves, L.get("transpose", 0), L.get("vel_scale", 1.0))
+        else:
+            y = host.play(p, notes, end, L.get("transpose", 0), L.get("vel_scale", 1.0))
         ch = host.fx_chain(L.get("fx"), bpm)
         y = ch(y, SR)
         warnings += ch.warnings
@@ -200,7 +213,24 @@ def _render_layers(r: dict, notes: list[tuple], end: float, bpm: float | None):
     mix = ch(mix, SR)
     warnings += ch.warnings
     used += ch.plugins
-    return mix, used, warnings
+    return mix, used, warnings, {k: [r["layers"][i]["engine"] for i in v] for k, v in moved.items()}
+
+
+def knobs(recipe: str | dict, words: str | None = None, limit: int = 60) -> dict:
+    """The knobs of every synth of a recipe or preset (see host.knobs). words: filter every parameter by name."""
+    r = get(recipe) if isinstance(recipe, str) else validate(recipe)
+    miss = _missing(r)
+    if miss:
+        from ..core.errors import NotInstalled
+        raise NotInstalled(f"cannot open {r['id']!r} here: missing {', '.join(miss)}", hint="plugins_install repairs it")
+    ws = [w for w in (words or "").replace("_", " ").split() if w]
+    out = []
+    with host.quiet_stdout():
+        for i, L in enumerate(r["layers"]):
+            p = host.load_layer(L, key=f"knobs{i}")
+            out.append({"layer": i, "engine": L["engine"], **host.knobs(p, L["engine"], ws, limit)})
+    return {"recipe": r["id"], "layers": out,
+            "how": "automation={knob: [[time, raw 0..1], ...]} in synth_render; 'scale' shows what a raw value means"}
 
 
 def render(recipe: str | dict, notes: list[tuple], tail_s: float = 2.0, normalize: bool = True) -> np.ndarray:

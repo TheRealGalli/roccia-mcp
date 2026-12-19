@@ -13,10 +13,13 @@ from .recipes import save as save_recipe  # noqa: F401
 
 
 def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | None = None, time_unit: str = "seconds",
-                 tail_s: float = 2.0, normalize: bool = True, loop_bars: float | None = None, midi=None) -> dict:
+                 tail_s: float = 2.0, normalize: bool = True, loop_bars: float | None = None, midi=None,
+                 automation: dict | None = None) -> dict:
     """Returns {"path", "manifest", "duration_s", "lufs", "peak_db", "plugins": [...], "warnings": [...]}.
     loop_bars (needs bpm): exactly that many bars, tails wrapped to the start (seamless loop).
-    midi: a .mid file (or {"path", "track", ...}, see core.midifile) played instead of notes."""
+    midi: a .mid file (or {"path", "track", ...}, see core.midifile) played instead of notes.
+    automation: {knob name: [[time, raw value 0..1], ...]} with times in the notes' unit (beats when midi is given):
+    the knob moves along the line between the points (held before the first and after the last)."""
     notes, bpm, time_unit, mi = _from_midi(midi, notes, bpm, time_unit)
     ns = _io.to_notes(notes or [], time_unit, bpm)
     if not ns:
@@ -24,8 +27,9 @@ def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | No
     if loop_bars and not bpm:
         raise RocciaError("loop_bars needs bpm")
     r = recipes.get(recipe) if isinstance(recipe, str) else recipes.validate(recipe)
+    curves = _curves(automation, time_unit, bpm)
     with heavy_job(f"synth_render:{r['id']}"):
-        x, info = recipes.render_info(r, ns, tail_s, normalize, bpm)
+        x, info = recipes.render_info(r, ns, tail_s, normalize, bpm, curves)
         if loop_bars:
             n = int(round(loop_bars * 4 * 60.0 / bpm * SR))
             x = fold_loop(x, 0, n)
@@ -35,12 +39,42 @@ def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | No
     sources = [_io.OURS | {"note": "rendered with free synths from a Roccia Music recipe; plugins' factory content "
                                    "is used in place, not redistributed"}]
     out = _io.write_part(x, out_path, "synth_render", {"recipe": r["id"], "bpm": bpm, "time_unit": time_unit,
-                                                       "tail_s": tail_s, "normalize": normalize, "loop_bars": loop_bars},
+                                                       "tail_s": tail_s, "normalize": normalize, "loop_bars": loop_bars,
+                                                       "automation": automation},
                          sources, notes=ns, bpm=bpm, recipe=recipes.validate(r), plugins=info["plugins"])
     out.update({"plugins": info["plugins"], "warnings": info["warnings"]})
+    if curves:
+        out["automated"] = info["automated"]
     if mi:
         out["midi"] = mi
     return out
+
+
+def _curves(automation, time_unit: str, bpm: float | None) -> dict:
+    """{knob: [[t, raw], ...]} in the notes' unit -> {knob: (times_s, raws)}."""
+    if not automation:
+        return {}
+    if not isinstance(automation, dict):
+        raise RocciaError("automation must be {knob name: [[time, value 0..1], ...]}")
+    k = 60.0 / bpm if time_unit == "beats" else 1.0
+    out = {}
+    for name, pts in automation.items():
+        try:
+            arr = np.array(sorted((float(t) * k, float(v)) for t, v in pts), dtype=np.float64)
+        except (TypeError, ValueError) as e:
+            raise RocciaError(f"bad automation points for {name!r}", hint="[[time, value 0..1], ...]") from e
+        if arr.size == 0:
+            raise RocciaError(f"automation of {name!r} has no points")
+        if (arr[:, 1] < 0).any() or (arr[:, 1] > 1).any():
+            raise RocciaError(f"automation values of {name!r} must be raw 0..1",
+                              hint="synth_recipes(knobs=...) shows what each raw value means (e.g. 0.5 = 587 Hz)")
+        out[str(name)] = (arr[:, 0], arr[:, 1])
+    return out
+
+
+def knobs(recipe: str, words: str | None = None, limit: int = 60) -> dict:
+    with heavy_job(f"synth_knobs:{recipe}"):
+        return recipes.knobs(recipe, words, limit)
 
 
 def _from_midi(midi, notes, bpm, time_unit, keep_dyn: bool = False):
