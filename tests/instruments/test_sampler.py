@@ -103,6 +103,13 @@ def test_catalog_installed_and_render_tool(tmp_path, monkeypatch):
     loop = api.instrument_render("piano", [[0, 48, 1, 0.7], [3, 52, 1.5, 0.7]], str(tmp_path / "loop.wav"), bpm=120,
                                  time_unit="beats", loop_bars=1, section_voices=3)
     assert loop["duration_s"] == pytest.approx(2.0, abs=1e-3)
+    from tests.core.test_midifile import write_song
+    song = write_song(tmp_path / "song.mid", bpm=120)
+    fm = api.instrument_render("piano", None, str(tmp_path / "from_midi.wav"), style="piano",
+                               midi={"path": str(song), "track": "lead", "to_beat": 4})
+    assert fm["midi"]["bpm_used"] == 120 and fm["midi"]["pedal"] == 1
+    m = read_manifest(fm["path"])
+    assert [n[1] for n in m["notes"]] == [67.0, 70.0] and m["params"]["pedal"] == [[0.0, 3.0]]
 
 
 def test_catalog_json_contract():

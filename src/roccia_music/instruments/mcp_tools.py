@@ -16,19 +16,24 @@ def register(server) -> None:
         return tool_result(lambda: {"instruments": api.list_instruments(family, pack, installed_only)})
 
     @server.tool()
-    def instrument_render(instrument: str, notes: list[list[float]], out_path: str, bpm: float | None = None,
+    def instrument_render(instrument: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,
                           time_unit: str = "seconds", style: str = "auto", section_voices: int = 0,
                           pedal: list[list[float]] | None = None, curves: list[dict] | None = None,
-                          loop_bars: float | None = None, tail_s: float = 1.0) -> dict:
+                          loop_bars: float | None = None, tail_s: float = 1.0, midi: str | dict | None = None) -> dict:
         """Render notes with a real sampled instrument to a WAV part (+ .roccia.json manifest with notes and credits).
         notes: [[start, midi, duration, velocity 0..1, (dynamics 0..1)], ...]; the optional 5th value is the mod-wheel
         dynamics (CC1) that crossfades soft/loud layers in wind, brass and string libraries (default = velocity);
         time_unit "seconds" or "beats" (needs bpm).
         style: produced chain (auto = instrument default, none = dry). section_voices > 1 makes a section (choir/strings).
         pedal: [[start, end], ...] sustain pedal (piano). curves: slides/bends [{"start", "points": [[dt, midi], ...],
-        "duration", "velocity", "vibrato_cents", "vibrato_hz"}]. loop_bars: fold tails into a seamless loop of that length."""
+        "duration", "velocity", "vibrato_cents", "vibrato_hz"}]. loop_bars: fold tails into a seamless loop of that length.
+        midi: instead of notes, a .mid file (a melody from FL Studio or any DAW, a keyboard take) or {"path", "track":
+        index or part of the name, "channel": 1..16, "transpose": semitones, "from_beat", "to_beat"}; its notes are
+        read in beats and played at bpm (default: the file's tempo); the result lists the tracks it found. The file's
+        sustain pedal (CC64) and mod wheel (CC1) are used too."""
         return tool_result(api.instrument_render, instrument, notes, out_path, bpm=bpm, time_unit=time_unit, style=style,
-                           section_voices=section_voices, pedal=pedal, curves=curves, loop_bars=loop_bars, tail_s=tail_s)
+                           section_voices=section_voices, pedal=pedal, curves=curves, loop_bars=loop_bars, tail_s=tail_s,
+                           midi=midi)
 
     @server.tool()
     def sample_chop(input: str, out_dir: str, mode: str = "onsets", bpm: float | None = None,

@@ -12,11 +12,15 @@ from .recipes import list_recipes  # noqa: F401
 from .recipes import save as save_recipe  # noqa: F401
 
 
-def synth_render(recipe: str, notes: list, out_path: str, bpm: float | None = None, time_unit: str = "seconds",
-                 tail_s: float = 2.0, normalize: bool = True, loop_bars: float | None = None) -> dict:
+def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | None = None, time_unit: str = "seconds",
+                 tail_s: float = 2.0, normalize: bool = True, loop_bars: float | None = None, midi=None) -> dict:
     """Returns {"path", "manifest", "duration_s", "lufs", "peak_db", "plugins": [...], "warnings": [...]}.
-    loop_bars (needs bpm): exactly that many bars, tails wrapped to the start (seamless loop)."""
+    loop_bars (needs bpm): exactly that many bars, tails wrapped to the start (seamless loop).
+    midi: a .mid file (or {"path", "track", ...}, see core.midifile) played instead of notes."""
+    notes, bpm, time_unit, mi = _from_midi(midi, notes, bpm, time_unit)
     ns = _io.to_notes(notes or [], time_unit, bpm)
+    if not ns:
+        raise RocciaError("no notes", hint="notes: [[start, midi, duration, velocity 0..1], ...] or midi: a .mid file")
     if loop_bars and not bpm:
         raise RocciaError("loop_bars needs bpm")
     r = recipes.get(recipe) if isinstance(recipe, str) else recipes.validate(recipe)
@@ -34,7 +38,21 @@ def synth_render(recipe: str, notes: list, out_path: str, bpm: float | None = No
                                                        "tail_s": tail_s, "normalize": normalize, "loop_bars": loop_bars},
                          sources, notes=ns, bpm=bpm, recipe=recipes.validate(r), plugins=info["plugins"])
     out.update({"plugins": info["plugins"], "warnings": info["warnings"]})
+    if mi:
+        out["midi"] = mi
     return out
+
+
+def _from_midi(midi, notes, bpm, time_unit, keep_dyn: bool = False):
+    """notes from a MIDI file when `midi` is given -> (notes, bpm, time_unit, info or None)."""
+    if midi is None:
+        return notes, bpm, time_unit, None
+    if notes:
+        raise RocciaError("give notes or midi, not both")
+    from ..core import midifile
+    m = midifile.read(midi, bpm)
+    ns = m["notes"] if keep_dyn else [n[:4] for n in m["notes"]]
+    return ns, m["bpm"], "beats", m["info"]
 
 
 # ------------------------------------------------------------------ numpy voices (no plugins)
@@ -146,9 +164,11 @@ def _render_voice(voice: str, ns: list, vbpm: float, spu: float, preset, params:
 
 def synth_voice(voice: str, out_path: str, notes: list | None = None, bpm: float | None = None,
                 time_unit: str = "beats", preset: str | None = None, params: dict | None = None, seed: int = 0,
-                tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True) -> dict:
+                tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True, midi=None) -> dict:
     """Render notes with a numpy voice (no plugins) to a WAV part + manifest. Returns {"path", "manifest",
-    "duration_s", "peak_db", "voice", "preset"}. See mcp_tools.synth_voice for the note conventions."""
+    "duration_s", "peak_db", "voice", "preset"}. See mcp_tools.synth_voice for the note conventions.
+    midi: a .mid file played instead of notes (only start, note, duration, velocity are read from it)."""
+    notes, bpm, time_unit, mi = _from_midi(midi, notes, bpm, time_unit)
     if voice in ("list", "", None):
         raise RocciaError("pick a voice", hint=f"voices: {list(VOICES)}; synth_recipes lists their presets")
     if loop_bars and not bpm:
@@ -183,4 +203,6 @@ def synth_voice(voice: str, out_path: str, notes: list | None = None, bpm: float
                                                       "tail_s": tail_s, "loop_bars": loop_bars},
                          [src], notes=_io.to_notes([n[:4] for n in ns], time_unit, bpm) if ns else None, bpm=bpm)
     out.update({"voice": voice, "preset": preset})
+    if mi:
+        out["midi"] = mi
     return out

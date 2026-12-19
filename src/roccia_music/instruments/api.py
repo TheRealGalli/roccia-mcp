@@ -14,10 +14,21 @@ from .sampler import Instrument, fold_loop, render_curves, render_notes, render_
 
 def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | None = None, time_unit: str = "seconds",
                       style: str = "auto", section_voices: int = 0, pedal: list | None = None, curves: list | None = None,
-                      loop_bars: float | None = None, tail_s: float = 1.0) -> dict:
+                      loop_bars: float | None = None, tail_s: float = 1.0, midi=None) -> dict:
     """Returns {"path", "manifest", "duration_s", "lufs", "peak_db", "warnings": [transposition warnings...], "credit"}.
     The file starts at time 0 of the notes (pre-roll before 0 is folded in only with loop_bars). Length = last note
-    end + tail_s, or exactly loop_bars bars (needs bpm) with tails wrapped to the start."""
+    end + tail_s, or exactly loop_bars bars (needs bpm) with tails wrapped to the start.
+    midi: a .mid file (or {"path", "track", ...}, see core.midifile) played instead of notes: its sustain pedal (CC64)
+    and mod wheel (CC1, the dynamics) are used too."""
+    mi = None
+    if midi is not None:
+        if notes:
+            raise RocciaError("give notes or midi, not both")
+        from ..core import midifile
+        m = midifile.read(midi, bpm)
+        notes, bpm, time_unit, mi = m["notes"], m["bpm"], "beats", m["info"]
+        if pedal is None and m["pedal"]:
+            pedal = m["pedal"]
     notes = _io.to_notes(notes or [], time_unit, bpm, keep_dyn=True)
     k = 60.0 / bpm if (time_unit == "beats" and bpm) else 1.0
     phrases = []
@@ -69,6 +80,8 @@ def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | 
     r = _io.write_part(y, out_path, "instrument_render", params, inst.sources, notes=notes_out, bpm=bpm,
                        instrument={"id": inst.id, "sfz": inst.entry.get("sfz"), "credit": inst.entry.get("credit")})
     r.update({"warnings": warnings, "credit": inst.entry.get("credit", ""), "style": style})
+    if mi:
+        r["midi"] = mi
     return r
 
 

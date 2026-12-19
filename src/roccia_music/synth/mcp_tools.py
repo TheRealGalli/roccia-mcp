@@ -13,21 +13,25 @@ def register(server) -> None:
         return tool_result(lambda: {"recipes": api.list_recipes(role, genre), "voices": api.list_voices()})
 
     @server.tool()
-    def synth_render(recipe: str, notes: list[list[float]], out_path: str, bpm: float | None = None,
+    def synth_render(recipe: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,
                      time_unit: str = "seconds", tail_s: float = 2.0, normalize: bool = True,
-                     loop_bars: float | None = None) -> dict:
+                     loop_bars: float | None = None, midi: str | dict | None = None) -> dict:
         """Render notes with a synth recipe to a WAV part (+ .roccia.json manifest with notes, plugins, sources).
         notes: [[start, midi, duration, velocity 0..1]] in seconds, or in beats with time_unit="beats" and bpm.
         Output about -16 LUFS, peak <= -1 dBFS (normalize=true). loop_bars + bpm: exact-length seamless loop with tails
         wrapped to the start. bpm also resolves note-value delay times ("1/8d") in recipe fx.
+        midi: instead of notes, a .mid file (a melody from FL Studio or any DAW, a keyboard take) or {"path", "track":
+        index or part of the name, "channel": 1..16, "transpose": semitones, "from_beat", "to_beat"}; its notes are
+        read in beats and played at bpm (default: the file's tempo); the result lists the tracks it found.
         Needs the free synths installed (synth_recipes shows 'available'; plugins_install if missing)."""
         return tool_result(api.synth_render, recipe, notes, out_path, bpm=bpm, time_unit=time_unit, tail_s=tail_s,
-                           normalize=normalize, loop_bars=loop_bars)
+                           normalize=normalize, loop_bars=loop_bars, midi=midi)
 
     @server.tool()
     def synth_voice(voice: str, out_path: str, notes: list[list] | None = None, bpm: float | None = None,
                     time_unit: str = "beats", preset: str | None = None, params: dict | None = None, seed: int = 0,
-                    tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True) -> dict:
+                    tail_s: float | None = None, loop_bars: float | None = None, normalize: bool = True,
+                    midi: str | dict | None = None) -> dict:
         """Render a part with a built-in synth voice (pure numpy: no plugins, works everywhere) to a WAV + manifest
         (CC0, our own output). notes: [[start, midi or "A1", duration, velocity 0..1, ...]] in beats (time_unit
         "beats", needs bpm; or "seconds"). Voices and their extra note values:
@@ -50,9 +54,12 @@ def register(server) -> None:
           rain_drops; or params.kind = maraca|cabasa|sekere|tambourine|sleighbells|bamboo|guiro|water with step,
           intensity, decay, tune, swing, humanize.
         tail_s: time after the last note. loop_bars (+ bpm): exact-length seamless loop. normalize: peak -1 dBFS.
-        synth_recipes returns every voice with its presets. For drum hits use drum_make with a {"voice": ...} layer."""
+        synth_recipes returns every voice with its presets. For drum hits use drum_make with a {"voice": ...} layer.
+        midi: instead of notes, a .mid file (a melody from FL Studio or any DAW, a keyboard take) or {"path", "track":
+        index or part of the name, "channel": 1..16, "transpose": semitones, "from_beat", "to_beat"}; its notes are
+        read in beats and played at bpm (default: the file's tempo); the result lists the tracks it found."""
         return tool_result(api.synth_voice, voice, out_path, notes=notes, bpm=bpm, time_unit=time_unit, preset=preset,
-                           params=params, seed=seed, tail_s=tail_s, loop_bars=loop_bars, normalize=normalize)
+                           params=params, seed=seed, tail_s=tail_s, loop_bars=loop_bars, normalize=normalize, midi=midi)
 
     @server.tool()
     def synth_recipe_save(recipe: dict, overwrite: bool = False) -> dict:
