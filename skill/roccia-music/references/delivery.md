@@ -12,6 +12,8 @@ arrangement_path=...)` writes:
 - WAV 24-bit masters of both (if `wav=True`);
 - stems per bus (if asked: useful for a mix engineer or a DAW);
 - a MIDI file (one track per arrangement track) for DAW users (`export_midi(...)` gives it separately too);
+- for FL Studio or any DAW: `export_track(..., daw_pack=true)` adds a DAW folder (numbered stems that all start at
+  bar 1 with the same length, the MIDI, the mastered mix as reference, HOW TO OPEN.txt). Render with stems first;
 - `CREDITS.txt`: every sound with a credit obligation, with the exact credit lines.
 
 `export_track` runs the licence audit and refuses blocked sounds: replace them, never hide them.

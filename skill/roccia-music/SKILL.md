@@ -118,6 +118,10 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 
 ## 6. Freedom of choice
 
+- The synths are open wide: `synth_recipes(presets="warm pad")` searches about 4,000 presets of Surge XT and Dexed
+  that `synth_render` plays by id; `synth_recipes(knobs=...)` and `synth_render(automation=...)` move their knobs during
+  the part (filter into the drop, wobble, swells). A melody the user wrote in FL Studio comes in with `midi="x.mid"`
+  (synth_render, synth_voice, instrument_render). Track automation in the arrangement: filter, volume, pan, reverb send.
 - Users who want to build every sound from scratch can: synth recipes, the built-in voices of `synth_voice(...)`
   (303 acid line, log drum, PADsynth pads, wavetable, resonators, shakers), `drum_make(...)` with modelled drum
   voices (`{"voice": "909_kick"}` layers), `sound_design(...)`.

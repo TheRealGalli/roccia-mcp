@@ -97,17 +97,22 @@ an engine and a sound library, so the AI works like a producer and every decisio
 - **Synths and sound design.** Built-in synth voices that need no plugin: a TB-303 acid line, an amapiano log drum,
   PADsynth pads, a wavetable synth, tuned string and bell resonators (they can make any sound ring at a note),
   physically modelled shakers, and modelled 808/909/hardtekk drum voices; a numpy OTT-style multiband compressor.
-  Synth recipes through the free plugins that come with the package (Surge XT, Dexed, Odin2), plus built-in sound design:
+  The free plugins that come with the package (Surge XT, Dexed, Odin2) are wide open: about 4,000 of their presets
+  searchable by words and playable by name, and any of their knobs can move during a part (a filter opening into
+  the drop, a wobble, a swell). Synth recipes on top, plus built-in sound design:
   risers, impacts, sub drops, drones, downlifters, tape stops, stutters, reverse swells, echo throws, granular textures,
   underwater and radio effects, synthetic and recorded reverbs. A drum factory layers, tunes and shapes kicks, snares
   and 808s into a coherent kit.
+- **Your notes in.** A MIDI file from FL Studio or any DAW plays through any instrument, synth or preset, with its
+  tempo, sustain pedal and mod wheel.
 - **An engine that mixes and masters.** One JSON arrangement describes the whole track: patterns, hits, stems, buses,
-  sidechain, automation, tape stops, a hard ending. The engine renders it, mixes the buses and masters to a loudness
+  sidechain, automation of filter, volume, pan and reverb sends, tape stops, a hard ending. The engine renders it, mixes the buses and masters to a loudness
   target with a true-peak limiter.
 - **Ears made of numbers.** Integrated LUFS, true peak, band balance, per-section energy and bounce, per-bar loudness,
   stereo correlation, lows in mono, comparison with a reference. A CLAP "artificial ear" that compares
   sounds with descriptions and references, and Demucs stem separation to study a reference track: both built in.
-- **Finished deliverables.** MP3 (and WAV), stems, a MIDI file to keep working in your DAW, a credits file, and a
+- **Finished deliverables.** MP3 (and WAV), stems, a MIDI file and a DAW folder ready to drag into FL Studio (stems
+  from bar 1, MIDI with tempo), a credits file, and a
   **slowed version** rendered separately with longer tails.
 
 ## How it thinks

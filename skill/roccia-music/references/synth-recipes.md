@@ -10,8 +10,28 @@
 - A recipe = an instrument (Surge XT patch from its factory/third-party library, a Dexed voice we authored or one shipped
   with the official install, Odin2 parameters, or a built-in numpy synth) + an effect chain + metadata (role, genre,
   usable range, character notes).
-- Audio rendered from free plugins is yours; the plugins are installed from their official pages
-  (`plugins_install(...)`, with the user's OK).
+- Audio rendered from free plugins is yours. The five free plugins come with the package (`plugins_install()` only
+  repairs them).
+
+## 1a. Every preset of the synths, knobs that move, notes from MIDI
+
+- **Presets.** `synth_recipes(presets="words")` searches the synths' own presets: about 3,000 Surge XT patches
+  (factory and third-party sound designers: Luna, Altenberg, Rozzer, ...) and the 1,056 DX7 voices of Dexed's
+  built-in cartridges. Every word must appear in engine, author, category or name ("warm pad", "luna bells",
+  "dexed piano", "808"); `role=` filters (bass, pad, lead, pluck, keys, bell, brass, strings, winds, guitar, arp, perc,
+  fx, chords, poly, other). `presets=""` gives the counts per role. `synth_render(recipe="surge:Pads/MKS-70 Warm Pad",
+  ...)` plays a preset as it is; its `layer` goes into a saved recipe to add fx or stack layers. Audition three or
+  four candidates on the real notes before choosing: names promise more than they deliver.
+- **Knobs.** `synth_recipes(knobs="<recipe or preset id>")` lists the useful knobs of its synths (filter cutoff and
+  resonance, volume, envelope, unison detune, LFO rate, sends) with the current raw value and what raw 0 / 0.25 /
+  0.5 / 0.75 / 1 mean (Surge cutoff 0.5 = 587 Hz); add `presets="words"` to search all of them by name (Surge ~775,
+  Dexed ~184, Odin2 ~259). `synth_render(..., automation={"a_filter_1_cutoff": [[0, 0.3], [16, 0.85]]})` moves them
+  along straight lines, times in the notes' unit: a filter that opens into the drop, a wobble (points every 1/8), a
+  slow detune on a pad, a volume swell. A knob held still sounds exactly like no automation.
+- **MIDI in.** `synth_render`, `synth_voice` and `instrument_render` take `midi="melody.mid"` (or `{"path", "track",
+  "channel", "transpose", "from_beat", "to_beat"}`) instead of notes: a melody from FL Studio, a keyboard take. The
+  notes keep their beats; bpm defaults to the file's tempo; the result lists the file's tracks. instrument_render
+  also uses the file's sustain pedal and mod wheel.
 
 ## 1b. Recipe effect chains
 
