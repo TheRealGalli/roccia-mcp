@@ -245,8 +245,17 @@ def version_names(pdir: Path) -> list[str]:
     return [n for n, _ in sorted(files, key=lambda t: _version_sort_key(*t))]
 
 
+def trashed_versions(pdir: Path) -> list[str]:
+    trash = pdir / "arrangements" / ".cestino"
+    if trash.is_symlink() or not trash.is_dir():
+        return []
+    return sorted((f.stem for f in trash.iterdir() if f.suffix == ".json" and _VNUM.fullmatch(f.stem)
+                   and not f.is_symlink() and f.is_file()), key=lambda n: int(n[1:]), reverse=True)
+
+
 def next_version_name(pdir: Path) -> str:
     nums = [int(m.group(1)) for e in _arrangement_files(pdir) if (m := _VNUM.match(e.name[:-5]))]
+    nums.extend(int(n[1:]) for n in trashed_versions(pdir))
     return f"v{max(nums, default=0) + 1}"
 
 
@@ -379,6 +388,7 @@ def project_info(root: Path, pdir: Path) -> dict:
         pass
     confirmed = read_json(pdir / ".studio-final.json", {})
     return {"p": rel_of(root, pdir), "progetto": meta if isinstance(meta, dict) else {}, "versioni": versions,
+            "cestino": trashed_versions(pdir), "base": confirmed.get("base") if isinstance(confirmed, dict) else None,
             "finale": confirmed.get("final") if isinstance(confirmed, dict) else None,
             "ultima": versions[-1]["nome"] if versions else None, "parti": _parts(pdir), "note": notes}
 

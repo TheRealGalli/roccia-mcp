@@ -767,6 +767,38 @@ def test_timbre_validates_before_opening_a_plugin():
         srv.stop()
 
 
+def test_version_trash_restore_and_protected_versions():
+    srv, c, root, tmp = start()
+    try:
+        p = make_project(root, versions=("v1", "v2", "v3"))
+        (p / ".studio-final.json").write_text(json.dumps({"base": "v1", "final": "v2"}))
+        source = p / "arrangements/v3.json"
+        original = source.read_bytes()
+        render = p / "renders/v3"
+        render.mkdir(parents=True)
+        (render / "mix.wav").write_bytes(b"audio")
+
+        def move(name, restore=False, mtime=None):
+            path = p / "arrangements" / (name + ".json")
+            return c.json("POST", "/api/cestino", {"p": "progetti/brano", "nome": name, "ripristina": restore,
+                                                   "modificato": mtime if restore or mtime is not None else path.stat().st_mtime})[0]
+
+        assert move("../v1", True) == 400
+        assert move("v3", mtime=0) == 409
+        assert move("v1") == move("v2") == 409
+        assert move("v3") == 200 and not source.exists()
+        assert F.trashed_versions(p) == ["v3"] and F.next_version_name(p) == "v4"
+        assert F.version_names(p) == ["v1", "v2"]
+        source.write_text("changed")
+        assert move("v3", True) == 409 and source.read_text() == "changed"
+        source.unlink()
+        assert move("v3", True) == 200 and source.read_bytes() == original
+        assert (render / "mix.wav").read_bytes() == b"audio"
+        assert not F.trashed_versions(p)
+    finally:
+        srv.stop()
+
+
 if __name__ == "__main__":
     import traceback
     tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_") and callable(f)]

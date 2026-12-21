@@ -292,6 +292,13 @@ export function serverApi(key, base = '') {
     return chosen;
   }
   Object.assign(api, importMethods(() => !!picked, writableStudio, () => api.refreshLibrary(), slugify));
+  api.moveVersion = async (p,nome,modificato,ripristina=false) => {
+    try { return await req('POST','/api/cestino',{body:{p,nome,modificato,ripristina}}); }
+    catch (err) {
+      if (err.status !== 404 || !window.showDirectoryPicker) throw err;
+      return folderApi(await writableStudio(),bank).moveVersion(p,nome,modificato,ripristina);
+    }
+  };
   api.renameProject = async (p, title, previous) => {
     try { return await req('POST', '/api/titolo', {body:{p,title,previous}}); }
     catch (err) {
@@ -598,6 +605,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }
   }
 
+  async function trashed(p) {
+    return (await list(p+'/arrangements/.cestino')).filter(e=>e.kind==='file' && /^v[0-9]+[.]json$/.test(e.name))
+      .map(e=>e.name.slice(0,-5)).sort((a,b)=>Number(b.slice(1))-Number(a.slice(1)));
+  }
+
   async function versionFiles(p) {
     const files = (await list(`${p}/arrangements`)).filter((e) => e.kind === 'file' && /\.json$/i.test(e.name));
     const out = [];
@@ -780,7 +792,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         note = await (await getFile(`${p}/NOTES.md`)).text();
       } catch { /* no notes */ }
       const confirmed=await readJSONMaybe(p+'/.studio-final.json',null);
-      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note, finale:confirmed?.final || null };
+      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note, cestino:await trashed(p), base:confirmed?.base || null, finale:confirmed?.final || null };
     }),
 
     readJSON: (rel, p) => wrap(async () => JSON.parse(await (await getFile(join(rel, p))).text())),
@@ -813,6 +825,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       const reuse=previous && typeof previous==='object' && ![protectedVersions.base,protectedVersions.final].includes(da) &&
         !(await renderOf(p)).has(da) &&
         !(await list(p+'/renders')).some(e=>e.name===da);
+      names.push(...await trashed(p));
       let nome = reuse ? da : nextVersionName(names);
       while (!reuse && await exists(`${p}/arrangements/${nome}.json`)) nome = nextVersionName([...names, nome]);
       const arr = clone(arrangement);
@@ -826,6 +839,29 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }),
 
     validate: async (_p, arr) => lightValidate(arr),
+
+    moveVersion: (p,nome,modificato,ripristina=false) => wrap(async () => {
+      if (!/^v[0-9]+$/.test(nome)) throw new ApiError('Versione non valida',400);
+      const active=p+'/arrangements', bin=active+'/.cestino';
+      const from=ripristina?bin:active, to=ripristina?active:bin;
+      const file=nome+'.json', source=from+'/'+file, dest=to+'/'+file;
+      if (!await exists(p+'/project.json')) throw new ApiError('Progetto non trovato',404);
+      const original=await getFile(source);
+      if (!ripristina) {
+        const keep=p+'/.studio-final.json';
+        const marker=await exists(keep)?JSON.parse(await (await getFile(keep)).text()):{};
+        if ([marker.base,marker.final].includes(nome)) throw new ApiError('Versione protetta',409);
+        if ((await versionFiles(p)).length<=1) throw new ApiError('Conserva almeno una versione',409);
+        if (original.lastModified/1000!==modificato) throw new ApiError('Versione modificata altrove',409);
+      }
+      // Directory handles do not universally support move. Verify both copies before removing one.
+      const raw=await original.text();
+      await writeFile(dest,raw,{overwrite:false});
+      if (await (await getFile(dest)).text()!==raw || await (await getFile(source)).text()!==raw)
+        throw new ApiError('File modificato durante lo spostamento. Ho conservato entrambe le copie.',409);
+      await (await dirAt(from)).removeEntry(file);
+      return {nome,ripristinata:ripristina};
+    }),
 
     renameProject: (p, title, previous) => wrap(async () => {
       title = title.trim();

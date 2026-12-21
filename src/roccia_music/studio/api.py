@@ -95,6 +95,7 @@ class Studio:
             ("POST", "/api/progetti"): self.r_nuovo_progetto,
             ("GET", "/api/progetto"): self.r_progetto,
             ("POST", "/api/titolo"): self.r_titolo,
+            ("POST", "/api/cestino"): self.r_cestino,
             ("GET", "/api/file"): self.r_file,
             ("GET", "/api/suono"): self.r_suono,
             ("GET", "/api/onda"): self.r_onda,
@@ -293,6 +294,46 @@ class Studio:
 
     def r_progetto(self, q: dict) -> dict:
         return F.project_info(self.root, self._project(q.get("p")))
+
+    def r_cestino(self, q: dict, b: Any) -> dict:
+        """Move one score. Keep recordings, shared assets and renders in place for recovery."""
+        b = self._obj(b)
+        project = self._project(b.get("p"))
+        name, restore = b.get("nome"), b.get("ripristina", False)
+        if not isinstance(name, str) or not re.fullmatch(r"v[0-9]+", name) or not isinstance(restore, bool):
+            raise ApiError(400, "Versione non valida")
+        if any(j["p"] == b["p"] and j["stato"] in ("in coda", "in corso") for j in self.jobs.list()):
+            raise ApiError(409, "Attendi la fine del lavoro in corso prima di spostare la versione.")
+        active = project / "arrangements"
+        trash = active / ".cestino"
+        with F._io_lock:
+            if any(d.is_symlink() or not d.resolve().is_relative_to(project.resolve()) for d in (active, trash)):
+                raise ApiError(409, "Percorso delle versioni non valido")
+            src, dst = (trash, active) if restore else (active, trash)
+            original, target = src / (name + ".json"), dst / (name + ".json")
+            if original.is_symlink() or not original.is_file() or target.exists() or target.is_symlink():
+                raise ApiError(409, "Versione cambiata altrove. Riapri il progetto.")
+            if not restore:
+                marker = project / ".studio-final.json"
+                keep = read_json(marker, None) if marker.exists() else {}
+                if not isinstance(keep, dict) or name in (keep.get("base"), keep.get("final")):
+                    raise ApiError(409, "Versione protetta")
+                if len(F.version_names(project)) <= 1:
+                    raise ApiError(409, "Conserva almeno una versione")
+                if original.stat().st_mtime != b.get("modificato"):
+                    raise ApiError(409, "Versione modificata altrove. Riapri il progetto.")
+                trash.mkdir(exist_ok=True)
+            # Never replace an existing score, even if another editor just saved it.
+            try:
+                os.link(original, target)
+            except FileExistsError:
+                raise ApiError(409, "Il numero è già in uso") from None
+            try:
+                original.unlink()
+            except OSError:
+                target.unlink()
+                raise
+        return {"nome": name, "ripristinata": restore}
 
     def r_titolo(self, q: dict, b: Any) -> dict:
         b = self._obj(b)
