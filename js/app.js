@@ -954,6 +954,23 @@ export const actions = {
     }
   },
 
+  async moveVersion(path,row,restore) {
+    const backend=api(), active=S.state.project?.p===path;
+    if (active && (updateBlocked() || session.autoRender))
+      throw new Error('Termina la registrazione o il salvataggio prima di spostare una versione.');
+    if (active && !restore && S.state.version===row.nome) {
+      const other=S.state.project.versioni.filter(v=>v.nome!==row.nome).at(-1);
+      if (!other || !await showVersion(other.nome)) throw new Error('Apri prima un’altra versione.');
+    }
+    if (backend!==api()) return;
+    await backend.moveVersion(path,row.nome,row.modificato,restore);
+    const project=await backend.getProject(path);
+    if (backend!==api()) return;
+    if (S.state.project?.p===path) S.set({project});
+    await refreshProjects();
+    toast(row.nome.toUpperCase()+(restore?' ripristinata':' spostata nel cestino'));
+  },
+
   async openVersion(name) {
     if (!S.state.project || name === S.state.version) return;
     if (!confirmLose()) return;

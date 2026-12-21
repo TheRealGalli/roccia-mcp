@@ -138,6 +138,8 @@ export function initFolder({ store, actions, el }) {
     }
     const nome = el.querySelector('.av-nome');
     if (nome) nome.textContent = folderLabel(store.state.folder);
+    const open=el.querySelector('[data-az="usa"]');
+    open?.classList.toggle('av-collega',st.browser!=='ok' && !open.disabled);
     const entra = el.querySelector('.av-entra');
     if (entra) entra.hidden = st.browser !== 'ok';
   }
@@ -226,11 +228,39 @@ export function initFolder({ store, actions, el }) {
         <div class="av-lista">${versions.map((v,i)=>{
           const current=store.state.project?.p===path && store.state.version===v.nome;
           const ready=v.render?.mix && (v.render.report || v.nome===project.finale);
-          return `<button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current}">
+          const protectedRow=[project.finale,project.base].includes(v.nome);
+          const why=versions.length===1?'Unica versione':protectedRow?'Versione protetta':
+            !/^v[0-9]+$/.test(v.nome)?'Versione non numerata':'';
+          const label=why || 'Sposta '+v.nome.toUpperCase()+' nel cestino';
+          return `<div class="av-riga-versione"><button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current}">
             <span>${esc(v.nome.toUpperCase())}</span><strong>${esc(titles[i])}</strong>
             <span>${current?'Aperta':i===0?'Ultima':''}</span><span>${ready?'◉ Master':''}</span><time>${esc(when(v.modificato))}</time>
-          </button>`;
-        }).join('')}</div></section>`;
+          </button>
+          <button type="button" class="av-trash" data-bin="${i}" title="${label}" aria-label="${label}" ${why?'disabled':''}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18M9 6V3h6v3m-10 0 1.4 15h11.2L19 6M10 10v7m4-7v7"/>
+            </svg>
+          </button></div>`;
+        }).join('')}</div>
+        ${project.cestino?.length?`<details class="av-bin"><summary>Cestino · ${project.cestino.length}</summary>
+          ${project.cestino.map(n=>`<button type="button" data-restore="${esc(n)}">↶ Ripristina ${esc(n.toUpperCase())}</button>`).join('')}
+        </details>`:''}</section>`;
+      for (const button of el.querySelectorAll('[data-bin],[data-restore]')) button.onclick=async()=>{
+        if (busy || backend!==api()) return;
+        const restore=!!button.dataset.restore;
+        const row=restore?{nome:button.dataset.restore}:versions[Number(button.dataset.bin)];
+        if (!restore && !window.confirm('Spostare '+row.nome.toUpperCase()+' · '+titles[button.dataset.bin]+
+          ' nel cestino? Potrai ripristinarla qui. Le registrazioni e i master restano sul disco.')) return;
+        busy=true;
+        button.disabled=true;
+        try { await actions.moveVersion(path,row,restore); }
+        catch (error) { actions.toast?.(error.message,'errore'); }
+        finally {
+          busy=false;
+          if (screen==='versioni' && browsing===path && backend===api()) await showVersions(path);
+        }
+      };
       el.scrollTop=scroll;
     } catch (e) { if (token===request) actions.toast?.(e.message,'errore'); }
   }

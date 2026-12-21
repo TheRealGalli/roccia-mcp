@@ -809,6 +809,24 @@ body dialog.vinile[open] {
 
 .av-storia small,.av-versione > span:first-child { color:var(--arancio); }
 .av-storia h2 { font:clamp(28px,4vw,48px)/1.2 var(--title); text-transform:uppercase; margin:10px 0; overflow-wrap:anywhere; }
+.king-location button.av-collega:not(:disabled) {
+  background:#4be48b; color:#061b10; padding:13px 19px; min-height:44px;
+  font-weight:700; letter-spacing:.12em; white-space:nowrap;
+}
+.king-location button.av-collega:not(:disabled):is(:hover,:focus-visible) {background:#83f4ae;color:#061b10}
+.av-riga-versione {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:14px;align-items:center;border-bottom:1px solid var(--grigio4)}
+.av-riga-versione .av-versione {border-bottom:0;min-width:0}
+.av-trash {display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;color:var(--grigio2)}
+.av-trash:not(:disabled):is(:hover,:focus-visible) {color:#ff6969;background:#291010}
+.av-trash:disabled {opacity:.25;cursor:default}
+.av-bin {margin-top:24px;color:var(--testo2);font:11px/1.5 var(--mono);letter-spacing:.15em;text-transform:uppercase}
+.av-bin summary {cursor:pointer;padding:12px 0}
+.av-bin button {padding:12px;margin:6px 10px 0 0;min-height:44px}
+@media(max-width:680px) {
+  .av-riga-versione {gap:3px}
+  .king-location:has(.av-collega) {flex-wrap:wrap;gap:10px}
+  .king-location .av-collega {margin-left:0}
+}
 .av-versione {
   display:grid; grid-template-columns:52px minmax(0,1fr) 70px 96px 70px; gap:12px;
   align-items:center; border:0; border-bottom:1px solid var(--grigio4); text-align:left;
