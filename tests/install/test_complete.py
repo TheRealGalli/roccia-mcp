@@ -22,7 +22,7 @@ def test_every_library_is_a_hard_dependency():
         import tomli as tomllib
     proj = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
     deps = " ".join(proj["dependencies"])
-    for name in ("torch", "transformers", "demucs", "python-stretch", "imageio-ffmpeg"):
+    for name in ("faster-whisper", "torch", "transformers", "demucs", "python-stretch", "imageio-ffmpeg"):
         assert name in deps, name
     extras = proj["optional-dependencies"]
     assert not extras["analysis"] and not extras["separation"] and not extras["dsp"]   # old names install nothing extra
@@ -117,7 +117,7 @@ def test_sounds_install_tool_completes_the_installation(monkeypatch):
     asyncio.run(server.call_tool("sounds_install", {"name": "keys"}))
     assert calls == ["all", "keys"]
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 42
+    assert len(tools) == 43
     assert {"studio_constellation", "studio_montage", "project_finalize"} <= {t.name for t in tools}
     doc = next(t.description for t in tools if t.name == "sounds_install")
     assert "nothing in it is optional" in doc and "ear" in doc

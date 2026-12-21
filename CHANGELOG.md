@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- Ask song_context for local multilingual vocal transcription, project-timed phrase matches and acoustic changes across sections. The assistant can plan effects against saved edits and a matching render.
+
 ## 0.6.1
 
 - Search playable sounds, recast selected rows or whole ensembles, and save alternatives by title.

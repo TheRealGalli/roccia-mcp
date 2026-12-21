@@ -13,7 +13,7 @@ import importlib.util as u
 from ..core.errors import RocciaError
 
 LIBRARIES = ("mcp", "numpy", "pedalboard", "soundfile", "soxr", "mido", "platformdirs",
-             "torch", "transformers", "demucs", "python_stretch", "imageio_ffmpeg")
+             "torch", "transformers", "faster_whisper", "demucs", "python_stretch", "imageio_ffmpeg")
 EAR_MODEL_GB = 0.6
 SEPARATION_MODEL_GB = 0.1
 LIBRARY_GB = 5.6          # the sound library, used only when the release manifest cannot be read (offline)

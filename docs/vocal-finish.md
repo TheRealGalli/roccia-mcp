@@ -4,6 +4,15 @@ Dopo aver registrato e salvato le take in Tela, puoi chiedere a Claude di contro
 
 > Analizza le due voci del ritornello nella versione 13. Dove entrano, fammi una proposta per abbassare appena gli strumenti che le coprono. Lascia intatti il basso e la batteria. Mostrami i tempi e aspetta il mio OK.
 
+## Prima di posizionare un effetto sul testo
+
+Usa `song_context` sullo stesso arrangiamento. Con `language="auto"` Whisper stima la lingua.
+Puoi indicarla con `language="it"`, cercare una frase con `find` e ottenere i tempi delle parole con
+`word_timestamps=true`. Al primo utilizzo scarica il modello. La voce resta sul computer e il modello
+collegato riceve il testo e le misure. Verifica le parole incerte e controlla i cambi di intensità
+e brillantezza del mix insieme alle frasi. Per il brano intero usa `job_start` e `job_status`.
+La [guida alla produzione vocale](vocal-production.md) spiega come passare dai secondi alle battute.
+
 ## Chiamata
 
 ```json
