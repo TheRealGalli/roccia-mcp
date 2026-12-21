@@ -1,0 +1,98 @@
+.hud-manopole {
+  flex: none; display: flex; align-items: center; height: 48px;
+  font: 10px var(--mono); letter-spacing: .04em;
+}
+.voice-monitor { width:clamp(150px,21vw,360px); height:44px; margin-right:12px; }
+.presa-voce .voice-monitor { order:-1; }
+@media (max-width:1050px) {
+  .hud-manopole { position:absolute; right:var(--bordo); bottom:100%; height:54px; }
+  .voice-monitor { width:min(55vw,300px); }
+  .presa-voce .voice-monitor { width:min(22vw,180px); }
+}
+@media (max-width:620px) {
+  .presa-voce .voice-monitor { position:absolute; bottom:100%; right:8px; width:45vw; background:black; }
+}
+@media (min-width:540px) and (max-width:1050px) and (max-height:450px) {
+  #basso:not(.in-posa):has(.hud-manopole:not([hidden])) {
+    flex-wrap:wrap; align-content:center; height:76px; gap:0 8px;
+  }
+  #basso:has(.hud-manopole:not([hidden])) .hud-viste { width:auto; }
+  #basso:has(.hud-manopole:not([hidden])) .hud-spazio { flex:0 0 100%; height:0; }
+  #basso:has(.hud-manopole:not([hidden])) .hud-trasporto { gap:7px; }
+  .hud-manopole { position:static; height:48px; margin-left:auto; }
+  .voice-monitor { width:22vw; }
+}
+
+/* Session-only trim, always separate from the volume of the saved track. */
+.hud-manopole { gap:16px; }
+.hud-manopole .voice-monitor { flex:1 1 0; min-width:0; width:0; margin:0; }
+@media (min-width:1051px) {
+  #basso:has(.hud-manopole:not([hidden])) > .hud-spazio { display:none; }
+  .hud-manopole { flex:1 1 auto; }
+}
+@media (min-width:540px) and (max-width:1050px) and (max-height:450px) {
+  .hud-manopole { flex:1 1 auto; }
+}
+.gain-ascolto { display:flex; align-items:center; gap:18px; }
+.gain-corsa {
+  --ink:var(--crema);
+  display:grid; grid-template-columns:1fr auto; align-items:center;
+  width:clamp(104px,10.5vw,176px); height:40px;
+  color:var(--ink); font:10px/1 var(--mono); letter-spacing:.12em; text-transform:uppercase;
+}
+.gain-1 { --ink:#ff626b; }
+.gain-2 { --ink:#63e786; }
+.gain-corsa label { padding-top:3px; cursor:pointer; }
+.gain-db { padding:3px 0 0; border:0; font:10px/1 var(--mono); color:var(--ink); letter-spacing:0; text-transform:none; }
+.gain-corsa input {
+  grid-column:1/-1; width:100%; min-width:0; height:20px; margin:0; padding:0;
+  appearance:none; cursor:ew-resize; touch-action:none;
+  background:
+    linear-gradient(var(--testo2),var(--testo2)) var(--zero) center / 1px 9px no-repeat,
+    linear-gradient(to right,var(--ink) var(--p),var(--grigio3) var(--p)) center / 100% 2px no-repeat;
+}
+.gain-corsa input::-webkit-slider-thumb {
+  appearance:none; width:10px; height:10px; background:var(--ink); border-radius:50%; box-shadow:0 0 0 2px #000;
+}
+.gain-corsa input::-moz-range-thumb { width:10px; height:10px; background:var(--ink); border:2px solid #000; border-radius:50%; }
+.gain-corsa input:is(:hover,:active)::-webkit-slider-thumb { box-shadow:0 0 0 2px #000,0 0 0 3px var(--ink); }
+@media(max-width:1270px) {
+  .hud-manopole,.gain-ascolto { gap:10px; }
+  .gain-corsa { width:106px; }
+}
+@media(min-width:1051px) and (max-width:1180px) {
+  #basso:has(.hud-manopole:not([hidden])) { gap:10px; }
+}
+@media(max-width:1050px) {
+  .hud-manopole { left:var(--bordo); justify-content:flex-end; background:#000; }
+  .gain-corsa { width:clamp(98px,19vw,148px); }
+}
+@media(max-width:660px), (max-width:880px) and (max-height:450px) {
+  .hud-manopole .voice-monitor { display:none; }
+  .gain-ascolto { width:100%; gap:8px; }
+  .gain-ascolto .gain-corsa { flex:1; min-width:0; }
+  .gain-corsa,.gain-db { font-size:9px; letter-spacing:0; }
+}
+@media(max-width:540px) {
+  .hud-manopole { left:8px; right:8px; }
+  .presa-voce .gain-corsa { position:absolute; left:8px; bottom:100%; background:#000; width:38vw; }
+}
+@media(max-width:370px) {
+  .gain-ascolto { gap:5px; }
+  .gain-ascolto .gain-corsa,.gain-ascolto .gain-db { font-size:8px; }
+}
+
+.gain-auto {
+  flex:none; background:transparent; color:var(--testo2); border:1px solid var(--grigio3);
+  font:10px/1 var(--mono); letter-spacing:.08em; text-transform:uppercase; height:28px; padding:0 7px;
+}
+.gain-auto:hover { border-color:var(--arancio); }
+.gain-auto[aria-pressed="true"] { color:#000; background:var(--arancio); border-color:var(--arancio); }
+@media (max-width:750px) {
+  .hud-manopole:has(.gain-auto:not([hidden])) .voice-monitor { display:none; }
+}
+@media (max-width:470px) {
+  .gain-corsa { grid-template-columns:1fr; height:48px; }
+  .gain-db { justify-self:start; }
+  .gain-auto { padding:0 4px; font-size:9px; }
+}

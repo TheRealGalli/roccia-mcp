@@ -1,0 +1,20 @@
+.voice-input-pop {
+  position: fixed; inset: 0; margin: auto; width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px); padding: 16px; border: 1px solid var(--grigio3);
+  background: #100f0e; color: var(--testo); color-scheme: dark; box-shadow: 0 10px 38px #000b;
+}
+
+.voice-input-pop header, .voice-input-pop label {
+  font: 11px var(--mono); text-transform: uppercase; letter-spacing: .08em;
+}
+.voice-input-pop header { display: flex; align-items: center; justify-content: space-between; color: var(--crema); }
+.voice-input-pop header button { font-size: 17px; line-height: 1; padding: 4px 7px; border: none; }
+.voice-input-pop label { display: block; margin-top: 12px; color: var(--testo2); }
+.voice-input-pop select {
+  display: block; width: 100%; margin-top: 6px; padding: 8px; font: 13px var(--sans);
+  color: var(--testo); background: var(--grigio4); border: 1px solid var(--grigio3); text-overflow: ellipsis;
+}
+.voice-input-pop select:focus-visible { outline: 1px solid var(--crema); }
+.voice-input-pop p { color: var(--testo2); font: 12px/1.5 var(--sans); margin: 12px 0; }
+.voice-input-pop footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.voice-input-pop footer button { font-size: 10px; letter-spacing: .04em; padding: 8px; }

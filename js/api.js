@@ -1,0 +1,1020 @@
+// Roccia Studio: one interface, two backends (contract §7.4).
+//
+// connect() → api. api.mode is 'server' when the page was opened by the studio server with its key (?k=…), else
+// 'cartella' (File System Access: local catalog, effects, and light validation in the browser).
+// Production renders can be requested separately from the local CLI. Every method returns the JSON answer of the matching route of contract §5, unchanged
+// (e.g. listProjects() → {progetti}, searchSounds() → {risultati, totale}); readFile/readSound → ArrayBuffer.
+// Paths: the routes take paths relative to the studio FOLDER, while Version.file, render.mix/stems/report, parti and
+// the `file` of recordings and sculpts are relative to the PROJECT. So readJSON/readText/readFile take (rel, p):
+// with p given they join `${p}/${rel}` themselves, e.g. readJSON(v.file, project.p); without p, rel is from the folder.
+// Errors are ApiError {message (Italian), status, body, codice, errori}. codice 'senza_mcp' = needs the MCP server.
+//
+// The registro: the server (and the folder backend) write the "versione" lines; this module also logs
+// "nuovo_brano", "registrazione", "render" and "scolpisci" after newProject/saveRecording/render/sculpt succeed,
+// so callers must NOT log those again. "tieni" and "rifiuta" are logged by app.js.
+//
+// watch(cb) calls cb(changedPaths, {reset}) — reset: true when the server lost track (e.g. it restarted): reload all.
+//
+// Extras besides the contract: api.health(fn) (fn(ok, err) after every call: is the backend answering?),
+// api.first (the first /api/stato answer), api.note (why server mode was not used, if so), api.watchProject(p).
+
+import { importMethods } from './import-files.js';
+import { localLibrary, mergeLibrary, personalIndex, personalRef } from './libreria-locale.js';
+import { nextVersionName, sortVersionNames, clone, VELOCITY } from './model.js';
+
+const KEY_STORE = 'roccia.studio.key';
+export const SENZA_MCP = "collega l'MCP: apri lo studio con «roccia-mcp studio»";
+const AUDIO_EXT = /\.(wav|flac|mp3|ogg|aif|aiff|m4a)$/i;
+const SKIP_DIRS = new Set(['.studio', 'interfaccia', 'node_modules']);
+
+export class ApiError extends Error {
+  constructor(message, status = 0, body = null, codice = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+    this.codice = codice || (body && body.codice) || null;
+    this.errori = (body && body.errori) || null;
+  }
+}
+
+/** Local time without milliseconds or zone, like the Python side: 2026-12-20T15:30:12. */
+export function isoNow(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** Same rule as engine.project.slugify. */
+export function slugify(name) {
+  const s = String(name || '')
+    .normalize('NFKD')
+    .replace(/[^\x00-\x7F]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+  return s || 'project';
+}
+
+function cleanRel(rel) {
+  const segs = String(rel || '').split('/').filter((s) => s && s !== '.');
+  if (String(rel || '').startsWith('/') || segs.includes('..')) throw new ApiError('percorso non valido', 400);
+  return segs;
+}
+
+const join = (rel, p) => (p ? `${String(p).replace(/\/+$/, '')}/${String(rel).replace(/^\/+/, '')}` : rel);
+
+/** Log what the routes do not log themselves (see the header). Both backends get the same wrapper. */
+function withLog(api) {
+  const logged = (name, entry) => {
+    const fn = api[name];
+    api[name] = async (...args) => {
+      const res = await fn(...args);
+      try {
+        await api.log(entry(res, ...args));
+      } catch { /* the registro is best effort */ }
+      return res;
+    };
+  };
+  logged('newProject', (res, o = {}) => ({ azione: 'nuovo_brano', progetto: res && res.p, inizio: o.inizio || null, idea: o.idea || null }));
+  logged('saveRecording', (res, p, nome, wav, capture) => ({
+    azione: 'registrazione', progetto: p, nome: nome || null, file: res?.file, durata_s: res?.durata_s, capture,
+  }));
+  logged('render', (job, p, versione) => ({ azione: 'render', progetto: p, versione, lavoro: job && job.id }));
+  logged('sculpt', (job, p, o = {}) => ({ azione: 'scolpisci', progetto: p, ref: o.ref, effetto: o.effetto, nome: o.nome, lavoro: job && job.id }));
+  return api;
+}
+
+function query(params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+/** The key from ?k= (kept in sessionStorage, removed from the address), else the one kept earlier. */
+export function takeKey() {
+  if (typeof window === 'undefined' || typeof location === 'undefined') return null;
+  let key = null;
+  try {
+    const url = new URL(location.href);
+    key = url.searchParams.get('k');
+    if (key) {
+      try {
+        sessionStorage.setItem(KEY_STORE, key);
+      } catch { /* private mode: keep it in memory only */ }
+      url.searchParams.delete('k');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      return key;
+    }
+  } catch { /* odd URL */ }
+  try {
+    return sessionStorage.getItem(KEY_STORE);
+  } catch {
+    return null;
+  }
+}
+
+export async function connect() {
+  const key = globalThis.location?.protocol === 'file:' ? null : takeKey();
+  let note = null;
+  if (key) {
+    const api = serverApi(key);
+    try {
+      const st = await api.status();
+      api.first = st;
+      api.caps = st.capacita || {};
+      return withLog(api);
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        try {
+          sessionStorage.removeItem(KEY_STORE);
+        } catch { /* ignore */ }
+        note = 'la chiave dello studio è scaduta: riapri il link che stampa il terminale o che ti dà l’AI';
+      } else {
+        note = 'il server dello studio non risponde: uso la cartella dal browser';
+      }
+    }
+  } else if (typeof location !== 'undefined' && /^https?:$/.test(location.protocol)) {
+    note = 'senza la chiave dello studio: apri il link che stampa «roccia-mcp studio» o che ti dà l’AI';
+  }
+  const api = folderApi();
+  await api.init();
+  api.note = note;
+  return withLog(api);
+}
+
+// ================================================================ server backend (contract §5)
+
+export function serverApi(key, base = '') {
+  const healthFns = new Set();
+  const health = (ok, err) => {
+    for (const fn of healthFns) {
+      try {
+        fn(ok, err);
+      } catch { /* listener */ }
+    }
+  };
+
+  async function req(method, path, { q, body, as = 'json', type } = {}) {
+    const headers = { 'X-Roccia-Key': key };
+    let payload;
+    if (body !== undefined) {
+      const binary = body instanceof ArrayBuffer || ArrayBuffer.isView(body) || (typeof Blob !== 'undefined' && body instanceof Blob);
+      if (binary) {
+        headers['Content-Type'] = type || 'application/octet-stream';
+        payload = body;
+      } else {
+        headers['Content-Type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
+    }
+    let res;
+    try {
+      res = await fetch(base + path + query(q), { method, headers, body: payload, cache: 'no-store' });
+    } catch (err) {
+      health(false, err);
+      throw new ApiError('lo studio non risponde (il server è chiuso?)', 0, null, 'rete');
+    }
+    health(true);
+    if (!res.ok) {
+      let j = null;
+      try {
+        j = await res.json();
+      } catch { /* not JSON */ }
+      throw new ApiError((j && j.errore) || `errore ${res.status}`, res.status, j);
+    }
+    if (as === 'buffer') return res.arrayBuffer();
+    if (as === 'text') return res.text();
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  const api = {
+    mode: 'server',
+    caps: {},
+    first: null,
+    note: null,
+    health(fn) {
+      healthFns.add(fn);
+      return () => healthFns.delete(fn);
+    },
+    status: () => req('GET', '/api/stato'),
+    setupFolder: (o) => req('POST', '/api/cartella', { body: o }),
+    listProjects: () => req('GET', '/api/progetti'),
+    getProject: (p) => req('GET', '/api/progetto', { q: { p } }),
+    readJSON: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) } }),
+    readText: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) }, as: 'text' }),
+    readFile: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) }, as: 'buffer' }),
+    readSound: (ref, p) => req('GET', '/api/suono', { q: { ref, p }, as: 'buffer' }),
+    wave: (ref, p, hop_ms = 10) => req('GET', '/api/onda', { q: { ref, p, hop_ms } }),
+    propose: (p, o) => req('POST', '/api/proposta', { body: { ...o, p } }),
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) =>
+      req('POST', '/api/versione', { body: { p, da, arrangement, modifiche, lavoro, modificato } }),
+    finalize: (p, final, plan) => req('POST', '/api/finale', {body: {p,final,base:plan?.base,
+      apply:!!plan,preview_id:plan?.preview_id}}),
+    validate: (p, arrangement) => req('POST', '/api/valida', { body: { p, arrangement } }),
+    newProject: (o) => req('POST', '/api/progetti', { body: o }),
+    requests: () => req('GET', '/api/richieste'),
+    addRequest: (o) => req('POST', '/api/richieste', { body: o }),
+    updateRequest: (id, patch) => req('PATCH', '/api/richieste', { body: { ...patch, id } }),
+    getState: () => req('GET', '/api/stato-studio'),
+    putState: (s) => req('PUT', '/api/stato-studio', { body: s }),
+    log: (entry) => req('POST', '/api/registro', { body: entry }),
+    saveRecording: (p, nome, wav, capture) => req('POST', '/api/registrazione', { q: { p, nome, capture: JSON.stringify(capture) }, body: wav, type: 'audio/wav' }),
+    searchSounds: (q) => req('GET', '/api/suoni', { q: typeof q === 'string' ? { q } : q }),
+    soundMap: (q) => req('GET', '/api/suoni/mappa', { q: typeof q === 'string' ? { q } : q }),
+    similar: (ref, n = 12) => req('GET', '/api/suoni/simili', { q: { ref, limite: n } }),
+    categories: () => req('GET', '/api/suoni/categorie'),
+    timbre: body => req('POST', '/api/timbro', { body }),
+    sculpt: (p, o) => req('POST', '/api/scolpisci', { body: { ...o, p } }),
+    render: (p, versione) => req('POST', '/api/render', { body: { p, versione } }),
+    exportMix: (p, versione) => req('POST', '/api/esporta', { body: { p, versione } }),
+    jobs: () => req('GET', '/api/lavori'),
+    copyInterface: () => req('POST', '/api/interfaccia/copia'),
+    watchProject() { /* the server watches the whole folder */ },
+
+    /** Poll /api/cambiamenti every 1.5 s; cb(changedPaths, {reset}). Returns stop(). */
+    watch(cb, every = 1500) {
+      let token = null;
+      let stopped = false;
+      let timer = null;
+      const tick = async () => {
+        if (stopped) return;
+        try {
+          const r = await req('GET', '/api/cambiamenti', { q: token ? { dopo: token } : {} });
+          const first = token === null;
+          token = r.token ?? token;
+          if (r.reset && !first) cb(r.cambiati || [], { reset: true });
+          else if (r.cambiati && r.cambiati.length) cb(r.cambiati, { reset: false });
+        } catch { /* health() reports it; keep polling */ }
+        if (!stopped) timer = setTimeout(tick, every);
+      };
+      tick();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
+    },
+  };
+  // A development tab can be open before new packs were installed. Read the
+  // same catalog as the standalone app, leaving the server routes as fallback.
+  let bundled, bank, lastPersonal, picked;
+  const server = { ...api };
+  api.refreshLibrary = async () => {
+    if (bundled === undefined) bundled = await api.readJSON('motore/libreria.json').catch(() => null);
+    const extra = await api.readJSON(personalIndex).catch(() => null);
+    const signature = JSON.stringify(extra);
+    if (lastPersonal === signature) return false;
+    lastPersonal = signature;
+    if (bundled) bank = mergeLibrary(bundled, extra);
+    return !!bank;
+  };
+  api.soundInfo = ref => ref && bank?.lookup(ref);
+  api.readSound = (ref, p) => {
+    const file = bank?.lookup(ref)?.file;
+    return file && AUDIO_EXT.test(file) ? api.readFile(file) : server.readSound(ref, p);
+  };
+  api.searchSounds = async q => bank ? bank.search(q) : server.searchSounds(q);
+  api.soundMap = async q => bank ? bank.map(q) : q?.personali ? { punti: [] } : server.soundMap(q);
+  api.categories = async () => bank ? bank.categories() : server.categories();
+  api.similar = async (ref,n) => bank ? bank.similar(ref,n) : server.similar(ref,n);
+  async function writableStudio() {
+    if (!window.showDirectoryPicker) throw new Error('Apri in Chrome per salvare nella cartella.');
+    const chosen = picked || await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'});
+    const status = await api.status();
+    const folder = status.cartella;
+    if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error('Scegli la cartella di Roccia Studio aperta.');
+    await chosen.getDirectoryHandle('progetti');
+    await chosen.getDirectoryHandle('.studio');
+    picked = chosen;
+    return chosen;
+  }
+  Object.assign(api, importMethods(() => !!picked, writableStudio, () => api.refreshLibrary(), slugify));
+  api.renameProject = async (p, title, previous) => {
+    try { return await req('POST', '/api/titolo', {body:{p,title,previous}}); }
+    catch (err) {
+      // A server already running before this update can still serve the new UI.
+      if (err.status !== 404 || !window.showDirectoryPicker) throw err;
+      return folderApi(await writableStudio(), bank).renameProject(p,title,previous);
+    }
+  };
+  api.saveProcessed = async (...args) => {
+    const dir = await writableStudio();
+    const local = folderApi(dir, bank);
+    return local.saveProcessed(...args);
+  };
+  const setup = api.setupFolder;
+  api.setupFolder = async options => {
+    const result = await setup(options);
+    bundled = bank = lastPersonal = picked = undefined;
+    return result;
+  };
+  return api;
+}
+
+// ================================================================ folder backend (File System Access)
+
+const DB = 'roccia-studio';
+const STORE = 'handles';
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function idb(mode, fn) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const r = fn(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve(r && 'result' in r ? r.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+const LEGGIMI = `# Roccia Loops
+
+Questa è la cartella della tua musica: la vedono il browser (lo studio) e l’AI con accesso alla cartella.
+
+- progetti/    un brano per cartella: versioni (arrangements/vN.json), parti, render, note
+- suoni-miei/  i tuoi suoni: l’AI li registra nella libreria dopo averti chiesto la licenza
+- interfaccia/ (se c'è) la tua copia della pagina dello studio, da modificare come vuoi
+- .studio/     i file dello studio: cosa stai guardando, le richieste all’AI, il registro
+
+Puoi spostare e rinominare i brani: lo studio li ritrova da solo.
+`;
+
+const NOTES_TEMPLATE = (title, genre, bpm, key) => `# ${title}
+
+Language for notes: it. Genre: ${genre || '?'}. BPM: ${bpm || '?'}. Key: ${key || '?'}.
+
+## Idea
+(what the user asked for, the theme, the main sound)
+
+## Form (bar by bar)
+| bars | section | what happens |
+|---|---|---|
+
+## Sounds (casting)
+(chosen sounds with refs and why; main sound presented, not spammed)
+
+## Measurements
+(LUFS, true peak, drop bands, bounce, intro growth: from render reports)
+
+## What to listen for
+(questions for the user at the final listen)
+`;
+
+const STARTER_KIT = {
+  kick: { file: 'starter:drums/kick/roccia-hardtekk-kick-hard-g1', root_midi: 31.0, role: 'kick' },
+  snare: { file: 'starter:drums/snare/karoryfer-frankensnare-sn-vl6-rr1', root_midi: null, role: 'snare' },
+  hat: { file: 'starter:drums/hat-closed/renoise-forum-cc0-sample17-clsdhat1', root_midi: null, role: 'hat_closed' },
+  clap: { file: 'starter:drums/clap/renoise-forum-cc0-sample13-clap1', root_midi: null, role: 'clap' },
+};
+
+/** The empty piece of "Inizia da vuoto": 8 bars, four drum tracks with no hits yet. */
+export function emptyArrangement({ title, bpm, key, genre }) {
+  const arr = {
+    schema: 'roccia.arrangement/1', title: title || 'senza titolo', bpm: Number(bpm) > 0 ? Number(bpm) : 120, bars: 8,
+    sounds: clone(STARTER_KIT),
+    tracks: Object.keys(STARTER_KIT).map((id) => ({ id, bus: 'drums', sound: id, parts: [] })),
+    master: { lufs: -9.0, ceiling_db: -1.0 },
+    end: { bar: 8, tail_s: 1.5 },
+  };
+  if (key) arr.key = key;
+  if (genre) arr.genre = genre;
+  return arr;
+}
+
+/** The checks the browser can do alone (the full validation needs the MCP). */
+export function lightValidate(arr) {
+  const errori = [];
+  if (!arr || typeof arr !== 'object') return { errori: ['non è un arrangiamento'], avvisi: [] };
+  if (!(Number(arr.bpm) > 0)) errori.push('bpm: manca o non è positivo');
+  const sounds = arr.sounds || {};
+  const ids = new Set();
+  (arr.tracks || []).forEach((t, i) => {
+    const w = `tracce[${i}]${t && t.id ? ` (${t.id})` : ''}`;
+    if (!t || !t.id) errori.push(`${w}: manca l'id`);
+    else if (ids.has(t.id)) errori.push(`${w}: id ripetuto`);
+    else ids.add(t.id);
+    if (!t || !t.bus) errori.push(`${w}: manca il bus`);
+    if (t && ('sound' in t) === ('stem' in t)) errori.push(`${w}: serve uno tra sound e stem`);
+    if (t && 'sound' in t && !(t.sound in sounds)) errori.push(`${w}: il suono ${t.sound} non è definito`);
+    for (const p of (t && t.parts) || []) {
+      const pats = p.pattern16 === undefined ? [] : Array.isArray(p.pattern16) ? p.pattern16 : [p.pattern16];
+      if (p.last) pats.push(p.last);
+      for (const s of pats) if ([...String(s)].some((c) => !(c in VELOCITY) && c !== '.')) errori.push(`${w}: pattern ${s} con caratteri sbagliati`);
+    }
+  });
+  return { errori, avvisi: ['controllo leggero: la validazione completa richiede l’MCP'] };
+}
+
+function wavSeconds(buf) {
+  try {
+    const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer);
+    let off = 12;
+    let rate = 0;
+    let block = 0;
+    while (off + 8 <= v.byteLength) {
+      const id = String.fromCharCode(v.getUint8(off), v.getUint8(off + 1), v.getUint8(off + 2), v.getUint8(off + 3));
+      const size = v.getUint32(off + 4, true);
+      if (id === 'fmt ') {
+        rate = v.getUint32(off + 12, true);
+        block = v.getUint16(off + 20, true);
+      } else if (id === 'data' && rate && block) {
+        return Math.round((Math.min(size, v.byteLength - off - 8) / block / rate) * 10000) / 10000;
+      }
+      off += 8 + size + (size % 2);
+    }
+  } catch { /* not a WAV */ }
+  return null;
+}
+
+export function folderApi(attached = null, catalog = null) {
+  const supported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+  let root = attached;
+  let permission = root ? 'granted' : 'none';
+  let watched = null;
+  let openedMixes = new Map();
+  let bank = catalog || localLibrary(null);
+  const recent = [];
+  let stamps;
+  async function loadLibrary(force = true, reset = force) {
+    const current = root;
+    const files = await Promise.all(['motore/libreria.json',personalIndex].map(async path => {
+      try { return await getFile(path); } catch { return null; }
+    }));
+    const key = files.map(f => f && f.lastModified + ':' + f.size).join('|');
+    if (!force && key === stamps) return false;
+    const [base,extra] = await Promise.all(files.map(async f => f ? JSON.parse(await f.text()) : null));
+    if (current !== root) return false;
+    stamps = key;
+    bank = mergeLibrary(base, extra);
+    api.caps = { ...api.caps, libreria: bank.size > 0, scolpisci: true };
+    if (reset) { studioCache.clear(); recent.length = 0; }
+    return true;
+  }
+  const studioCache = new Map(); // "p/file|mtime" → meta.studio present?
+  const healthFns = new Set();
+  const health = (ok, err) => healthFns.forEach((fn) => {
+    try {
+      fn(ok, err);
+    } catch { /* listener */ }
+  });
+  const senzaMcp = () => Promise.reject(new ApiError(SENZA_MCP, 501, null, 'senza_mcp'));
+
+  function need() {
+    if (!root) throw new ApiError('nessuna cartella scelta', 409, null, 'cartella');
+    if (permission !== 'granted') throw new ApiError('il browser ha perso l’accesso alla cartella: ridallo', 403, null, 'permesso');
+    return root;
+  }
+
+  async function dirAt(rel, create = false) {
+    let d = need();
+    for (const seg of cleanRel(rel)) d = await d.getDirectoryHandle(seg, { create });
+    return d;
+  }
+
+  async function fileAt(rel, create = false) {
+    const segs = cleanRel(rel);
+    const name = segs.pop();
+    if (!name) throw new ApiError('percorso non valido', 400);
+    const d = await dirAt(segs.join('/'), create);
+    return d.getFileHandle(name, { create });
+  }
+
+  async function wrap(fn) {
+    try {
+      const r = await fn();
+      health(true);
+      return r;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (err && (err.name === 'NotFoundError' || err.name === 'TypeMismatchError')) throw new ApiError('file non trovato', 404);
+      if (err && err.name === 'NotAllowedError') {
+        permission = 'prompt';
+        health(false, err);
+        throw new ApiError('il browser non ha il permesso sulla cartella', 403, null, 'permesso');
+      }
+      health(false, err);
+      throw new ApiError(err && err.message ? err.message : String(err), 500);
+    }
+  }
+
+  async function exists(rel) {
+    try {
+      await fileAt(rel);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function getFile(rel) {
+    return (await fileAt(rel)).getFile();
+  }
+
+  async function writeFile(rel, data, { overwrite = true } = {}) {
+    if (!overwrite && (await exists(rel))) throw new ApiError(`esiste già: ${rel}`, 409);
+    const fh = await fileAt(rel, true);
+    const w = await fh.createWritable();
+    await w.write(data);
+    await w.close();
+  }
+
+  async function readJSONMaybe(rel, dflt) {
+    try {
+      return JSON.parse(await (await getFile(rel)).text());
+    } catch {
+      return dflt;
+    }
+  }
+
+  async function list(rel) {
+    const out = [];
+    try {
+      const d = await dirAt(rel);
+      for await (const [name, h] of d.entries()) out.push({ name, kind: h.kind, h });
+    } catch { /* missing folder */ }
+    return out;
+  }
+
+  async function makeLayout(dir) {
+    for (const n of ['progetti', 'suoni-miei', '.studio']) await dir.getDirectoryHandle(n, { create: true });
+    try {
+      await dir.getFileHandle('LEGGIMI.md');
+    } catch {
+      const fh = await dir.getFileHandle('LEGGIMI.md', { create: true });
+      const w = await fh.createWritable();
+      await w.write(LEGGIMI);
+      await w.close();
+    }
+  }
+
+  async function scan(dir, rel, depth, out) {
+    if (depth > 4) return;
+    let isProject = false;
+    const subs = [];
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'file' && name === 'project.json') isProject = true;
+      else if (h.kind === 'directory' && !name.startsWith('.') && !SKIP_DIRS.has(name)) subs.push([name, h]);
+    }
+    if (isProject && rel) {
+      out.push(rel);
+      return;
+    }
+    for (const [name, h] of subs) {
+      if (!depth && name === 'motore' && await h.getDirectoryHandle('src').catch(() => null)) continue;
+      await scan(h, rel ? `${rel}/${name}` : name, depth + 1, out);
+    }
+  }
+
+  async function versionFiles(p) {
+    const files = (await list(`${p}/arrangements`)).filter((e) => e.kind === 'file' && /\.json$/i.test(e.name));
+    const out = [];
+    for (const e of files) {
+      const f = await e.h.getFile();
+      out.push({ nome: e.name.replace(/\.json$/i, ''), file: `arrangements/${e.name}`, modificato: f.lastModified / 1000, f });
+    }
+    return out;
+  }
+
+  async function renderOf(p) {
+    const map = new Map();
+    for (const d of (await list(`${p}/renders`)).filter((e) => e.kind === 'directory')) {
+      const files = await list(`${p}/renders/${d.name}`);
+      const names = new Set(files.map((x) => x.name));
+      const mix = names.has('mix.mp3') ? 'mix.mp3' : names.has('mix.wav') ? 'mix.wav' : null;
+      if (!mix || names.has('.studio-render') || d.name.startsWith('.')) continue;
+      const dir = `renders/${d.name}`;
+      const stems = {};
+      for (const s of await list(`${p}/${dir}/stems`)) {
+        if (s.kind === 'file' && /\.wav$/i.test(s.name) && !/-slowed\.wav$/i.test(s.name)) stems[s.name.replace(/\.wav$/i, '')] = `${dir}/stems/${s.name}`;
+      }
+      const mf = await files.find((x) => x.name === mix).h.getFile();
+      const info = {
+        dir, mix: `${dir}/${mix}`, stems, report: names.has('report.json') ? `${dir}/report.json` : null, modificato: mf.lastModified / 1000,
+      };
+      let owner = d.name;
+      if (names.has('mix.roccia.json')) {
+        const man = await readJSONMaybe(`${p}/${dir}/mix.roccia.json`, null);
+        const a = man?.arrangement ?? man?.params?.arrangement;
+        const m = typeof a === 'string' && /arrangements[\\/]([^\\/]+)\.json$/.exec(a);
+        if (m && !/^v\d+$/.test(d.name)) owner = m[1];
+      }
+      if (!map.has(owner) || owner === d.name) map.set(owner, info);
+    }
+    return map;
+  }
+
+  async function appendLine(rel, line) {
+    const fh = await fileAt(rel, true);
+    const size = (await fh.getFile()).size;
+    const w = await fh.createWritable({ keepExistingData: true });
+    await w.seek(size);
+    await w.write(line);
+    await w.close();
+  }
+
+  async function readRequests() {
+    const j = await readJSONMaybe('.studio/richieste.json', null);
+    return j && Array.isArray(j.richieste) ? j : { schema: 'roccia.studio.requests/1', richieste: [] };
+  }
+
+  const api = {
+    mode: 'cartella',
+    supported,
+    caps: { libreria: false, render: false, valida: false, scolpisci: false, registra: true, interfaccia: false },
+    first: null,
+    note: null,
+
+    async init() {
+      if (typeof indexedDB === 'undefined') return;
+      try {
+        root = (await idb('readonly', (s) => s.get('cartella'))) || null;
+        if (root && root.queryPermission) permission = await root.queryPermission({ mode: 'readwrite' });
+      } catch {
+        root = null;
+      }
+      if (root && permission === 'granted') await loadLibrary();
+      api.first = await api.status();
+    },
+
+    health(fn) {
+      healthFns.add(fn);
+      return () => healthFns.delete(fn);
+    },
+
+    async status() {
+      return {
+        cartella: { path: null, nome: root ? root.name : null, esiste: !!root && permission === 'granted', configurata: !!root, permesso: permission },
+        mcp: null,
+        capacita: api.caps,
+        interfaccia: { personalizzata: false },
+        avviato_da: null,
+        supportato: supported,
+      };
+    },
+
+    /** {azione: 'crea'} picks the parent (Desktop) and makes "Roccia Studio" in it; 'usa' picks the folder itself;
+     *  'permesso' asks the browser again for the folder remembered last time. Needs a user gesture. */
+    async setupFolder(o = {}) {
+      if (o.azione === 'permesso' && root) {
+        permission = await root.requestPermission({ mode: 'readwrite' });
+        if (permission === 'granted') { await makeLayout(root); await loadLibrary(); }
+        return api.status();
+      }
+      if (!supported) throw new ApiError('questo browser non apre cartelle: usa Chrome o Edge', 501, null, 'browser');
+      let picked;
+      try {
+        picked = await window.showDirectoryPicker({ id: 'roccia-studio', mode: 'readwrite', startIn: 'desktop' });
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw new ApiError('nessuna cartella scelta', 400, null, 'annullato');
+        throw err;
+      }
+      const dir = o.azione === 'crea' && picked.name !== 'Roccia Studio'
+        ? await picked.getDirectoryHandle('Roccia Studio', { create: true })
+        : picked;
+      root = dir;
+      openedMixes.clear();
+      permission = 'granted';
+      await makeLayout(dir);
+      await loadLibrary();
+      try {
+        await idb('readwrite', (s) => s.put(dir, 'cartella'));
+      } catch { /* not remembered: asked again next time */ }
+      return api.status();
+    },
+
+    listProjects: () => wrap(async () => {
+      const paths = [];
+      await scan(need(), '', 0, paths);
+      const progetti = [];
+      for (const p of paths) {
+        const pj = await readJSONMaybe(`${p}/project.json`, {});
+        const vs = await versionFiles(p);
+        const names = sortVersionNames(vs.map((v) => v.nome), (n) => vs.find((v) => v.nome === n).modificato);
+        let modificato = 0;
+        for (const v of vs) modificato = Math.max(modificato, v.modificato);
+        if (!modificato) modificato = (await getFile(`${p}/project.json`)).lastModified / 1000;
+        progetti.push({
+          p, titolo: pj.title || p.split('/').pop(), bpm: pj.bpm ?? null, tonalita: pj.key ?? null, genere: pj.genre ?? null,
+          creato: pj.created ?? null, versioni: vs.length, ultima: names[names.length - 1] || null, modificato,
+        });
+      }
+      progetti.sort((a, b) => b.modificato - a.modificato);
+      return { progetti };
+    }),
+
+    getProject: (p) => wrap(async () => {
+      cleanRel(p);
+      watched = p;
+      const progetto = await readJSONMaybe(`${p}/project.json`, null);
+      if (!progetto) throw new ApiError('progetto non trovato', 404);
+      const vs = await versionFiles(p);
+      const renders = await renderOf(p);
+      if (watched === p) {
+        openedMixes = new Map([...renders.values()].map(r => [p + '/' + r.mix, Math.round(r.modificato * 1000)]));
+      }
+      const versioni = [];
+      for (const v of vs) {
+        const ck = `${p}/${v.file}|${v.modificato}`;
+        if (!studioCache.has(ck)) {
+          let studio = false, titolo;
+          try {
+            const j = JSON.parse(await v.f.text());
+            titolo = j?.title || j?.titolo;
+            studio = !!(j && j.meta && typeof j.meta === 'object' && j.meta.studio);
+          } catch { /* unreadable version */ }
+          studioCache.set(ck, {studio,titolo});
+        }
+        versioni.push({ nome: v.nome, file: v.file, modificato: v.modificato, ...studioCache.get(ck), render: renders.get(v.nome) || null });
+      }
+      const order = sortVersionNames(versioni.map((v) => v.nome), (n) => versioni.find((v) => v.nome === n).modificato);
+      versioni.sort((a, b) => order.indexOf(a.nome) - order.indexOf(b.nome));
+      const parti = (await list(`${p}/parts`)).filter((e) => e.kind === 'file' && AUDIO_EXT.test(e.name)).map((e) => `parts/${e.name}`).sort();
+      let note = null;
+      try {
+        note = await (await getFile(`${p}/NOTES.md`)).text();
+      } catch { /* no notes */ }
+      const confirmed=await readJSONMaybe(p+'/.studio-final.json',null);
+      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note, finale:confirmed?.final || null };
+    }),
+
+    readJSON: (rel, p) => wrap(async () => JSON.parse(await (await getFile(join(rel, p))).text())),
+    readText: (rel, p) => wrap(async () => (await getFile(join(rel, p))).text()),
+    readFile: (rel, p) => wrap(async () => (await getFile(join(rel, p))).arrayBuffer()),
+
+    readSound(ref, p) {
+      if (typeof ref !== 'string' || ref.startsWith('/')) return senzaMcp();
+      if (personalRef.test(ref)) return api.readFile(ref.slice(6));
+      if (/^(pack|starter|user):/.test(ref)) {
+        const path = bank.lookup(ref)?.file;
+        if (!path || !AUDIO_EXT.test(path)) return Promise.reject(new ApiError('Campione non presente nella cartella · ' + ref, 404));
+        return api.readFile(path);
+      }
+      return api.readFile(ref, p);
+    },
+
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) => wrap(async () => {
+      const check = lightValidate(arrangement);
+      if (check.errori.length) throw new ApiError('la versione non è valida', 422, { errore: 'la versione non è valida', errori: check.errori });
+      const versions = await versionFiles(p);
+      const names = sortVersionNames(versions.map(v=>v.nome),n=>versions.find(v=>v.nome===n).modificato);
+      const origin=versions.find(v=>v.nome===da);
+      if (lavoro && (!origin || origin.modificato!==modificato)) {
+        throw new ApiError('La versione è cambiata su disco. Riaprila prima di salvare.',409);
+      }
+      const previous=lavoro && da===names.filter(n=>/^v\d+$/.test(n)).at(-1) && da!=='v1' && /^v\d+$/.test(da) && names.length>1
+        ? JSON.parse(await origin.f.text()).meta?.studio : null;
+      const protectedVersions=await readJSONMaybe(p+'/.studio-final.json',{});
+      const reuse=previous && typeof previous==='object' && ![protectedVersions.base,protectedVersions.final].includes(da) &&
+        !(await renderOf(p)).has(da) &&
+        !(await list(p+'/renders')).some(e=>e.name===da);
+      let nome = reuse ? da : nextVersionName(names);
+      while (!reuse && await exists(`${p}/arrangements/${nome}.json`)) nome = nextVersionName([...names, nome]);
+      const arr = clone(arrangement);
+      const meta = arr.meta && typeof arr.meta === 'object' && !Array.isArray(arr.meta) ? arr.meta : {};
+      arr.meta = { ...meta, studio: { da: (reuse ? previous.da : da) ?? null, modifiche: modifiche || [], quando: isoNow() } };
+      const path=`${p}/arrangements/${nome}.json`;
+      if (reuse && (await getFile(path)).lastModified/1000!==modificato) throw new ApiError('Versione modificata su disco',409);
+      await writeFile(path, JSON.stringify(arr, null, 1), { overwrite: !!reuse });
+      await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), azione: 'versione', progetto: p, da: da ?? null, a: nome, modifiche: modifiche || [] })}\n`);
+      return { nome, file: `arrangements/${nome}.json`, avvisi: check.avvisi, modificato:(await getFile(path)).lastModified/1000 };
+    }),
+
+    validate: async (_p, arr) => lightValidate(arr),
+
+    renameProject: (p, title, previous) => wrap(async () => {
+      title = title.trim();
+      if (!title || title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) throw new ApiError('Titolo non valido',400);
+      const handle = await fileAt(`${p}/project.json`);
+      const stream = await handle.createWritable({mode:'exclusive'});
+      try {
+        const raw = await (await handle.getFile()).text();
+        const doc = JSON.parse(raw);
+        if (doc?.schema !== 'roccia.project/1') throw new ApiError('Controlla il file del progetto',409);
+        if (doc.title !== previous) throw new ApiError('Titolo cambiato altrove. Riapri il progetto.',409);
+        doc.title = title;
+        if (await (await handle.getFile()).text() !== raw) throw new ApiError('Progetto modificato altrove',409);
+        await stream.write(JSON.stringify(doc,null,1));
+        await stream.close();
+        return doc;
+      } catch (error) {
+        try { await stream.abort(); } catch { /* already closed */ }
+        throw error;
+      }
+    }),
+
+    newProject: (o = {}) => wrap(async () => {
+      const nome = String(o.nome || '').trim();
+      if (!nome) throw new ApiError('dai un nome al brano', 400);
+      const base = `progetti/${slugify(nome)}`;
+      let p=base;
+      for (let k=2;await exists(`${p}/project.json`);k++) p=base+'-'+k;
+      {
+        for (const d of ['arrangements', 'parts', 'compose', 'renders', 'references', 'export']) await dirAt(`${p}/${d}`, true);
+        const bpm = Number(o.bpm) > 0 ? Number(o.bpm) : null;
+        const pj = {
+          schema: 'roccia.project/1', title: nome, bpm, key: o.tonalita || null, genre: o.genere || null,
+          created: isoNow(), language: 'it',
+        };
+        await writeFile(`${p}/project.json`, JSON.stringify(pj, null, 1));
+        if (!(await exists(`${p}/NOTES.md`))) await writeFile(`${p}/NOTES.md`, NOTES_TEMPLATE(nome, pj.genre, pj.bpm, pj.key));
+        if (o.inizio === 'vuoto') {
+          const arr = emptyArrangement({ title: nome, bpm: bpm || 120, key: pj.key, genre: pj.genre });
+          arr.meta = { studio: { da: null, modifiche: ['nuovo brano vuoto'], quando: isoNow() } };
+          await writeFile(`${p}/arrangements/v1.json`, JSON.stringify(arr, null, 1), { overwrite: false });
+        }
+        if (o.idea && String(o.idea).trim()) {
+          await api.addRequest({ progetto: p, versione: null, testo: `prima bozza: ${String(o.idea).trim()}`, contesto: { tracce: [], battute: null, passo: null } });
+        }
+      }
+      return api.getProject(p);
+    }),
+
+    requests: () => wrap(async () => ({ richieste: (await readRequests()).richieste })),
+
+    addRequest: (o = {}) => wrap(async () => {
+      const doc = await readRequests();
+      const d = new Date();
+      const stamp = isoNow(d).replace(/[-:]/g, '').replace('T', '-');
+      const r = {
+        id: `r-${stamp}-${Math.random().toString(36).slice(2, 4)}`, creata: isoNow(d),
+        progetto: o.progetto ?? null, versione: o.versione ?? null, testo: String(o.testo || ''),
+        contesto: o.contesto || {}, stato: 'aperta', risposta: null, versione_risposta: null,
+      };
+      doc.richieste.push(r);
+      await writeFile('.studio/richieste.json', JSON.stringify(doc, null, 1));
+      return r;
+    }),
+
+    updateRequest: (id, patch = {}) => wrap(async () => {
+      const doc = await readRequests();
+      const r = doc.richieste.find((x) => x.id === id);
+      if (!r) throw new ApiError('richiesta non trovata', 404);
+      Object.assign(r, patch, { id });
+      await writeFile('.studio/richieste.json', JSON.stringify(doc, null, 1));
+      return r;
+    }),
+
+    getState: () => wrap(async () => readJSONMaybe('.studio/stato.json', {})),
+    putState: (s) => wrap(async () => {
+      await writeFile('.studio/stato.json', JSON.stringify(s, null, 1));
+      return s;
+    }),
+    log: (entry) => wrap(async () => {
+      await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), ...entry })}\n`);
+      return { ok: true };
+    }),
+
+    saveRecording: (p, nome, wav, capture) => wrap(async () => {
+      const base = slugify(nome || 'registrazione');
+      let name = base;
+      for (let n = 2; await exists(`${p}/parts/${name}.wav`); n++) name = `${base}-${n}`;
+      const buf = wav instanceof ArrayBuffer ? wav : wav && wav.arrayBuffer ? await wav.arrayBuffer() : wav.buffer;
+      await writeFile(`${p}/parts/${name}.wav`, buf, { overwrite: false });
+      const man = {
+        schema: 'roccia.part/1', generator: 'studio-record', params: { nome: name, capture },
+        sources: [{ file: `parts/${name}.wav`, licence: 'user-declared:own-recording', credit: '', redistributable: false }],
+      };
+      await writeFile(`${p}/parts/${name}.roccia.json`, JSON.stringify(man, null, 1));
+      return { file: `parts/${name}.wav`, durata_s: wavSeconds(buf) };
+    }),
+
+    ...importMethods(() => !!root && permission === 'granted', need, () => loadLibrary(true, false), slugify),
+    refreshLibrary: () => loadLibrary(false),
+    soundInfo: ref => ref && bank.lookup(ref),
+    searchSounds: async q => bank.search(q),
+    soundMap: async q => bank.map(q),
+    similar: async (ref, n = 12) => bank.similar(ref, n),
+    categories: async () => bank.categories(),
+    saveProcessed: (p, nome, wav, ref, params) => wrap(async () => {
+      const sample = personalRef.test(ref) ? null : bank.lookup(ref);
+      const path = (personalRef.test(ref) ? ref.slice(6) : join(ref, p)).replace(/\.[^.]+$/, '.roccia.json');
+      const origin = sample ? null : await readJSONMaybe(path, null);
+      const sources = sample ? [{ id: ref, licence: sample.licence, credit: sample.credit,
+        music_use: sample.music_use, redistributable: false }] : origin?.sources?.length ? origin.sources : [{ file: ref, licence: 'unknown' }];
+      const used=new Set([ref]);
+      for (const step of params?.montaggio?.steps || []) {
+        const stem=step.source?.stem;
+        if (!stem || used.has(stem)) continue;
+        used.add(stem);
+        const info=await readJSONMaybe(join(stem,p).replace(/\.[^.]+$/,'.roccia.json'),null);
+        sources.push(...(info?.sources?.length ? info.sources : [{file:stem,licence:'unknown'}]));
+      }
+      const base = slugify(nome || 'effetto');
+      let name = base;
+      for (let n = 2; await exists(p + '/parts/' + name + '.wav') || await exists(p + '/parts/' + name + '.roccia.json'); ++n) name = base + '-' + n;
+      const file = 'parts/' + name + '.wav';
+      await writeFile(join(file, p), wav, { overwrite: false });
+      const man = { schema: 'roccia.part/1', generator: 'loops-browser', params: { ref, ...params }, sources };
+      await writeFile(p + '/parts/' + name + '.roccia.json', JSON.stringify(man, null, 1), { overwrite: false });
+      return { file, durata_s: wavSeconds(wav) };
+    }),
+    async sculpt(p, o) {
+      const current = root;
+      const { processEffect } = await import('./effetti-locali.js');
+      const check = () => { if (!current || current !== root) throw new Error('Cartella cambiata durante l’effetto'); };
+      const risultato = await processEffect({
+        readSound(...args) { check(); return api.readSound(...args); },
+        saveProcessed(...args) { check(); return api.saveProcessed(...args); },
+      }, p, o);
+      check();
+      const job = { id: crypto.randomUUID(), tipo: 'scolpisci', stato: 'fatto', p, risultato, fine: isoNow() };
+      recent.push(job);
+      if (recent.length > 8) recent.shift();
+      return job;
+    },
+    render: senzaMcp,
+    copyInterface: senzaMcp,
+    jobs: async () => ({ lavori: recent.slice() }),
+
+    watchProject(p) {
+      watched = p;
+    },
+
+    /** Every 2 s: the mtimes of the requests file and of the open project's versions and renders; the project list
+     *  every 10 s. cb(changedPaths) with paths relative to the folder. Returns stop(). */
+    watch(cb, every = 2000) {
+      let prev = null, previousProject = null;
+      let stopped = false;
+      let timer = null;
+      let n = 0;
+      const snap = async (project) => {
+        const m = new Map();
+        const stat = async (rel) => {
+          try {
+            m.set(rel, (await getFile(rel)).lastModified);
+          } catch { /* missing */ }
+        };
+        await stat('.studio/richieste.json');
+        if (project) {
+          await stat(`${project}/project.json`);
+          for (const e of await list(`${project}/arrangements`)) if (e.kind === 'file') await stat(`${project}/arrangements/${e.name}`);
+          for (const d of await list(`${project}/renders`)) {
+            if (d.kind !== 'directory') continue;
+            for (const f of ['mix.mp3', 'mix.wav', 'report.json', 'mix.roccia.json', '.studio-render']) await stat(`${project}/renders/${d.name}/${f}`);
+          }
+        }
+        if (n % 5 === 0) {
+          // presence of every project (a new or removed piece); the open one keeps its real mtime
+          const paths = [];
+          await scan(need(), '', 0, paths);
+          for (const p of paths) {
+            if (p===project) continue;
+            // A new folder can be visible long before its first playable version.
+            const path=`${p}/project.json`;
+            await stat(path);
+            const versions=(await list(`${p}/arrangements`)).filter(e=>e.kind==='file' && /\.json$/i.test(e.name));
+            m.set(path,String(m.get(path))+'|'+versions.map(e=>e.name).sort().join('/'));
+          }
+        } else if (prev) {
+          for (const [k, v] of prev) if (k.endsWith('/project.json') && !m.has(k)) m.set(k, v);
+        }
+        n++;
+        return m;
+      };
+      const tick = async () => {
+        if (stopped) return;
+        try {
+          if (root && permission === 'granted') {
+            const project = watched;
+            const cur = await snap(project);
+            if (stopped) return;
+            if (prev) {
+              const changed = [];
+              for (const [k, v] of cur) {
+                // Starting to watch an opened song discovers its existing mix.
+                // Re-decoding it here would stall the first return from Suono.
+                if (previousProject !== project && !prev.has(k) && openedMixes.get(k) === v) continue;
+                if (!prev.has(k) || prev.get(k) !== v) changed.push(k);
+              }
+              for (const k of prev.keys()) if (!cur.has(k)) changed.push(k);
+              if (changed.length) cb(changed, { reset: false });
+            }
+            prev = cur;
+            previousProject = project;
+            health(true);
+          }
+        } catch (err) {
+          health(false, err);
+        }
+        if (!stopped) timer = setTimeout(tick, every);
+      };
+      tick();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
+    },
+  };
+  return api;
+}
+
+export default { connect, serverApi, folderApi, ApiError, takeKey, slugify, lightValidate, emptyArrangement, isoNow, SENZA_MCP };
