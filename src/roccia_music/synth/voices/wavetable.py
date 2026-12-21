@@ -67,7 +67,7 @@ from ...core.audio import SR
 from ...core.errors import RocciaError
 from ...core.notes import midi_to_hz, note_to_midi
 
-CREDIT = "Roccia Music wavetable voice (recipes partly ported from Plaits wavetables.py, MIT, (c) 2016 Emilie Gillet)"
+CREDIT = "Roccia MCP wavetable voice (recipes partly ported from Plaits wavetables.py, MIT, (c) 2016 Emilie Gillet)"
 LICENCE = "CC0-1.0"            # the tables and audio this module generates are our own output
 NOTICE = ("synth/voices/wavetable.py ports wavetable recipes from plaits/resources/wavetables.py "
           "(https://github.com/pichenettes/eurorack), Copyright 2016 Emilie Gillet, MIT License.")

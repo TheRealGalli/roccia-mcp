@@ -8,7 +8,7 @@ import { writeAutomationConst } from './model.js';
 import { trackValues, formChange, formStroke } from './scolpisci-geo.js';
 import { TOKENS as T } from './store.js';
 import { songGrid, refreshEnvelopes, sectionAt, clamp } from './vista-geo.js';
-import { sourcesAt, rankSources } from './contributi.js';
+import { sourcesAt, rankSources, estimateLevels } from './contributi.js';
 import { thresholds, reading } from './livelli.js';
 import { nomeNota } from './nota.js';
 
@@ -128,18 +128,21 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
   }
   let db = 0, pan = 0, controls, redraw = 0, wasPlaying;
   const { audio, actions } = store.services;
-  let meter, lastValues, mode;
+  let meter, lastValues, mode, lastEstimate;
   function detach() {
     meter?.close();
-    meter = lastValues = mode = undefined;
+    meter = lastValues = mode = lastEstimate = undefined;
   }
-  function updateMeters(st) {
+  function updateMeters(st, now) {
     if (!rows.length) return;
     if (mode !== st.mode) {
       detach();
       mode = st.mode;
       const unit = panel.querySelector('header strong');
-      unit.textContent = mode === 'render' ? 'LUFS-M · in anteprima' : 'LUFS-M';
+      unit.textContent = mode === 'render' ? 'LUFS-M · STIMA' : 'LUFS-M';
+      unit.title = mode === 'render'
+        ? 'Ultimi 400 ms · stima dai campioni e dalle note prima degli effetti. In Anteprima trovi la misura per traccia.'
+        : 'Ultimi 400 ms · livello misurato dopo il volume della traccia, prima del master';
     }
     if (st.playing && mode === 'anteprima') {
       meter ??= audio?.meterTracks?.(records.map(r => r.id));
@@ -147,7 +150,13 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       meter.close();
       meter = null;
     }
-    const values = meter?.values ?? null;
+    let values = meter?.values ?? null;
+    if (mode === 'render' && st.playing) {
+      const step = Math.floor(now*10);
+      if (lastEstimate === step) return;
+      lastEstimate = step;
+      values = estimateLevels(records,st,now,ref=>audio?.sampleCached?.(ref,st.project?.p));
+    } else lastEstimate = undefined;
     if (lastValues === values) return;
     lastValues = values;
     rows.forEach((line,i) => {
@@ -308,7 +317,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     const x = aside?.offsetWidth && G.w > 960 ? aside.getBoundingClientRect().right + 38 : G.w < 700 ? 16 : 46;
     const w = Math.max(94, (panel?.offsetWidth ? panel.getBoundingClientRect().left - (G.w < 700 ? 8 : 40) : G.w - 32) - x);
     if (queued) preview();
-    updateMeters(st);
+    updateMeters(st,now || 0);
     if (refreshEnvelopes(grid, store.services.audio, time)) density = activity(grid);
     const bar = Math.max(0, (now || 0) / model.barS);
     shownTime = bar * model.barS;

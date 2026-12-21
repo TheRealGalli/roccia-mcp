@@ -1,6 +1,6 @@
 """Amapiano log drum voice: a pitched, woody, sliding bass-drum-meets-bass (pure numpy).
 
-Our own design (Roccia Music, Apache-2.0, no external code). The classic log drum is a short pitched hit with a
+Our own design (Roccia MCP, Apache-2.0, no external code). The classic log drum is a short pitched hit with a
 fast downward "pew" into the note, a hollow wooden knock on top and a slide between notes; the famous version is a
 modified stock synth patch pushed through a band-pass "tube". This voice rebuilds that idea from scratch:
 

@@ -17,7 +17,7 @@ from . import _dsp
 REF = re.compile(r"^(pack|starter|user):")
 
 OURS = {"id": "roccia:synthesis", "licence": "CC0-1.0", "credit": "", "redistributable": True,
-        "note": "synthesised by Roccia Music from noise/oscillators (no samples)"}
+        "note": "synthesised by Roccia MCP from noise/oscillators (no samples)"}
 
 
 def is_ref(s) -> bool:

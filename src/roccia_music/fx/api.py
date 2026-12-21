@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 
 import numpy as np
 
@@ -11,8 +12,10 @@ from ..core.notes import note_to_midi
 from ..lock import heavy_job
 from . import _dsp, _io, design, pitched, space, time
 from . import stretch as _st
+from .edits import edit_audio
+from .vocal import PROCESSORS as VOCAL
 
-PROCESSORS = ["tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular", "convolution_reverb",
+PROCESSORS = [*VOCAL, "edit_audio", "tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular", "convolution_reverb",
               "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen", "mono_below",
               "stretch", "pitch_shift", "paulstretch", "multiband"]
 GENERATORS = ["riser", "downlifter", "impact", "sub_drop", "drone"]
@@ -94,6 +97,7 @@ def _multiband(x, preset: str = "ott", depth: float | None = None, upward: float
 
 
 _PROC = {
+    **VOCAL, "edit_audio": edit_audio,
     "tape_stop": time.tape_stop, "stutter": time.stutter, "reverse": time.reverse, "reverse_swell": time.reverse_swell,
     "echo_throw": time.echo_throw, "granular": time.granular, "convolution_reverb": space.convolution_reverb,
     "gated_reverb": space.gated_reverb, "underwater": space.underwater, "radio": design.radio, "tune_to": _tune_to,
@@ -114,17 +118,25 @@ def _call(fn, x, params: dict, bpm: float | None):
     if fn is time.granular:
         kw.setdefault("from_s", 0.0)
         kw.setdefault("to_s", x.shape[1] / 48000)
-    unknown = [k for k in kw if k not in sig.parameters]
+    unknown = [k for k in kw if k == "x" or k not in sig.parameters]
     if unknown:
         allowed = [p for p in sig.parameters if p != "x"]
         raise RocciaError(f"unknown parameter(s) {unknown} for {fn.__name__}", hint=f"allowed: {allowed}")
     return fn(x, **kw)
 
 
+def _fresh_output(path):
+    from ..core.manifest import manifest_path
+    if os.path.lexists(os.path.expanduser(path)) or os.path.lexists(manifest_path(os.path.expanduser(path))):
+        raise RocciaError("Choose a fresh output path to preserve the recording and its manifest.")
+
+
 def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = None, bpm: float | None = None) -> dict:
     """Returns {"path", "manifest", "duration_s", "peak_db"}. Unknown effect -> error listing PROCESSORS."""
     if effect not in _PROC:
         raise RocciaError(f"unknown effect {effect!r}", hint=f"effects: {PROCESSORS}; generators via sound_design: {GENERATORS}")
+    if effect in VOCAL or effect == "edit_audio":
+        _fresh_output(out_path)
     x, sources = _io.load_sound(input_path)
     kw = dict(params or {})
     out_bpm = bpm
@@ -141,6 +153,8 @@ def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = 
 def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | float | None = None,
                  source: str | None = None, params: dict | None = None) -> dict:
     """Generators (+ the processors that make sense from a source). source = sound id or file path."""
+    if kind in VOCAL or kind == "edit_audio":
+        _fresh_output(out_path)
     params = dict(params or {})
     src, sources = (None, [])
     if source:

@@ -139,6 +139,9 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
         if factor != 1.0:
             mix = slow_down(mix, factor)
         pre = _level(mix)
+        if a["master"].get("inserts"):
+            from .inserts import chain
+            mix = chain(a["master"]["inserts"], a["bpm"] * factor, x=mix)
         mix, minfo = do_master(mix, a["master"])
         warnings += minfo.pop("warnings", [])
         mix_path = audio.save(mix, os.path.join(out_dir, f"mix{suffix}.wav"), bits=24)

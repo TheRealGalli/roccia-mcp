@@ -1,6 +1,6 @@
 """Shared primitives used by every package. FROZEN after the skeleton: builders import, never edit.
 
-Conventions used everywhere in Roccia Music:
+Conventions used everywhere in Roccia MCP:
   * audio arrays are float64 numpy arrays shaped (2, n) (stereo, channel-first) at SR = 48000 Hz;
   * notes are tuples (t_s, midi, dur_s, vel) with vel in 0..1 (MIDI velocity = round(vel * 127));
   * bars are counted from 0; a bar is 16 steps (sixteenth notes) in 4/4;

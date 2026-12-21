@@ -22,6 +22,9 @@ MAX_TRACK = 192 * MIB
 def fingerprint(path, track, sound, events, bar, frames):
     # Include expanded events: a changed .scl can change pitches without changing the JSON.
     # An external impulse response can be a named space or a file. Bypass that track.
+    # Installed plugin binaries and state can change independently of the arrangement.
+    if any(step.get("effect") == "plugin" for step in track.get("inserts") or []):
+        return None
     if any((au.get("reverb") or {}).get("ir") for au in track.get("automation") or []):
         return None
     try:

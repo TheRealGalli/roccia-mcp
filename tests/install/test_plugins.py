@@ -1,5 +1,5 @@
 """The five free plugins come with the package: one file per OS, listed under "plugins" in the release manifest,
-unpacked into Roccia Music's own folder with no installer. These tests use a small fake plugin file (no real plugins)."""
+unpacked into Roccia MCP's own folder with no installer. These tests use a small fake plugin file (no real plugins)."""
 from __future__ import annotations
 
 import hashlib

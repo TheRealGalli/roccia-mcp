@@ -12,7 +12,7 @@ htmlcov/
 .tox/
 .venv*/
 venv/
-# renders and local outputs never go in git
+# Keep Roccia MCP renders and local outputs out of Git
 out/
 renders/
 *.rmpack

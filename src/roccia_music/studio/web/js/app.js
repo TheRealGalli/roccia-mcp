@@ -685,6 +685,7 @@ function telaTrial() {
 
 function explainTrial() {
   const trial = placement?.state;
+  if (trial?.range) return toast('Trascina sulle battute in alto o premi Esc.');
   if (trial?.comparing) return toast('Torna su Con per tenere la prova o premi Esc per uscire.');
   toast(trial && !trial.proposal
     ? 'Scegli una riga per la prova o premi Esc per uscire.'
@@ -718,14 +719,16 @@ function changeTake(id, index, move) {
 }
 
 export const actions = {
-  async placeSound(sound, view = 'tela') {
+  async placeSound(sound, view = 'tela', range = null) {
     if (!sound?.ref || !S.state.model || view !== 'tela') return false;
     const { model, view: origin } = S.state;
     try {
-      const { beginPlacement } = await import('./posa.js');
+      const { beginPlacement, beginRange } = await import('./posa.js');
       if (model !== S.state.model || origin !== S.state.view || !await actions.openView(view)) return false;
       placement?.close();
-      placement = beginPlacement(S, sound, () => { placement = null; dock?.refresh(); });
+      if (model!==S.state.model) return false;
+      const done=()=>{ placement=null; dock?.refresh(); };
+      placement=range ? beginRange(S,range,done) : beginPlacement(S,sound,done);
       dock?.refresh();
       return true;
     } catch (e) {
@@ -1398,6 +1401,44 @@ function makeLogo(svg) {
   return paint;
 }
 
+function editTitle() {
+  const proj=S.state.project;
+  if (!proj || S.state.voiceRec) return;
+  const button=hud.titolo;
+  const field=document.createElement('input');
+  field.className='hud-titolo';
+  field.maxLength=120;
+  field.setAttribute('aria-label','Titolo del progetto');
+  field.value=button.textContent;
+  field.title='Invio per salvare · Esc per annullare';
+  button.replaceWith(field);
+  const close=()=>{ field.readOnly=true; field.replaceWith(button); };
+  field.addEventListener('blur',()=>{ if (!field.readOnly) close(); });
+  field.addEventListener('keydown',async e=>{
+    e.stopPropagation();
+    if (e.isComposing || field.readOnly) return;
+    if (e.key==='Escape') { close(); return; }
+    if (e.key!=='Enter') return;
+    e.preventDefault();
+    const title=field.value.trim();
+    if (!title) return toast('Scrivi un titolo.');
+    if (title===button.textContent || S.state.project?.p!==proj.p) return close();
+    field.readOnly=true;
+    try {
+      const progetto=await api().renameProject(proj.p,title,proj.progetto.title);
+      if (S.state.project?.p===proj.p) S.set({project:{...S.state.project,progetto}});
+      close();
+      refreshProjects();
+    } catch (err) {
+      field.readOnly=false;
+      toast(err.message || 'Titolo non salvato','errore');
+      field.focus();
+    }
+  });
+  field.focus();
+  field.select();
+}
+
 function buildHud() {
   const alto = document.getElementById('alto');
   const basso = document.getElementById('basso');
@@ -1411,6 +1452,7 @@ function buildHud() {
       <button type="button" class="hud-vnome">Roccia MCP</button>
     </div>
     <div class="hud-versione">
+      <button type="button" class="hud-progetti" title="I tuoi progetti" aria-label="I tuoi progetti"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 12.5V1.5h5l2 2h7v9z"/></svg></button>
       <button type="button" class="hud-titolo"></button><span class="hud-sporco" title="modifiche non salvate">●</span>
     </div>
     <div class="hud-metriche" hidden>
@@ -1483,7 +1525,8 @@ function buildHud() {
   hud.recStop.addEventListener('click', () => actions.voice());
   hud.recCancel.addEventListener('click', cancelVoice);
   hud.modo.addEventListener('click', () => actions.setMode(S.state.mode === 'render' ? 'anteprima' : 'render'));
-  hud.titolo.addEventListener('click', () => actions.showProjects());
+  alto.querySelector('.hud-progetti')?.addEventListener('click',()=>actions.showProjects());
+  hud.titolo.addEventListener('click', editTitle);
   hud.vnome.addEventListener('click', () => palette?.versions());
   if (hud.viste) {
     hud.viste.addEventListener('click', (e) => {
@@ -1564,7 +1607,7 @@ function renderTop() {
   const slug = name === proj?.p?.split('/').pop() && /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(name);
   const title = name && !slug ? name : String(m?.title || '').trim() || name;
   hud.titolo.textContent = proj ? title || 'Senza titolo' : '';
-  hud.titolo.title = hud.titolo.textContent + ' · Apri i tuoi brani';
+  hud.titolo.title = hud.titolo.textContent + ' · Rinomina progetto · Invio salva · Esc annulla';
   hud.vnome.disabled = !proj;
   hud.vnome.title = (S.state.version ? versionLabel(S.state.version) + ' · ' : '') + 'Apri versioni';
   hud.vnome.setAttribute?.('aria-label', 'Roccia MCP · ' + hud.vnome.title);
@@ -1599,14 +1642,21 @@ function renderBottom() {
   hud.play.classList.toggle('suona', !!S.state.playing);
   hud.modo.textContent = S.state.mode === 'render' ? 'RENDER' : 'ANTEPRIMA';
   hud.modo.classList.toggle('anteprima', S.state.mode !== 'render');
-  const loop = S.state.loop ? `LOOP ${barsLabel(S.state.loop)}` : '';
-  hud.loop.textContent = [S.state.ascolta ? 'SOLO' : '', loop].filter(Boolean).join(' · ');
-  hud.loop.dataset.short = S.state.ascolta ? 'Solo' : 'Loop';
+  showLoop();
   hud.loop.title = S.state.ascolta ? 'Torna al mix' : 'Disattiva il loop';
   const show = !!S.state.model;
   hud.play.hidden = !show;
   hud.pos.hidden = !show;
   hud.modo.hidden = !show;
+}
+
+function showLoop() {
+  const pass=S.state.loop && S.services.audio?.loopPass?.();
+  const loop=S.state.loop ? `LOOP ${barsLabel(S.state.loop)}`+(pass ? ' ×'+pass : '') : '';
+  const label=[S.state.ascolta ? 'SOLO' : '',loop].filter(Boolean).join(' · ');
+  if (hud.loop.textContent!==label) hud.loop.textContent=label;
+  const short=pass ? '×'+pass : S.state.ascolta ? 'Solo' : 'Loop';
+  if (hud.loop.dataset.short!==short) hud.loop.dataset.short=short;
 }
 
 function updatePosition(now, ts) {
@@ -1627,6 +1677,7 @@ function updatePosition(now, ts) {
     hud.lastTime = tenths;
   }
   if (ts - hud.tick < 32) return;
+  if (S.state.loop) showLoop();
   const elapsed = ts - hud.tick;
   hud.tick = ts;
   const peaks = S.services.audio?.meter?.();

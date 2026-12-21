@@ -94,7 +94,9 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "velocity and unrelated automation. Respect the selected scope (hits, bars, rows or family). "
           "Roccia Loops records up to two vocal stems in Tela. Its voice mixer links those stems, with a global "
           "song master. Keep their volume balance when applying a shared gain change. For voice edits use "
-          "gain_db, pan and hp, lp, reverb automation. "
+          "gain_db, pan and hp, lp, reverb automation. For a saved performance, read guide(topic='vocals') and "
+          "preview vocal_produce for non-destructive vocal inserts and coordinated backing edits. Audition the "
+          "engine render because the live browser preview does not process inserts. "
           "Apply file effects using fx_apply on separate source files and keep their manifests. "
           "Use a new part per source and keep the original recordings.",
           "- **The user's own sounds** are in `suoni-miei/`: ask who made them and how they may be used, then "

@@ -3,7 +3,7 @@
 // Contract: docs/studio-contract.md §5 (/api/suoni*), §7.1 (view), §7.2 (actions), §7.3 (edit), §7.5 (audio).
 
 import { projectScore } from './spartito.js';
-import { chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt } from './affinita.js';
+import { chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
 import { makeSearch } from './cerca-stelle.js';
 import { skyMap, paintSky, waveY, home, navigate, project, unproject, inside } from './cielo.js';
 import { buildModel, edit as editModel } from './model.js';
@@ -18,7 +18,7 @@ import { mountImport, MINT } from './import-panel.js';
 import { CATEGORIES } from './import-audio.js';
 import { noteName, trackValues } from './scolpisci-geo.js';
 
-const HINTS = 'SORVOLA per ascoltare · CLIC fissa la prova · SCORRI zoom · TRASCINA sposta · 0 panoramica · ← → battuta · ↑ ↓ suono vicino · TAB tieni · + prova sopra · ⌘K «più dura», «più corta», «anni 80» · ESC annulla';
+const HINTS = 'SORVOLA per ascoltare · CLIC scegli dove · DOPPIO CLIC tutta la riga · SCORRI zoom · TRASCINA sposta · 0 panoramica · ← → battuta · ↑ ↓ cambia riga · MAIUSC ↑ ↓ suono vicino · TAB tieni · + prova sopra · ⌘K «più dura», «più corta», «anni 80» · ESC annulla';
 const HOVER_MS = 120;
 const DWELL_MS = 175;
 
@@ -422,6 +422,8 @@ function changeCamera(cam) {
 
 function pick(e) {
   if (!inside(e,S.area)) return -1;
+  const pinned=S.pinned && screenPoint(S.focus);
+  if (pinned && Math.hypot(pinned.x-e.x,pinned.y-e.y)<=8) return S.focus;
   const offset=S.sky?.cam===S.cam ? waveY(S.sky,e.x) : 0;
   const at=unproject({x:e.x,y:e.y-offset},S.cam);
   const radius=Math.max(S.scr.length>300?(S.pinned && e.raw?.pointerType!=='touch'?3.5:7):14,4*Math.sqrt(S.cam.z));
@@ -491,7 +493,10 @@ function mapGesture(e) {
     S.pointers.delete(id);
     if (S.G.canvas?.style) S.G.canvas.style.cursor=S.cam.z>1?'grab':'';
     const click=e.type==='up' && e.raw?.type!=='pointercancel' && !down.moved && travel<5;
-    if (click && S.pinned && (down.i<0 || down.i===S.focus)) {
+    if (click && S.pinned && down.i>=0 && down.i===S.focus) {
+      // Keep the pinned destination stable for the browser's dblclick.
+      return true;
+    } else if (click && S.pinned && down.i<0) {
       cancelTrial();
     } else if (click && down.i>=0) {
       S.hover=down.i;
@@ -553,6 +558,46 @@ function prepare(sound) {
   }
 }
 
+function moveDestination(direction) {
+  const {model,selection,voiceRec,solo,mute,loop,playing}=store.state;
+  const sound=S.candidate;
+  if (!sound || S.layer || S.confirmAll || voiceRec || !model?.tracks ||
+      selection?.hits?.length || selection?.bars) return false;
+  const at=playing && !S.excerpt ? store.clock() : null;
+  const current=S.destination?.id ?? S.trackId;
+  const rows=matchRows(model,{ids:S.many ? S.targets : null,solo,mute,loop,notes:S.notes,
+    catalog:S.catalog,soundInfo:ref=>svc().api?.soundInfo?.(ref)}).alternatives(sound,at);
+  const start=model.tracks.findIndex(t=>t.id===current);
+  const byId=new Map(rows.map(r=>[r.id,r]));
+  const n=model.tracks.length;
+  // Follow the order on the canvas in either direction. When the transport
+  // is moving, prefer lines with another attack within the next two bars.
+  let target=null;
+  for (let step=1;step<=n;step++) {
+    const index=start<0 ? (direction>0 ? step-1 : n-step) : (start+direction*step+n)%n;
+    const row=byId.get(model.tracks[index].id);
+    if (!row || row.id===current) continue;
+    if (row.wait<=2) { target=row; break; }
+    if (!target || row.wait<target.wait) target=row;
+  }
+  if (!target) {
+    toast('Nessun’altra riga compatibile nella selezione.');
+    return true;
+  }
+  const id=target.id;
+  const opts=soundOptions(sound);
+  const swap=contextualSwap(model,id,sound,opts,S.notes,at ?? S.excerpt?.at,loop) ||
+    {id,arr:adaptReplacement(editModel.setSound(model.arr,id,sound.ref,opts),id,sound)};
+  restoreAudition();
+  S.candidate=sound;
+  S.pinned=true;
+  S.destination=trackValues(model.arr,id);
+  S.swap={...swap,manual:true};
+  listen(sound);
+  renderPanel();
+  return true;
+}
+
 function targetLabel() {
   const ids = [...S.targets];
   return ids.length > 3 ? ids.length + ' TRACCE · ' + ids.slice(0,2).join(', ').toUpperCase() + '…' :
@@ -562,13 +607,14 @@ function targetLabel() {
 // Sweeping over the bank with the entire song selected must never turn
 // dozens of unrelated instruments into simultaneous copies of one sample.
 function previewAlone() {
-  return !S.routing && S.mixed && S.targets.size > 2 && !S.confirmAll;
+  return !S.swap?.manual && !S.routing && S.mixed && S.targets.size > 2 && !S.confirmAll;
 }
 
 function destinationLabel(now) {
   const t = S.destination;
   if (previewAlone()) return 'SOLO CAMPIONE · ' + S.targets.size + ' TRACCE SELEZIONATE';
   if (!t) return 'SOLO CAMPIONE · SCEGLI UNA TRACCIA IN BASSO';
+  if (S.swap?.manual) return t.id.toUpperCase()+' · ↑↓ RIGA';
   if (S.many && !S.routing) return targetLabel();
   if (S.swap?.ir) return t.id.toUpperCase()+' · RIVERBERO';
   if (S.swap) return t.id.toUpperCase()+' · '+S.swap.events.length+(S.swap.parents ? ' ACCENTI' : ' NOTE MIDI');
@@ -897,6 +943,22 @@ function warnLicence(sound, name) {
   if (lic.bozze) toast(`${name}: licenza ${lic.short}, solo bozze. Prima di pubblicare va sostituito.`, 'errore');
 }
 
+function chooseScope(partial) {
+  const sound=S.candidate, id=S.destination?.id;
+  if (!sound || !id || S.layer || S.confirmAll || S.renaming || previewAlone() || store.state.voiceRec) return;
+  const trial={id,sound,options:soundOptions(sound),swap:S.swap,draftOnly:geo.licenceInfo(sound).bozze,
+    adapt:!!(S.routing || !S.trackId || S.swap?.manual),name:nameOf(sound)};
+  const {actions}=svc();
+  if (partial) return actions.placeSound(sound,'tela',trial);
+  const result=scopedSound(store.state.model,trial);
+  if (!result) return toast('Nessuna nota disponibile su questa riga.');
+  cancelTrial();
+  if (actions.apply(id+' · '+trial.name,()=>result.arr)===null) return;
+  actions.select?.(selRows([id]));
+  warnLicence(sound,trial.name);
+  actions.openView?.('tela');
+}
+
 async function keep(sound, confirmed = false) {
   if (!sound) return;
   if (S.layer) return keepLayer(sound, confirmed);
@@ -1179,27 +1241,34 @@ function renderPanel() {
   }
   // always the same height: the lists below must not move under the pointer while you hover them
   const f = S.candidate;
-  const showF = f && (S.layer || !S.track || S.mixed || !matchesTrack(S.track,f));
+  const showF = f && (S.swap?.manual || S.layer || !S.track || S.mixed || !matchesTrack(S.track,f));
   const waiting = S.layer && !S.layer.draft;
   const monitor = waiting ? 'PREPARO LO STRATO…' : S.layer ?
     (st.playing ? 'STRATO · ' + esc(destinationLabel()) : 'STRATO · SPAZIO PER ASCOLTARE') :
     showF ? esc(destinationLabel()) : 'IN ASCOLTO';
   h.push(`<div class="cs-h cs-monitor">${monitor}</div>`);
-  h.push(showF ? rowHtml(f, 'cs-f') : `<div class="cs-r"><span class="cs-d">passa su un suono</span></div>`);
-  h.push(showF ? soundLine(f) : `<div class="cs-d">&nbsp;</div>`);
-  if (waiting) {
-    h.push('<div class="cs-actions"><button data-act="cancel">Annulla · Esc</button></div>');
-  } else if (S.confirmAll && showF) {
-    const verb = S.confirmAll.layer ? 'Tieni su' : 'Sostituisci su';
-    h.push(`<div class="cs-actions"><button class="cs-keep" data-act="confirm-all">${verb} ${S.targets.size} tracce</button><button data-act="cancel">Annulla</button></div>`);
-  } else h.push('<div class="cs-actions">' + (showF && S.destination
-    ? '<button class="cs-keep" data-act="keep" title="Tieni · Tab">' + (S.layer ? 'Tieni · Tab' : previewAlone() ? 'Prova su ' + S.targets.size + ' tracce' : 'OK · Tab') + '</button><button data-act="cancel">Annulla · Esc</button>'
-    : '<button data-act="cancel">Chiudi · Esc</button>') + '</div>');
-  if (S.candidate || S.renaming) h.push(placementTools());
-  if (S.pinned && !S.renaming && !S.layer) h.push('<span class="cs-d cs-pinned">Clic fuori per deselezionare</span>');
+  const scoped=f && S.destination && !S.layer && !S.renaming && !S.confirmAll && !previewAlone();
+  if (scoped) {
+    h.push(`<span class="cs-name">${esc(geo.trunc(nameOf(f),30))}</span>`);
+    if (S.pinned) h.push(`<div class="cs-actions">
+      <button class="cs-keep" data-act="whole">Tutta la traccia</button>
+      <button data-act="section">Solo una sezione</button></div>`);
+  } else {
+    h.push(showF ? rowHtml(f, 'cs-f') : `<div class="cs-r"><span class="cs-d">passa su un suono</span></div>`);
+    h.push(showF ? soundLine(f) : `<div class="cs-d">&nbsp;</div>`);
+    if (waiting) {
+      h.push('<div class="cs-actions"><button data-act="cancel">Annulla · Esc</button></div>');
+    } else if (S.confirmAll && showF) {
+      const verb = S.confirmAll.layer ? 'Tieni su' : 'Sostituisci su';
+      h.push(`<div class="cs-actions"><button class="cs-keep" data-act="confirm-all">${verb} ${S.targets.size} tracce</button><button data-act="cancel">Annulla</button></div>`);
+    } else h.push('<div class="cs-actions">' + (showF && S.destination
+      ? '<button class="cs-keep" data-act="keep" title="Tieni · Tab">' + (S.layer ? 'Tieni · Tab' : previewAlone() ? 'Prova su ' + S.targets.size + ' tracce' : 'OK · Tab') + '</button><button data-act="cancel">Annulla · Esc</button>'
+      : '<button data-act="cancel">Chiudi · Esc</button>') + '</div>');
+    if (S.candidate || S.renaming) h.push(placementTools());
+  }
   h.push('</div>');
   h.push(`<div class="cs-details" ${S.lens && S.more ? '' : 'hidden'}>`,...details);
-  if (!S.candidate && !S.renaming) h.push(placementTools());
+  if (!S.renaming && (!S.candidate || scoped)) h.push(placementTools());
   if (S.mine || S.search.trim()) {
     if (S.sounds.length) {
       h.push(`<div class="cs-h">${S.mine ? 'I miei' : 'Risultati'}</div>`);
@@ -1375,6 +1444,8 @@ function onPanel(ev) {
     return;
   }
   if (ev.type !== 'click' || el.disabled) return;
+  if (act==='section') return chooseScope(true);
+  if (act==='whole' || (act==='focus' && ev.detail>=2 && ref===S.candidate?.ref)) return chooseScope(false);
   if ((act === 'play' || act === 'focus') && ref) {
     audition(true);
   }
@@ -1510,7 +1581,7 @@ function drawTracks(G, now) {
     const audible = buses && track.bus in buses ? !track.mute && buses[track.bus] : trackAudible(track, mute, solo);
     const level = audible && playing && Number.isFinite(now) ? pulse(track, now, model, loop) : 0;
     const selected = S.many ? S.targets.has(track.id) : track.id === (S.destination?.id ?? S.trackId);
-    const target = S.routing ? track.id===S.destination?.id : selected;
+    const target = S.routing || S.swap?.manual ? track.id===S.destination?.id : selected;
     const color = selected ? TOKENS.crema : S.overTrack === track.id ? TOKENS.testo : TOKENS.hitG;
     G.glyph(x, y, '●', level ? TOKENS.arancio : color, Math.min(pitch, 9 + 9 * level), audible ? 1 : 0.4);
     if (selected) G.ring(x, y, Math.min(11, pitch / 2), color);
@@ -1582,7 +1653,7 @@ function draw(G, now) {
       if (pulse > 0) G.ring(point.x, point.y, 14 + 12 * pulse, TOKENS.arancio, .4 + .6 * pulse);
     }
   } else if (S.candidate) {
-    if (titleFits && G.w>=800) G.text(x0, titleY + 20, (compact ? geo.trunc(destinationLabel(now),24) : destinationLabel(now)) + (S.probe?.live && !compact ? '   ·   CLIC FISSA   ·   TAB TIENI' : ''), { color: TOKENS.crema, size: 10, spacing: 2 });
+    if (titleFits && G.w>=800) G.text(x0, titleY + 20, (compact ? geo.trunc(destinationLabel(now),24) : destinationLabel(now)) + (S.probe?.live && !compact ? '   ·   ↑↓ RIGA   ·   DOPPIO CLIC TUTTA LA RIGA' : ''), { color: TOKENS.crema, size: 10, spacing: 2 });
   } else if (titleFits && S.overTrack) G.text(x0, titleY + 20, S.overTrack.toUpperCase(), { color: TOKENS.crema, size: 10, spacing: 2 });
   else if (titleFits) G.text(x0,titleY+20,compact ? geo.trunc(total,28) : S.trackId ?
     'PASSA PER ASCOLTARE · CLIC FISSA' : G.w>910?'PASSA PER ASCOLTARE · CLIC FISSA · SCORRI ZOOM · TRASCINA SPOSTA':'PASSA PER ASCOLTARE · CLIC FISSA',
@@ -1777,7 +1848,7 @@ const view = {
         } else renderPanel();
       }),
       ...['solo','mute','loop'].map(key=>store.on(key,()=>{
-        if (S.catalog.size && S.status!=='carico') filterMap(key==='loop' && !!S.pinned,true);
+        if (S.catalog.size && S.status!=='carico') filterMap(key==='loop' && !!S.pinned && !S.swap?.manual,true);
       })),
       store.on('playing', (on) => {
         if (S.excerpt && on) return renderPanel();
@@ -1857,6 +1928,10 @@ const view = {
 
   pointer(e) {
     if (!S.area || S.status === 'nolib' || S.renaming) return;
+    if (e.type==='dblclick') {
+      if (!e.button && S.pinned && S.focus>=0 && pick(e)===S.focus) chooseScope(false);
+      return;
+    }
     S.pointerX=e.type==='leave' ? null : e.x;
     if (S.status==='ok' && !S.pressed && mapGesture(e)) return;
     const overStrip = trackPointer(e);
@@ -1906,6 +1981,8 @@ const view = {
       moveSky(at,at,k==='-'?1/1.5:1.5);
       return true;
     }
+    if (!e.shiftKey && (k==='ArrowUp' || k==='ArrowDown') &&
+        moveDestination(k==='ArrowUp' ? -1 : 1)) return true;
     const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[k];
     if (dir) {
       if (S.status !== 'ok') return true;

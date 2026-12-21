@@ -75,3 +75,25 @@ test('late lookups keep long notes over faster ones and do not resurrect choked 
   assert.equal(moment.sources[0].power[0],1);
   assert.equal(moment.sources[1].power[0],0);
 });
+
+test('render LUFS-M uses 400 ms of PCM, track gains, mute and loop seam without inventing missing stems', async () => {
+  const {estimateLevels} = await import('../../../src/roccia_music/studio/web/js/contributi.js');
+  const {state,records} = setup({gain_db:-6},{},{},{parts:[{hits:[[0,14,1,60]]}]});
+  const pcm = Float32Array.from({length:48000},(_,i)=>Math.sin(2*Math.PI*i/48));
+  for (const i of [0,1,3]) records[i].buffer = {
+    duration:1, sampleRate:48000, numberOfChannels:1, getChannelData:()=>pcm
+  };
+  const read = t=>estimateLevels(records,state,t);
+  const levels=read(.4);
+  assert.ok(Math.abs(levels[0]+9)<.04);
+  assert.ok(Math.abs(levels[1]+3)<.04);
+  assert.equal(levels[2],null);
+  assert.equal(levels[3],-Infinity);
+  assert.equal(read(1.5)[0],-Infinity);
+  state.loop=[0,1];
+  assert.ok(Number.isFinite(read(.08)[3]));
+  state.solo=['1'];
+  assert.equal(read(.4)[0],-Infinity);
+  state.mute=['1'];
+  assert.equal(read(.4)[1],-Infinity);
+});

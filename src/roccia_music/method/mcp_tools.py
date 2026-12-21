@@ -85,7 +85,7 @@ def register(server) -> None:
         """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement ->
         render -> measure -> fix -> deliver normal + slowed), where the user decides, quality rules with numbers,
         subagents, genre templates.
-        topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx |
+        topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
         synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk) | studio (starts Roccia Studio, the
         browser interface, and returns its link, folder, what the user has open and their open requests).
         Answer the user in THEIR language."""

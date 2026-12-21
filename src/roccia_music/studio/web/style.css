@@ -61,6 +61,9 @@ input, textarea { font: inherit; color: var(--testo); background: none; border: 
 .hud-versione {
   display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; color: var(--testo);
 }
+.hud-progetti { padding:5px 2px; color:var(--grigio2); border:0; flex:none; }
+.hud-progetti:hover { color:var(--crema); }
+input.hud-titolo { width:27vw; color:var(--crema); border-bottom:1px solid currentColor; text-transform:none; }
 .hud-titolo, .hud-vnome { padding: 6px 0; border: 0; }
 .hud-titolo {
   font: 400 18px/1.2 var(--title); letter-spacing: .03em;
@@ -680,3 +683,10 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
   .king .av-riga {margin-left:0}
 }
 @media(prefers-reduced-motion:reduce) {.king-stage,.king-art canvas {animation:none}}
+
+.cielo .cs-name { color:var(--testo); letter-spacing:.03em; text-transform:none; }
+.cielo .cs-trial [data-act="section"] { border:1px solid var(--arancio); color:var(--arancio); }
+.cielo .cs-trial [data-act="section"]:hover { background:var(--arancio); color:var(--nero); }
+.scelta-battute #alto, .scelta-battute #alto > *, .scelta-battute .hud-trasporto,
+.scelta-battute .vocal-actions { pointer-events:none; opacity:.5; }
+.scelta-battute .posa span { color:var(--arancio); }

@@ -8,6 +8,9 @@ def register(server) -> None:
     @server.tool()
     def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = None, bpm: float | None = None) -> dict:
         """Process a sound or part (file path or sound ref) and write a WAV + manifest. Effects and main params:
+        vocal_level(target_db, max_gain_db), deess(hz, threshold_db, max_db), pitch_correct(key, scale, amount, retune_ms),
+        harmony(semitones, mix, keep_formants), vocal_double(delay_ms, cents, mix), edit_audio(edits; needs bpm).
+        See guide(topic='vocals') for phrase cuts, comping and ordered track inserts. Use a fresh out_path.
         tape_stop(duration_s, shape, start_s), stutter(grid "1/16", repeats, pitch_from_st, pitch_to_st, accelerate; needs bpm),
         reverse, reverse_swell(reverb_tail_s, with_dry, ir), echo_throw(repeats, feedback, division "1/8d", degrade; bpm),
         granular(duration_s, from_s, to_s, semitones, grain_s, hop_s), convolution_reverb(ir, mix, tail_s, predelay_ms,

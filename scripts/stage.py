@@ -216,7 +216,7 @@ def fetch(m: dict, raw_dir: str, st: State, runner=subprocess.run) -> str:
     name = os.path.basename(urllib.parse.urlparse(url).path) or f"{m['id']}.bin"
     dest = os.path.join(dl, name)
     if st.d.get("step") not in ("fetched", "staging", "files-done") or not os.path.exists(dest):
-        r = runner(["curl", "-L", "--fail", "--retry", "3", "-C", "-", "-A", "roccia-music-stage", "-o", dest, url])
+        r = runner(["curl", "-L", "--fail", "--retry", "3", "-C", "-", "-A", "roccia-mcp-stage", "-o", dest, url])
         if getattr(r, "returncode", 0) != 0:
             raise StageError(f"download failed ({getattr(r, 'returncode', '?')}): rerun to resume")
     digest = sha256_file(dest)
@@ -290,7 +290,7 @@ def freesound_licences(ids, api_key: str | None = None, get=None) -> dict:
     for sid in ids:
         sid = int(sid)
         try:
-            d = get(FREESOUND_API.format(id=sid), {"Authorization": f"Token {key}", "User-Agent": "roccia-music-stage"})
+            d = get(FREESOUND_API.format(id=sid), {"Authorization": f"Token {key}", "User-Agent": "roccia-mcp-stage"})
         except Exception as e:  # network / 404: not verified -> refused
             rejected.append({"id": sid, "licence": "unknown", "reason": f"cannot read: {type(e).__name__}"})
             continue

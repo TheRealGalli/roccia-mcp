@@ -81,3 +81,15 @@ stem takes about 0.2 s the first time and a few milliseconds after.
 Run `python scripts/loops_html.py OUTPUT_DIRECTORY --html-only` to build a single HTML file without embedding projects or the sound library.
 
 The controls for percussion draw on the tuning and damping options in [Logic Pro Drum Kit Designer](https://support.apple.com/en-gw/guide/logicpro/lgsi5df170e9/mac) and the drive, filtering and transient controls in [Ableton Drum Buss](https://www.ableton.com/en/live-manual/12/live-audio-effect-reference/#drum-buss). Studio implements the previews with Web Audio and applies the saved effects with the V6 engine.
+
+## Produrre voce e base nella stessa versione
+
+Dopo **Ferma e tieni**, salva con **⌘S**. L’assistente può leggere le take della versione salvata con
+`vocal_produce`, scegliere il numero di take per ogni linea, preparare una catena diversa per strofa e ritornello
+e modificare anche gli strumenti. La prima chiamata mostra una proposta. Dopo la conferma, il tool salva una
+nuova versione e restituisce i parametri per il render. Le registrazioni originali restano al loro posto.
+
+Per esempio, puoi chiedere «Tieni la prima take della strofa, allarga la seconda voce solo nel ritornello,
+manda in eco l’ultima sillaba e fai tacere il pluck quando risponde l’eco. Lascia intatti kick e basso».
+Ascolta il **render** della proposta. L’anteprima dal vivo del browser non esegue questi inserti.
+Vedi la [guida operativa](../skill/roccia-music/references/vocals.md) e le [tecniche per genere](vocal-production.md).

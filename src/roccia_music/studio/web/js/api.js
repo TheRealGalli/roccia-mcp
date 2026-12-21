@@ -285,6 +285,14 @@ export function serverApi(key, base = '') {
     return chosen;
   }
   Object.assign(api, importMethods(() => !!picked, writableStudio, () => api.refreshLibrary(), slugify));
+  api.renameProject = async (p, title, previous) => {
+    try { return await req('POST', '/api/titolo', {body:{p,title,previous}}); }
+    catch (err) {
+      // A server already running before this update can still serve the new UI.
+      if (err.status !== 404 || !window.showDirectoryPicker) throw err;
+      return folderApi(await writableStudio(), bank).renameProject(p,title,previous);
+    }
+  };
   api.saveProcessed = async (...args) => {
     const dir = await writableStudio();
     const local = folderApi(dir, bank);
@@ -762,6 +770,27 @@ export function folderApi(attached = null, catalog = null) {
     }),
 
     validate: async (_p, arr) => lightValidate(arr),
+
+    renameProject: (p, title, previous) => wrap(async () => {
+      title = title.trim();
+      if (!title || title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) throw new ApiError('Titolo non valido',400);
+      const handle = await fileAt(`${p}/project.json`);
+      const stream = await handle.createWritable({mode:'exclusive'});
+      try {
+        const raw = await (await handle.getFile()).text();
+        const doc = JSON.parse(raw);
+        if (doc?.schema !== 'roccia.project/1') throw new ApiError('Controlla il file del progetto',409);
+        if (doc.title !== previous) throw new ApiError('Titolo cambiato altrove. Riapri il progetto.',409);
+        doc.title = title;
+        if (await (await handle.getFile()).text() !== raw) throw new ApiError('Progetto modificato altrove',409);
+        await stream.write(JSON.stringify(doc,null,1));
+        await stream.close();
+        return doc;
+      } catch (error) {
+        try { await stream.abort(); } catch { /* already closed */ }
+        throw error;
+      }
+    }),
 
     newProject: (o = {}) => wrap(async () => {
       const nome = String(o.nome || '').trim();

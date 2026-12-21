@@ -117,7 +117,7 @@ def test_sounds_install_tool_completes_the_installation(monkeypatch):
     asyncio.run(server.call_tool("sounds_install", {"name": "keys"}))
     assert calls == ["all", "keys"]
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 36
+    assert len(tools) == 39
     doc = next(t.description for t in tools if t.name == "sounds_install")
     assert "nothing in it is optional" in doc and "ear" in doc
 

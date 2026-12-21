@@ -1857,7 +1857,7 @@
   "notes": "Vocal chop instrument, vowel open 'ah' (brightest, the classic chop): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia MCP",
    "source_sfz": "hand-written vox_chop_choir_ah.sfz"
   }
  },
@@ -1881,7 +1881,7 @@
   "notes": "Vocal chop instrument, vowel bright 'ee' (cutting, hyperpop): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia MCP",
    "source_sfz": "hand-written vox_chop_choir_ee.sfz"
   }
  },
@@ -1905,7 +1905,7 @@
   "notes": "Vocal chop instrument, vowel mid 'eh': real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia MCP",
    "source_sfz": "hand-written vox_chop_choir_eh.sfz"
   }
  },
@@ -1929,7 +1929,7 @@
   "notes": "Vocal chop FX kit, one variant per key, each plays at its own nominal pitch, tune-corrected to within 10 cents (keys do not transpose; one-shot): 36-45 forte stabs 0.35 s (ah C5, ah E4, ee C5, ee E4, eh C5, eh F#4, oh C5, oh E4, oo C5, oo E4); 46-55 breathy pp 1.5 s (ah/ee/eh/oh/oo, D4 then D5 each); 56-60 chipmunk C6 (ah ee eh oh oo, +12 st resampled, hyperpop); 61-65 lowvoice C3 (-12 st formants kept); 66-70 slowed C4 (-12 st resampled, plugg/slowed); 71-75 formant_down C5 (big/dark); 76-80 formant_up C5 (small/childlike). Pick the key whose pitch fits the song key. Same voice and credit as vox_chop_choir_*. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped and re-pitched by Roccia Music fx",
+   "library": "epic-choir (VocalSet) soprano section, chopped and re-pitched by Roccia MCP fx",
    "source_sfz": "hand-written vox_chop_choir_fx_kit.sfz"
   }
  },
@@ -1953,7 +1953,7 @@
   "notes": "Vocal chop instrument, vowel round 'oh' (warm): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia MCP",
    "source_sfz": "hand-written vox_chop_choir_oh.sfz"
   }
  },
@@ -1977,7 +1977,7 @@
   "notes": "Vocal chop instrument, vowel dark soft 'oo' (UKG/amapiano pads): real soprano section (VocalSet singers in a hall) cut into 0.9 s chops with a tight attack and a breathy decaying tail, 10 roots C4..F#5 (measured, cents corrected). Play short rhythmic notes for chopped vocal melodies: UKG/2-step skippy chops, plugg and hyperpop toplines, amapiano vocal stabs, future bass. Note length gates the chop (release 80 ms); notes longer than 0.9 s just end with the tail. Range A#3..G#5 (at most 2 st of transposition, measured in tune within 10 cents); for chipmunk/slowed/low voices use vox_chop_choir_fx_kit. CC BY 4.0: the credit line must be shown with the track.",
   "build": {
    "from": "sfz",
-   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia Music",
+   "library": "epic-choir (VocalSet) soprano section, chopped by Roccia MCP",
    "source_sfz": "hand-written vox_chop_choir_oo.sfz"
   }
  },
@@ -2273,7 +2273,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/glockenspiel.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
   }
  },
  "marimba": {
@@ -2296,7 +2296,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/marimba.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
   }
  },
  "organ_drawbar": {
@@ -2556,7 +2556,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/tubular_bells.sfz",
-   "why": "SFZ written by Roccia Music (CC0); Tubular Bells 2 (rr1, names correct) + Tubular Bells 1 (rr2, names one octave low); pitches checked by partial analysis"
+   "why": "SFZ written by Roccia MCP (CC0); Tubular Bells 2 (rr1, names correct) + Tubular Bells 1 (rr2, names one octave low); pitches checked by partial analysis"
   }
  },
  "vibraphone": {
@@ -2579,7 +2579,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/vibraphone.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
   }
  },
  "vibraphone_bowed": {
@@ -2602,7 +2602,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/vibraphone_bowed.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
   }
  },
  "xylophone": {
@@ -2625,7 +2625,7 @@
   "build": {
    "from": "sfz",
    "staging": "keys/vcsl-mallets/xylophone.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names one octave low, files renamed to real pitch (FFT-verified)"
   }
  },
  "jd_bell": {
@@ -3470,7 +3470,7 @@
   "build": {
    "from": "sfz",
    "library": "Modular Construction Kit, HGSaw multisample (8 of 44 layers)",
-   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia MCP at matched zero crossings (loop_crossfade), roots measured"
   }
  },
  "osc_square_analog": {
@@ -3494,7 +3494,7 @@
   "build": {
    "from": "sfz",
    "library": "Modular Construction Kit, HQSqr multisample (8 of 42 layers)",
-   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia MCP at matched zero crossings (loop_crossfade), roots measured"
   }
  },
  "osc_square_sub": {
@@ -3518,7 +3518,7 @@
   "build": {
    "from": "sfz",
    "library": "Modular Construction Kit, HiResSqr multisample (8 of 16 layers)",
-   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia MCP at matched zero crossings (loop_crossfade), roots measured"
   }
  },
  "osc_tri4_analog": {
@@ -3542,7 +3542,7 @@
   "build": {
    "from": "sfz",
    "library": "Modular Construction Kit, 4tri multisample (all 7 layers)",
-   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia Music at matched zero crossings (loop_crossfade), roots measured"
+   "why": "hand-written SFZ: one held note (single root) per velocity layer, velocity = filter/timbre state; tone static, loops set by Roccia MCP at matched zero crossings (loop_crossfade), roots measured"
   }
  },
  "sh2_acid": {
@@ -3852,7 +3852,7 @@
    "library": "String Cyborgs",
    "articulation": "long waveform, one voice",
    "source_program": "blackheart_one.sfz",
-   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+   "why": "SFZ rewritten by Roccia MCP from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
   }
  },
  "cyborg_ironface": {
@@ -3878,7 +3878,7 @@
    "library": "String Cyborgs",
    "articulation": "clean tuned oscillator, one voice",
    "source_program": "ironface_clean.sfz",
-   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+   "why": "SFZ rewritten by Roccia MCP from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
   }
  },
  "cyborg_ironface_dist": {
@@ -3904,7 +3904,7 @@
    "library": "String Cyborgs",
    "articulation": "distorted tuned oscillator, one voice",
    "source_program": "ironface_distorted.sfz (tuned_dist samples)",
-   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit; DC offset removed (per-file mean, up to 0.023)"
+   "why": "SFZ rewritten by Roccia MCP from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit; DC offset removed (per-file mean, up to 0.023)"
   }
  },
  "cyborg_zinc": {
@@ -3931,7 +3931,7 @@
    "library": "String Cyborgs",
    "articulation": "long waveform, one voice",
    "source_program": "zinc_one_voice.sfz",
-   "why": "SFZ rewritten by Roccia Music from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
+   "why": "SFZ rewritten by Roccia MCP from the library's own one-voice programs: synth CC layers (filters, LFOs, unison, bow-screech) removed; whole-file loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); pitch_keycenter from measured pitch; per-sample levels evened to ~-18 dBFS RMS; 44.1 kHz mono FLAC 24-bit"
   }
  },
  "flute_nv": {
@@ -4011,7 +4011,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/harmonica_c.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "harmonica_chromatic": {
@@ -4035,7 +4035,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/harmonica_chromatic.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "horn_muted": {
@@ -4087,7 +4087,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/ocarina.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "piccolo": {
@@ -4165,7 +4165,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/recorder.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file); alto (below C5) and soprano (from C5) merged into one map"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file); alto (below C5) and soprano (from C5) merged into one map"
   }
  },
  "sax_alto": {
@@ -4191,7 +4191,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/sax_alto.sfz",
    "library": "Weresax",
    "articulation": "sustain, condenser mic",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
   }
  },
  "sax_alto_dirty": {
@@ -4217,7 +4217,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/sax_alto_dirty.sfz",
    "library": "Weresax",
    "articulation": "sustain, overdriven dynamic mic",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); seq_length=2 restored (round robins alternate); DC offset removed from the sustained part"
   }
  },
  "sax_baritone": {
@@ -4243,7 +4243,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/sax_baritone.sfz",
    "library": "Bear Sax",
    "articulation": "sustain (poly dynfade map)",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
   }
  },
  "sax_baritone_staccato": {
@@ -4269,7 +4269,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/sax_baritone_staccato.sfz",
    "library": "Bear Sax",
    "articulation": "staccato",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
   }
  },
  "sax_tenor": {
@@ -4293,7 +4293,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/sax_tenor.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "sax_tenor_staccato": {
@@ -4317,7 +4317,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/sax_tenor_staccato.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "saxello": {
@@ -4341,7 +4341,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/saxello.sfz",
-   "why": "SFZ written by Roccia Music (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
+   "why": "SFZ written by Roccia MCP (CC0) via write_sfz_from_names; VCSL names are one octave low, files renamed to real pitch (measured on every file)"
   }
  },
  "siren_whistle": {
@@ -4365,7 +4365,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/vcsl-winds-reeds/siren_whistle.sfz",
-   "why": "SFZ hand-written by Roccia Music (CC0): pitch_keytrack=0, loop_mode=one_shot, 5 round robins"
+   "why": "SFZ hand-written by Roccia MCP (CC0): pitch_keytrack=0, loop_mode=one_shot, 5 round robins"
   }
  },
  "timpani": {
@@ -4494,7 +4494,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/tuba.sfz",
    "library": "War Tuba",
    "articulation": "sustain, condenser mic",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08)"
   }
  },
  "tuba_staccato": {
@@ -4520,7 +4520,7 @@
    "staging": "winds-orch/saxes-tuba-karoryfer/tuba_staccato.sfz",
    "library": "War Tuba",
    "articulation": "staccato, condenser mic",
-   "why": "SFZ rewritten by Roccia Music from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
+   "why": "SFZ rewritten by Roccia MCP from the library's own poly map: keyswitches, LFO/EQ/CC-only opcodes removed, one articulation per file; loops kept as loop_start/loop_end (FLAC drops the WAV smpl chunk); samples trimmed to <= 8 s (loops moved inside 8 s use loop_crossfade=0.08); per-sample tune (cents) added from measured pitch so every take sits within 10 cents of its key"
   }
  },
  "tuba_vsco": {
@@ -4571,7 +4571,7 @@
   "build": {
    "from": "sfz",
    "staging": "winds-orch/tinysol-solo-strings/viola_solo.sfz",
-   "why": "SFZ written by Roccia Music via write_sfz_from_names; TinySOL names are real pitch (checked by autocorrelation on every file: median 2.4 cents, max 16 cents); one string per note (highest string that plays it), 16-bit mono 44.1 kHz kept native; per-region tune= corrections (55 regions) measured by harmonic FFT so every note renders within 7 cents"
+   "why": "SFZ written by Roccia MCP via write_sfz_from_names; TinySOL names are real pitch (checked by autocorrelation on every file: median 2.4 cents, max 16 cents); one string per note (highest string that plays it), 16-bit mono 44.1 kHz kept native; per-region tune= corrections (55 regions) measured by harmonic FFT so every note renders within 7 cents"
   }
  },
  "violas_pizz": {

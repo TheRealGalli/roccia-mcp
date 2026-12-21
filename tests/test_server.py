@@ -17,7 +17,8 @@ EXPECTED_TOOLS = {
     "instruments_list", "instrument_render", "sample_chop", "sample_resample",
     "synth_recipes", "synth_render", "synth_voice", "synth_recipe_save",
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
-    "project_new", "arrangement_validate", "vocal_finish", "render", "measure_mix", "measure_compare", "export_track", "export_midi",
+    "project_new", "arrangement_validate", "vocal_finish", "vocal_produce", "vocal_plugins", "vocal_meter",
+    "render", "measure_mix", "measure_compare", "export_track", "export_midi",
     "job_start", "job_status", "jobs_list",
 }
 

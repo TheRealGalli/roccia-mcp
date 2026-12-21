@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the plugin part of Roccia Music for one operating system: the five open-source plugins the recipes and the mix
+"""Build the plugin part of Roccia MCP for one operating system: the five open-source plugins the recipes and the mix
 use, taken unchanged from their authors' official release files, plus the content they need (Surge XT's patches and
 wavetables, Dexed's built-in cartridges). The result is one zip per OS, installed by `sounds_install()` with the rest of
 the package (no installers, no clicks, no admin rights):
@@ -273,9 +273,9 @@ RELEASE = "https://github.com/TheRealGalli/roccia-mcp/releases/download/plugins-
 def sources_md(meta: dict, version: int) -> str:
     rel = RELEASE.format(v=version)
     lines = ["# Where these plugins come from", "",
-             "Roccia Music redistributes these five free and open-source plugins unchanged, as their authors build and",
+             "Roccia MCP redistributes these five free and open-source plugins unchanged, as their authors build and",
              "publish them, so that one download sets up everything with no installer to click through. They are not",
-             "Roccia Music's code and keep their own licences (texts in LICENSES/).", "",
+             "Roccia MCP's code and keep their own licences (texts in LICENSES/).", "",
              "The complete corresponding source code of each one, for exactly these versions, is published next to these",
              f"files on the same release: {rel.rstrip('/')}", "(and in each project's own repository).", ""]
     for n, m in meta.items():

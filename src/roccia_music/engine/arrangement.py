@@ -90,7 +90,7 @@ TOP_KEYS = {"schema", "title", "bpm", "bars", "key", "genre", "sounds", "tracks"
             "_loaded"}
 SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
 TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
-              "eq", "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
+              "eq", "inserts", "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
 PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars"}
 AUTOMATION_KEYS = {"type", "points", "q", "reverb", "v5_window"}
 AUTOMATION_TYPES = {"lp": (20, 22000, "hz"), "hp": (20, 22000, "hz"), "volume": (-80, 12, "dB"), "pan": (-1, 1, "-1..1"),
@@ -100,7 +100,7 @@ WIDE_KEYS = {"db", "above"}
 REVERB_KEYS = {"room", "wet", "hp", "damping", "width", "ir", "tail_s", "predelay_ms", "lowcut", "highcut"}
 SIDECHAIN_KEYS = {"from", "to", "db", "release_ms"}
 TAPE_KEYS = {"bar", "step", "steps", "shape", "buses", "silence_steps"}
-MASTER_KEYS = {"lufs", "ceiling_db", "glue", "console"}
+MASTER_KEYS = {"inserts", "lufs", "ceiling_db", "glue", "console"}
 GLUE_KEYS = {"threshold_db", "ratio", "attack_ms", "release_ms"}
 END_KEYS = {"bar", "tail_s"}
 SLOWED_KEYS = {"factor", "buses", "tail_s"}
@@ -475,6 +475,13 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             E.append(f"{where}: sound {t['sound']!r} is not defined in 'sounds'")
         if "stem" in t:
             check_file(t["stem"], where)
+        if "inserts" in t and bpm and nbars:
+            from ..core.audio import SR
+            from .inserts import chain
+            try:
+                chain(t["inserts"], bpm, int((nbars + 2) * bar_s * SR))
+            except RocciaError as error:
+                E.append(f"{where}: {error}")
         if "eq" in t:
             bands = t["eq"]
             if not isinstance(bands, (list, tuple)):
@@ -576,6 +583,13 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
                     W.append(f"tape_stops[{k}]: bus {b!r} has no tracks")
     m = arr.get("master") or {}
     _unknown(m, MASTER_KEYS, "master", E)
+    if "inserts" in m and bar_s:
+        from ..core.audio import SR
+        from .inserts import chain
+        try:
+            chain(m["inserts"], bpm, int((end_bar * bar_s + tail_s) * SR))
+        except RocciaError as error:
+            E.append(f"master: {error}")
     if isinstance(m.get("glue"), dict):
         _unknown(m["glue"], GLUE_KEYS, "master.glue", E)
     if "master.lufs" in (arr.get("_loaded") or {}).get("defaults", []):

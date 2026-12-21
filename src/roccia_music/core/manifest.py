@@ -1,4 +1,4 @@
-"""Part manifests: every audio file Roccia Music renders gets a sidecar `<name>.roccia.json` next to it.
+"""Part manifests: every audio file Roccia MCP renders gets a sidecar `<name>.roccia.json` next to it.
 
 They make three things possible: licence audit/credits (which source sounds ended up in this file), MIDI export
 (which notes were played), and re-rendering (which generator + params made it).

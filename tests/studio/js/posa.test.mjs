@@ -154,3 +154,21 @@ test('same-song folder refresh does not lose a pending phrase, another project d
   assert.equal(draft.state,null);
   assert.equal(log.some(call=>call[0]==='apply'),false);
 });
+
+test('a range follows its anchor in both directions and keeps every other hit untouched',async t=>{
+  const {beginRange}=await import('../../../src/roccia_music/studio/web/js/posa.js');
+  const {draft,log,model}=setup(t);
+  draft.close();
+  const trial={id:'kick',sound:{ref:'snare.wav'},options:{role:'snare'},name:'Rullante'};
+  const placement=beginRange(store,trial);
+  const r=placement.state.range;
+  r.mark(5,2);
+  r.mark(5,4);
+  assert.deepEqual(r.bars,[4,6]);
+  r.mark(0,1);r.finish();
+  assert.ok(!log.some(([action])=>action==='apply'));
+  r.mark(4,5);r.finish();
+  const result=buildModel(log.find(([action])=>action==='apply')[1]);
+  assert.deepEqual(result.tracks.map(t=>[t.ref,...new Set(t.events.map(e=>e.bar))]),[['kick.wav',2,3],['snare.wav',4,5]]);
+  assert.equal(model.tracks.length,1);
+});

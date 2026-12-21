@@ -278,3 +278,15 @@ saturate, `largo` wide with `sopra` above, `mono_sotto` mono_below, `densita` de
 room, `smorza` damping, `largo` width), `nastro` tape_stops (`battuta` bar, `passo` step, `passi` steps, `forma` shape,
 `bus` buses), `master` (`tetto_db` ceiling_db, `colla` glue with `soglia_db`/`rapporto`/`attacco_ms`/`rilascio_ms`).
 Legacy files get the original engine's defaults: master `lufs` -7.5 and the console on.
+
+## V6 track inserts
+
+The optional `tracks[].inserts` array works on both placed stems and sequenced sounds, before track EQ and
+automation. Each step has an effect, optional params, bypass, mix and a bar window for non-edit effects.
+For example, `[{"effect":"deess"},{"effect":"vocal_double","bars":[8,12],"params":{"mix":0.12}}]` de-esses
+the full track and doubles the hook. The engine render and bus stems include the chain. Live Web Audio omits it.
+See the [MCP guide](../skill/roccia-music/references/vocals.md), [editing operations](edits.md),
+[vocal parameters](vocal-fx.md) and [production workflow](vocal-production.md).
+
+The optional `master.inserts` list uses the same step format after summing the buses and before final mastering.
+The pre-master stems exclude master inserts. See [native vocal and mastering processors](voice-plugins.md).

@@ -1,4 +1,4 @@
-# Fare spazio alla voce in un progetto V5
+# Fare spazio alla voce in un progetto V6
 
 Dopo aver registrato e salvato le take in Tela, puoi chiedere a Claude di controllare l’ingresso della voce rispetto alla base. Servono l’accesso alla cartella di progetto e il tool MCP locale `vocal_finish`. Il tool lavora in sola lettura. Non avvia un server web, non invia l’audio e non modifica il brano. Il client MCP riceve i tempi, le misure e l’eventuale testo fornito.
 
@@ -51,3 +51,6 @@ Ogni voce di `proposals` contiene l’ID di traccia e una curva di volume `appen
 ```
 
 Confronta le stesse battute nelle due versioni. Ascolta l’attacco delle parole, le pause e il ritorno della base alla fine della frase. La versione di partenza resta disponibile. Per le richieste dalla pagina vedi [il flusso locale con Claude](loops-claude.md).
+
+In V6 puoi anche usare [vocal_produce](../skill/roccia-music/references/vocals.md) per preparare e salvare
+una proposta con effetti, montaggio e automazioni sulla base. `vocal_finish` rimane in sola lettura.

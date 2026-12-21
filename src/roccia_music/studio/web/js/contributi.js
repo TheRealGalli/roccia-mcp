@@ -3,6 +3,8 @@
 // from dry PCM, not stems separated from that stereo signal.
 import { automationAt, dbToLin, lowerBound, planSound, planStem, stemPlacements, songEndOf, trackAudible } from './audio.js';
 
+import { Momentary } from './livelli.js';
+
 const plans = new WeakMap();
 function placements(model, track, duration) {
   const saved = plans.get(track);
@@ -84,4 +86,60 @@ export function rankSources(snapshot, band) {
   rows.sort((a,b) => b.share - a.share || Number(b.audible) - Number(a.audible) ||
     (b.record.balance?.[band] ?? 0) - (a.record.balance?.[band] ?? 0));
   return { rows, estimated };
+}
+
+// A stereo render has no isolated mixer channels. Reconstruct the dry signal
+// from the score and cached PCM, without changing transport or starting voices.
+// Scratch space is reused across tracks. No PCM is retained between updates.
+export function estimateLevels(records, state, time, cached) {
+  const {model, mute, solo, loop} = state;
+  const rate = 48000, frames = rate * .4;
+  const left = new Float32Array(frames), right = new Float32Array(frames);
+  const end = Math.max(0,time);
+  const windows = [[end-.4,end,0]];
+  if (loop) {
+    const start = loop[0]*model.barS, stop = loop[1]*model.barS;
+    if (end>=start && end<stop && end-start<.4 && stop-start>=.4) {
+      const prev = .4-(end-start);
+      windows.splice(0,1,[stop-prev,stop,0],[start,end,Math.round(prev*rate)]);
+    }
+  }
+  return records.map(({track,buffer}) => {
+    if (!trackAudible(track,mute,solo)) return -Infinity;
+    const buf = buffer || cached?.(track.ref);
+    if (!buf?.numberOfChannels || !buf.duration) return null;
+    const {hits,longest} = placements(model,track,buf.duration);
+    let active = false;
+    const stereo = buf.numberOfChannels>1;
+    for (const [from,to,offset] of windows) {
+      for (let j=lowerBound(hits,from-longest); j<hits.length && hits[j].start<to; j++) {
+        const hit = hits[j];
+        const until = Math.min(to,hit.start+hit.dur);
+        if (until<=from) continue;
+        if (!active) {
+          left.fill(0);
+          if (stereo) right.fill(0);
+          active = true;
+        }
+        const begin = Math.max(0,Math.ceil((hit.start-from)*rate));
+        const count = Math.min(frames-offset,Math.ceil((until-from)*rate));
+        const speed = buf.sampleRate*hit.rate;
+        const l = buf.getChannelData(0), r = stereo && buf.getChannelData(1);
+        for (let i=begin; i<count; i++) {
+          const age = from-hit.start+i/rate;
+          const index = Math.max(0,Math.floor(age*speed));
+          if (index>=l.length) break;
+          const gain = hit.fade ? hit.gain*Math.min(1,(hit.dur-age)/hit.fade) : hit.gain;
+          left[i+offset] += l[index]*gain;
+          if (stereo) right[i+offset] += r[index]*gain;
+        }
+      }
+    }
+    if (!active) return -Infinity;
+    let db = track.gain_db || 0;
+    for (const curve of track.automation || []) {
+      if (curve.type==='volume') db += automationAt(curve.points,time/model.barS) ?? 0;
+    }
+    return new Momentary(rate,1).push([stereo ? [left,right] : [left]],frames)[0]+db;
+  });
 }

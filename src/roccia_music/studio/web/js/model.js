@@ -167,6 +167,10 @@ export function buildModel(arr, meta = {}) {
   const warnings = [];
   if (legacy) warnings.push('formato vecchio (chiavi italiane): il modello è vuoto');
   if (a.tuning) warnings.push(`accordatura ${a.tuning}: le note sono quelle scritte, il render le riaccorda`);
+  const activeChain = t => Array.isArray(t?.inserts) && t.inserts.some(s => s && !s.bypass && s.mix !== 0);
+  if (activeChain(a.master) || (Array.isArray(a.tracks) && a.tracks.some(activeChain))) {
+    warnings.push('Gli effetti in catena si sentono nel render. L’anteprima dal vivo li esclude.');
+  }
   const calc = { ...a, bpm };
   const tracks = [];
   const buses = [];
@@ -191,6 +195,7 @@ export function buildModel(arr, meta = {}) {
       max_s: t.max_s ?? null,
       align_end: !!t.align_end,
       eq: t.eq || [],
+      inserts: t.inserts || [],
       automation: t.automation || [],
       role: t.role ?? (snd ? snd.role ?? null : null),
       parts: t.parts || [],
@@ -305,6 +310,7 @@ export function diffModels(base, next) {
         if (old[k] !== t[k]) d.params.push(k);
       }
       if (!sameJSON(old.eq, t.eq)) d.params.push('eq');
+      if (!sameJSON(old.inserts, t.inserts)) d.params.push('inserts');
       if (!sameJSON(old.automation, t.automation)) d.params.push('automation');
     }
     if (d.isNew || d.added.length || d.removed.length || d.sound || d.params.length) out.tracks[t.id] = d;

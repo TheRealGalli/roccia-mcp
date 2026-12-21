@@ -33,7 +33,7 @@ def register(server) -> None:
     def vocal_finish(arrangement_path: str, style: str = "auto", lyrics: str | None = None,
                      voice_ids: list[str] | None = None, backing_ids: list[str] | None = None,
                      bars: list[float] | None = None) -> dict:
-        """Read only. Analyse recorded vocal phrases in a saved V5 project (arrangements/vN.json), in seconds
+        """Read only. Analyse recorded vocal phrases in a saved V6 project (arrangements/vN.json), in seconds
         and bars. Optional style auto/pop/rap/reggaeton/intimate, bars [start, end), voice_ids and backing_ids.
         The default targets at most three overlapping musical tracks. Pass backing_ids=[] for analysis only.
         Activity is estimated from audio energy or written backing rhythms. Lyrics are supplied data only,
@@ -43,3 +43,40 @@ def register(server) -> None:
         with loops.py versione, and use render for A/B listening. Never overwrite the original."""
         from .vocal_finish import vocal_finish as analyze
         return tool_result(analyze, arrangement_path, style, lyrics, voice_ids, backing_ids, bars)
+
+    @server.tool()
+    def vocal_plugins(name: str | None = None) -> dict:
+        """List installed voice and mastering processors. Pass an exact name for accepted units, ranges
+        and an example step for vocal_produce. Use ZL Equalizer 2 for up to 24 static or dynamic bands.
+        Use only available processors. Keep the saved dry recording for comparison."""
+        from .voice_plugins import catalog
+        return tool_result(catalog, name)
+
+    @server.tool()
+    def vocal_meter(path: str) -> dict:
+        """Cross-check a rendered WAV or aligned mono/stereo stem with libebur128. Returns integrated LUFS,
+        loudness range and true peak dBTP. Null for silence or insufficient duration."""
+        from .voice_plugins import meter
+        return tool_result(meter, path)
+
+    @server.tool()
+    def vocal_produce(arrangement_path: str, style: str = "auto", voice_ids: list[str] | None = None,
+                      backing_ids: list[str] | None = None, chains: dict[str, list[dict]] | None = None,
+                      take_numbers: dict[str, int] | None = None,
+                      duck: bool = True, master: str = "project", save: bool = False, preview_id: str | None = None,
+                      master_inserts: list[dict] | None = None) -> dict:
+        """Preview a V6 vocal production on a saved Studio arrangement. Read guide(topic='vocals') first.
+        style: auto, a genre ID/alias, pop, rap or intimate. Active voice stems get a genre chain unless already
+        processed. duck adds phrase-based volume moves to backing_ids (default up to three musical tracks).
+        See takes for the active take and files per lane. take_numbers selects a saved take by lane, starting at 1.
+        chains maps ANY active track ID to steps e.g. {"voce":[{"effect":"deess","params":{"max_db":4}}]}.
+        Explicit lists replace the suggested preset for that track, appending to existing inserts. [] skips it.
+        Call vocal_plugins() first for native effects, then vocal_plugins(name) for controls.
+        master_inserts appends an ordered chain to the combined mix before loudness and the final limiter.
+        Supports edit_audio, pitch_correct, vocal_double, harmony, EQ, compressor, delay, reverb, plugin, etc.
+        master: project (preserve), genre (template) or streaming (-14 LUFS, -1.2 dBTP). Review first, then repeat
+        with save=true and preview_id to create a NEW version. Call render with returned render_args to hear it.
+        Never changes the source files. Analysis estimates activity, not lyrics, musical intent or pitch accuracy."""
+        from .vocal_produce import vocal_produce as produce
+        return tool_result(produce, arrangement_path, style, voice_ids, backing_ids, chains, duck, master, save,
+                           preview_id, take_numbers, master_inserts)

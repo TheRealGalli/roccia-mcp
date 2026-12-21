@@ -331,3 +331,30 @@ test('direct catalog references win and imports cannot claim pack aliases', () =
     assert.equal(bank.lookup(other),undefined);
   }
 });
+
+test('loop passes use the audible clock, never the automatic end-of-song repeat',async()=>{
+  const {loopPass}=await import('../../../src/roccia_music/studio/web/js/audio.js');
+  const tr={startSong:3,startCtx:5,loop:[4,6]};
+  assert.equal(loopPass(5,tr),null);
+  assert.equal(loopPass(6,tr),1);
+  assert.equal(loopPass(8,tr),2);
+  assert.equal(loopPass(16.2,tr),6);
+  assert.equal(loopPass(11,{...tr,loop:null,repeat:[0,6]}),null);
+});
+
+test('sustained PCM replacement stays in phase and coalesces rapid updates', async t=>{
+  const {audio,model,starts}=fixture(t,{});
+  model.tracks[0]={id:'hit',kind:'stem',ref:'a.wav',loops:[{from:0,to:1}]};
+  await audio.load(model);
+  await audio.play();
+  const v=starts[0];
+  audio.ctx.currentTime=v.time+.05;
+  const buffer={duration:2,getChannelData(){}};
+  audio.auditionBuffer('hit',buffer);
+  const next=starts.at(-1);
+  assert.equal(next.buffer,buffer);
+  assert.ok(Math.abs((next.time-v.time)-next.offset)<1e-6);
+  assert.ok(Math.abs(v.stopAt-next.time-.006)<1e-6);
+  audio.auditionBuffer('hit',buffer);
+  assert.equal(starts.at(-1),next);
+});

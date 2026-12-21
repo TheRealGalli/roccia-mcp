@@ -148,7 +148,7 @@ Possible later tools (not in v0.1): `jobs` (background renders with status polli
 2. `python -m venv .venv && .venv/bin/pip install -e .` (or `uvx --from <repo-or-git-url> roccia-mcp`).
    Since v0.3.0 nothing is optional: CLAP and Demucs are ordinary dependencies and `python -m roccia_music install --apply`
    downloads the whole sound library and the listening models (one package, one question to the user).
-3. Register the MCP server with the AI's own client (Claude Code: `claude mcp add roccia-music -- <venv python> -m roccia_music`;
+3. Register the MCP server with the AI's own client (Claude Code: `claude mcp add roccia-mcp -- <venv python> -m roccia_music`;
    other clients: write their JSON config entry after showing the user). Install the skill folder where the client
    supports skills. Restart/reload the client if required.
 4. `doctor` -> report; `guide(topic="start")` -> the AI introduces itself in the user's language.

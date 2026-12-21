@@ -3,7 +3,8 @@ import { trackAudible, planSound, eventRules, automationAt } from './audio.js';
 import { guessRole } from './costellazione-geo.js';
 import { layerTonic } from './frase.js';
 import { scoreEvents } from './spartito.js';
-import { splitTrackId, splitHits, trackHitCells } from './model-split.js';
+import { soundPlan } from './selezione-suono.js';
+import { splitTrackId, splitHits, trackHitCells, volumeDip } from './model-split.js';
 import { barSeconds, trackEvents, edit } from './model.js';
 
 function profile(item, track) {
@@ -183,7 +184,27 @@ export function matchRows(model, opts={}) {
     return tied && !opts.inContext ? null : best;
   }
 
-  return {accepts,choose};
+  // An explicit choice can cross families. Keep the clock, note and reverse
+  // constraints even when the automatic timbre match would have scored zero.
+  function alternatives(item,time) {
+    if (!item?.ref) return [];
+    const a=profile({...info(item.ref),...item});
+    const cursor=Number.isFinite(time) && model?.barS>0 ? time/model.barS : null;
+    const result=[];
+    for (const {t,r,b,events} of rows) {
+      if (a.category==='ir' || r.reverse) {
+        if (!compatibility(a,b,r,Infinity)) continue;
+      } else if (b.scored || r.written) {
+        if (!a.rooted || (b.scored || b.family==='music' || b.family==='bass') &&
+            ['drums','fx','accent'].includes(a.family)) continue;
+      }
+      const wait=cursor==null ? 0 : rhythm(events || t.events,from,to,cursor).wait;
+      result.push({id:t.id,wait});
+    }
+    return result;
+  }
+
+  return {accepts,choose,alternatives};
 }
 
 export function chooseTarget(model,item,opts={}) {
@@ -266,6 +287,42 @@ export function contextualSwap(model,id,item,options,notes,time,loop) {
   const split=splitHits(model.arr,id,selected);
   const next=adaptReplacement(edit.setSound(split,child,item.ref,options),child,item);
   return {arr:next,id:child,events:selected,parents:new Map([[child,id]])};
+}
+
+// A scope chosen in the library always belongs to the auditioned row.
+// Bars are half-open. Never change another row sharing the same sample.
+export function scopedSound(model,trial,bars=null) {
+  const {id,sound,options,swap}=trial;
+  const source=model.arr.tracks.find(t=>t.id===id);
+  if (!source) return null;
+  if (bars && bars[0]===0 && bars[1]>=model.bars) bars=null;
+  if (!bars && swap && !swap.parents) return {arr:swap.arr,id};
+  if (source.stem) {
+    // A rendered part is only replaceable if the project supplied its MIDI.
+    if (!bars || !swap) return null;
+    const notes=swap.events?.filter(e=>e.bar>=bars[0] && e.bar<bars[1]);
+    if (!notes?.length) return null;
+    const dest=splitTrackId(model.arr,id);
+    const played=swap.arr.tracks.find(t=>t.id===id);
+    const hits=notes.map(e=>[e.bar,e.step,e.vel,e.note,
+      Math.min(e.max_s/model.stepS,(bars[1]-e.bar)*16-e.step)]);
+    const child={...played,id:dest,parts:[{hits}]};
+    const original={...source,automation:volumeDip(source.automation,...bars)};
+    const arr={...model.arr,sounds:swap.arr.sounds,
+      tracks:model.arr.tracks.flatMap(t=>t===source ? [original,child] : [t])};
+    return {arr,id:dest};
+  }
+  const plan=soundPlan(model.arr,id,bars ? {tracks:[id],scope:'zona',bars} : null);
+  const dest=plan.ids[0];
+  if (!dest) return null;
+  if (swap?.ir) {
+    const arr=edit.setAutomationConst(plan.arr,dest,'reverb',.46);
+    const send=arr.tracks.find(t=>t.id===dest).automation.find(a=>a.type==='reverb');
+    send.reverb={ir:sound.ref,tail_s:3};
+    return {arr,id:dest};
+  }
+  const arr=edit.setSound(plan.arr,dest,sound.ref,options);
+  return {arr:trial.adapt ? adaptReplacement(arr,dest,sound) : arr,id:dest};
 }
 
 // Use actual scheduled starts (including reverse sounds), never the position

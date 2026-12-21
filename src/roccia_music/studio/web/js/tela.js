@@ -484,6 +484,33 @@ function drawCaption({ L, cam, st }) {
 // that supplies its notes rather than implying it adds one arbitrary pitch.
 function drawPlacement({ L, cam }, placement) {
   const G = S.G;
+  if (placement.range) {
+    const {bars,id}=placement.range;
+    const y=L.gridT-30;
+    G.rect(L.gridL,L.gridT,L.gridW,L.gridB-L.gridT,T.nero,.52);
+    G.rect(L.gridL,y,L.gridW,28,T.arancio,.08);
+    const step=Math.max(1,Math.ceil(5*L.bars/L.gridW));
+    for (let b=0;b<L.bars;b+=step) {
+      const x=V.stepToX(L,cam,b*V.SPB);
+      G.line(x,y+(b%4 ? 21 : 16),x,y+27,T.arancio,.64);
+    }
+    G.line(L.gridL,y+27,L.gridR,y+27,T.arancio,.7);
+    const row=L.rows.find(r=>r.id===id);
+    if (row) G.line(L.gridL,row.y,L.gridR,row.y,T.arancio,.45);
+    if (bars) {
+      const x=V.stepToX(L,cam,bars[0]*V.SPB);
+      const end=V.stepToX(L,cam,bars[1]*V.SPB);
+      G.rect(x,y,end-x,28,T.arancio,.42);
+      G.rect(x,y+25,end-x,3,T.arancio,1);
+      const text=bars[1]===bars[0]+1 ? String(bars[0]) : bars[0]+'–'+(bars[1]-1);
+      const w=G.measure(text,11,'mono')+14;
+      const left=V.clamp((x+end-w)/2,L.gridL,L.gridR-w);
+      G.rect(left,y,w,22,T.arancio,1);
+      G.text(left+w/2,y+11,text,{align:'center',size:11,color:T.nero});
+      if (row) G.rect(x,row.y-row.h/2,end-x,row.h,T.arancio,.4);
+    }
+    return;
+  }
   const h = S.mouse && S.hit;
   const trial = placement.proposal;
   // Leave the audible version visible even while exploring another row.
@@ -850,10 +877,13 @@ const tela = {
       V.drawEmpty(G, 'NESSUN BRANO APERTO · ⌘K', T.grigio2, 0.55);
       return;
     }
-    easeInset(dt, st);
+    const range=services().actions?.placingSound?.()?.range;
+    if (range) S.inset=0;
+    else easeInset(dt, st);
     ensure(m);
     const envelopesChanged = V.refreshEnvelopes(S.grid, services().audio, nowMs());
-    animate(dt, st, now);
+    if (range) S.cam=S.target=V.fitCam(S.L.total);
+    else animate(dt, st, now);
     const L = S.L;
     const cam = S.cam;
     const grid = S.grid;
@@ -884,7 +914,9 @@ const tela = {
 
   pointer(e) {
     if (!e || e.raw?.isPrimary === false) return;
+    const range=services().actions?.placingSound?.()?.range;
     if (e.raw?.type === 'pointercancel' || e.type === 'cancel') {
+      range?.mark(null);
       if (!S.move?.trial) finishMove();
       S.down = S.drag = S.mouse = S.hit = null;
       setHover(null);
@@ -895,6 +927,24 @@ const tela = {
       return;
     }
     const L = S.L;
+    if (range) {
+      const bar=V.bandBarAt(L,S.cam,e.x,e.y);
+      if (S.canvas?.style) S.canvas.style.cursor=bar>=0 || S.down?.range ? 'ew-resize' : 'default';
+      if (e.type==='down' && !e.button && bar>=0) {
+        S.down={range,anchor:bar};
+        range.mark(bar,bar);
+      } else if (S.down?.range===range && (e.type==='move' || e.type==='up')) {
+        const last=V.clamp(Math.floor(V.xToStep(L,S.cam,e.x)/V.SPB),0,L.bars-1);
+        range.mark(S.down.anchor,last);
+        if (e.type==='up') {
+          S.down=null;
+          if (S.canvas?.style) S.canvas.style.cursor='';
+          range.finish();
+        }
+      }
+      return;
+    }
+    if (S.down?.range) S.down=null;
     const draft = V.voiceDraftAt(L, S.cam, e.x, e.y);
     const style = S.canvas?.style;
     // Keep pan and zoom available while choosing the source. A cancelled

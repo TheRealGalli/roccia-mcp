@@ -1,0 +1,179 @@
+"""The MCP workflow, from two Studio takes to a new version, its backing and its render."""
+import asyncio
+import json
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from roccia_music.core.audio import SR
+from roccia_music.core.errors import RocciaError
+from roccia_music.engine import arrangement as A
+from roccia_music.engine.inserts import CONTROLS, VST, chain
+from roccia_music.engine.mixer import Mixer
+from roccia_music.engine.track_cache import TrackCache
+from roccia_music.engine.vocal_produce import BY_GENRE, vocal_produce
+from roccia_music.fx.api import fx_apply
+from roccia_music.method import genres
+from roccia_music.server import build_server
+
+
+@pytest.fixture
+def project(tmp_path):
+    (tmp_path / "arrangements").mkdir()
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "project.json").write_text('{"genre":"reggaeton arabo"}')
+    path = tmp_path / "arrangements/v13.json"
+    t = np.arange(2 * SR) / SR
+    for name, hz in [("take", 220), ("double", 224), ("pad", 330)]:
+        wave = .14 * np.sin(2 * np.pi * t * hz)
+        if name != "pad":
+            wave *= ((t > .2) & (t < 1.65))
+        sf.write(tmp_path / f"parts/{name}.wav", wave, SR)
+    arr = {"bpm": 120, "bars": 2, "schema": A.SCHEMA, "master": {"console": False, "lufs": -11},
+           "meta": {"studio": True, "roccia_midi": {"x": 1}},
+           "sounds": {"hit": {"file": "parts/pad.wav"}},
+           "tracks": [{"id": k, "bus": "music" if k == "pad" else "voce", "stem": f"parts/{k}.wav",
+                       "parts": [{"from": 0 if k == "pad" else 1, "to": 2, "length_bars": 1}]}
+                      for k in ("take", "double", "pad")]}
+    arr["tracks"].append({"id": "kick", "bus": "drums", "sound": "hit", "parts": [{"hits": [[0, 0, 1]]}]})
+    path.write_text(json.dumps(arr))
+    return path
+
+
+def test_end_to_end(project):
+    server = build_server()
+
+    def call(tool, **kw):
+        result = asyncio.run(server.call_tool(tool, kw)).structured_content
+        assert result["ok"], result
+        return result
+
+    root = project.parent.parent
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    args = {"arrangement_path": str(project), "master": "streaming",
+            "chains": {"double": [{"effect": "vocal_double"}],
+                       "pad": [{"effect": "eq", "params": {"hz": 3000, "db": -1.5}}]}}
+    plan = call("vocal_produce", **args)
+    assert not plan["saved"] and plan["plan"]["genre"] == "reggaeton-dembow"
+    assert set(plan["plan"]["tracks"]) == {"take", "double", "pad"}
+    assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    result = call("vocal_produce", **args, save=True, preview_id=plan["preview_id"])
+    assert result["saved"] and result["version"] == "v14"
+    arr = json.loads((project.parent / "v14.json").read_text())
+    assert arr["meta"] == {"roccia_midi": {"x": 1}}
+    assert arr["tracks"][0]["parts"][0]["from"] == 1
+    assert arr["tracks"][2]["automation"][0]["type"] == "volume"
+    assert "automation" not in arr["tracks"][3]
+    assert not call("arrangement_validate", arrangement_path=result["arrangement_path"])["errors"]
+    report = call("render", **result["render_args"])
+    assert report["master"]["true_peak_db"] <= -1.2 and abs(report["master"]["lufs"] + 14) < .35
+    assert set(report["stems"]) == {"music", "voce", "drums"}
+    vox, sr = sf.read(report["stems"]["voce"])
+    assert not vox[:2 * sr].any() and np.max(np.abs(vox)) > .01
+    assert all(p.read_bytes() == data for p, data in before.items())
+    again = vocal_produce(result["arrangement_path"])
+    assert not again["plan"]["tracks"]
+
+
+def test_genres(project):
+    assert set(BY_GENRE) == {g["id"] for g in genres.list_genres()}
+    for gid in BY_GENRE:
+        result = vocal_produce(project, style=gid, master="genre")
+        assert result["plan"]["genre"] == gid
+        assert result["plan"]["master"]["lufs"] == genres.get(gid)["mix"]["master"]["lufs"]
+
+
+def test_comp_and_backing_edit(project):
+    def keep(start, end):
+        return [{"effect": "edit_audio", "params": {"edits": [{"op": "keep", "ranges_s": [[start, end]]}]}}]
+    args = {"chains": {"take": keep(2, 2.8), "double": keep(3, 4),
+                       "kick": [{"effect": "edit_audio", "params": {"edits": [{"op": "drop", "beats": [1, 2]}]}}]}}
+    p = vocal_produce(project, **args)
+    assert p["phrases"][0]["end_s"] == 2.8 and p["phrases"][1]["start_s"] == 3
+    r = vocal_produce(project, **args, preview_id=p["preview_id"], save=True)
+    cache = TrackCache()
+    dry = Mixer(A.load(str(project)), cache=cache).run()
+    wet = Mixer(A.load(r["arrangement_path"]), cache=cache).run()
+    assert dry["drums"][:, 30000:41000].any() and not wet["drums"][:, 30000:41000].any()
+    assert not wet["voce"][:, int(SR*2.85):int(SR*2.95)].any()
+    assert np.abs(wet["music"][:, int(SR*2.5):int(SR*2.6)]).max() < .12
+
+
+@pytest.mark.parametrize("change", ["take", "version", "params"])
+def test_stale_preview(project, change):
+    preview = vocal_produce(project)
+    if change == "take":
+        (project.parent.parent / "parts/take.wav").touch()
+    if change == "version":
+        (project.parent / "v14.json").write_text("{}")
+    with pytest.raises(RocciaError, match="stale"):
+        vocal_produce(project, duck=change != "params", preview_id=preview["preview_id"], save=True)
+
+
+@pytest.mark.parametrize("step", [
+    {"effect": "pitch_correct", "params": {"key": "H"}}, {"effect": "compressor", "params": {"ratio": -1}},
+    {"effect": "plugin", "params": {"name": "/tmp/custom.vst3"}}, {"effect": "xyz"},
+    {"effect": "edit_audio", "params": {"edits": [{"op": "reverse", "seconds": [9, 10]}]}},
+    {"effect": "gain", "mix": 1.1}, {"effect": "deess", "params": {"typo": 12}}])
+def test_bad_chain_is_rejected(project, step):
+    with pytest.raises(RocciaError, match="inserts"):
+        vocal_produce(project, chains={"take": [step]})
+    assert not (project.parent / "v14.json").exists()
+
+
+def test_bypass_and_dry_wet():
+    x = np.ones((2, SR)) * .2
+    for name in CONTROLS:
+        y = chain([{"effect": name}], 88, x=x)
+        assert np.isfinite(y).all() and y.shape == x.shape
+    assert chain([{"effect": "plugin", "bypass": True}], 120, x=x) is x
+    y = chain([{"effect": "gain", "params": {"db": -20}, "mix": .5}], 120, x=x)
+    np.testing.assert_allclose(y, .11)
+
+
+def test_no_overwrite(project):
+    take = str(project.parent.parent / "parts/take.wav")
+    with pytest.raises(RocciaError, match="fresh"):
+        fx_apply(take, "deess", take)
+
+
+@pytest.mark.plugins
+@pytest.mark.parametrize("plugin", list(VST))
+def test_real_plugins(plugin):
+    from roccia_music.lock import heavy_job
+    x = np.tile(.12 * np.sin(np.arange(SR) * .05), (2, 1))
+    with heavy_job("vocal-plugin-test"):
+        y = chain([{"effect": "plugin", "params": {"name": plugin}}], 95, x=x)
+    assert y.shape == x.shape and np.isfinite(y).all() and np.abs(y).max() > .001
+    assert not np.allclose(x, y)
+
+
+def test_studio_take_selection_preserves_offsets_and_lane(project):
+    arr = json.loads(project.read_text())
+    first = arr["tracks"][0]
+    arr["meta"]["voice_takes"] = {"take": [{"stem": first["stem"], "parts": []},
+                                           {"stem": "parts/double.wav", "parts": [{"from": .25, "to": 1.25}]}]}
+    arr["meta"]["roccia_vertices"] = {"take": {"ref": first["stem"], "value": 7}}
+    project.write_text(json.dumps(arr))
+    args = {"voice_ids": ["take"], "take_numbers": {"take": 2}}
+    preview = vocal_produce(project, **args)
+    assert preview["takes"]["take"]["active"] == 1
+    assert preview["phrases"][0]["start_s"] == pytest.approx(.7, abs=.02)
+    saved = vocal_produce(project, **args, save=True, preview_id=preview["preview_id"])
+    new = json.loads((project.parent / (saved["version"] + ".json")).read_text())
+    assert new["tracks"][0]["stem"] == "parts/double.wav"
+    assert new["meta"]["voice_takes"]["take"][0]["parts"] == first["parts"]
+    assert new["meta"]["roccia_vertices"]["take"] == {"ref": "parts/double.wav", "value": 7}
+    assert json.loads(project.read_text()) == arr
+    with pytest.raises(RocciaError):
+        vocal_produce(project, take_numbers={"take": 3})
+
+
+def test_hook_only():
+    x = np.ones((2, SR * 3)) * .2
+    y = chain([{"effect": "gain", "params": {"db": -20}, "bars": [.5, 1]}], 120, x=x)
+    np.testing.assert_array_equal(x[:, :SR], y[:, :SR])
+    np.testing.assert_array_equal(x[:, 2*SR:], y[:, 2*SR:])
+    np.testing.assert_allclose(y[:, SR+300:2*SR-300], .02)
+    assert np.abs(np.diff(y)).max() < .001

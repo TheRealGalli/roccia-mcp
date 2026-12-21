@@ -7,7 +7,7 @@ Recipe JSON:
               "vel_scale": 1.0, "param": {}, "raw": {}, "fx": [...]}],
   "fx": [...],
   "tail_s": 2.0,                                # optional: minimum tail for this recipe (pads)
-  "licence": "CC0-1.0", "author": "Roccia Music"
+  "licence": "CC0-1.0", "author": "Roccia MCP"
 }
 Dexed layers: {"engine": "dexed", "cartridge": "SynprezFM/SynprezFM_13.syx", "program": 13} (a cartridge shipped
 with the official Dexed install, path relative to Dexed's Cartridges folder) or {"engine": "dexed", "voice": "<310 hex

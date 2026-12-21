@@ -34,6 +34,8 @@ When the user works with the portal, call `guide(topic="studio")` for the shared
 Check for an existing project before creating one. Read its request and make the first playable draft there.
 The user may revise it in chat or in the DAW. Preserve recorded takes, timing, manual edits and older versions.
 Write a new arrangement and render for each revision. Keep the score in `compose/notes.mid` with stable track IDs.
+For recorded takes, use `guide(topic="vocals")` and preview `vocal_produce`. Check the take numbers, backing
+moves and master target before saving a proposal. Audition its render because live preview omits inserts.
 
 ## First use
 

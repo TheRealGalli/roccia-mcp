@@ -1,4 +1,4 @@
-"""Read-only V5 vocal phrasing and backing automation suggestions, with no transcription."""
+"""Read-only V6 vocal phrasing and backing automation suggestions, with no transcription."""
 from __future__ import annotations
 
 import json
@@ -95,6 +95,23 @@ def _segments(arr, track, root, lo, hi, voice):
     return [(s, e) for s, e in merged if not voice or e - s >= .1], peak
 
 
+def _audible(spans, track, bpm):
+    """Clip activity to full-wet comp and drop windows. Ignore echo tails and other effects."""
+    for step in track.get("inserts") or []:
+        if step.get("effect") != "edit_audio" or step.get("bypass") or step.get("mix", 1) != 1:
+            continue
+        for edit in step["params"]["edits"]:
+            if edit["op"] == "keep":
+                windows = edit["ranges_s"]
+            elif edit["op"] == "drop":
+                a, b = edit.get("seconds") or [v * 60 / bpm for v in edit["beats"]]
+                windows = [(0, a), (b, math.inf)]
+            else:
+                continue
+            spans = [(max(a, c), min(b, d)) for a, b in spans for c, d in windows if max(a, c) < min(b, d)]
+    return spans
+
+
 def _backing_windows(arr, track, root, lo, hi):
     if "stem" in track:
         return _segments(arr, track, root, lo, hi, False)[0]
@@ -149,16 +166,16 @@ def _overlap(phrases, active):
     return collisions, seconds
 
 
-def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, backing_ids=None, bars=None):
+def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, backing_ids=None, bars=None, *, _planned=None):
     """Analyse recorded energy and propose additive, time-bounded backing level dips."""
     path = Path(arrangement_path).expanduser().resolve()
     root = path.parent.parent
     project = root / "project.json"
     if path.parent.name != "arrangements" or not project.is_file() or project.is_symlink() or path.suffix != ".json":
         raise RocciaError("Choose a saved project arrangement", hint="Use progetti/<name>/arrangements/vN.json.")
-    arr = A.load(str(path), str(root))
+    arr = A.load(_planned if _planned is not None else str(path), str(root))
     if arr["_loaded"]["legacy"] or arr["schema"] != A.SCHEMA or not 0 < arr.get("bpm", 0) <= 1000:
-        raise RocciaError("Expected a V5 arrangement in roccia.arrangement/1 with a positive tempo")
+        raise RocciaError("Expected a V6 arrangement in roccia.arrangement/1 with a positive tempo")
     end = min(arr["bars"], arr["end"]["bar"])
     if bars is None:
         bars = [0, end]
@@ -195,6 +212,7 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
     for track_id in selected:
         try:
             phrases, peak = _segments(arr, tracks[track_id], root, lo, hi, True)
+            phrases = _audible(phrases, tracks[track_id], arr["bpm"])
         except (OSError, sf.LibsndfileError) as error:
             raise RocciaError(f"Cannot read vocal {track_id}", hint="Check the audio file in parts/.") from error
         result["voices"].append({"track": track_id, "phrases": len(phrases),
@@ -215,7 +233,7 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
     for track_id in candidates:
         track = tracks[track_id]
         try:
-            active = _backing_windows(arr, track, root, lo, hi)
+            active = _audible(_backing_windows(arr, track, root, lo, hi), track, arr["bpm"])
         except (RocciaError, OSError, sf.LibsndfileError) as error:
             result["warnings"].append(f"{track_id} excluded. {error}")
             continue

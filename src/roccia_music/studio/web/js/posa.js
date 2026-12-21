@@ -5,7 +5,8 @@ import { onProjectChange } from './store.js';
 import { proposePhrase } from './frase.js';
 import { projectScore } from './spartito.js';
 import { buildModel } from './model.js';
-import { sectionAt } from './vista-geo.js';
+import { scopedSound } from './affinita.js';
+import { sectionAt, selRows } from './vista-geo.js';
 
 export function beginPlacement(store, sound, onClose = () => {}) {
   const { audio, actions } = store.services;
@@ -214,4 +215,62 @@ export function beginPlacement(store, sound, onClose = () => {}) {
   for (const k of ['model','version','view','voiceRec']) off.push(store.on(k, () => close()));
   render();
   return { close, key, trySound, get state() { return closed ? null : { sound, proposal, comparing }; } };
+}
+
+// A section is selected only on the ruler. No audio or history mutation
+// until pointer-up. Returning towards the anchor shrinks the orange range.
+export function beginRange(store,trial,onClose=()=>{}) {
+  const {actions}=store.services;
+  const {model}=store.state;
+  const footer=document.getElementById('basso');
+  const bar=document.createElement('div');
+  bar.className='posa';
+  const info=document.createElement('div');
+  const label=document.createElement('strong');
+  label.textContent=trial.id+' · '+trial.name;
+  const hint=document.createElement('span');
+  const cancel=document.createElement('button');
+  cancel.textContent='×';
+  cancel.title='Annulla · Esc';
+  cancel.onclick=close;
+  info.append(label,hint);
+  bar.append(info,cancel);
+  footer.prepend(bar);
+  footer.classList.add('in-posa');
+  document.body?.classList.add('scelta-battute');
+  let closed=false;
+  const off=[onProjectChange(store,close),...['model','version','view','voiceRec'].map(k=>store.on(k,close))];
+  function close() {
+    if (closed) return;
+    closed=true;
+    for (const unsubscribe of off) unsubscribe();
+    bar.remove();
+    footer.classList.remove('in-posa');
+    document.body?.classList.remove('scelta-battute');
+    onClose();
+  }
+  function mark(anchor,end) {
+    range.bars=anchor==null ? null : [Math.min(anchor,end),Math.max(anchor,end)+1];
+    hint.textContent=range.bars ? 'Battute '+range.bars[0]+' – '+(range.bars[1]-1) : 'Trascina sulle battute in alto';
+  }
+  function finish() {
+    if (closed || store.state.model!==model || !range.bars) return;
+    const result=scopedSound(model,trial,range.bars);
+    if (!result) {
+      mark(null);
+      return actions.toast('Nessuna nota in queste battute. Scegli un altro intervallo.');
+    }
+    const layers=result.id===trial.id ? null : new Map([[result.id,trial.id]]);
+    close();
+    if (actions.apply(trial.name+' · '+hint.textContent,()=>result.arr,{layers})!==null) {
+      actions.select(selRows([result.id]));
+      if (trial.draftOnly) actions.toast('Solo bozze · sostituisci il campione prima di pubblicare.');
+    }
+  }
+  const range={id:trial.id,mark,finish};
+  mark(null);
+  return {close,state:{range},key(e){
+    if (e.key==='Escape' || (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==='z') close();
+    return !(e.metaKey || e.ctrlKey) || e.key.toLowerCase()==='z';
+  }};
 }

@@ -43,7 +43,7 @@ class Keymap:
     mapping: list = field(default_factory=list)      # degree int or None ("x") for each of `size` keys
 
     def to_kbm(self, description: str = "") -> str:
-        lines = ["! roccia-music keyboard mapping", f"! {description}".rstrip(), "!",
+        lines = ["! Roccia MCP keyboard mapping", f"! {description}".rstrip(), "!",
                  str(self.size), str(self.first), str(self.last), str(self.middle), str(self.ref_key),
                  f"{self.ref_hz:.6f}", str(self.octave_degree), "! mapping"]
         lines += ["x" if m is None else str(m) for m in self.mapping]

@@ -91,6 +91,20 @@ def no_abs_paths(data, *paths):
 
 # ---------------------------------------------------------------------------------------------- security
 
+def test_rename_title():
+    srv, client, root, _ = start()
+    try:
+        folder = make_project(root)
+        path = folder / "project.json"
+        original = json.loads(path.read_text())
+        change = {"p": "progetti/brano", "previous": original["title"], "title": "Giro 2"}
+        assert client.json("POST", "/api/titolo", change)[0] == 200
+        assert client.json("POST", "/api/titolo", change)[0] == 409
+        assert json.loads(path.read_text()) == {**original, "title": "Giro 2"}
+    finally:
+        srv.stop()
+
+
 def test_key_and_host_refused():
     srv, c, root, tmp = start()
     try:

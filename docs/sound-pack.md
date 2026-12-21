@@ -1,6 +1,6 @@
 # Sound pack, starter set and user samples
 
-Roccia Music uses three kinds of sound libraries, all searched together by `sounds_search`:
+Roccia MCP uses three kinds of sound libraries, all searched together by `sounds_search`:
 
 | Library | Where | Ref prefix | Licence |
 |---|---|---|---|

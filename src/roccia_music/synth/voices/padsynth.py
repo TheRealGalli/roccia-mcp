@@ -29,7 +29,7 @@ from ...core.audio import SR
 from ...core.errors import RocciaError
 from ...core.notes import midi_to_hz
 
-CREDIT = "Roccia Music PADsynth voice (independent implementation of Paul Nasca's public-domain PADsynth algorithm)"
+CREDIT = "Roccia MCP PADsynth voice (independent implementation of Paul Nasca's public-domain PADsynth algorithm)"
 LICENCE = "CC0-1.0"          # the samples this module renders are our own output
 
 # Each preset: harmonic amplitude profile + PADsynth spread + playback hints.
@@ -279,7 +279,7 @@ def build_sfz(preset: str = "strings", out_dir: str | None = None, seed: int = 0
             samples.append({"file": name, "midi": m, "lokey": lk, "hikey": hk, "loop_start": pre,
                             "loop_end": pre + N - 1})
     lines = [f"// PADsynth '{preset}' (seed {int(seed)}) - {CREDIT}.",
-             "// Samples rendered by Roccia Music, licence CC0-1.0. Loops: one exact period of each table.",
+             "// Samples rendered by Roccia MCP, licence CC0-1.0. Loops: one exact period of each table.",
              "<control>", "<global>", "loop_mode=loop_continuous",
              f"ampeg_attack={p['attack_s']:.3f} ampeg_release={p['release_s']:.3f} amp_veltrack=80"]
     for s in samples:

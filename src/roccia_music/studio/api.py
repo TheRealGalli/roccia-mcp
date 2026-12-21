@@ -92,6 +92,7 @@ class Studio:
             ("GET", "/api/progetti"): self.r_progetti,
             ("POST", "/api/progetti"): self.r_nuovo_progetto,
             ("GET", "/api/progetto"): self.r_progetto,
+            ("POST", "/api/titolo"): self.r_titolo,
             ("GET", "/api/file"): self.r_file,
             ("GET", "/api/suono"): self.r_suono,
             ("GET", "/api/onda"): self.r_onda,
@@ -290,6 +291,22 @@ class Studio:
 
     def r_progetto(self, q: dict) -> dict:
         return F.project_info(self.root, self._project(q.get("p")))
+
+    def r_titolo(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        path = self._project(b.get("p")) / "project.json"
+        title = b.get("title")
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120 or not title.strip().isprintable():
+            raise ApiError(400, "Scegli un titolo da 1 a 120 caratteri")
+        with F._io_lock:
+            doc = read_json(path, None)
+            if not isinstance(doc, dict) or doc.get("schema") != "roccia.project/1" or path.is_symlink():
+                raise ApiError(409, "Controlla il file del progetto")
+            if doc.get("title") != b.get("previous"):
+                raise ApiError(409, "Titolo cambiato altrove. Riapri il progetto.")
+            doc["title"] = title.strip()
+            F.write_json_atomic(path, doc)
+        return doc
 
     def r_file(self, q: dict) -> FileReply:
         self._need_folder()

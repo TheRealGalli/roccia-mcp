@@ -3,12 +3,12 @@
 Part of the package, installed by sounds_install() with everything else (plugins_install() repairs or updates them on
 their own): Surge XT, Dexed and Odin2 (the synths of the recipes), CHOW Tape Model (tape) and Airwindows Consolidated
 (console and density on buses and master), together with Surge XT's patches and wavetables and Dexed's built-in
-cartridges. They are free and open source (GPL-3 / MIT), so Roccia Music redistributes their authors' own builds,
+cartridges. They are free and open source (GPL-3 / MIT), so Roccia MCP redistributes their authors' own builds,
 unchanged, in one file per operating system: roccia-plugins-<os>-v<N>.zip on the GitHub release plugins-v<N>, built from
 the official files and tested on real macOS, Windows and Linux machines by scripts/build_plugins.py and
 .github/workflows/plugins.yml, with the complete source code of every plugin on the same release. The release manifest
 (roccia-sounds.json) lists them under "plugins", one entry per OS. They are unpacked into core.paths.plugins_dir(): no
-installer, no clicks, no admin password, nothing written outside Roccia Music's own folder.
+installer, no clicks, no admin password, nothing written outside Roccia MCP's own folder.
 
 Not part of the package: OTT (Xfer Records) and TDR Nova (Tokyo Dawn Records) are free but closed source and their
 licences do not let us redistribute them. Nothing needs them: where OTT is missing the buses use Roccia's own multiband
@@ -59,7 +59,7 @@ def machine() -> str:
     return {"amd64": "x86_64", "x64": "x86_64", "aarch64": "arm64"}.get(m, m)
 
 
-# Every plugin Roccia Music knows. The five "bundled" ones come with the package; the two extras have the maker's own
+# Every plugin Roccia MCP knows. The five "bundled" ones come with the package; the two extras have the maker's own
 # installer, resolved per OS:
 #   "scrape": page whose links are matched by regex per OS ("patterns"); "fixed": {os: url} vendor endpoints;
 #   "fallback": {os: url} used when resolving fails (offline, page changed).
@@ -173,7 +173,7 @@ def readiness(check_remote: bool = False, manifest_url: str | None = None) -> di
             entries = manifest_entries(manifest_url)
             e = entry_for_this_computer(entries)
             if not entries:
-                comp["note"] = "the release manifest does not list the plugin files yet: update Roccia Music or try later"
+                comp["note"] = "the release manifest does not list the plugin files yet: update Roccia MCP or try later"
             elif e is None:
                 comp["unsupported"] = (f"no plugin build for {platform.system()} on {machine()}: the synth recipes and "
                                        "the plugin colours of the mix are skipped on this computer")
@@ -241,7 +241,7 @@ def install_bundled(manifest_url: str | None = None, progress=None, force: bool 
     entries = manifest_entries(manifest_url)
     if not entries:
         raise RocciaError("the release manifest does not list the plugin files yet",
-                          hint="update Roccia Music (git pull / pip install -U) or try again later")
+                          hint="update Roccia MCP (git pull / pip install -U) or try again later")
     e = entry_for_this_computer(entries)
     if e is None:
         raise NotInstalled(f"there is no plugin build for {platform.system()} on {machine()}",

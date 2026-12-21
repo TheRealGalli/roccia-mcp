@@ -615,12 +615,11 @@ test('I miei: personal sounds cross category boundaries, refresh on publication,
   const point = geo.toScreen(personal, geo.mapArea(G.w, G.h, { top: 104, bottom: 90 }));
   view.pointer({ type: 'down', ...point });
   view.pointer({ type: 'up', ...point });
-  view.pointer({ type: 'dblclick', ...point });
   view.pointer({ type: 'leave' });
   await tick();
   assert.deepEqual(log.audition.at(-1), ['kick', personal.ref, { root_midi: 61 }]);
   assert.match(panel.innerHTML, /Èco &lt;mio&gt;/);
-  assert.match(panel.innerHTML, /Tieni · Tab/);
+  assert.match(panel.innerHTML, /Solo una sezione/);
   assert.deepEqual(log.apply, []);
   view.key({ key: 'Escape' });
   assert.deepEqual(log.audition.at(-1), ['kick', null]);
@@ -723,10 +722,10 @@ test('OK focuses a matched track only after confirmation and Suono opens the new
   const point = geo.toScreen(punti[2], geo.mapArea(G.w, G.h, { top: 104, bottom: 128 }));
   view.pointer({ type: 'down', ...point });
   view.pointer({ type: 'up', ...point });
-  assert.match(panel.innerHTML, /OK · Tab/);
+  assert.match(panel.innerHTML, /Tutta la traccia/);
   assert.deepEqual(store.state.selection.tracks, []);
   assert.equal(store.state.model, model);
-  panel.send('keep');
+  view.key({key:'Tab'});
   await tick();
   assert.equal(log.apply.length, 1);
   assert.deepEqual(store.state.selection.tracks, ['kick']);
@@ -755,7 +754,7 @@ test('pinned off-map preview survives pause and resumes with catalog tuning befo
   assert.deepEqual(log.audition.at(-1), ['kick', ref, { root_midi: 62 }]);
   store.set({ playing: false });
   assert.deepEqual(log.audition.at(-1), ['kick', null]);
-  assert.match(panel.innerHTML, /OK · Tab/);
+  assert.match(panel.innerHTML, /Tutta la traccia/);
   store.set({ playing: true });
   assert.deepEqual(log.audition.at(-1), ['kick', ref, { root_midi: 62 }]);
   assert.deepEqual(log.apply, []);
@@ -977,7 +976,7 @@ test('a revised upload pitch can be tried, dismissed and explicitly kept on the 
   await tick();
   panel.send('focus',{'data-ref':ref});
   assert.equal(log.audition.at(-1)[2].root_midi,57);
-  assert.match(panel.innerHTML,/Tieni · Tab/);
+  assert.match(panel.innerHTML,/Solo una sezione/);
   view.key({key:'Escape'});
   assert.deepEqual(store.state.model.arr,before);
   panel.send('focus',{'data-ref':ref});
@@ -1253,7 +1252,9 @@ test('pinned trials show the destination when stopped and clear details above th
   await tick();
   assert.match(panel.innerHTML, /class="cs-details" hidden/);
   assert.match(panel.innerHTML, /class="cs-h cs-monitor">KICK/);
-  assert.match(panel.innerHTML, /data-act="keep"/);
+  assert.match(panel.innerHTML, /data-act="whole"/);
+  assert.match(panel.innerHTML, /data-act="section"/);
+  assert.doesNotMatch(panel.innerHTML.split('class="cs-trial"')[1].split('class="cs-details"')[0], /Rinomina|Annulla|Porta in Tela|Clic fuori/);
   assert.equal(log.apply.length, 0);
   panel.send('cancel');
   panel.send('more');
@@ -1299,7 +1300,7 @@ test('orange selection constrains search, auditions and commits exactly one comp
   view.pointer({type:'move',...p});
   await tick(210);
   assert.equal(log.audition.length,3);
-  click(p);click(p);
+  click(p);click({x:area.x0+40,y:area.y0+40});
   assert.deepEqual(log.audition.at(-1),['kick',null]);
   click(p);
   view.key({key:'Tab'});
@@ -1339,4 +1340,38 @@ test('hover from rest borrows the transport for a real attack and restores the c
   assert.deepEqual(calls,[['play',3*model.barS-.10],['stop'],['seek',1.25]]);
   assert.equal(log.updates.at(-1)[0],model);
   assert.equal(log.apply.length,0);
+});
+
+test('↑↓ keeps one timbre, skips distant, muted and melodic lines, double click applies the audible draft',async t=>{
+  const {G,punti,log}=setup({selected:[]});
+  const arr=store.state.model.arr;
+  arr.bars=16;
+  for (const id of ['far','muted','lead','snare','rim']) {
+    arr.sounds[id]={file:'pack:core/'+(id==='lead'?'keys':'drums')+'/'+id+'/base',role:id};
+    arr.tracks.push({id,sound:id,bus:id==='lead'?'music':'drums',parts:[
+      {hits:id==='lead'?[[0,4,1,65],[0,9,1,67]]:[[id==='far'?10:0,4,1]]}
+    ]});
+  }
+  store.clock=()=>0;
+  const model=buildModel(arr);
+  store.set({model,playing:true,mode:'anteprima',mute:['muted']});
+  view.mount({G,store,opts:{}});
+  t.after(()=>view.unmount());
+  await tick();
+  const p=geo.toScreen(punti[6],geo.mapArea(G.w,G.h,{top:104,bottom:128}));
+  view.pointer({type:'move',...p});
+  await tick(210);
+  for (const [key,id] of [['ArrowDown','snare'],['ArrowDown','rim'],['ArrowUp','snare']]) {
+    assert.equal(view.key({key}),true);
+    assert.equal(log.updates.at(-1)?.[0].byId.get(id).ref,punti[6].ref);
+    assert.equal(store.state.model,model);
+    assert.equal(log.apply.length,0);
+  }
+  const draft=log.updates.at(-1)[0];
+  for (const type of ['down','up','down','up']) view.pointer({type,...p});
+  assert.equal(log.apply.length,0);
+  view.pointer({type:'dblclick',...p});
+  await tick();
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,draft.arr);
 });

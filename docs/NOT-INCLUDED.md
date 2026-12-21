@@ -1,7 +1,7 @@
 # Not included (add it yourself)
 
 These sounds and resources were useful while developing the method but are **not** shipped, because their licence does
-not allow redistribution, their provenance is unclear, or they are not ours to give away. Roccia Music works without
+not allow redistribution, their provenance is unclear, or they are not ours to give away. Roccia MCP works without
 them. If you own them or download them yourself, register the folder with `user_samples_add` and declare its licence:
 they will be used in your tracks like any other sound, they are never copied into a pack, and the licence audit tells
 you before an export whether a track may be published with them.

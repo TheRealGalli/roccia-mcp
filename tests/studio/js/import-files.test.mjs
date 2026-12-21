@@ -141,3 +141,14 @@ test('the spectral signature stays with the WAV and finds related pack roles in 
   assert.equal((await reopened.similar(similar.ref)).simili[0].ref,item.ref);
   assert.ok(!(await reopened.soundMap({personali:true})).punti[0].bands);
 });
+
+test('project title persists in project.json, retaining metadata and rejecting stale edits', async () => {
+  const {root,files}=memoryFolder();
+  const path='progetti/x/project.json', doc={schema:'roccia.project/1',title:'x',bpm:96,key:'A minor'};
+  files.set(path,new Blob([JSON.stringify(doc)]));
+  const api=folderApi(root);
+  await api.renameProject('progetti/x','  Giro 2  ','x');
+  await assert.rejects(api.renameProject('progetti/x','Altro','x'));
+  await assert.rejects(api.renameProject('progetti/x','  ','Giro 2'));
+  assert.deepEqual(JSON.parse(await files.get(path).text()),{...doc,title:'Giro 2'});
+});

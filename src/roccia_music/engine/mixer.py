@@ -100,12 +100,15 @@ class Mixer:
         if capture is not None and _source_stamp(path) != stamp:
             capture = None  # the file changed during decoding
         eq = [band for band in track.get("eq") or [] if band[1]]
-        if eq or track.get("automation"):
+        if eq or track.get("automation") or track.get("inserts"):
             self.buses.pop(_TMP, None)
             self._add(track, _TMP, source, events)
             x = self.buses.pop(_TMP, None)
             if x is None:
                 return
+            if track.get("inserts"):
+                from .inserts import chain
+                x = chain(track["inserts"], self.arr["bpm"], x=x)
             if eq:
                 # The same bells as bus EQ, but only on the current track.
                 # Apply after retuning the samples and before any reverb send.

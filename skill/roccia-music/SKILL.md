@@ -9,6 +9,8 @@ Compose with the user in chat or through Vibe Producer. For a shared project cal
 Read the current version and the request, compose a draft, keep the individual tracks and score editable,
 and give the user a version to audition. They can record, swap sounds and reshape the audio in the DAW.
 Carry their changes into the next version. Never replace a recorded take or a previous arrangement.
+For recorded vocals, read `guide(topic="vocals")`. Preview `vocal_produce` to coordinate vocal chains, timed
+edits and backing automation. Save an approved proposal as a new version and audition its engine render.
 Built in collaboration with Claude.
 
 ## 0. First minute: explain yourself in the user's language

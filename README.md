@@ -147,7 +147,12 @@ an engine and a sound library, so the AI works like a producer and every decisio
 - **An engine that mixes and masters.** One JSON arrangement describes the whole track: patterns, hits, stems, buses,
   sidechain, automation of filter, volume, pan and reverb sends, tape stops, a hard ending. The engine renders it, mixes the buses and masters to a loudness
   target with a true-peak limiter. `vocal_finish` finds vocal phrases and suggests where to lower the backing.
+- [Vocal production](docs/vocal-production.md) — `vocal_produce` previews and saves a new Studio proposal with
+  [take edits](docs/edits.md), [vocal effects](docs/vocal-fx.md), backing inserts and phrase automation.
+  Use `guide(topic="vocals")` for all 24 styles, then render the version to hear the processing.
   You can review the suggested volume curves before applying them to a new version.
+- [Native vocal and master plugins](docs/voice-plugins.md) — discover installed processors with `vocal_plugins`,
+  use track and master inserts, then check rendered loudness with `vocal_meter`.
 - **Ears made of numbers.** Integrated LUFS, true peak, band balance, per-section energy and bounce, per-bar loudness,
   stereo correlation, lows in mono, comparison with a reference. A CLAP "artificial ear" that compares
   sounds with descriptions and references, and Demucs stem separation to study a reference track: both built in.
@@ -219,7 +224,7 @@ Your music is made on your computer.
 - **Free plugins included.** The synth recipes and the tape, console and density colour of the mix use five free,
   open-source plugins by other authors: Surge XT, Dexed, Odin2, CHOW Tape Model (GPL-3) and Airwindows Consolidated
   (MIT). They come with the package, with Surge XT's patches and Dexed's cartridges: one file made for your computer
-  (macOS, Windows x64 or Linux x64), downloaded with the rest and unpacked into Roccia Music's own folder. No
+  (macOS, Windows x64 or Linux x64), downloaded with the rest and unpacked into Roccia MCP's own folder. No
   installers, no clicks, no admin password. They are their authors' own builds, unchanged, with their licences and
   complete source code on the [plugins release](https://github.com/TheRealGalli/roccia-mcp/releases/tag/plugins-v1).
   OTT and TDR Nova are free but closed source, so they are not included and nothing needs them: the mix uses our own

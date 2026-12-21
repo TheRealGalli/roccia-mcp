@@ -125,6 +125,14 @@ function activeLoop(tr) {
   return L && L[1] > L[0] && tr.startSong < L[1] ? L : null;
 }
 
+// Count only explicit loops, independently of repaint frequency.
+export function loopPass(c,tr) {
+  if (!tr.loop || !activeLoop(tr)) return null;
+  const [a,b]=tr.loop;
+  const raw=tr.startSong+Math.max(0,c-tr.startCtx);
+  return raw<a ? null : 1+Math.floor((raw-a)/(b-a)+1e-9);
+}
+
 /** Song seconds at context time c. tr = {startCtx, startSong, loop: [A, B] seconds | null}. */
 export function songAt(c, tr) {
   if (c <= tr.startCtx) return tr.startSong;
@@ -1024,6 +1032,9 @@ export function createAudio(store) {
     const len = Math.min(dur, full);
     if (!(len > 0)) return null;
     if (fadeIn) {
+      // Fractional start times can expose one sample before the first
+      // automation event. Make that sample silent too.
+      g.gain.value = 0;
       g.gain.setValueAtTime(0, when);
       g.gain.linearRampToValueAtTime(gain, when + 0.005);
     } else {
@@ -1334,6 +1345,52 @@ export function createAudio(store) {
       }
     }
     return ch;
+  }
+
+  // Coalesce bursts faster than a crossfade. Read the last buffer at
+  // dispatch time and discard queued work on seek, stop or model change.
+  function refreshWaveform(n,plan) {
+    const ctx=S.ctx, anchor=S.tr;
+    clearTimeout(n.swapTimer);
+    const wait=(n.swapReady ?? 0)-ctx.currentTime;
+    if (wait>0) {
+      n.swapTimer=later(()=>{
+        if (S.playing && S.engine==='anteprima' && S.tr===anchor &&
+            S.tracks.get(n.id)===n && S.plans.get(n.id)===plan) refreshWaveform(n,plan);
+      },Math.ceil(wait*1000));
+      return;
+    }
+    const at=Math.ceil((ctx.currentTime+.012)*ctx.sampleRate)/ctx.sampleRate;
+    fadeVoices(n,at,false);
+    swapWaveform(n,plan.buffer,at);
+    scheduleRange(at,S.cursor,new Set([n.id]));
+  }
+
+  // Same-length waveform edit. Switch sustained voices at their actual
+  // sample offset, even across a loop seam. Complementary ramps keep unity
+  // gain on unchanged PCM. Do not revive tails already being faded out.
+  function swapWaveform(n, buffer, at) {
+    for (const v of [...n.voices]) {
+      if (v.stopping || v.when>=at || v.end-at<.025) continue;
+      const rate=v.src.playbackRate.value;
+      const offset=v.offset+(at-v.when)*rate;
+      const dur=v.end-at;
+      if (!(rate>0) || offset+rate*.025>=buffer.duration) continue;
+      const next=startVoice(n,buffer,{when:at,offset,rate,base:v.base,gain:v.gain,
+        dur,fade:FADE,fadeIn:true,stem:v.stem});
+      if (!next) continue;
+      n.swapReady=S.ctx.currentTime+.008; // leave time for the previous 5 ms fade
+      next.index=v.index;
+      next.elapsed=(v.elapsed || 0)+at-v.when;
+      next.limit=v.limit;
+      if (n.lastChoke===v) n.lastChoke=next;
+      const gain=v.g.gain;
+      gain.cancelScheduledValues(at);
+      gain.setValueAtTime(v.gain,at);
+      gain.linearRampToValueAtTime(0,at+.005);
+      v.stopping=true;
+      v.src.stop(at+.006);
+    }
   }
 
   // ---------------------------------------------------------------- scheduler (anteprima)
@@ -2206,6 +2263,10 @@ export function createAudio(store) {
       if (S.model) A.seek(bar * S.model.barS);
     },
 
+    loopPass() {
+      return S.playing && S.ctx ? loopPass(S.ctx.currentTime-outLatency(),S.tr) : null;
+    },
+
     position() {
       if (!S.playing || !S.ctx) return S.pausedAt;
       const c = S.ctx.currentTime - outLatency();
@@ -2338,10 +2399,8 @@ export function createAudio(store) {
       if (plan?.hits && (!prev || prev.buffer) && next && next.duration === plan.buffer.duration) {
         plan.buffer = next;
         if (S.playing && S.engine === 'anteprima') {
-          const now = S.ctx.currentTime;
-          const n = S.tracks.get(trackId);
-          if (n) fadeVoices(n, now, t.kind === 'stem');
-          scheduleRange(now, S.cursor, only, t.kind === 'stem' ? only : null);
+          const n=S.tracks.get(trackId);
+          if (n) refreshWaveform(n,plan);
         }
       } else {
         const ch = rebuildPlans(only);
