@@ -15,6 +15,28 @@ export const ideas = [
   { genre:'Rap', bpm:92, text:'Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.' },
   { genre:'Reggaeton', bpm:96, text:'A 96 BPM, intreccia un oud e un basso profondo. Togli la batteria prima del ritornello.' },
   { genre:'Trap', bpm:140, text:'Parti con un coro lontano. Al quinto giro fai entrare un 808 che scivola tra le note.' },
+  { genre:'Afro house', bpm:122, text:'Fai dialogare una kalimba e un basso caldo. Tieni la cassa fuori per le prime quattro battute.' },
+  { genre:'UK garage', bpm:132, text:'Piano spezzato, clap in ritardo e un sub che risponde alla voce. Raddoppia gli hi-hat nel ritornello.' },
+  { genre:'Boom bap', bpm:88, text:'Suona tre accordi jazz al piano, tagliali a pezzi e ricomponili sopra una batteria asciutta.' },
+  { genre:'Drum & bass', bpm:174, text:'Apri con un piano sospeso. Dopo otto battute, break velocissimi e un basso che ondeggia.' },
+  { genre:'Bossa nova', bpm:104, text:'Una chitarra di nylon a sinistra, spazzole leggere e una melodia di flauto che torna alla fine.' },
+  { genre:'Detroit techno', bpm:134, text:'Costruisci un giro metallico con quattro note. Apri lentamente il filtro fino al secondo ritornello.' },
+  { genre:'R&B', bpm:74, text:'Piano elettrico, basso in levare e un silenzio di un battito prima di ogni risposta vocale.' },
+  { genre:'Amapiano', bpm:112, text:'Fai entrare le percussioni una alla volta. Lascia che il log drum prenda il posto della melodia.' },
+  { genre:'Drill', bpm:142, text:'Metti un violino al contrario sopra un 808 che scivola. Ferma tutto sull’ultima parola della strofa.' },
+  { genre:'Disco', bpm:118, text:'Scrivi un basso in ottave e una chitarra in sedicesimi. Fai esplodere gli archi nel ritornello.' },
+  { genre:'Ambient', bpm:68, text:'Trasforma una sola nota di piano in un paesaggio. Aggiungi un impulso lontano ogni due battute.' },
+  { genre:'Dancehall', bpm:100, text:'Crea un dialogo fra fiati corti e rullante. Lascia il centro libero per la voce.' },
+  { genre:'Synthwave', bpm:106, text:'Un arpeggio notturno, tom enormi e una melodia che sale di un’ottava nel finale.' },
+  { genre:'Lo-fi', bpm:82, text:'Piano imperfetto e batteria morbida. Sposta appena il rullante dietro al tempo.' },
+  { genre:'Flamenco pop', bpm:110, text:'Chitarra, palmas e un basso moderno. Prima del ritornello lascia soltanto le mani.' },
+  { genre:'Jersey club', bpm:136, text:'Usa la cassa in terzine e trasforma un colpo di fiati in un ritornello di due note.' },
+  { genre:'Dub', bpm:78, text:'Basso in primo piano e accordi in levare. Manda in eco solo l’ultimo colpo di ogni frase.' },
+  { genre:'Hyperpop', bpm:158, text:'Apri con un carillon. Trasformalo in un synth distorto quando entra la batteria.' },
+  { genre:'Soul', bpm:86, text:'Suona una strofa in sei ottavi con organo e basso. Aggiungi i fiati solo sulle risposte.' },
+  { genre:'Hard techno', bpm:152, text:'Parti da una cassa ruvida. Costruisci tensione con un unico synth che cambia timbro.' },
+  { genre:'Arab pop', bpm:98, text:'Alterna oud e archi sopra una darbuka. Lascia quattro battute per un ritornello cantato.' },
+  { genre:'Cinema', bpm:80, text:'Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.' },
 ];
 const tau=Math.PI*2;
 export function intro(actions,folder) {
@@ -22,13 +44,13 @@ export function intro(actions,folder) {
     <div class="king-copy">
       <div class="king-credit">Il nuovo King del Rap presenta</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
-      <p>Chiedi un beat alla tua AI con Roccia MCP. Apri qui il primo giro, cambia i suoni e registra la voce.</p>
+      <p>Chiedi un beat alla tua AI. In Costellazione, cambia un suono e scopri una galassia di combinazioni. Registra la voce e scegli la tua versione.</p>
       <div class="king-actions">${actions}</div>
     </div>
     <div class="king-art"><canvas aria-hidden="true"></canvas>
       <div class="king-demo">
-        <div><button data-az="prev" aria-label="Esempio precedente">←</button><span class="king-count"></span><button data-az="next" aria-label="Esempio successivo">→</button></div>
-        <button data-az="esempio" title="Copia la richiesta per l’AI" aria-live="polite"></button>
+        <div><span class="king-count"></span></div>
+        <button data-az="esempio" title="Copia la richiesta per l’AI"></button>
         <button data-az="copia-idea" class="king-copy-idea">Copia per l’AI</button>
       </div>
     </div>
@@ -42,6 +64,21 @@ export function paintCrown(canvas) {
   if (!ctx) return ()=>{};
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let frame,last=-100;
+  let mx=0,my=0,amount=0,hover=0;
+  function point(e) {
+    if (reduced?.matches || e.pointerType==='touch') return;
+    const rect=canvas.getBoundingClientRect();
+    const scale=Math.min(rect.width/506,rect.height/368);
+    if (!scale) return;
+    const x=(e.clientX-rect.left-rect.width*.5)/scale;
+    const y=(e.clientY-rect.top-rect.height*.49)/scale;
+    mx=x*Math.cos(.16)-y*Math.sin(.16);
+    my=x*Math.sin(.16)+y*Math.cos(.16);
+    hover=1;
+  }
+  function leave() {hover=0;}
+  canvas.addEventListener('pointermove',point);
+  canvas.addEventListener('pointerleave',leave);
   const dots=[];
   // A tilted crown built from circular rows of points. Paint back to front.
   for (let col=0;col<252;col++) {
@@ -86,17 +123,25 @@ export function paintCrown(canvas) {
     const glow=ctx.createRadialGradient(0,22,10,0,22,208);
     glow.addColorStop(0,'#ff630d20');glow.addColorStop(1,'#ff630d00');
     ctx.fillStyle=glow;ctx.fillRect(-240,-215,480,460);
+    amount+=.26*(hover-amount);
     for(const d of dots) {
       const wave=Math.sin(5*d.t-1.6*time+d.l*3);
       ctx.globalAlpha=d.opacity*(.9+.1*wave);
       ctx.fillStyle=d.color;
       ctx.beginPath();
-      ctx.arc(d.x,d.y+d.l*wave*3,d.size*(d.bold?1:.9+.2*wave),0,tau);
+      const y=d.y+d.l*wave*3, dx=d.x-mx, dy=y-my;
+      const push=amount*Math.max(0,1-(dx*dx+dy*dy)/3600)**2;
+      ctx.arc(d.x+dx*push*.45,y+dy*push*.45,d.size*(d.bold?1:.9+.2*wave)*(1+push*.86),0,tau);
       ctx.fill();
     }
   }
   const obs=typeof ResizeObserver==='function' && new ResizeObserver(()=>{last=-100;if(reduced?.matches) draw(0);});
   if (obs) obs.observe(canvas);
   draw(0);
-  return ()=>{globalThis.cancelAnimationFrame?.(frame); if(obs) obs.disconnect();};
+  return ()=>{
+    globalThis.cancelAnimationFrame?.(frame);
+    if(obs) obs.disconnect();
+    canvas.removeEventListener('pointermove',point);
+    canvas.removeEventListener('pointerleave',leave);
+  };
 }

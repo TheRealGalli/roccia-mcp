@@ -14,10 +14,13 @@ export function showGuide(root,goInstall) {
   panel.setAttribute('aria-labelledby','guide-heading');
   panel.innerHTML=`<button aria-label="Chiudi">×</button>
     <span class="king-credit">RocciaMCP.com</span>
-    <h2 id="guide-heading">DAL BEAT ALLA VOCE</h2>
-    <p><b>01 · Collega Roccia MCP</b>Dal computer, passa <a href="${github}" target="_blank" rel="noopener noreferrer">il link GitHub</a> alla tua AI compatibile con MCP. Chiedile di installare o aggiornare Roccia MCP nella cartella Roccia Studio, sulla Scrivania.</p>
-    <p><b>02 · Chiedi il primo giro</b>Descrivi il beat in chat o copia un esempio. L’AI crea il progetto e salva le prime note.</p>
-    <p><b>03 · Apri il brano</b>Apri RocciaMCP.com sul computer e seleziona la cartella Roccia Studio. Cambia gli strumenti in Libreria, scolpisci il suono e registra la voce.</p>
+    <h2 id="guide-heading">DAL BEAT AL MASTER</h2>
+    <p><b>01 · Collega la tua AI</b>Dal computer, passa <a href="${github}" target="_blank" rel="noopener noreferrer">il link GitHub</a> a un’AI compatibile con MCP e con accesso ai file. Chiedile di installare Roccia MCP in Roccia Studio sulla Scrivania.</p>
+    <p><b>02 · Crea il primo giro</b>Descrivi il beat in chat o copia un’idea. L’AI dà un titolo al brano e salva il primo arrangiamento.</p>
+    <p><b>03 · Esplora la galassia</b>Su RocciaMCP.com apri la cartella Roccia Studio e scegli il progetto. In Libreria attiva Costellazione dalla nota. Prova un suono e ascolta come cambiano gli strumenti attivi.</p>
+    <p><b>04 · Registra e scolpisci</b>In Tela registra voce e doppie. Attiva Auto per il primo mix. In Suono trascina l’onda per modellare base e voci.</p>
+    <p><b>05 · Salva una versione</b>Assegna un titolo e premi il dischetto. Puoi provare un’altra strada e ritrovare entrambe le versioni nel progetto.</p>
+    <p><b>06 · Ascolta il master</b>Chiedi all’AI il render finale indicando titolo e numero di versione. Quando il file è pronto, premi il vinile accanto al titolo per ascoltarlo.</p>
     ${goInstall?'':'<a class="king-listen" href="?demo=1#cenere" target="_blank" rel="noopener">Ascolta le sei versioni di Cenere ↗</a>'}
     <button class="pieno">${goInstall?'Vai all’installazione ↓':'Ho capito'}</button>`;
   panel.querySelector('button').onclick=()=>panel.close();

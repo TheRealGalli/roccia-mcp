@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPlayer,duration} from './loops.js';
+import {galaxy} from './galaxy.js';
 import {drawCrown} from './crown.js';
 
 import { archive, github, installation, showGuide } from '../../src/roccia_music/studio/web/js/portal.js';
@@ -13,39 +14,15 @@ const styles=[
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const pad = n=>String(n).padStart(2,'0');
 
-// A ribbon of type, projected through the same two lobes as the Studio mark.
-function ribbon(canvas,time) {
-  const w=canvas.clientWidth,h=canvas.clientHeight, d=Math.min(devicePixelRatio,2);
-  if (!w || !h) return;
-  if (canvas.width!==Math.round(w*d) || canvas.height!==Math.round(h*d)) {
-    canvas.width=Math.round(w*d); canvas.height=Math.round(h*d);
-  }
-  const g=canvas.getContext('2d');
-  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,w,h);
-  const step=Math.max(4,w/110), n=Math.floor(w/step);
-  g.font='bold '+step*1.35+'px monospace'; g.textAlign='center';
-  for(let j=0;j<20;j++){
-    const a=j/19, z=a*Math.PI;
-    g.fillStyle=j===19?'#fff3c4':j>13?'#ffbd73':'#ff6917';
-    for(let i=0;i<n;i++){
-      const u=i/n, x=u*Math.PI*2;
-      const shape=Math.sin(x)*(.31+.07*Math.cos(3*x-time)) + .065*Math.sin(3*x+time);
-      const y=.5+Math.cos(z)*shape+.08*Math.sin(z+2*x+time);
-      g.globalAlpha=(.28+.72*Math.pow(Math.sin(x*1.5+time-z),2))*(.4+.6*a);
-      g.fillText('..:+*#@'[Math.floor(6.99*g.globalAlpha)],(i+.5)*step,h*y);
-    }
-  }
-}
-
-function Art({paint}) {
-  const canvas=useRef(null), draw=useRef(paint);
+function Art({paint,reactive=false}) {
+  const canvas=useRef(null), draw=useRef(paint), pointer=useRef(null);
   draw.current=paint;
   useEffect(()=>{
     const el=canvas.current;
     let id,last=-Infinity;
     function frame(ms) {
       if (ms-last>=(motion.matches?250:39)) {
-        draw.current(el,motion.matches?0:ms/1000);
+        draw.current(el,motion.matches?0:ms/1000,pointer.current);
         last=ms;
       }
       id=requestAnimationFrame(frame);
@@ -57,7 +34,13 @@ function Art({paint}) {
     observer.observe(el);
     return ()=>{ observer.disconnect();cancelAnimationFrame(id); };
   },[]);
-  return <canvas aria-hidden="true" ref={canvas}/>;
+  return <canvas aria-hidden="true" ref={canvas}
+    onPointerMove={reactive?e=>{
+      if (e.pointerType==='touch'|| motion.matches) return;
+      const r=e.currentTarget.getBoundingClientRect();
+      pointer.current={x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.53};
+    }:undefined}
+    onPointerLeave={reactive?()=>{pointer.current=null}:undefined}/>;
 }
 
 function Prompt() {
@@ -136,8 +119,17 @@ function App({root,desktop}) {
       player.close();
     };
   },[]);
-  function crown(el,time) {
-    drawCrown(el,{time,index:which,color,playing,energy:player.energy(),progress:progress.current,reduced:motion.matches});
+  const lastChange=useRef({index:0,time:0,direction:1});
+  function crown(el,time,pointer) {
+    const swap=lastChange.current;
+    if (swap.index!==which) {
+      swap.direction=Math.sign(which-swap.index);
+      swap.index=which;
+      swap.time=time;
+    }
+    const travel=motion.matches || !swap.time ? 1 : Math.min(1,(time-swap.time)/.42);
+    drawCrown(el,{time,pointer,color,playing,energy:player.energy(),
+      progress:(which+progress.current)/styles.length,spin:swap.direction*Math.sin(travel*Math.PI),reduced:motion.matches});
   }
   return <>
     <div className="sc-head" ref={header} onClick={e=>{
@@ -146,13 +138,13 @@ function App({root,desktop}) {
     <section className="sc-intro sc-wrap">
       <div className="sc-cover">
         <div className="sc-heading">
-          <div className="sc-label">01 / 03　·　Crea con l’AI</div>
+          <div className="sc-label">Il nuovo King del Rap presenta</div>
           <h1>VIBE<br/>PRODUCER<em>.</em></h1>
         </div>
-        <div className="sc-art"><Art paint={ribbon}/></div>
+        <div className="sc-art"><Art paint={galaxy}/></div>
         <div className="sc-copy">
-          <p>Chiedi un beat alla tua AI. Apri Roccia MCP sul computer e suonalo a modo tuo.</p>
-          <button className="sc-cta" onClick={()=>choose(0)}>▶　Ascolta le sei versioni</button>
+          <p><strong>Un beat, una galassia di combinazioni.</strong> Chiedi il primo giro alla tua AI. Con Costellazione scegli un suono e la base si ricompone intorno a quel timbro.</p>
+          <button className="sc-cta" onClick={()=>choose(0)}>▶　Ascolta un assaggio</button>
         </div>
       </div>
       <div className="sc-line sc-rule"><a href={github}>GitHub ↗</a><span>Open source　↓</span></div>
@@ -172,7 +164,7 @@ function App({root,desktop}) {
             </div>
           </div>
           <button className="sc-crown" aria-label={player.active?'Pausa':'Ascolta '+name} onClick={toggle}>
-            <Art paint={crown}/>
+            <Art paint={crown} reactive/>
           </button>
           <div className="sc-deck">
             <div className="sc-transport" data-state={status}>
@@ -192,7 +184,7 @@ function App({root,desktop}) {
                 aria-pressed={i===which} onClick={()=>choose(i)}>
                 <b>{title}</b><small>{style}</small></button>)}
             </div>
-            <p>Un tema, sei versioni. Scorri per ascoltarle in sequenza o tocca uno stile per restare sulla stessa battuta.</p>
+            <p>Sei versioni dello stesso giro. Scorri per sfumarle una nell’altra o tocca uno stile per cambiare al volo.</p>
           </div>
         </div>
       </div>

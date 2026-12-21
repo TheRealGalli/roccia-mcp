@@ -27,7 +27,7 @@ function letters(canvas, color, size) {
   return atlas
 }
 
-export function drawCrown(canvas,{time=0,index=0,color="#ff721b",playing,energy=0,progress=.5,reduced}) {
+export function drawCrown(canvas,{time=0,pointer,color="#ff721b",playing,energy=0,progress=.5,spin=0,reduced}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const w = Math.round(canvas.clientWidth*dpr), h = Math.round(canvas.clientHeight*dpr)
   if (!w || !h) return
@@ -52,12 +52,21 @@ export function drawCrown(canvas,{time=0,index=0,color="#ff721b",playing,energy=
   ctx.fillRect(-156,-156,312,312)
   ctx.scale(1/1.56,1)
   ctx.globalAlpha = 1
-  ctx.rotate(-.083+.033*Math.sin(t*.86))
+  const tilt=-.083+.033*Math.sin(t*.86)
+  ctx.rotate(tilt)
+  const dx=pointer ? pointer.x*w/s : 0
+  const dy=pointer ? pointer.y*h/s-5*Math.sin(t*1.6) : 0
+  const mx=dx*Math.cos(tilt)+dy*Math.sin(tilt)
+  const my=dy*Math.cos(tilt)-dx*Math.sin(tilt)
   const sweep = reduced ? .5 : progress
-  const yaw = .14*Math.sin(t*.69)+.14*(sweep-.5)+.028*(index-2.5)
-  const pitch = -.085+.045*Math.sin(t*.8)
+  const yaw = .14*Math.sin(t*.69)+.66*(sweep-.5)+.21*spin
+  const pitch = -.085+.045*Math.sin(t*.8)-.035*Math.abs(spin)
   const light = Math.sin(t*1.18)*1.3
   function stamp(x,y,id,brightness,d=10) {
+    if (pointer && !reduced) {
+      const px=x-mx,py=y-my, repel=Math.max(0,1-(px*px+py*py)/3600)**2
+      x+=px*.45*repel; y+=py*.45*repel; d*=1+.64*repel
+    }
     ctx.drawImage(sheet,id*size,Math.max(0,Math.min(31,Math.round(brightness)))*size,size,size,x-d*.5,y-d*.5,d,d)
   }
   for (let i=0;i<60;i++) {

@@ -25,9 +25,11 @@ test('Studio starts in chat, only resumes after a first version, always links to
   assert.match(el.innerHTML,/pieno.*Riprendi.*king-mcp".*Scarica MCP/);
   assert.match(el.innerHTML,/LUCE &amp; SALE/);
   assert.equal(page.showNewProject,undefined);
+  assert.equal(new Set(ideas.map(i=>i.text)).size,25);
   for(const idea of ideas) {
     const prompt=beatRequest(idea);
     assert.ok(prompt.startsWith(idea.text));
+    assert.ok(prompt.includes(idea.genre) && prompt.includes(idea.bpm+" BPM"));
     assert.match(prompt,/roccia-mcp\/tree\/main.*AGENTS\.md.*Conserva progetti.*Node\.js 22\.12.*studio_constellation.*studio_montage/);
     assert.match(prompt,/prima di scaricare.*motore.*titolo.*project_new.*v1.json.*notes.mid/);
   }

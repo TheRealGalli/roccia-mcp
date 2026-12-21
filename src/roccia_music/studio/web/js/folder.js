@@ -5,7 +5,7 @@ import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
 const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
 export function beatRequest(idea) {
-  return idea.text+' '+installation+' Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
+  return idea.text+' Stile '+idea.genre+', '+idea.bpm+' BPM. '+installation+' Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
 }
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -35,13 +35,22 @@ export function initFolder({ store, actions, el }) {
   let busy = false, demo=0, stopArt;
   function showIdea() {
     const idea=ideas[demo];
-    el.querySelector('.king-count').textContent='0'+(demo+1)+' / 03  ·  '+idea.genre.toUpperCase()+'  ·  '+idea.bpm+' BPM';
+    el.querySelector('.king-count').textContent=String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+idea.genre.toUpperCase()+'  ·  '+idea.bpm+' BPM';
     el.querySelector('[data-az=esempio]').textContent='«'+idea.text+'»';
   }
   function mountArt() {
     stopArt?.();
-    stopArt=paintCrown(el.querySelector('.king-art canvas'));
+    const stop=paintCrown(el.querySelector('.king-art canvas'));
+    const box=el.querySelector('.king-demo');
     showIdea();
+    const timer=setInterval(()=>{
+      if (document.hidden || el.hidden || box.matches(':hover, :has(:focus-visible)') || el.querySelector('dialog[open]')) return;
+      demo=(demo+1)%ideas.length;
+      showIdea();
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        box.animate?.([{opacity:.32,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:320});
+    },5000);
+    stopArt=()=>{clearInterval(timer);stop();};
   }
   const isShown = () => !el.hidden;
   const api = () => store.services.api;
@@ -232,10 +241,6 @@ export function initFolder({ store, actions, el }) {
     const b = e.target.closest('[data-az]');
     if (!b || !el.contains(b) || b.disabled) return;
     switch (b.dataset.az) {
-      case 'prev': case 'next':
-        demo=(demo+(b.dataset.az==='next'?1:ideas.length-1))%ideas.length;
-        showIdea();
-        break;
       case 'come': showGuide(el); break;
       case 'close': b.closest('dialog')?.close(); break;
       case 'copia-idea': case 'esempio': {
