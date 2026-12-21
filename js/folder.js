@@ -1,10 +1,11 @@
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
-import { intro, ideas, paintCrown } from './intro.js';
+import { archive, github, installation, showGuide } from './portal.js';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="https://github.com/TheRealGalli/roccia-mcp" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↗</a>';
+const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
 export function beatRequest(idea) {
-  return idea.text+' Se Roccia MCP manca, prima di scaricare crea o riusa Roccia Studio sulla Scrivania con motore, progetti, suoni-miei e .studio. Installa https://github.com/TheRealGalli/roccia-mcp dentro motore seguendo AGENTS.md. Usa Roccia MCP e guide(topic="studio"). Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
+  return idea.text+' '+installation+' Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
 }
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -41,21 +42,6 @@ export function initFolder({ store, actions, el }) {
     stopArt?.();
     stopArt=paintCrown(el.querySelector('.king-art canvas'));
     showIdea();
-  }
-  function help() {
-    const panel=document.createElement('dialog');
-    panel.className='king-guide';
-    panel.innerHTML=`<button data-az="close" aria-label="Chiudi">×</button>
-       <span class="king-credit">ROCCIAMCP.COM &nbsp; / &nbsp; V6</span>
-       <h2>DAL BEAT ALLA VOCE</h2>
-       <p><b>01 · Collega Roccia MCP</b>Apri Scarica MCP e passa il link di GitHub alla tua AI compatibile con MCP. Chiedile di creare Roccia Studio sulla Scrivania e installare il motore al suo interno.</p>
-       <p><b>02 · Chiedi il primo giro</b>Descrivi il beat in chat o copia uno degli esempi. L’AI sceglie un titolo, crea la cartella del brano e salva le prime note.</p>
-       <p><b>03 · Apri il brano</b>Apri la stessa cartella Roccia Studio qui. Trovi la prima versione in I tuoi progetti. Cambia gli strumenti in Libreria, scolpisci il suono e registra la voce.</p>
-       <a class="king-listen" href="?demo=1#cenere" target="_blank" rel="noopener">Ascolta le sei versioni di Cenere ↗</a>
-       <button class="pieno" data-az="close">Ho capito</button>`;
-    panel.onclose=()=>panel.remove();
-    el.append(panel);
-    panel.showModal();
   }
   const isShown = () => !el.hidden;
   const api = () => store.services.api;
@@ -101,7 +87,8 @@ export function initFolder({ store, actions, el }) {
     const access=`${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
       <button data-az="usa" ${disabled}>Apri cartella ↗</button>
       <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>`;
-    el.innerHTML = `<div class="king">${intro(download(),`<span class="av-nome">${esc(folderLabel(c))}</span>
+    const cta=download()+(a?.portal ? `<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : '');
+    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
       <span class="av-riga" data-k="browser"><i>●</i><b>STUDIO</b><span role="status"></span></span>
       ${access}
       ${store.state.project?'<button data-az="indietro">Progetti</button>':''}`)}
@@ -109,8 +96,8 @@ export function initFolder({ store, actions, el }) {
         <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia Studio" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
       </form>
-      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':'Apri la cartella Roccia Studio che condividi con l’AI. I brani restano sul tuo computer.'}</p>
-      ${a?.note ? `<p class="av-nota">${esc(a.note)}</p>` : ''}
+      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':'Dopo l’installazione apri la cartella Roccia Studio. I brani e le registrazioni restano sul tuo computer.'}</p>
+      <p class="av-nota arancio" role="alert">${esc(a?.note || '')}</p>
     </div>`;
     mountArt();
     const form = el.querySelector('.av-percorso');
@@ -156,7 +143,11 @@ export function initFolder({ store, actions, el }) {
         await actions.afterFolder();
       } else renderFolderStatus();
     } catch (err) {
-      if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
+      if (err?.codice === 'installazione' && screen==='cartella') {
+        const alert=el.querySelector('[role=alert]');
+        alert.textContent=err.message;
+        alert.scrollIntoView({block:'nearest'});
+      } else if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
     } finally {
       busy = false;
     }
@@ -179,7 +170,7 @@ export function initFolder({ store, actions, el }) {
     const cta=`${recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:''}${download(!recent)}`;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
-    el.innerHTML = `<div class="king">${intro(cta,heading)}
+    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading)}
       ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="versioni" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
@@ -245,7 +236,7 @@ export function initFolder({ store, actions, el }) {
         demo=(demo+(b.dataset.az==='next'?1:ideas.length-1))%ideas.length;
         showIdea();
         break;
-      case 'come': help(); break;
+      case 'come': showGuide(el); break;
       case 'close': b.closest('dialog')?.close(); break;
       case 'copia-idea': case 'esempio': {
         const text=beatRequest(ideas[demo]);

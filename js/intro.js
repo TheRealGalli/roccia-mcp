@@ -1,4 +1,16 @@
 // The same local entrance works in the standalone file and in Studio.
+import { instagram } from './portal.js';
+
+export const siteHeader=`<header class="king-head">
+  <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
+  <button data-az="come" aria-haspopup="dialog">Come funziona</button>
+  <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
+    </svg>
+  </a>
+</header>`;
+
 export const ideas = [
   { genre:'Rap', bpm:92, text:'Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.' },
   { genre:'Reggaeton', bpm:96, text:'A 96 BPM, intreccia un oud e un basso profondo. Togli la batteria prima del ritornello.' },
@@ -6,12 +18,7 @@ export const ideas = [
 ];
 const tau=Math.PI*2;
 export function intro(actions,folder) {
-  return `<div class="king-head">
-    <strong><img width="32" height="32" alt="" src="roccia.png"> ROCCIA MCP</strong>
-    <span>DAW &nbsp;/&nbsp; V6</span>
-    <button data-az="come">Come funziona &nbsp; ↗</button>
-  </div>
-  <div class="king-stage">
+  return `<div class="king-stage">
     <div class="king-copy">
       <div class="king-credit">Il nuovo King del Rap presenta</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>

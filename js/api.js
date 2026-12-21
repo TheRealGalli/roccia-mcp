@@ -115,7 +115,9 @@ export function takeKey() {
 }
 
 export async function connect() {
-  const key = globalThis.location?.protocol === 'file:' ? null : takeKey();
+  // The public portal is never an HTTP client of the local Studio server.
+  const portal = !!globalThis.document?.querySelector?.('meta[name="roccia-portal"]');
+  const key = portal || globalThis.location?.protocol === 'file:' ? null : takeKey();
   let note = null;
   if (key) {
     const api = serverApi(key);
@@ -134,12 +136,12 @@ export async function connect() {
         note = 'il server dello studio non risponde: uso la cartella dal browser';
       }
     }
-  } else if (typeof location !== 'undefined' && /^https?:$/.test(location.protocol)) {
+  } else if (!portal && typeof location !== 'undefined' && /^https?:$/.test(location.protocol)) {
     note = 'senza la chiave dello studio: apri il link che stampa «roccia-mcp studio» o che ti dà l’AI';
   }
-  const api = folderApi();
+  const api = folderApi(null, null, portal);
   await api.init();
-  api.note = note;
+  api.note = api.note || note;
   return withLog(api);
 }
 
@@ -435,7 +437,29 @@ function wavSeconds(buf) {
   return null;
 }
 
-export function folderApi(attached = null, catalog = null) {
+// Validate the selected directory before creating files, listing songs or remembering access.
+// Both the original Studio distribution and a fresh editable installation are supported.
+async function requireStudio(dir) {
+  try {
+    const engine = await dir.getDirectoryHandle('motore');
+    const src = await engine.getDirectoryHandle('src');
+    const pkg = await src.getDirectoryHandle('roccia_music');
+    await pkg.getFileHandle('server.py');
+    await Promise.any(['.venv', 'venv'].map(async name =>
+      (await engine.getDirectoryHandle(name)).getFileHandle('pyvenv.cfg')));
+  } catch {
+    throw new ApiError('Installa Roccia MCP e apri la cartella Roccia Studio che contiene motore.', 409, null, 'installazione');
+  }
+  try {
+    const file = await (await (await dir.getDirectoryHandle('motore')).getFileHandle('libreria.json')).getFile();
+    const data = JSON.parse(await file.text());
+    if (data.schema === 'roccia.library/1' && Array.isArray(data.suoni) && data.suoni.length &&
+        data.suoni.every(s => typeof s?.ref === 'string' && s.ref && typeof s.file === 'string' && s.file)) return;
+  } catch { /* missing, unreadable or malformed index */ }
+  throw new ApiError('Libreria mancante o incompleta. Chiedi alla tua AI di rigenerare motore/libreria.json con scripts/loops_html.py.', 409, null, 'installazione');
+}
+
+export function folderApi(attached = null, catalog = null, portal = false) {
   const supported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
   let root = attached;
   let permission = root ? 'granted' : 'none';
@@ -628,6 +652,7 @@ export function folderApi(attached = null, catalog = null) {
 
   const api = {
     mode: 'cartella',
+    portal,
     supported,
     caps: { libreria: false, render: false, valida: false, scolpisci: false, registra: true, interfaccia: false },
     first: null,
@@ -641,7 +666,16 @@ export function folderApi(attached = null, catalog = null) {
       } catch {
         root = null;
       }
-      if (root && permission === 'granted') await loadLibrary();
+      if (root && permission === 'granted') {
+        try {
+          if (portal) await requireStudio(root);
+          await loadLibrary();
+        } catch (err) {
+          root = null;
+          permission = 'none';
+          api.note = err.message;
+        }
+      }
       api.first = await api.status();
     },
 
@@ -665,7 +699,9 @@ export function folderApi(attached = null, catalog = null) {
      *  'permesso' asks the browser again for the folder remembered last time. Needs a user gesture. */
     async setupFolder(o = {}) {
       if (o.azione === 'permesso' && root) {
-        permission = await root.requestPermission({ mode: 'readwrite' });
+        const granted = await root.requestPermission({ mode: 'readwrite' });
+        if (portal && granted === 'granted') await requireStudio(root);
+        permission = granted;
         if (permission === 'granted') { await makeLayout(root); await loadLibrary(); }
         return api.status();
       }
@@ -677,7 +713,8 @@ export function folderApi(attached = null, catalog = null) {
         if (err && err.name === 'AbortError') throw new ApiError('nessuna cartella scelta', 400, null, 'annullato');
         throw err;
       }
-      const dir = o.azione === 'crea' && picked.name !== 'Roccia Studio'
+      if (portal) await requireStudio(picked);
+      const dir = !portal && o.azione === 'crea' && picked.name !== 'Roccia Studio'
         ? await picked.getDirectoryHandle('Roccia Studio', { create: true })
         : picked;
       root = dir;
