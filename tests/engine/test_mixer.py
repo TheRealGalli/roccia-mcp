@@ -127,3 +127,22 @@ def test_automation_values_are_checked(snd):
     errs = " | ".join(v["errors"])
     assert "pan values must be -1..1" in errs and "needs points [[bar, dB]" in errs
     assert "type must be one of" in errs and "'reverb' settings only go with type 'reverb'" in errs
+
+
+def test_stem_trim_keeps_the_file_time_and_stops_at_the_right_edge(tmp_path):
+    source = np.full((2, 2 * SR), .1)
+    source[:, SR:] = .6
+    save(source, str(tmp_path / "voice.wav"))
+    a = A.load({"bpm": 120, "bars": 2, "tracks": [
+        {"id": "voce", "bus": "voce", "stem": "voice.wav", "parts": [
+            {"from": .5, "to": .75, "length_bars": .25, "offset_s": 1},
+            {"from": 1, "to": 1.25, "length_bars": .25, "offset_s": 0}]}]}, str(tmp_path))
+    assert not A.validate(a)["errors"]
+    audio = Mixer(a).run()["voce"][0]
+    assert np.max(np.abs(audio[:SR])) == 0
+    assert audio[SR + 1000] == pytest.approx(.6, abs=.001)
+    assert np.max(np.abs(audio[SR * 3 // 2:2 * SR])) == 0
+    assert audio[2 * SR + 1000] == pytest.approx(.1, abs=.001)
+    for bad in (-1, True, "1", float("inf")):
+        a["tracks"][0]["parts"][0]["offset_s"] = bad
+        assert any("offset_s" in msg for msg in A.validate(a)["errors"])

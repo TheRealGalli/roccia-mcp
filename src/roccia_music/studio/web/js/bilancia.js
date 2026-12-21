@@ -2,6 +2,9 @@
 // already contain vocals. All time arguments are absolute song seconds.
 import { planStem, planSound, stemPlacements, eventRules, dbToLin, balance, automationAt } from './audio.js';
 import { isVoice } from './vista-geo.js';
+import { vocalPlan } from './auto-voce.js';
+import { measureExisting } from './primo-mix.js';
+import { voiceSpectrum } from './spettro-voce.js';
 import { calibrate } from './calibra-voce.js';
 
 const round = n => Math.round(n * 1000) / 1000;
@@ -145,8 +148,46 @@ export function mayOverlap(t,model,from,to) {
   });
 }
 
-export async function analyzeSong(model, audio, project, signal, progress) {
-  const tracks = reference(model);
+// Quick preview of an existing take. Sample dry stereo at distributed
+// instants rather than scheduling thousands of offline Web Audio sources.
+// Keep the full offline render for the explicit, persistent Balance command.
+export async function sampleBacking(model,tracks,audio,project,from,to,signal,progress) {
+  const hz=6000, length=Math.ceil((to-from)*hz);
+  const left=new Float32Array(length), right=new Float32Array(length);
+  let count=0;
+  for (const t of tracks) {
+    signal.throwIfAborted();
+    const buf=await audio.sample(t.ref,project);
+    signal.throwIfAborted();
+    const l=buf.getChannelData(0), r=buf.numberOfChannels>1 ? buf.getChannelData(1) : l;
+    const [panL,panR]=balance(t.pan);
+    const moves=t.automation.filter(a=>a.type==='volume' && a.points?.length);
+    for (const h of placements(t,model,buf)) {
+      const first=Math.max(0,Math.ceil((h.start-from)*hz));
+      const last=Math.min(length,Math.ceil((h.start+h.dur-from)*hz));
+      if (first>=last || !h.gain) continue;
+      const stride=buf.sampleRate*h.rate/hz;
+      let pos=((h.offset_s || 0)+(from+first/hz-h.start)*h.rate)*buf.sampleRate;
+      for (let i=first;i<last;) {
+        const bar=(from+i/hz)/model.barS;
+        let db=t.gain_db;
+        for (const a of moves) db+=automationAt(a.points,bar);
+        const g=h.gain*dbToLin(db), end=Math.min(last,i+300);
+        for (;i<end;i++,pos+=stride) {
+          const index=Math.max(0,Math.floor(pos));
+          left[i]+=(l[index] || 0)*g*panL;
+          right[i]+=(r[index] || 0)*g*panR;
+        }
+      }
+    }
+    progress(++count/tracks.length);
+    if (count%6===0) await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  return {length,sampleRate:hz,numberOfChannels:2,duration:to-from,getChannelData:i=>i ? right : left};
+}
+
+export async function analyzeSong(model, audio, project, signal, progress, leadId=null) {
+  const tracks = leadId ? model.tracks.filter(t=>!t.mute && (!isVoice(t) || t.id===leadId)) : reference(model);
   const voices = [];
   let from = Infinity, to = 0;
   let frames = 0;
@@ -156,17 +197,21 @@ export async function analyzeSong(model, audio, project, signal, progress) {
     const clips = placements(t,model,buffer).map(h => {
       from = Math.min(from,h.start);
       to = Math.max(to,h.start+h.dur);
-      return { start:h.start, end:h.start+h.dur, offset:0, gain:h.gain };
+      return { start:h.start, end:h.start+h.dur, offset:h.offset_s || 0, gain:h.gain };
     });
     if (!clips.length) continue;
     frames += buffer.length * Math.min(2,buffer.numberOfChannels);
     if (frames > 120e6 || to-from > 600) throw new Error('Registrazione troppo lunga per l’analisi locale. Prova con una take più corta.');
-    voices.push({id:t.id,db:t.gain_db,pan:t.pan,buffer:pack(buffer),clips});
+    voices.push({id:t.id,db:t.gain_db,pan:t.pan,buffer:leadId ? buffer : pack(buffer),clips});
   }
   if (!voices.length) throw new Error('Registra prima una frase nella Tela.');
   if (voices.length > 2) throw new Error('Sono supportate due linee vocali.');
-  const ctx = new OfflineAudioContext(2,Math.ceil((to-from)*rate),rate);
   const base = tracks.filter(t=>!isVoice(t) && mayOverlap(t,model,from,to));
+  if (leadId) {
+    const beat=await sampleBacking(model,base,audio,project,from,to,signal,progress);
+    return vocalPlan(await measureExisting(voices[0],beat,from,signal,voiceSpectrum),model);
+  }
+  const ctx = new OfflineAudioContext(2,Math.ceil((to-from)*rate),rate);
   let count = 0;
   for (const t of base) {
     signal.throwIfAborted();
@@ -183,7 +228,7 @@ export async function analyzeSong(model, audio, project, signal, progress) {
       src.playbackRate.value = hit.rate;
       gain.gain.value = hit.gain;
       src.connect(gain).connect(input);
-      src.start(start-from,(start-hit.start)*hit.rate);
+      src.start(start-from,(hit.offset_s || 0)+(start-hit.start)*hit.rate);
       src.stop(end-from);
     }
   }
@@ -267,6 +312,7 @@ export async function openBalance(store) {
   if (!project || !model || !audio?.setLive) return;
   ascolta?.stop();
   if (store.state.solo.length || store.state.mute.length) return actions.toast('Disattiva Solo e Muto per bilanciare il mix completo.');
+  let resume;
   const control = new AbortController();
   const { signal } = control;
   const dialog = document.createElement('dialog');
@@ -303,6 +349,7 @@ export async function openBalance(store) {
     unwatch();
     control.abort();
     if (applied) for (const id of trial.params.keys()) audio.setLive(id,null);
+    if (model===store.state.model) resume?.();
     dialog.close();
     dialog.remove();
   }
@@ -366,6 +413,7 @@ export async function openBalance(store) {
     };
     compare.hidden = keep.hidden = !hasChange;
     if (!hasChange) return;
+    resume=store.services.pauseMonitorMix?.();
     function preview() {
       applied = true;
       // Use the same live engine on both sides, otherwise the mastered render
@@ -386,7 +434,7 @@ export async function openBalance(store) {
       unwatch();
       const result = actions.apply('Bilancia voce e base',trial.apply);
       close();
-      if (result) actions.toast('Mix applicato · salva la versione per il render e la revisione con Claude.');
+      if (result) actions.toast('Mix applicato · salva la versione per il render e la revisione con l’AI.');
     };
     preview();
   } catch (e) {

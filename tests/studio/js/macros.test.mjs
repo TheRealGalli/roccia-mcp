@@ -92,7 +92,7 @@ test('Scolpisci: the mounted panel cancels a preview before exiting and cleans u
   const root = panel.firstElementChild;
   const target = root.querySelector('.sc-sliders').querySelector('[name="sporco"]');
   assert.equal(target.disabled, false);
-  assert.deepEqual(parent.firstElementChild.children.map(b => b.textContent), ['← Tela', 'Mix', 'Frequenze']);
+  assert.deepEqual(parent.firstElementChild.children.map(b => b.textContent), ['Mix']);
   target.value = '0.55';
   root.dispatch('change', { type: 'change', target });
   await Promise.resolve();

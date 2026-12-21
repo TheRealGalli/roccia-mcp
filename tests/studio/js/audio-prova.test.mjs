@@ -27,7 +27,7 @@ function fixture(t, event, readSound = async ref => ref, soundInfo) {
   }
   globalThis.window = { AudioContext: Context };
   const state = { project: { p: 'p' } };
-  const audio = createAudio({ state, services: { api: { readSound, soundInfo } }, set: patch => Object.assign(state, patch), emit() {}, on() {} });
+  const audio = createAudio({ state, services: { api: { readSound, soundInfo, readFile: readSound } }, set: patch => Object.assign(state, patch), emit() {}, on() {} });
   t.after(() => { audio.update(null); delete globalThis.window; });
   const track = { id: 'hit', kind: 'sound', ref: 'a.wav', root_midi: 60, events: [{ t: 0, note: 60, vel: 1, ...event }] };
   const model = { project: 'p', version: 'draft', barS: 2, bars: 4, stepS: .125, tracks: [track] };
@@ -357,4 +357,64 @@ test('sustained PCM replacement stays in phase and coalesces rapid updates', asy
   assert.ok(Math.abs(v.stopAt-next.time-.006)<1e-6);
   audio.auditionBuffer('hit',buffer);
   assert.equal(starts.at(-1),next);
+});
+
+for (const trial of [true, false]) test('stem to instrument fades and chases the same row, phrase trial: ' + trial, async t => {
+  const { audio, starts, model } = fixture(t);
+  const stem = { id: 'hit', kind: 'stem', ref: 'stem.wav', loops: [{ bar: 0, toBar: 1 }] };
+  await audio.load({ ...model, tracks: [stem] });
+  const instrument = await audio.sample('a.wav');
+  await audio.play(.25);
+  const [original] = starts;
+  const anchor = audio.transport;
+  audio.ctx.currentTime = original.time + .03;
+  audio.update(model, null, trial);
+  assert.equal(starts.length, 2);
+  const replacement = starts[1];
+  assert.equal(replacement.buffer, instrument);
+  assert.ok(original.stopAt > replacement.time && original.stopAt <= replacement.time + .05);
+  assert.ok(Math.abs(replacement.offset - (.25 + replacement.time - original.time)) < 1e-8);
+  assert.deepEqual(audio.transport, anchor);
+});
+
+test('orchestral palette and original survive the 32 MiB hover budget until released',async t=>{
+  const {audio,model}=fixture(t);
+  audio.ctx.decodeAudioData=async ref=>({duration:3,length:ref==='a.wav' ? 5000000 : 150000,numberOfChannels:2});
+  await audio.load(model);
+  const original=audio.sampleCached('a.wav');
+  const refs=Array.from({length:41},(_,i)=>'pick'+i+'.wav');
+  const drop=audio.pinAudition(['a.wav',...refs],'p');
+  await Promise.all(refs.map(ref=>audio.prepareHover(ref,'p')));
+  assert.ok(refs.every(ref=>audio.sampleCached(ref)));
+  const draft={...model,tracks:refs.map((ref,i)=>({...model.tracks[0],id:'pick'+i,ref}))};
+  audio.update(draft,null,true);
+  await audio.prepareHover('extra.wav','p');
+  assert.equal(audio.sampleCached('a.wav'),original);
+  const second=audio.pinAudition(['a.wav',refs[0]],'p');
+  drop();
+  drop();
+  assert.equal(audio.sampleCached('a.wav'),original);
+  audio.update(model);
+  second();
+  assert.ok(refs.some(ref=>!audio.sampleCached(ref)));
+  assert.equal(audio.sampleCached('a.wav'),original);
+});
+
+test('muting one lane on a shared vocal render borrows preview until unmuted', async t => {
+  const { audio, model } = fixture(t, {});
+  model.project = { p:'p', versioni:[{nome:'draft',render:{mix:'mix.wav',stems:{voce:'voices.wav'}}}] };
+  for (const id of ['lead','double']) model.tracks.push({ id, bus:'voce', kind:'stem', ref:id+'.wav',
+    loops:[{bar:0,t:0,toBar:1,lengthBars:1,gain:1}], events:[] });
+  await audio.load(model);
+  assert.equal(audio.engine,'render');
+  audio.setMute(['double']);
+  await flush();
+  assert.equal(audio.engine,'anteprima');
+  audio.setMute([]);
+  await flush();
+  assert.equal(audio.engine,'render');
+  audio.setMode('anteprima');
+  audio.setMute(['lead']);
+  audio.setMute([]);
+  assert.equal(audio.engine,'anteprima');
 });

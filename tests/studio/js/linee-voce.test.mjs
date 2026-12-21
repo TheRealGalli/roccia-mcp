@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareVoice, voiceBar, voiceTakes, setVoiceTake, initVoiceRows } from '../../../src/roccia_music/studio/web/js/linee-voce.js';
+import { voiceSlot, voiceGroups, availableSlots, prepareVoice, voiceBar, voiceTakes, setVoiceTake, initVoiceRows } from '../../../src/roccia_music/studio/web/js/linee-voce.js';
 import { buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
 import { installDom } from './dom-stub.mjs';
 import store from '../../../src/roccia_music/studio/web/js/store.js';
-import { telaLayout } from '../../../src/roccia_music/studio/web/js/vista-geo.js';
+import { telaLayout, hitTestTela, fitCam } from '../../../src/roccia_music/studio/web/js/vista-geo.js';
 
 function song(...ids) {
   const tracks = ids.map(id => ({ id, kind: 'stem', bus: 'voce' }));
@@ -91,6 +91,8 @@ function voiceControls(t, rows) {
   store.set({ model: buildModel(setVoiceTake(arr, 'lead', null, { stem: 'parts/b.wav', parts: [{ from: 0, to: 4 }] })) });
   const calls = [];
   initVoiceRows(store, {
+    apply: (_,fn)=>calls.push(["gain",fn(structuredClone(arr))]),
+    toggleMute: ids => calls.push(['mute', ...ids]),
     chooseVoiceTake: (...args) => calls.push(args), voice: (...args) => calls.push(args),
     moveVoiceTake: (...args) => calls.push(['move', ...args]), deleteVoiceTake: (...args) => calls.push(['delete', ...args]),
   });
@@ -100,17 +102,21 @@ function voiceControls(t, rows) {
 
 test('existing voice controls choose a previous take and start another on the same row', t => {
   const { rows, calls } = voiceControls(t, [{ trackId: 'lead', slot: 1, x: 120, y: 430, h: 82 }]);
-  const [move, choice, , add, input] = rows[0].children;
+  const [move, choice, , add, input, mute, bin] = rows[0].children;
   assert.equal(choice.disabled, false);
   assert.equal(choice.children[1].selected, true);
-  assert.equal(choice.children[1].textContent, 'Voce 1 · T2');
-  assert.match(input.textContent, /^IN/);
+  assert.equal(choice.children[1].textContent, 'Voce · T2');
+  assert.equal(input.textContent, '↓');
+  assert.equal(add.textContent, '●');
+  assert.equal(mute['aria-pressed'], 'false');
   assert.match(move['aria-label'], /trascina sul cestino/);
   move.dispatch('keydown', { key:'ArrowDown',altKey:true });
   choice.selectedIndex = 0;
   choice.onchange();
   add.dispatch('click');
-  assert.deepEqual(calls, [['move', 'lead', 1], ['lead', 0], [1, 'lead']]);
+  assert.match(bin['aria-label'],/Rimuovi Take 2/);
+  bin.dispatch('click');
+  assert.deepEqual(calls, [['move', 'lead', 1], ['lead', 0], [1, 'lead'], ['delete','lead',1]]);
 });
 
 const leadRow = { slot: 1, x: 102, y: 430, h: 60, labelH: 22, trackId: 'lead' };
@@ -172,4 +178,72 @@ test('only an intentional drop moves a take onto a draft line', t => {
   pointer(move, 'pointerdown', 410);
   pointer(move, 'pointerup', 500);
   assert.deepEqual(calls, [['move', 'lead', 1]]);
+});
+
+test('AI stems keep their own hit targets inside two lanes, with explicit roles taking precedence', () => {
+  const model = song('voce-2', 'lead', 'doppia-R', 'voce-verse', 'back', 'voce-2-l');
+  model.tracks[0].role = 'lead';
+  model.tracks[3].role = 'ad-lib';
+  assert.deepEqual(model.tracks.map(voiceSlot), [1,1,2,2,2,2]);
+  assert.deepEqual(voiceGroups(model).map(g => g.length), [2,4]);
+  assert.deepEqual(availableSlots(song('lead', 'lead-2')), [2]);
+  assert.deepEqual(availableSlots(model), []);
+  const L = telaLayout(model, 1100, 780, [0,1,2,3,4,5]);
+  assert.equal(L.rows.length, 2);
+  for (const [index,row] of L.rows.entries()) {
+    for (const m of row.members) {
+      assert.equal(L.rowOfTi[m.ti], index);
+      assert.equal(hitTestTela(L, fitCam(L.total), L.gridL+40, m.y).id, model.tracks[m.ti].id);
+    }
+  }
+});
+
+test('mute follows the entire vocal lane, leaving takes and the other lane alone', t => {
+  const { rows, calls } = voiceControls(t, [{...leadRow,trackIds:['lead','harmony']}, otherRow]);
+  const mute = rows[0].children[5];
+  const arr = store.state.model.arr;
+  store.set({mute:['harmony']});
+  assert.equal(mute['aria-pressed'],'mixed');
+  mute.dispatch('click');
+  assert.deepEqual(calls, [['mute','lead','harmony']]);
+  store.set({mute:['harmony','lead']});
+  assert.equal(mute['aria-pressed'],'true');
+  assert.equal(rows[1].children[5]['aria-pressed'],'false');
+  assert.equal(store.state.model.arr,arr);
+  store.set({mute:[]});
+  assert.equal(mute['aria-pressed'],'false');
+});
+
+test('Apollo input pairs with its own headphones and an explicit system choice stays explicit',async()=>{
+  const {interfacePair,setOutput}=await import('../../../src/roccia_music/studio/web/js/ingressi.js');
+  const inputs=[{deviceId:'int',label:'MacBook Air Microphone'},{deviceId:'ua',groupId:'pci',label:'Universal Audio Thunderbolt (PCI)'}];
+  const outputs=[{deviceId:'mac',label:'Speakers'},{deviceId:'hp',label:'Monitor',groupId:'pci'}];
+  assert.deepEqual(interfacePair(inputs,outputs),{input:inputs[1],output:outputs[1]});
+  assert.equal(interfacePair(inputs,outputs,'').input,undefined);
+  assert.equal(interfacePair(inputs,outputs,'int').output,undefined);
+  const ctx={sinkId:'',setSinkId:async id=>{ctx.sinkId=id;}};
+  await setOutput(ctx,'hp');
+  assert.equal(ctx.sinkId,'hp');
+  await setOutput(ctx,'');
+  assert.equal(ctx.sinkId,'');
+  await assert.rejects(setOutput({},'hp'),/sistema/);
+  await assert.rejects(setOutput({setSinkId:async()=>{throw Error();}},'hp'),/Uscita non disponibile/);
+});
+
+test('dragging the speaker previews gain, commits once on release and never toggles mute',t=>{
+  const {rows,calls}=voiceControls(t,[leadRow]);
+  const speaker=rows[0].children[5];
+  const preview=[];
+  store.services.audio={setLive:(...args)=>preview.push(args)};
+  const original=store.state.model.arr;
+  pointer(speaker,'pointerdown',420);
+  pointer(speaker,'pointermove',436);
+  assert.deepEqual(preview,[['lead',{gain_db:-4}]]);
+  pointer(speaker,'pointerup',436);
+  speaker.dispatch('click',{detail:1});
+  assert.equal(preview.at(-1)[1],null);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],'gain');
+  assert.equal(calls[0][1].tracks[0].gain_db,-4);
+  assert.equal(original.tracks[0].gain_db,undefined);
 });

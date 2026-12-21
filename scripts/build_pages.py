@@ -10,7 +10,7 @@ def build(dest: Path):
     # Fail closed if a previous build or a different checkout is present.
     dest.mkdir(parents=True, exist_ok=False)
     page = standalone()
-    if page.count("<head>") != 1 or 'import "loops/app.js"' not in page:
+    if page.count("<head>") != 1 or 'import "loops/entry.js"' not in page:
         raise ValueError("Unexpected Studio entry point")
     page = page.replace("<head>", """<head>
 <meta name="roccia-portal" content="local-folder">

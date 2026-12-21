@@ -1,28 +1,42 @@
 # Vibe Producer · Roccia MCP V6
 
-Avvia `roccia-mcp studio` oppure apri **Roccia Loops.html** in Chrome o Edge. Scegli la cartella **Roccia Studio** condivisa con l’assistente. Apri un progetto o creane uno partendo da un’idea. L’assistente ha bisogno di accesso alla cartella per leggere la richiesta e scrivere la prima versione. Puoi anche copiare la richiesta in chat.
+Se parti da zero, apri **Scarica MCP** e passa a Claude il [link di Roccia MCP](https://github.com/TheRealGalli/roccia-mcp). Chiedigli di creare la cartella **Roccia Studio** prima del download e di installarvi il motore. Con **Copia per Claude** puoi partire da un esempio e incollarlo in chat.
 
-Clicca sul titolo del brano per cambiare progetto. **Spazio** avvia e mette in pausa. Il pallino accanto al titolo segnala modifiche da salvare. **⌘S** salva una versione e **⌘Z** annulla l’ultima modifica.
+Claude sceglie un titolo, crea il progetto e scrive le prime note. Nello Studio apri la stessa cartella. Dopo il primo salvataggio il brano compare in **I tuoi progetti**. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
+
+Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. Il numero accanto al titolo apre la cronologia. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
+
+Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registrazioni, modifiche di Suono e livelli di Auto. Sceglila per numero e titolo dal progetto. Lo Studio carica le nuove versioni dell’AI appena la sessione è libera. Il vinile compare solo quando il master della versione aperta è pronto. Per esempio, `arrangements/v21.json` usa `renders/v21/`. Salvando la V22 parti senza vinile. I file precedenti restano disponibili.
+
+Quando hai scelto la versione definitiva, con il motore collegato apri **⌘K → Conferma finale e pulisci**. La pulizia conserva anche le versioni necessarie al confronto con Auto spento e alla voce elaborata. Controlla la base, la versione finale, l’elenco delle vecchie versioni e lo spazio recuperabile. Solo la conferma elimina definitivamente gli arrangiamenti e i render generati elencati. Il comando conserva base, finale, eventuali versioni successive, registrazioni, MIDI ed esportazioni. Anche l’AI può mostrarti l’anteprima tramite `project_finalize`.
 
 ## 1 · Tela
+
+L’AI sceglie titoli e colori delle sezioni per ogni brano. Le scritte sullo sfondo seguono le battute dell’arrangiamento. Puoi cercare una sezione per titolo o per identificativo con **⌘K**.
 
 Un doppio clic sulla Tela disattiva il loop e il solo e cancella la selezione. In Suono e Libreria la ruota resta in basso a destra. Premi il centro per ripetere il giro. Trascina sugli anelli per isolare più famiglie e torna indietro per toglierle. Un clic su una famiglia già isolata la esclude.
 
 - Passa su un punto per leggere strumento, nota se disponibile, battuta e tempo. A brano fermo un clic fa sentire il colpo.
 - Trascina un colpo a sinistra per anticiparlo o a destra per ritardarlo. Tieni premuto un istante prima di trascinare oppure usa **Maiusc** per regolare i millisecondi con precisione. **Tab** tiene la prova ed **Esc** la scarta.
-- Trascina sulle lineette di sinistra per scegliere più righe. **Maiusc + Spazio** isola la selezione o riattiva il mix. Trascina in verticale nella griglia per selezionare le righe intere.
+- Clicca sulle lineette a sinistra per aggiungere una riga alla volta all’ascolto. Per esempio, scegli Voce e poi le righe dei drums. Un altro clic sulla stessa lineetta toglie solo quella riga. Puoi aggiungere più righe trascinando in verticale. Le lineette arancioni restano attive durante pausa, spostamenti e modifiche alle note. **Maiusc + Spazio** isola la selezione o riattiva il mix. Trascina in verticale nella griglia per selezionare le righe intere.
 - Per spostarti scegli la battuta sulla scala in alto, clicca nel vuoto o trascina in orizzontale da uno spazio libero. La posizione cambia al rilascio, senza scrivere note.
 - Su un punto selezionato scegli **Spegni** o premi **M**. Il cerchio vuoto conserva le note e il ritmo. Cliccalo per riaccenderlo. **Canc** elimina i colpi selezionati. Un punto può raggruppare più colpi, quindi ingrandisci con **+** per separarli.
 
 ## 2 · Suono
 
-Senza selezione modifichi il mix. Seleziona una o più righe sulla Tela e apri Suono. Sulla forma di un campione trascina verso l’esterno per espandere un tratto oppure verso il centro per stringerlo. Per accorciare l’inizio o la coda trascina uno degli estremi verso l’interno. Consulta [la catena audio](sound.md) per gli effetti applicati a ogni sorgente.
+Usa le frecce accanto a **Base** per passare a **Voce** e tornare indietro. Base esclude le registrazioni vocali. In Voce scegli **Principale** o **Doppie**. Il gesto agisce sulle tracce di quel gruppo, conservando i singoli effetti e le loro automazioni. Se stai provando una modifica, tienila o scartala prima di cambiare sorgente. **· Catena** apre i dettagli della battuta corrente.
 
-Le quattro zone sono **Bassi, Corpo, Presenza e Aria**. Trascina una fascia su o giù per regolarne il livello, a destra o sinistra per spostarne il centro. Per un intervento più preciso afferra uno dei sei punti di quella fascia. Il gesto verticale interviene sul rilievo locale, quello orizzontale sul colore. **Maiusc** riduce la sensibilità. Puoi provare più modifiche di seguito e poi scegliere **Tab** per tenerle o **Esc** per tornare al suono iniziale.
+Senza selezione parti dalla base. Seleziona una o più righe sulla Tela e apri Suono. Sulla forma di un campione trascina verso l’esterno per espandere un tratto oppure verso il centro per stringerlo. Per accorciare l’inizio o la coda trascina uno degli estremi verso l’interno. Consulta [la catena audio](sound.md) per gli effetti applicati a ogni sorgente.
+
+In pausa puoi intervenire direttamente sulla linea colorata. Con Play si apre la forma 3D. Su un campione segui l’attacco e la coda, sul mix segui lo spettro stereo. Le quattro zone del mix sono **Bassi, Corpo, Presenza e Aria**. Trascina una fascia su o giù per regolarne il livello, a destra o sinistra per spostarne il centro. Per un intervento più preciso afferra uno dei sei punti di quella fascia. Il gesto verticale interviene sul rilievo locale, quello orizzontale sul colore. **Maiusc** riduce la sensibilità. Puoi provare più modifiche di seguito e poi scegliere **Tab** per tenerle o **Esc** per tornare al suono iniziale.
 
 In Anteprima i dieci punti accanto a ogni strumento misurano il livello momentaneo in LUFS-M. Un render stereo contiene solo il mix complessivo. In alto trovi i picchi sinistro e destro in dBFS e, se disponibile, la loudness integrata del render in LUFS.
 
 ## 3 · Libreria
+
+Premi la **nota** accanto alla lente per passare da **Musica** a **Solo suono**, poi a **Costellazione** e di nuovo a **Musica**. Le barrette indicano l’ascolto nella base, la nota arancione isola lo strumento e la nota azzurra con le stelle cambia più suoni insieme.
+
+In **Costellazione** fermati su un punto per ascoltare come cambia tutta la base. Allontana il puntatore per tornare alla versione precedente. Un clic sul punto durante l’anteprima tiene la combinazione che stai ascoltando. Puoi annullarla con **⌘Z**. Se il suono è ancora in caricamento o usi il touch, il primo clic avvia la prova e il secondo la tiene. Il motore valuta famiglia, registro, durata delle note, densità e distribuzione dell’energia nelle sezioni. Conserva voce, registrazioni personali e stem senza partitura adatta. I primi campioni possono richiedere un breve caricamento. **V** prova un’altra combinazione, **Tab** tiene la prova in un unico passaggio e **Esc** ripristina la base.
 
 Ogni punto della nuvola è un suono. Il colore indica la categoria. Fermati un istante su un punto per provarlo nella base durante la riproduzione. In pausa lo Studio cerca una frase della traccia compatibile. Puoi scegliere se sentirla nella base o da sola. Quando ti allontani torna il suono precedente. Un clic blocca la prova. I puntini accanto alla lente richiamano fino a otto ascolti recenti. Scorri o usa due dita per ingrandire dove stai guardando, poi trascina per esplorare. **0** o il valore dello zoom con la freccia riportano alla vista completa.
 
@@ -32,7 +46,23 @@ Durante l’ascolto fai clic su un punto per provare il suono nella base. Se hai
 
 ## Registrare la voce
 
-Il tasto rosso prepara fino a due linee. Scegli la battuta, controlla l’ingresso **IN** e premi **REC**. Usa le cuffie. Dopo il conto alla rovescia registra, poi scegli **Ferma e tieni**. **+ Take** permette di riprovare.
+Il tasto rosso prepara **Voce** e **Doppie**. Le doppie sono verdi. Le due corsie raccolgono anche più tracce create dall’AI. Scegli la battuta, scegli l’ingresso e l’uscita cuffie con la **freccia** e premi il **punto** per registrare. Usa le cuffie. Dopo il conto alla rovescia registra, poi scegli **Ferma e tieni**. Premi ancora il punto per aggiungere una take. L’**altoparlante** silenzia tutta la linea in anteprima. Ripremilo per riascoltarla. Le registrazioni restano intatte.
+
+Quando il browser mostra una sola Apollo Solo o Universal Audio Thunderbolt, lo Studio propone l’ingresso 1. Se il microfono è sul secondo ingresso, scegli **Mono · ingresso 2**. L’uscita vale per tutto il brano. Nei browser che non consentono di sceglierla, usa l’uscita del sistema. Con le registrazioni molto basse lo Studio ingrandisce il disegno senza alzare il volume.
+
+In basso, accanto a Play, regola **Base**, **Voce** e, se presente, **Doppie**. Questi gain modificano soltanto l’ascolto della sessione. Durante la registrazione puoi ancora regolare **Base**. Premi il valore in dB per riportare un cursore a zero, oppure fai doppio clic sul cursore. I gain lasciano invariati i file e il mix esportato. Quando cambi take il cursore della linea si azzera.
+
+**Auto** si accende al termine di una REC sulla linea principale se il segnale è sufficiente. Su una presa esistente premi **Auto** per avviare l’analisi locale. Il primo ascolto può richiedere più tempo per ricostruire la base. Lo Studio confronta le frasi con la base negli stessi istanti e regola i due gain. Il profilo dipende dal genere e dalle misure della presa. Comprende passa-alto, espansione, livellamento, EQ, compressione, de-esser, saturazione, ambiente e delay a tempo. Se rileva code ripetute evita di aggiungere altro ambiente. Le doppie mantengono la loro catena. Se trovi picchi a fondo scala, controlla il gain della scheda e valuta una nuova presa.
+
+Durante l’anteprima la voce può attenuare leggermente la base melodica a 2 kHz. Sul master agiscono filtro, compressione e protezione dai picchi. Con Auto attivo la linea rossa segue la voce elaborata e i suoi ritorni dopo il gain, prima del master comune. Gli indicatori L/R in alto misurano il mix in uscita.
+
+Premi **Auto** durante l’analisi per annullarla. Spegni **Auto** per ascoltare base e registrazione senza il trattamento automatico e senza il master AI. Restano i tagli, i livelli manuali e gli effetti creati in **Suono**. Riaccendilo per tornare al mix.
+
+Tela, Suono e Libreria condividono il motore dal vivo. Auto mantiene il bilanciamento anche in Costellazione. L’AI trova i livelli salvati in `meta.roccia_monitor` e quelli attuali in `stato.in_ascolto`.
+
+Per il master salva le modifiche e chiedi all’AI il render della versione scelta. Puoi copiare la richiesta dal menu **⌘K**. Ascolta il file con il vinile.
+
+Nella **Tela** trascina la clip colorata per spostarla. Trascina le lineette al centro dei bordi sinistro e destro per accorciarla o recuperare una frase. Tieni premuto **Maiusc** per regolare un millisecondo per pixel. Con **Esc** annulli il gesto in corso. Trascina l’altoparlante in verticale per regolare il volume della linea.
 
 Trascina la singola take sul cestino per toglierla dall’arrangiamento. Il file originale rimane disponibile. **⌘Z** annulla. Usa **Voce** e **Traccia** per l’ascolto separato. I punti rossi segnalano il clipping.
 
@@ -57,7 +87,7 @@ it to the user), `cartella` (the folder), `stato` (what the user has open and se
 and `registro_recente` (recent hand changes: do not undo them), plus the rules:
 
 - New pieces: `project_new(name, parent_dir="<folder>/progetti")`.
-- Write every change as a NEW `arrangements/v<N+1>.json`; never edit an old one. Do not add `meta.studio`: the studio
+- Write each AI proposal as a NEW `arrangements/v<N+1>.json`; never edit an old one. Do not add `meta.studio`: the studio
   marks its own versions with it, and its absence marks yours.
 - Render into `renders/<version name>/` so the studio pairs the render with its version.
 - After a request: set `stato: "fatta"`, `risposta` (one sentence, the user's language) and `versione_risposta` in

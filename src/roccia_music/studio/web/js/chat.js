@@ -89,12 +89,12 @@ export async function openChat(store, req) {
   el.className = 'scambio';
   el.innerHTML = `<form>
     <h2>Lavora con l’AI</h2>
-    <p>Con Codex o Claude collegati alla cartella puoi chiedere di leggere le richieste di Roccia Loops. Per altre chat, compreso ChatGPT, copia il testo qui sotto. Nessun audio viene inviato.</p>
+    <p>Se la tua AI ha accesso alla cartella, chiedile di leggere le richieste di Roccia Studio. Altrimenti copia il testo qui sotto nella chat. Nessun audio viene inviato.</p>
     <textarea readonly aria-label="Richiesta da copiare" rows="5"></textarea>
     <button type="button" class="copia">Copia richiesta</button>
     <textarea aria-label="Risposta AI" required rows="5" placeholder="Incolla qui la risposta JSON della chat"></textarea>
     <p role="alert"></p>
-    <footer><button type="button" class="chiudi">Chiudi</button><button type="submit" class="pieno">Crea proposta</button></footer>
+    <footer><button type="button" class="chiudi" aria-label="Chiudi">×</button><button type="submit" class="pieno">Crea proposta</button></footer>
   </form>`;
   const [out, input] = el.querySelectorAll('textarea');
   out.value = promptFor(req, base);

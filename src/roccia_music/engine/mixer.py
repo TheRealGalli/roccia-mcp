@@ -52,12 +52,12 @@ class Mixer:
         return self.buses[name]
 
     def place(self, bus: str, x: np.ndarray, t: float, g: float, pan: float = 0.0,
-              until: float | None = None, capture: TrackAudio | None = None) -> None:
+              until: float | None = None, capture: TrackAudio | None = None, skip: int = 0) -> None:
         i = int(round(t * SR))
         if i >= self.n:
             return
         source = id(x)  # all source arrays stay alive in _add until the track is complete
-        x = x[:, : self.n - i]
+        x = x[:, skip:skip + self.n - i]
         cut = False
         if until is not None:
             m = max(0, int(round(until * SR)) - i)
@@ -70,9 +70,12 @@ class Mixer:
         if pan:
             x = dsp.pan(x, pan)
         scaled = g * x
+        if skip:
+            fade = min(round(.005 * SR), scaled.shape[1])
+            scaled[:, :fade] *= np.linspace(0, 1, fade)
         self.buffer(bus)[:, i:i + x.shape[1]] += scaled
         if capture is not None:
-            capture.append(i, scaled, (source, x.shape[1], cut, g, pan))
+            capture.append(i, scaled, (source, skip, x.shape[1], cut, g, pan))
 
     # ------------------------------------------------------------------ tracks
     def add_track(self, track: dict) -> None:
@@ -156,7 +159,10 @@ class Mixer:
         if "stem" in T:
             x = source
             for lp in A.stem_loops(self.arr, T, x.shape[1] / SR):
-                self.place(bus, x, lp["t"], g0 * lp["gain"], pan, until=lp["cut_at"], capture=capture)
+                start = round(lp.get("offset_s", 0) * SR)
+                if start >= x.shape[1]:
+                    continue
+                self.place(bus, x, lp["t"], g0 * lp["gain"], pan, until=lp["cut_at"], capture=capture, skip=start)
             return
         S = self.arr["sounds"][T["sound"]]
         base = source * 10 ** (S.get("gain_db", 0) / 20)

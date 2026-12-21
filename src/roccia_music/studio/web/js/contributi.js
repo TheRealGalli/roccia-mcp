@@ -56,7 +56,8 @@ export function sourcesAt(records, state, time, playing) {
     for (let j=first; j<hits.length && hits[j].start<end; j++) {
       const hit = hits[j];
       if (hit.start + hit.dur <= start) continue;
-      const from = Math.max(0, start-hit.start), to = Math.min(hit.dur, end-hit.start);
+      const skip = (hit.offset_s || 0)/hit.rate;
+      const from = skip+Math.max(0, start-hit.start), to = skip+Math.min(hit.dur, end-hit.start);
       const binS = seconds / hit.rate / powers[0].length;
       const weight = (gain * hit.gain) ** 2 / (end-start);
       for (let i=0; i<4; i++) {
@@ -127,7 +128,7 @@ export function estimateLevels(records, state, time, cached) {
         const l = buf.getChannelData(0), r = stereo && buf.getChannelData(1);
         for (let i=begin; i<count; i++) {
           const age = from-hit.start+i/rate;
-          const index = Math.max(0,Math.floor(age*speed));
+          const index = Math.max(0,Math.floor(age*speed+(hit.offset_s || 0)*buf.sampleRate));
           if (index>=l.length) break;
           const gain = hit.fade ? hit.gain*Math.min(1,(hit.dur-age)/hit.fade) : hit.gain;
           left[i+offset] += l[index]*gain;

@@ -145,10 +145,12 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
         mix, minfo = do_master(mix, a["master"])
         warnings += minfo.pop("warnings", [])
         mix_path = audio.save(mix, os.path.join(out_dir, f"mix{suffix}.wav"), bits=24)
-        mp3_path = None
+        mp3_path = mp3_info = None
         if mp3:
             try:
-                mp3_path = audio.save(mix, os.path.join(out_dir, f"mix{suffix}.mp3"), bitrate="320k")
+                dst = os.path.join(out_dir, f"mix{suffix}.mp3")
+                mp3_info = audio.encode_delivery(mix_path, dst, minfo["ceiling_db"])
+                mp3_path = dst
             except (NotInstalled, OSError) as e:
                 warnings.append(f"mp3 not written ({e}); the WAV is complete. ffmpeg is part of the package: see doctor.")
         meas = None
@@ -164,6 +166,8 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
               "mix": mix_path, "mp3": mp3_path, "stems": stem_paths, "buses": bus_levels, "pre_master": pre,
               "master": minfo, "duration_s": round(mix.shape[1] / SR, 3), "render_s": round(time.time() - t0, 1),
               "warnings": warnings, "measurements": meas, "track_cache": M.stats}
+    if mp3_info:
+        report["mp3_delivery"] = mp3_info
     report_path = os.path.join(out_dir, f"report{suffix}.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, ensure_ascii=False)

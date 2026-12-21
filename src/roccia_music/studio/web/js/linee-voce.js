@@ -1,6 +1,8 @@
 // The empty rows belong to the editing session. Only a kept take changes the arrangement.
-import { isVoice } from './vista-geo.js';
-import { chooseInput, describeInput } from './ingressi.js';
+import { isVoice, voiceSlot, voiceGroups } from './vista-geo.js';
+import { chooseInput, describeInput, interfacePair, listInputs, voiceLabel } from './ingressi.js';
+
+export { voiceSlot, voiceGroups, voiceLabel };
 
 // MCP only renders stem + parts on the track. The other recordings live in
 // arrangement.meta (outside meta.studio, which is rewritten on each save).
@@ -41,9 +43,8 @@ export function setVoiceTake(arr, id, index, added = null) {
 
 export function availableSlots(model) {
   if (!model) return [];
-  const voices = model.tracks.filter(isVoice);
-  if (voices.length >= 2) return [];
-  return voices.length ? [voices[0].id === 'voce-2' ? 1 : 2] : [1, 2];
+  const groups=voiceGroups(model);
+  return [1,2].filter(slot=>!groups[slot-1].length);
 }
 
 export function voiceBar(model, bar) {
@@ -59,6 +60,61 @@ export function prepareVoice({ model, selection, voiceDrafts }, seconds) {
   return { slot, from: voiceBar(model, start ?? seconds / model.barS) };
 }
 
+const speakerIcon='<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l5-4v14l-5-4H2Z"/><path class="waves" d="M13 7q3 3 0 6M16 4q5 6 0 12"/><path class="cross" d="m13 8 5 5m0-5-5 5"/></svg>';
+const binIcon='<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.3"><path d="M1 4h14M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 6v6M9.5 6v6"/></svg>';
+
+function bindVolume(button,ids,model,store,actions,ready) {
+  const tracks=ids.map(id=>model.byId.get(id)).filter(Boolean);
+  const gains=tracks.map(t=>t.gain_db || 0);
+  let start,dragged=false;
+  const clamp=d=>Math.max(-60-Math.min(...gains),Math.min(12-Math.max(...gains),d));
+  function commit(delta) {
+    if (!delta || !ready()) return;
+    actions.apply('Volume · '+ids[0],arr=>{
+      for (const t of arr.tracks) {
+        const i=tracks.findIndex(row=>row.id===t.id);
+        if (i>=0) t.gain_db=gains[i]+delta;
+      }
+      return arr;
+    });
+  }
+  function finish(e) {
+    if (!start || e.pointerId!==start.id) return;
+    const {delta}=start;
+    start=null;
+    button.classList.remove('adjusting');
+    if (!dragged) return;
+    for (const t of tracks) store.services.audio?.setLive?.(t.id,null);
+    if (e.type==='pointerup') commit(delta);
+  }
+  button.addEventListener('pointerdown',e=>{
+    if (e.button!==0 || !ready() || start) return;
+    dragged=false;
+    start={id:e.pointerId,y:e.clientY,delta:0};
+    button.setPointerCapture(e.pointerId);
+  });
+  button.addEventListener('pointermove',e=>{
+    if (!start || e.pointerId!==start.id || !ready()) return;
+    const dy=start.y-e.clientY;
+    if (!dragged && Math.abs(dy)<4) return;
+    dragged=true;
+    start.delta=clamp(Math.round(dy/2)/2);
+    button.dataset.level=(gains[0]+start.delta).toFixed(1)+' dB';
+    button.classList.add('adjusting');
+    tracks.forEach((t,i)=>store.services.audio?.setLive?.(t.id,{gain_db:gains[i]+start.delta}));
+  });
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event,finish);
+  button.addEventListener('keydown',e=>{
+    if (e.key!=='ArrowUp' && e.key!=='ArrowDown') return;
+    e.stopPropagation();
+    e.preventDefault();
+    commit(clamp(e.key==='ArrowUp' ? .5 : -.5));
+  });
+  button.addEventListener('click',e=>{
+    if ((!dragged || !e.detail) && ready()) actions.toggleMute(ids);
+  });
+}
+
 // Capture the pointer on the take itself. Destructive drops require an
 // actual drag and a release inside the bin, even for the last take.
 function bindTake(handle, row, target, targetRow, ready, move, remove, select) {
@@ -66,7 +122,7 @@ function bindTake(handle, row, target, targetRow, ready, move, remove, select) {
   const tray = document.createElement('div');
   tray.className = 'take-tray';
   tray.hidden = true;
-  tray.innerHTML = '<span class="take-delete"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 4h14M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 6v6M9.5 6v6"/></svg> Rimuovi</span>';
+  tray.innerHTML = '<span class="take-delete">'+binIcon+' Rimuovi</span>';
   const bin = tray.querySelector('.take-delete');
   const other = document.createElement('span');
   if (move && !target) {
@@ -134,10 +190,39 @@ function bindTake(handle, row, target, targetRow, ready, move, remove, select) {
 // The canvas publishes its actual row geometry on layout changes only.
 export function initVoiceRows(store, actions) {
   const inputs = store.services.voiceInputs = new Map();
+  const bins = store.services.voiceBins = new Map();
+  // Only use labels already visible to the browser. Do not request permission
+  // or open a stream on startup, and never replace a manual input choice.
+  const media=globalThis.navigator?.mediaDevices;
+  if (media?.enumerateDevices) listInputs(media).then(devices=>{
+    const {input}=interfacePair(devices,[]);
+    if (!input || store.services.voiceInputs!==inputs || store.state.voiceRec) return;
+    for (const slot of [1,2]) if (!inputs.has(slot)) {
+      const choice={id:input.deviceId,name:input.label,mode:'first'};
+      inputs.set(slot,choice);
+      const button=root.querySelector('.voice-input[data-slot="'+slot+'"]');
+      if (button) describeInput(button,slot,choice);
+    }
+  }).catch(()=>{});
   const root = document.createElement('div');
   root.className = 'vocal-actions';
   document.body.appendChild(root);
+  // Update just the icons so a mute change never interrupts a take drag.
+  const switches = [];
+  function syncMute() {
+    const muted = new Set(store.state.mute);
+    for (const { b, ids, slot } of switches) {
+      const n = ids.filter(id => muted.has(id)).length;
+      const all = n === ids.length;
+      b.setAttribute('aria-pressed', all ? 'true' : n ? 'mixed' : 'false');
+      b.title = (all ? 'Riattiva' : 'Silenzia') + ' · ' + voiceLabel(slot) + ' · Trascina ↕ per il volume';
+      b.setAttribute('aria-label', b.title);
+    }
+  }
+  store.on('mute', syncMute);
   store.on('voiceRows', rows => {
+    switches.length = 0;
+    bins.clear();
     const restoreFocus = document.activeElement?.dataset?.takeId;
     root.innerHTML = '';
     const elements = rows.map(() => document.createElement('div'));
@@ -145,9 +230,13 @@ export function initVoiceRows(store, actions) {
       const row = elements[i];
       row.className = 'voice-row';
       row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', 'Voce ' + slot);
+      row.setAttribute('aria-label', voiceLabel(slot));
+      if (slot===2) row.classList.add('doppie');
       row.style.top = y + 'px';
-      row.style.width = (x - (sideGrip ? 46 : 4)) + 'px';
+      const room = x - (sideGrip ? 46 : 4);
+      row.style.width = room + 'px';
+      const size = Math.min(30,(h-5)/2,(room-36)/2);
+      row.style.setProperty?.('--square', Math.max(1, Math.floor(size)) + 'px');
       row.style.height = h + 'px';
       function button(cls, text, label, action) {
         const b = document.createElement('button');
@@ -162,7 +251,8 @@ export function initVoiceRows(store, actions) {
         return b;
       }
       function inputButton() {
-        const input = button('voice-input', 'IN', 'Ingresso', () => chooseInput(input, slot, inputs));
+        const input = button('voice-input', '↓', 'Ingresso', () => { if (!store.state.voiceRec) chooseInput(input, slot, inputs, store.services); });
+        input.dataset.slot=String(slot);
         describeInput(input, slot, inputs.get(slot));
       }
       if (trackId) {
@@ -175,47 +265,74 @@ export function initVoiceRows(store, actions) {
         if (compact) row.classList.add('compact');
         const choice = document.createElement('select');
         choice.dataset.takeId = trackId;
-        choice.title = 'Voce ' + slot + ' · scegli take · ' + trackId;
+        choice.title = voiceLabel(slot) + ' · scegli take · ' + trackId;
         choice.setAttribute('aria-label', choice.title);
         const active = takes.findIndex(t => t?.stem === track.ref);
         takes.forEach((take, i) => {
           const option = document.createElement('option');
-          const prefix = labelH ? (takes.length > 9 ? 'T' : 'Take ') : compact ? 'V' + slot + '·T' : 'Voce ' + slot + ' · T';
+          const prefix = labelH ? (takes.length > 9 ? 'T' : 'Take ') : compact ? (slot===2?'D':'V')+'·T' : voiceLabel(slot) + ' · T';
           option.textContent = prefix + (i + 1) + (labelH && takes.length > 1 ? '/' + takes.length : '');
           option.selected = i === active;
           option.title = take?.stem || '';
           choice.appendChild(option);
         });
-        choice.disabled = takes.length < 2;
+        // Additional AI stems stay independently editable in the same lane.
+        const siblings=(rows[i].trackIds || []).filter(id=>id!==trackId);
+        for (const id of siblings) {
+          const option=document.createElement('option');
+          option.textContent='↳ '+id;
+          choice.appendChild(option);
+        }
+        const multiple = takes.length + siblings.length > 1;
+        choice.disabled = !multiple;
         const ready = () => store.state.model === model && !store.state.voiceRec && active >= 0;
         choice.onchange = () => {
+          const sibling=siblings[choice.selectedIndex-takes.length];
+          if (ready() && sibling) return actions.select({scope:'riga',tracks:[sibling]});
           if (!ready() || !actions.chooseVoiceTake(trackId, choice.selectedIndex)) choice.selectedIndex = active;
         };
         const other = rows.findIndex(r => r.slot === (slot === 1 ? 2 : 1));
-        const name = 'Take ' + (active + 1);
-        const handle = button('take-handle', labelH ? name : 'V' + slot + ' · T' + (active+1),
-          name + ' · trascina sul cestino o sull’altra linea · Canc rimuove · Alt + freccia sposta');
+        const name = (siblings.length ? (rows[i].trackIds.indexOf(trackId)+1)+'·T' : 'Take ') + (active + 1);
+        const caption = room-2*size>=51 ? name : 'T'+(active+1);
+        const handle = button('take-handle', caption,
+          trackId + ' · ' + name + ' · trascina sul cestino o sull’altra linea · Canc rimuove · Alt + freccia sposta');
         handle.dataset.takeId = trackId;
-        if (takes.length > 1) row.classList.add('multiple');
-        choice.hidden = takes.length < 2;
+        if (multiple) row.classList.add('multiple');
+        choice.hidden = !multiple;
         row.appendChild(choice);
         bindTake(handle,row,rows[other],elements[other],ready,
           slot <= 2 && rows.length <= 2 ? () => actions.moveVoiceTake(trackId,active) : null,
           () => actions.deleteVoiceTake(trackId,active),
           () => actions.select({scope:'riga',tracks:[trackId]}));
         const from = track.parts?.[0]?.from ?? 0;
-        button('voice-start', '● +',
+        button('voice-start', '●',
           'Registra un’altra take · ' + trackId + ' · da battuta ' + from + ' · conserva le precedenti',
           () => actions.voice(slot, trackId));
         inputButton();
+        const ids = [trackId, ...siblings];
+        const mute = button('voice-mute', '', 'Muto · ' + voiceLabel(slot));
+        bindVolume(mute,ids,model,store,actions,ready);
+        mute.innerHTML=speakerIcon;
+        switches.push({ b:mute, ids, slot });
+        const bin=button('voice-bin','','Rimuovi '+name+' · WAV conservato',()=>{
+          if (ready()) actions.deleteVoiceTake(trackId,active);
+        });
+        bin.innerHTML=binIcon;
+        bins.set(slot,bin);
       } else {
-        button('voice-start', '● REC', 'Registra voce ' + slot, actions.voice);
+        button('voice-start', '●', 'Registra · ' + voiceLabel(slot), actions.voice);
         inputButton();
-        button('voice-drop', '×', 'Rimuovi linea vuota ' + slot, actions.removeVoiceDraft);
+        row.classList.add('voice-takes','take-edit');
+        button('voice-bin','','Rimuovi linea vuota ' + slot,actions.removeVoiceDraft).innerHTML=binIcon;
+        const mute=button('voice-mute','','Volume disponibile dopo la registrazione');
+        mute.disabled=true;
+        mute.innerHTML=speakerIcon;
+        mute.setAttribute('aria-pressed','false');
       }
       root.appendChild(row);
       if (trackId && restoreFocus === trackId) row.firstElementChild.focus({ preventScroll: true });
     }
+    syncMute();
   });
   store.on('model', model => {
     if (store.state.voiceRec || !store.state.voiceDrafts.length) return;

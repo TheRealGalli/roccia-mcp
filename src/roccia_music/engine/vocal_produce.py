@@ -57,17 +57,50 @@ def _profile(requested, genre):
     return BY_GENRE.get(g["id"], "clear"), g, None
 
 
-def _preset(family):
+# Broad presence and air bells in dB. Bright or noisy recordings get less lift.
+TONE = {
+    "clear": (1.1, 1.1), "rhythmic": (1.4, 1.3), "close": (1.5, .5), "dark": (1.1, .3),
+    "intimate": (.6, .8), "chopped": (1.5, .7), "club": (1.2, 1.5), "breaks": (1.4, 1.),
+    "rock": (1.6, .6), "wide": (.8, 1.2),
+}
+
+
+def _preset(family, voice):
     _, hp, ratio, attack, release, room, wet, beats, echo = FAMILIES[family]
-    steps = [
-        {"effect": "highpass", "params": {"hz": hp}},
-        {"effect": "vocal_level", "params": {"target_db": -21, "max_gain_db": 4}},
+    info = voice["analysis"]
+    double = voice["role"] == "double"
+    noisy, tails = info["noise_detected"], info["tail_detected"]
+    presence, air = TONE[family]
+    if double:
+        hp += 30
+        presence *= .35
+        air *= .5
+        echo = 0
+    steps = [{"effect": "highpass", "params": {"hz": hp}}]
+    if noisy or tails:
+        threshold = info["noise_floor_dbfs"] + 6 if noisy else -90
+        if tails:
+            threshold = max(threshold, info["active_dbfs"] - 19)
+        threshold = min(-32, max(-80, threshold))
+        # Parallel expansion limits maximum attenuation even during a breath.
+        steps.append({"effect": "gate", "mix": .45 if noisy else .3,
+                      "params": {"threshold_db": threshold, "ratio": 1.8, "attack_ms": 2, "release_ms": 85 if tails else 150}})
+    if info["resonance_hz"]:
+        cut = min(1.8, .12 * info["resonance_db"])
+        steps.append({"effect": "eq", "params": {"hz": info["resonance_hz"], "db": -round(cut, 2), "q": 3.2}})
+    steps.extend([
+        {"effect": "vocal_level", "params": {"target_db": -25 if double else -21, "max_gain_db": 2 if noisy else 4}},
         {"effect": "compressor", "params": {"threshold_db": -17, "ratio": ratio, "attack_ms": attack, "release_ms": release}},
-        {"effect": "deess", "params": {"max_db": 4}},
-    ]
-    if echo:
+    ])
+    if info["presence_db"] is not None and info["presence_db"] < -6:
+        steps.append({"effect": "eq", "params": {"hz": 3200, "db": round(presence, 2), "q": .85}})
+    if not noisy and info["air_db"] is not None and info["air_db"] < -15:
+        steps.append({"effect": "eq", "params": {"hz": 11000, "db": round(air, 2), "q": .7}})
+    steps.append({"effect": "deess", "params": {"max_db": 4}})
+    if echo and not tails:
         steps.append({"effect": "delay", "params": {"beats": beats, "feedback": .22, "mix": echo}})
-    steps.append({"effect": "reverb", "params": {"room": room, "wet": wet}})
+    if not tails:
+        steps.append({"effect": "reverb", "params": {"room": room, "wet": wet}})
     return steps
 
 
@@ -145,14 +178,21 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
     selected = voice_ids if voice_ids is not None else [
         k for k, t in tracks.items() if t["bus"].lower() in VOICE and "stem" in t and not t.get("mute")]
     inventory = _takes(arr, tracks, selected, take_numbers if take_numbers is not None else {}, changes)
+    pending = []
+    # The studio can have an editable macro at the end of a chain. Keep it
+    # last so that subsequent wave edits can still identify and replace it.
+    sculpt = ((arr.get("meta") or {}).get("roccia_sculpt") or {})
     for tid, t in tracks.items():
         if tid not in selected and tid not in chains:
             continue
         old = t.get("inserts", [])
-        if tid not in chains and old:
+        if tid not in chains and old and old != sculpt.get(tid):
             warnings.append(f"{tid} already has inserts. Kept them without stacking another preset.")
             continue
-        steps = chains[tid] if tid in chains else _preset(family)
+        if tid not in chains:
+            pending.append(tid)
+            continue
+        steps = chains[tid]
         if not steps:
             continue
         if old and old[-len(steps):] == steps:
@@ -183,14 +223,37 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
                             backing_ids=backing_ids if duck else [], _planned=arr)
     if not analysis["phrases"]:
         raise RocciaError("No sustained voice activity. Check the take, selected tracks and cuts.")
+    for voice in analysis["voices"]:
+        tid = voice["track"]
+        if tid not in pending or not voice["phrases"]:
+            continue
+        steps = _preset(family, voice)
+        tail = tracks[tid].get("inserts", [])
+        tracks[tid]["inserts"] = steps + tail
+        changes.setdefault(tid, {})["prepend_inserts" if tail else "append_inserts"] = steps
+        if voice["analysis"]["tail_detected"]:
+            warnings.append(f"{tid}: repeated low-level decays. Check the phrase endings. Expansion cannot remove overlapping echoes.")
     for row in analysis["proposals"]:
         tid = row["track"]
         curve = row["append_automation"]
         tracks[tid].setdefault("automation", []).append(curve)
         changes.setdefault(tid, {})["append_automation"] = curve
+        if tid not in chains and row.get("append_inserts"):
+            cuts = [step for step in row["append_inserts"] if step not in tracks[tid].get("inserts", [])]
+            if cuts:
+                inserts = tracks[tid].setdefault("inserts", [])
+                tail = sculpt.get(tid)
+                if tail and inserts[-len(tail):] == tail:
+                    inserts[-len(tail):-len(tail)] = cuts
+                    changes[tid]["before_sculpt"] = cuts
+                else:
+                    inserts.extend(cuts)
+                    changes[tid]["append_inserts"] = cuts
+        if tid not in chains and row.get("skipped_eq_windows"):
+            warnings.append(f"{tid}: kept the longest windows that fit the 32-insert limit.")
     if isinstance(arr.get("meta"), dict):
         arr["meta"].pop("studio", None)
-    if analysis["proposals"]:
+    if analysis["proposals"] or pending:
         validation = A.validate(A.load(arr, str(root)), str(root))
         if validation["errors"]:
             raise RocciaError("; ".join(validation["errors"][:8]))
@@ -201,9 +264,10 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
               "available_plugins": [n for n, row in catalog()["processors"].items() if row["available"]],
               "voices": analysis["voices"], "phrases": analysis["phrases"], "backing": analysis["backing"],
               "warnings": warnings + analysis["warnings"] + validation["warnings"],
-              "next": "After review repeat the same arguments with save=true and this preview_id. Audition the render."}
+              "next": "After review repeat the same arguments with save=true and this preview_id. "
+                      "Audition the editable tracks live in Studio."}
     if not changes and arr.get("master") == json.loads(raw).get("master"):
-        result["next"] = "No new changes. Choose a different chain or compare the current render."
+        result["next"] = "No new changes. Choose a different chain or listen in Studio."
         if save:
             raise RocciaError(result["next"])
     if save:
@@ -213,5 +277,5 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
         result.update(saved=True, version=version, arrangement_path=str(dest),
                       render_args={"arrangement_path": str(dest), "project_dir": str(root),
                                    "out_dir": str(root / "renders" / version), "stems": True},
-                      next="Call render with render_args. Compare the new mix and stems with the original at matched levels.")
+                      next="Open the new editable version in Studio. Use render_args only when the user requests final files.")
     return result

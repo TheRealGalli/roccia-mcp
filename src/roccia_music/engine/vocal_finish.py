@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +41,75 @@ def _merge(windows, gap):
     return spans
 
 
-def _envelope(f, offset, frames):
+def _role(track):
+    for text in (track.get("role"), track["id"]):
+        label = str(text or "").lower()
+        if label in ("lead", "main", "principale", "lead vocal", "lead_vocal"):
+            return "lead"
+        if re.match(r"^voce-2(?:$|[-_])", label) or re.search(
+                r"(?:^|[^a-z])(?:doppi[aeo]?|double[sd]?|ad[ _-]?libs?|back(?:ing)?|bgv|harmon(?:y|ies)|armoni[ae]|cori)(?:$|[^a-z])",
+                label):
+            return "double"
+    return "lead"
+
+
+def _spectra(block, hop, sr):
+    # Per-channel power avoids cancellation of wide or phase-inverted recordings.
+    data = block[:len(block) // hop * hop].reshape(-1, hop, block.shape[1])
+    power = np.abs(np.fft.rfft(data * np.hanning(hop)[None, :, None], axis=1)) ** 2
+    power = power.mean(axis=2)
+    hz = np.fft.rfftfreq(hop, 1 / sr)
+    bands = [(300, 450), (500, 700), (750, 900), (2000, 5000), (8500, 14000), (100, 15000)]
+    bins = [power[:, (hz >= a - 1) & (hz <= b + 1)].sum(axis=1) for a, b in bands]
+    return np.column_stack([*bins, power[:, (hz >= 499) & (hz <= 701)]])
+
+
+def _diagnostics(clips):
+    # Analyse only real recorded time. The silence added by track placement
+    # and end padding is not evidence of a quiet room.
+    report = dict(active_dbfs=None, noise_floor_dbfs=None, noise_detected=False, tail_events=0, tail_detected=False,
+                  resonance_hz=None, resonance_db=None, presence_db=None, air_db=None)
+    if not clips:
+        return report
+    levels = np.concatenate([level for level, _ in clips])
+    high = max(np.percentile(levels, 95), levels.max() - 12)
+    if high < -60:
+        return report
+    report["active_dbfs"] = round(float(high), 1)
+    quiet = levels[(levels > -90) & (levels < high - 14)]
+    if len(quiet) >= 12:
+        floor = float(np.percentile(quiet, 20))
+        stable = np.abs(quiet - floor) < 3
+        report.update(noise_floor_dbfs=round(floor, 1), noise_detected=-66 <= floor <= -32 and int(stable.sum()) >= 12)
+    floor = report["noise_floor_dbfs"] or -90
+    active = []
+    for level, bands in clips:
+        # Count independent decays crossing the lower part of a phrase.
+        # Breath fades can resemble a room tail, so require repeated evidence.
+        for i in np.flatnonzero(np.diff((level < high - 12).astype(int)) == 1) + 1:
+            tail = level[i:i+8]
+            if (len(tail) == 8 and tail.min() > floor + 3 and tail[0] - tail[-1] >= 6
+                    and np.count_nonzero(np.diff(tail) < 0) >= 5):
+                report["tail_events"] += 1
+        active.append(bands[level[:len(bands)] >= high - 15])
+    report["tail_detected"] = report["tail_events"] >= 2
+    spec = np.concatenate(active)
+    if len(spec) < 8:
+        return report
+    relative = spec / np.maximum(1e-12, spec[:, 5:6])
+    for key, index in (("presence_db", 3), ("air_db", 4)):
+        report[key] = round(10 * math.log10(max(1e-10, float(relative[:, index].mean()))), 1)
+    # Compare energy per Hz to both flanks. A local peak is a candidate,
+    # never proof of a room mode. Keep the corrective cut small.
+    excess = 10 * np.log10((relative[:, 1] + 1e-10) / ((relative[:, 0] + relative[:, 2]) * 5 / 8 + 1e-10))
+    strong = (relative[:, 1] > .04) & (excess > 6)
+    if strong.mean() >= .35 and strong.sum() >= 8 and spec.shape[1] >= 11:
+        report["resonance_hz"] = 500 + 50 * int(relative[strong, 6:].mean(axis=0).argmax())
+        report["resonance_db"] = round(min(48., float(np.median(excess[strong]))), 1)
+    return report
+
+
+def _envelope(f, offset, frames, spectra=None):
     """20 ms RMS, adding stereo powers. Decode at most 256 hops per block."""
     hop = max(1, round(.02 * f.samplerate))
     f.seek(offset)
@@ -50,13 +119,15 @@ def _envelope(f, offset, frames):
         peak = max(peak, float(np.max(np.abs(block))))
         power = np.mean(np.square(block, dtype=np.float64), axis=1)
         full = len(power) // hop
+        if full and spectra is not None:
+            spectra.append(_spectra(block, hop, f.samplerate))
         levels.extend(power[:full * hop].reshape(full, hop).mean(axis=1))
         if full * hop < len(power):
             levels.append(power[full * hop:].mean())
     return np.asarray(levels), hop / f.samplerate, peak
 
 
-def _segments(arr, track, root, lo, hi, voice):
+def _segments(arr, track, root, lo, hi, voice, clips=None):
     path = (root / track["stem"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise RocciaError(f"Missing or non-project recording on {track['id']}",
@@ -71,17 +142,25 @@ def _segments(arr, track, root, lo, hi, voice):
     with sf.SoundFile(path) as f:
         sr = f.samplerate
         duration = len(f) / sr
+        analysed = set()
         for clip in A.stem_loops(arr, track, duration):
             start = max(lo, clip["t"])
-            end = min(hi, clip["cut_at"] or hi, clip["t"] + duration)
+            skip = clip.get("offset_s", 0)
+            end = min(hi, clip["cut_at"] or hi, clip["t"] + duration - skip)
             frames = round((end - start) * sr)
             if frames < 1:
                 continue
-            power, hop, p = _envelope(f, round((start - clip["t"]) * sr), frames)
+            offset = round((start - clip["t"] + skip) * sr)
+            # Looping one recorded decay must not count as repeated evidence.
+            spectra = [] if clips is not None and (offset, frames) not in analysed else None
+            power, hop, p = _envelope(f, offset, frames, spectra)
             peak = max(peak, p)
             if not len(power):
                 continue
             levels = 10 * np.log10(np.maximum(1e-12, power))
+            if spectra:
+                analysed.add((offset, frames))
+                clips.append((levels, np.concatenate(spectra)))
             # Adapt to room noise but keep sustained phrases and quiet doubles.
             high = max(np.percentile(levels, 95), levels.max() - 12)
             floor = np.percentile(levels, 15)
@@ -211,11 +290,13 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
     spans = []
     for track_id in selected:
         try:
-            phrases, peak = _segments(arr, tracks[track_id], root, lo, hi, True)
+            clips = []
+            phrases, peak = _segments(arr, tracks[track_id], root, lo, hi, True, clips)
             phrases = _audible(phrases, tracks[track_id], arr["bpm"])
         except (OSError, sf.LibsndfileError) as error:
             raise RocciaError(f"Cannot read vocal {track_id}", hint="Check the audio file in parts/.") from error
         result["voices"].append({"track": track_id, "phrases": len(phrases),
+                                 "role": _role(tracks[track_id]), "analysis": _diagnostics(clips),
                                  "peak_dbfs": round(20 * math.log10(peak), 2) if peak else None})
         if peak >= .999:
             result["warnings"].append(f"{track_id} reaches full scale. Check the original take for clipping.")
@@ -247,7 +328,21 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
         if curve in (track.get("automation") or []):
             result["warnings"].append(f"{track_id} already has the suggested automation. Do not duplicate it.")
             continue
-        proposals.append((overlap, {"track": track_id, "append_automation": curve}))
+        proposal = {"track": track_id, "append_automation": curve}
+        if track["bus"].lower() in MUSIC:
+            # One existing, bounded EQ insert per phrase. The renderer fades
+            # the filter inside its window and leaves all other samples alone.
+            free = max(0, 32 - len(track.get("inserts") or []))
+            ranked = sorted(collisions, key=lambda span: span[1] - span[0], reverse=True)
+            windows = sorted(ranked[:free])
+            if len(windows) < len(collisions):
+                proposal["skipped_eq_windows"] = len(collisions) - len(windows)
+            cuts = [{"effect": "eq", "bars": [round(float(a / bar_s), 8), round(float(b / bar_s), 8)],
+                     "params": {"hz": 500, "db": round(preset[0] * .45, 2), "q": 1.25}}
+                    for a, b in windows if b - a >= .04]
+            if cuts:
+                proposal["append_inserts"] = cuts
+        proposals.append((overlap, proposal))
     proposals.sort(key=lambda pair: pair[0], reverse=True)
     result["proposals"] = [proposal for _, proposal in proposals[:3 if backing_ids is None else None]]
     if not result["backing"] and backing_ids != []:

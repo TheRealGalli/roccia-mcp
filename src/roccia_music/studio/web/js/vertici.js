@@ -30,17 +30,18 @@ export function vertexHz(j,x=0) {
 
 // A purely horizontal stroke also works at unity gain. Crossfade between
 // the two shoulders of this point instead of moving a silent EQ filter.
-export function bells(j, {x,y}, family) {
+export function bells(j, {x,y,width}, family) {
   if (!x && !y) return [];
   const i = Math.floor(j/6), preset = profiles[family] || profiles.sample;
   const weight = preset[i], hz = vertexHz(j,x);
-  const q = round(preset[4] * [1,1.1,1.23,1.28][i]);
+  const brush=valid(width) ? 1-.49*clamp(width,0,1) : 1;
+  const q = round(preset[4] * [1,1.1,1.23,1.28][i]*brush);
   const level = y * (y < 0 ? 9 : 6) * weight;
   if (!x) return [[hz,round(level),q]];
-  const width = 2 ** (.47 / q);
+  const ratio = 2 ** (.47 / q);
   const tilt = x * 4 * weight;
-  return [[Math.round(hz/width),round(level*.61-tilt),q],
-          [Math.round(hz*width),round(level*.61+tilt),q]].filter(b => b[1]);
+  return [[Math.round(hz/ratio),round(level*.61-tilt),q],
+          [Math.round(hz*ratio),round(level*.61+tilt),q]].filter(b => b[1]);
 }
 
 // An external edit to the stored filter stack wins. Never strip existing
@@ -80,7 +81,7 @@ export function createVertices(records,arr) {
       const orig = points[j] || neutral;
       const axis = k => round(clamp(orig[k]+now[j][k]-initial[j][k],-1,1));
       const x = axis('x'), y = axis('y');
-      if (x || y) next[j] = {x,y};
+      if (x || y) next[j] = valid(now[j].width) ? {x,y,width:now[j].width} : {x,y};
       else delete next[j];
     }
     const filters = Object.entries(next).flatMap(([k,p])=>bells(+k,p,r.family));

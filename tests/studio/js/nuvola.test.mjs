@@ -164,3 +164,14 @@ test('the same stroke shapes attacks on drums and blends a native note only insi
   shapeRegion(src,trimmed,p,patch,.5);
   assert.notEqual(trimmed.getChannelData(0)[4800],wet.getChannelData(0)[4800]);
 });
+
+import { brush } from '../../../src/roccia_music/studio/web/js/nuvola.js';
+test('the brush follows the local spectrum, performance length and stroke size',()=>{
+  const bass=cycles(80), bright=cycles(9600);
+  const a=brush(bass,.2,.4,'kick',0,.1);
+  const b=brush(bass,.2,.4,'kick',1,.9);
+  assert.ok(b.radius>a.radius && a.energy>0);
+  assert.ok(brush(bright,.8,.4,'hat',0,.1).band>a.band);
+  assert.ok(brush(bass,.2,.4,'melody',0,.1).radius>a.radius);
+  assert.ok(brush(bass,.2,180,'voice',0,.9).radius*180<=2);
+});

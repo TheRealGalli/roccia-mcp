@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -104,6 +105,66 @@ def save(x: np.ndarray, path: str, sr: int = SR, bits: int = 24, bitrate: str = 
     else:
         raise ValueError(f"unsupported extension {ext}")
     return path
+
+
+def _decoded_peak(path: str) -> tuple[float, int]:
+    """Meter the actual lossy delivery, with the master's 4x soxr filter and bounded memory."""
+    import soxr
+
+    # Decode to floats: integer decoding would hide overshoots above 0 dBFS.
+    cmd = [ffmpeg(), "-nostdin", "-v", "error", "-xerror", "-i", path, "-map", "0:a:0",
+           "-f", "f32le", "-ac", "2", "-ar", str(SR), "pipe:1"]
+    stream = soxr.ResampleStream(SR, SR * 4, 2, dtype="float64", quality="HQ")
+    peak, frames = 0.0, 0
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
+        while True:
+            raw = proc.stdout.read((1 << 16) * 8)
+            if len(raw) % 8:
+                raise OSError("incomplete stereo frame from ffmpeg")
+            block = np.frombuffer(raw, dtype="<f4").reshape(-1, 2).astype(np.float64)
+            if not np.isfinite(block).all():
+                raise OSError("non-finite audio after ffmpeg decoding")
+            frames += len(block)
+            up = stream.resample_chunk(block, last=not raw)
+            peak = max(peak, np.abs(block).max(initial=0), np.abs(up).max(initial=0))
+            if not raw:
+                break
+    if proc.returncode or not frames:
+        raise OSError(f"ffmpeg could not verify the delivery (exit {proc.returncode})")
+    return float(db(peak)) if peak else -99.0, frames
+
+
+def encode_delivery(src_wav: str, dst: str, ceiling_db: float) -> dict:
+    """Encode the lossless master directly. Publish only a complete, peak-checked MP3/M4A."""
+    import soundfile as sf
+
+    ext = os.path.splitext(dst)[1].lower()
+    codec = {".mp3": "libmp3lame", ".m4a": "aac"}[ext]
+    info = sf.info(src_wav)
+    expected = round(info.frames * SR / info.samplerate)
+    # A seekable output lets FFmpeg write the gapless encoder delay and padding.
+    # Retry from the WAV, never by transcoding an already compressed file.
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(dst)), prefix=".encode-") as work:
+        candidate = os.path.join(work, "mix" + ext)
+        gain = 0.0
+        for attempt in range(1, 5):
+            cmd = [ffmpeg(), "-nostdin", "-v", "error", "-xerror", "-y", "-i", src_wav, "-map", "0:a:0"]
+            if gain:
+                cmd += ["-af", f"volume={gain:.8f}dB"]
+            result = subprocess.run([*cmd, "-ar", str(SR), "-ac", "2", "-c:a", codec, "-b:a", "320k", candidate],
+                                    stderr=subprocess.PIPE)
+            if result.returncode:
+                raise OSError(f"ffmpeg {codec}: {result.stderr.decode(errors='replace')[-350:].strip()}")
+            peak, frames = _decoded_peak(candidate)
+            # AAC may retain a partial final packet. LAME writes exact sample counts.
+            if abs(frames - expected) > (1024 if ext == ".m4a" else 1):
+                raise OSError(f"{codec} duration mismatch ({frames} decoded frames, expected {expected})")
+            if peak <= ceiling_db:
+                os.replace(candidate, dst)
+                return {"encoder": codec, "bitrate": "320k", "true_peak_db": round(peak, 3),
+                        "gain_db": round(gain, 3), "attempts": attempt, "frames": frames}
+            gain -= peak - ceiling_db + .1 * attempt
+        raise OSError(f"{codec} still exceeds {ceiling_db:g} dBTP after four passes")
 
 
 def silence(seconds: float, sr: int = SR) -> np.ndarray:

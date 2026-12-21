@@ -45,7 +45,7 @@ function initialState() {
     passaggio: false,
     voiceRec: null,
     voiceDrafts: [],
-    mode: 'render',
+    mode: 'anteprima', liveOnly: true,
     loop: null,
     mute: [],
     solo: [],

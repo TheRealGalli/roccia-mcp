@@ -38,12 +38,13 @@ export function cloudLayout(w, h, left, right, expanded = true) {
 export function createCloud() {
   let level = 0;
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  return function paint(G, L, rings, values, { pointer, progress, meter, playing, source }) {
+  return function paint(G, L, rings, values, { pointer, progress, meter, playing, source, seconds, inspect }) {
     const energy = meter ?? (progress == null ? 0 : rings[Math.floor(progress * rings.length)]?.strength || 0);
     level = calm || (!playing && progress == null) ? 0 : Math.max(energy, level * .78);
     const layers = [{ rings, values, level, source }];
     const mesh = solidMesh(L, layers);
-    drawSolid(G, mesh, layers, null, progress, pickSurface(mesh, pointer));
+    const flat = playing === false && progress == null && !inspect;
+    drawSolid(G, mesh, layers, null, progress, pickSurface(mesh, pointer), {flat,seconds});
     return mesh;
   };
 }
@@ -84,6 +85,25 @@ export function grabColumn(mesh,p) {
   return {u:a.u+f*(b.u-a.u),side:p.y<=a.center+f*(b.center-a.center) ? 1 : -1};
 }
 
+// A short transient needs a tighter brush than a held note. A long stem
+// still edits a phrase, even when its timeline covers several minutes.
+export function brush(rings, at, duration, family, x, y) {
+  const pos = Math.min(rings.length - 1, Math.floor(at * rings.length));
+  let energy = 0, light = 0, flux = 0;
+  for (let i=Math.max(0,pos-2); i<=Math.min(rings.length-1,pos+2); i++) {
+    const r=rings[i];
+    energy += r.strength;
+    light += r.strength * (r.light ?? 0);
+    flux = Math.max(flux,r.flux || 0);
+  }
+  const band = clamp(Math.floor(4 * (.53*at + .47*light/(energy || 1))),0,3);
+  const drum = ['kick','snare','perc','clap','hat','cymbal','shaker'].includes(family);
+  const base = drum ? .19 : family==='voice' ? .26 : .33;
+  const width = clamp(base*(1-.28*flux)+.25*Math.abs(x)+.15*Math.abs(y),.1,.78);
+  const seconds = (drum ? .55 : family==='voice' ? 2 : 3.5) * (1+Math.abs(x));
+  return {band, energy:clamp(energy/5,0,1), width, radius:Math.min(width,seconds/Math.max(.01,duration))};
+}
+
 // Shape only the touched part of the recording. Smooth compact support keeps
 // both ends at the original sample, including when a stroke changes width.
 // The transient shelf, gain and soft knee are applied together in one pass.
@@ -103,7 +123,7 @@ export function timbreParams(family,tone,db,at,synth) {
   };
 }
 
-export function shapeRegion(src,dest,{at,radius,db,tone,family,synth,controls},patch,offset=0) {
+export function shapeRegion(src,dest,{at,radius,db,tone,family,synth,controls,patchRate=1},patch,offset=0) {
   const n=src.length, center=at*(n-1), half=Math.max(1,n*radius);
   const lo=Math.max(0,Math.ceil(center-half)), hi=Math.min(n,Math.floor(center+half)+1);
   const low=family==='bass' || family==='kick';
@@ -117,19 +137,28 @@ export function shapeRegion(src,dest,{at,radius,db,tone,family,synth,controls},p
   const a=1/(1+f*(f+k)), b=f*a, c=f*b;
   const darkness=clamp(-tone*.95-db*.025,0,.95);
   const presence=Math.max(0,tone)*.42;
-  const colorMix=patch ? Math.min(.65,Math.abs(tone)*.55+Math.abs(db)*.035) : 0;
+  const colorMix=patch ? Math.min(.88,Math.abs(tone)*.82+Math.abs(db)*.06) : 0;
   const knee=Math.min(1,Math.abs(db)*.5+Math.abs(tone));
   for (let ch=0;ch<src.numberOfChannels;ch++) {
     const input=src.getChannelData(ch), output=dest.getChannelData(ch);
     output.set(input);
-    const native=patch?.getChannelData(ch%patch.numberOfChannels).subarray(Math.round(offset*src.sampleRate));
+    const native=patch?.getChannelData(ch%patch.numberOfChannels);
+    const rate=patch ? patchRate*patch.sampleRate/src.sampleRate : 1;
     let lp=input[lo] || 0, s1=0, s2=lp;
     const omega=2*Math.PI*(ch ? .43 : .37)/src.sampleRate;
     for (let i=lo;i<hi;i++) {
       const t=(i-center)/half, blend=(1-t*t)**2;
       const sample=input[i];
       let x=sample;
-      if (colorMix && i<native.length) x+=colorMix*(native[i]-sample);
+      if (colorMix) {
+        const pos=(i+offset*src.sampleRate)*rate;
+        const j=Math.floor(pos);
+        if (j+1<native.length) {
+          const value=native[j]+(native[j+1]-native[j])*(pos-j);
+          const edge=Math.min(1,(native.length-1-pos)/(.008*patch.sampleRate));
+          x+=edge*colorMix*(value-sample);
+        }
+      }
       if (chorus) {
         const pos=i-src.sampleRate*(.014+.0028*Math.sin(i*omega));
         if (pos>=0) {

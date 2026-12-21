@@ -1,32 +1,35 @@
 // The same local entrance works in the standalone file and in Studio.
+import { instagram } from './portal.js';
+
+export const siteHeader=`<header class="king-head">
+  <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
+  <button data-az="come" aria-haspopup="dialog">Come funziona</button>
+  <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
+    </svg>
+  </a>
+</header>`;
+
 export const ideas = [
   { genre:'Rap', bpm:92, text:'Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.' },
   { genre:'Reggaeton', bpm:96, text:'A 96 BPM, intreccia un oud e un basso profondo. Togli la batteria prima del ritornello.' },
   { genre:'Trap', bpm:140, text:'Parti con un coro lontano. Al quinto giro fai entrare un 808 che scivola tra le note.' },
 ];
 const tau=Math.PI*2;
-const logo=Array.from({length:34},(_,i)=>{
-  const t=tau*i/34;
-  return `<circle cx="${25+22*Math.cos(t)}" cy="${13+10*Math.sin(2*t)}" r="1.52"/>`;
-}).join('');
-
 export function intro(actions,folder) {
-  return `<div class="king-head">
-    <strong><svg viewBox="0 0 50 26" width="48" height="25" fill="currentColor" aria-hidden="true">${logo}</svg> ROCCIA MCP</strong>
-    <span>DAW &nbsp;/&nbsp; V6</span>
-    <button data-az="come">Come funziona &nbsp; ↗</button>
-  </div>
-  <div class="king-stage">
+  return `<div class="king-stage">
     <div class="king-copy">
       <div class="king-credit">Il nuovo King del Rap presenta</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
-      <p>Chiedi la base alla tua AI. Cambia i suoni, registra la voce e scegli la versione che ti somiglia.</p>
+      <p>Chiedi un beat alla tua AI con Roccia MCP. Apri qui il primo giro, cambia i suoni e registra la voce.</p>
       <div class="king-actions">${actions}</div>
     </div>
     <div class="king-art"><canvas aria-hidden="true"></canvas>
       <div class="king-demo">
         <div><button data-az="prev" aria-label="Esempio precedente">←</button><span class="king-count"></span><button data-az="next" aria-label="Esempio successivo">→</button></div>
-        <button data-az="esempio" title="Usa questa idea" aria-live="polite"></button>
+        <button data-az="esempio" title="Copia la richiesta per l’AI" aria-live="polite"></button>
+        <button data-az="copia-idea" class="king-copy-idea">Copia per l’AI</button>
       </div>
     </div>
   </div>

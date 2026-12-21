@@ -30,7 +30,7 @@ export class Momentary {
         for (let ch = 0; ch < 2; ch++) {
           const x = input[ch], j = 8*i + 4*ch;
           let u=delay[j], v=delay[j+1], w=delay[j+2], z=delay[j+3];
-          if (!x && !(u || v || w || z)) continue;
+          if (!x && Math.max(Math.abs(u),Math.abs(v),Math.abs(w),Math.abs(z))<1e-15) continue;
           for (let n = begin; n < end; n++) {
             const sample = x ? x[n] : 0;
             const y = b0*sample + u;
@@ -74,9 +74,13 @@ export function monitor(ctx, outputs) {
           this.meter = new Momentary(sampleRate, options.numberOfInputs);
           this.port.onmessage = () => { this.stopped = true; };
         }
-        process(inputs, outputs) {
+        process(inputs) {
           if (this.stopped) return false;
-          const values = this.meter.push(inputs, outputs[0][0].length);
+          let frames=128;
+          for (let i=0;i<inputs.length;i++) {
+            if (inputs[i].length) { frames=inputs[i][0].length; break; }
+          }
+          const values = this.meter.push(inputs, frames);
           if (values) this.port.postMessage(values);
           return true;
         }
@@ -98,12 +102,12 @@ export function monitor(ctx, outputs) {
   modules.get(ctx).then(() => {
     if (closed) return;
     node = new AudioWorkletNode(ctx, 'roccia-lufs', {
-      numberOfInputs: outputs.length, outputChannelCount:[1], channelCountMode:'max',
+      numberOfInputs: outputs.length, numberOfOutputs:0, channelCountMode:'max',
     });
     node.port.onmessage = e => { tap.values = e.data; };
     node.onprocessorerror = () => { tap.values = null; tap.close(); };
     outputs.forEach((out,i) => out?.connect(node,0,i));
-    node.connect(ctx.destination);
+    // This sink has no outputs. It can only read samples.
   }).catch(() => tap.close());
   return tap;
 }

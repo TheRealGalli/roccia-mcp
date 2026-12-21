@@ -32,6 +32,26 @@ Time is counted in **bars from 0**, 4/4, **16 steps per bar**. `bpm` sets the ba
 
 Unknown keys are **errors** (typos would otherwise be silently ignored).
 
+### Static section backgrounds in Studio
+
+For new Studio songs, put timing in `sections` and appearance in `meta.roccia_scene`. Both use the same
+stable IDs. For example, these fields describe a 16-bar arrangement.
+
+```json
+{
+  "sections": {"verse1": [0, 8], "hook1": [8, 16]},
+  "meta": {"roccia_scene": {
+    "verse1": {"title": "Strofa 1", "color": "#82BCFF"},
+    "hook1": {"title": "Ritornello 1", "color": "#FFAD64"}
+  }}
+}
+```
+
+Choose plain titles of 1–24 characters and optional bright six-digit hex colors. Use the actual musical
+boundaries from zero through `end.bar` or `bars`, with the last bar excluded. A cut only needs a timing
+change in `sections`. Keep the appearance for retained IDs. Remove obsolete entries and name new ones.
+The UI draws the outlines. Older files use the ID and default color. Scene warnings never block audio.
+
 ## 2. Sounds
 
 ```json
@@ -111,6 +131,8 @@ A stem is a rendered part (instrument, synth, fx render) looped from `from`, eve
 {"id": "strings", "bus": "music", "stem": "parts/strings_8b.wav", "gain_db": -6,
  "parts": [{"from": 4, "to": 24, "length_bars": 8, "gain_db": 0}]}
 ```
+
+A trimmed stem part may include `offset_s`, a non-negative number of seconds to skip in the original file at each placement. With this field the clip stops at `to` even on an exact loop boundary. Keep the offset when moving or processing a vocal clip. Changing the left edge by one beat at 120 BPM adds 0.5 seconds to the offset.
 
 `length_bars` defaults to the file length rounded to whole bars. For a stem rendered for the whole piece use
 `{"from": 0, "to": bars + 1, "length_bars": bars + 2}`. If the stem has a `.roccia.json` manifest with `notes`, the MIDI

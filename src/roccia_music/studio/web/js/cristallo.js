@@ -97,7 +97,7 @@ export function createCrystal(store, records, wake = () => {}, editWave = false)
     return hit ? facets[hit.owner].r.id : null;
   }
 
-  function paint(G, L, time, now, pointer, drag, getValues, rowId) {
+  function paint(G, L, time, now, pointer, drag, getValues, rowId, inspect=false) {
     const { playing, mute, solo, model } = store.state;
     const step = Math.floor(now / model.stepS);
     const stereo = playing && store.state.mode === 'render' ? audio?.meter?.() : null;
@@ -128,7 +128,7 @@ export function createCrystal(store, records, wake = () => {}, editWave = false)
       hover = !rowId && pointer && focus ? { x: pointer.x, y: pointer.y, id: focus } : null;
     } else hover = null;
     const selected = focus ? facets.findIndex(f => f.r.id === focus) : -1;
-    drawSolid(G, mesh, facets, selected < 0 ? null : selected, null);
+    drawSolid(G, mesh, facets, selected < 0 ? null : selected, null, null, {flat:!playing && !inspect,seconds:now});
     return focus;
   }
   return { paint, pick, refresh, get mesh() { return mesh; }, get provisional() { return facets.some(f => !f.loaded); }, close() { closed = true; } };

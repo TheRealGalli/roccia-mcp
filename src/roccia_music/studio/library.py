@@ -257,7 +257,7 @@ def _spread(values: list[float | None]) -> list[float]:
     return out
 
 
-def sound_map(categoria: str | None, ruolo: str | None, q: str | None, limite: int) -> dict:
+def sound_map(categoria: str | None, ruolo: str | None, q: str | None, limite: int, *, include_bands: bool = False) -> dict:
     c = _load()
     rows = [r for r in c["rows"] if _match(r, categoria, ruolo)]
     if q and q.strip():
@@ -268,7 +268,8 @@ def sound_map(categoria: str | None, ruolo: str | None, q: str | None, limite: i
         rows = sorted(rows, key=lambda r: (not r["star"], r["h"]))[:limite]
     xs = _spread([r["b"] for r in rows])
     ys = _spread([r["l"] for r in rows])
-    punti = [{**r["sound"], "x": x, "y": y} for r, x, y in zip(rows, xs, ys, strict=False)]
+    punti = [{**r["sound"], "x": x, "y": y, **({"bands": r["bands"]} if include_bands else {})}
+             for r, x, y in zip(rows, xs, ys, strict=False)]
     return {"punti": punti, "totale": total,
             "assi": {"x": "più scuro → più brillante", "y": "più corto → più lungo"}}
 

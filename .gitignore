@@ -31,3 +31,8 @@ renders/
 !src/roccia_music/sounds/starter/**/*.flac
 !tests/fixtures/**/*.wav
 .DS_Store
+
+# The six original 20-second loops in the public Studio demonstration
+!src/roccia_music/studio/web/demo/cenere-*.mp3
+
+/scripts/showcase/node_modules/

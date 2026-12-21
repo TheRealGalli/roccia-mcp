@@ -251,7 +251,7 @@ function setup({ libreria = true, selected = ['kick'] } = {}) {
 
 test('view: exports the contract interface and imports in node', () => {
   assert.equal(view.id, 'costellazione');
-  assert.equal(view.nome, 'COSTELLAZIONE');
+  assert.equal(view.nome, 'LIBRERIA');
   assert.equal(view.tasto, '3');
   for (const k of ['mount', 'unmount', 'frame', 'resize', 'pointer', 'key', 'query']) assert.equal(typeof view[k], 'function');
 });
@@ -1374,4 +1374,374 @@ test('↑↓ keeps one timbre, skips distant, muted and melodic lines, double cl
   await tick();
   assert.equal(log.apply.length,1);
   assert.equal(store.state.model.arr,draft.arr);
+});
+
+async function openOrchestra(t) {
+  const {G,punti,log}=setup({selected:['kick','snare']});
+  const arr=store.state.model.arr;
+  arr.bars=8;
+  arr.sounds.snare={file:'pack:core/drums/snare/base',role:'snare'};
+  arr.tracks.push({id:'snare',bus:'drums',sound:'snare',parts:[{hits:[[1,4,1]]}]},
+    {id:'voce',bus:'vocals',stem:'takes/original.wav',parts:[{from:0,to:8}]});
+  for (let i=0;i<6;i++) punti.push({ref:'pack:core/drums/snare/'+i,role:'snare',category:'drums',x:.1+i*.11,y:.15});
+  const panel=catalogPanel();
+  const model=buildModel(arr);
+  store.set({model,playing:true,mode:'anteprima',selection:{tracks:['kick','snare'],scope:'riga'}});
+  const reads=[];
+  store.services.audio.prepareHover=async ref=>{reads.push(ref); return {duration:1};};
+  view.mount({G,store,panel,opts:{}});
+  t.after(()=>view.unmount());
+  await tick();
+  assert.doesNotMatch(panel.innerHTML,/data-act="orchestra"/);
+  assert.match(panel.innerHTML,/data-act="monitor" data-mode="music"/);
+  panel.send('monitor');
+  assert.match(panel.innerHTML,/data-mode="solo"/);
+  panel.send('monitor');
+  assert.match(panel.innerHTML,/data-mode="constellation"/);
+  const point=geo.toScreen(punti[6],geo.mapArea(G.w,G.h,{top:104,bottom:128}));
+  const click=()=>{ for (const type of ['down','up']) view.pointer({type,...point}); };
+  const hover=(i=6)=>view.pointer({type:'move',...geo.toScreen(punti[i],geo.mapArea(G.w,G.h,{top:104,bottom:128}))});
+  return {log,punti,panel,point,click,reads,model,hover};
+}
+
+test('Costellazione previews on hover, click pins and Porta keeps the exact draft without a second decode', async t=>{
+  const {log,punti,click,reads,model,hover,panel}=await openOrchestra(t);
+  hover();
+  await tick(150);
+  const draft=log.updates[0][0];
+  assert.equal(draft.byId.get('kick').ref,punti[6].ref);
+  assert.notEqual(draft.byId.get('snare').ref,model.byId.get('snare').ref);
+  assert.deepEqual(draft.arr.tracks.at(-1),model.arr.tracks.at(-1));
+  assert.equal(store.state.model,model);
+  assert.equal(log.apply.length,0);
+  click();
+  assert.equal(log.apply.length,0);
+  assert.match(panel.innerHTML,/Porta solo/);
+  panel.send('keep');
+  hover();
+  await tick(150);
+  view.pointer({type:'leave'});
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,draft.arr);
+  assert.equal(log.updates.length,1);
+  assert.equal(reads.length,2);
+});
+
+test('Costellazione skips flyovers and touch, releases previews on mouseout, and does not commit on drag', async t=>{
+  const {log,point,reads,hover,model}=await openOrchestra(t);
+  hover();
+  view.pointer({type:'leave'});
+  view.pointer({type:'move',...point,raw:{pointerType:'touch'}});
+  await tick(150);
+  assert.deepEqual(reads,[]);
+  hover();
+  await tick(150);
+  view.pointer({type:'leave'});
+  assert.equal(log.updates.length,2);
+  assert.equal(log.updates.at(-1)[0],model);
+  hover();
+  await tick(150);
+  view.pointer({type:'down',...point});
+  view.pointer({type:'move',x:point.x+14,y:point.y});
+  view.pointer({type:'up',x:point.x+14,y:point.y});
+  assert.equal(log.updates.at(-1)[0],model);
+  assert.equal(log.apply.length,0);
+});
+
+test('Costellazione discards stale loads, auditions only the latest target, cancels for recording',async t=>{
+  const {log,hover,model,punti}=await openOrchestra(t);
+  let unblock;
+  const wait=new Promise(resolve=>{unblock=resolve;});
+  store.services.audio.prepareHover=()=>wait;
+  hover();
+  await tick(150);
+  hover(7);
+  await tick(150);
+  hover(8);
+  await tick(150);
+  unblock(true);
+  await tick();
+  assert.equal(log.updates.length,1);
+  assert.equal(log.updates[0][0].byId.get('kick').ref,punti[8].ref);
+  store.set({voiceRec:{active:true}});
+  assert.equal(log.updates.at(-1)[0],model);
+  assert.equal(log.apply.length,0);
+});
+
+test('Costellazione from pause returns to the original position on hover exit',async t=>{
+  const {log,hover,model}=await openOrchestra(t);
+  const calls=[];
+  Object.assign(store.services.audio,{
+    position:()=>2.5,
+    play:at=>{calls.push(['play',at]);store.set({playing:true});},
+    stop:()=>{calls.push(['stop']);store.set({playing:false});},
+    seek:at=>calls.push(['seek',at]),
+  });
+  store.set({playing:false});
+  hover();
+  await tick(150);
+  assert.equal(store.state.playing,true);
+  view.pointer({type:'leave'});
+  assert.deepEqual(calls,[['play',0],['stop'],['seek',2.5]]);
+  assert.equal(log.updates.at(-1)[0],model);
+  assert.equal(log.apply.length,0);
+});
+
+test('Costellazione quick click previews, keeps a seed across variants and confirms one exact group', async t=>{
+  const {log,punti,panel,point,click,reads,model}=await openOrchestra(t);
+  click();
+  view.key({key:'Tab'});
+  assert.equal(log.apply.length,0);
+  await tick();
+  assert.equal(log.updates.length,1,JSON.stringify(log.toasts));
+  assert.equal(reads.length,2);
+  const draft=log.updates[0][0];
+  assert.equal(draft.byId.get('kick').ref,punti[6].ref);
+  assert.notEqual(draft.byId.get('snare').ref,model.byId.get('snare').ref);
+  assert.deepEqual(draft.arr.tracks.at(-1),model.arr.tracks.at(-1));
+  assert.equal(store.state.model,model);
+  panel.send('variant');
+  await tick();
+  assert.equal(log.updates.length,2);
+  const next=log.updates[1][0];
+  assert.equal(next.byId.get('kick').ref,punti[6].ref);
+  assert.notEqual(next.byId.get('snare').ref,draft.byId.get('snare').ref);
+  view.pointer({type:'dblclick',...point});
+  assert.equal(log.apply.length,0);
+  assert.ok(view.key({key:'Tab'}));
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,next.arr);
+  assert.equal(log.updates.length,2);
+});
+
+test('Costellazione rolls back on Escape and ignores slow decodes after changes or recording', async t=>{
+  const {log,panel,click,model}=await openOrchestra(t);
+  click();
+  await tick();
+  assert.equal(log.updates.length,1);
+  view.key({key:'Escape'});
+  assert.equal(log.updates[1][0],model);
+  let resolve;
+  const wait=new Promise(r=>resolve=r);
+  store.services.audio.prepareHover=()=>wait;
+  click();
+  store.set({voiceRec:{active:true}});
+  resolve({duration:2});
+  await tick();
+  click();
+  await tick();
+  assert.equal(log.updates.length,2);
+  assert.equal(log.apply.length,0);
+  store.set({voiceRec:null});
+  panel.send('monitor');
+  assert.match(panel.innerHTML,/data-mode="music"/);
+  click();
+  assert.equal(log.audition.length,1);
+});
+
+test('Costellazione from rest borrows the transport, Escape restores the original cursor once', async t=>{
+  const {log,click,model}=await openOrchestra(t);
+  const transport=[];
+  Object.assign(store.services.audio,{
+    position:()=>2.5,
+    play:at=>{transport.push(['play',at]);store.set({playing:true});},
+    stop:()=>{transport.push(['stop']);store.set({playing:false});},
+    seek:at=>transport.push(['seek',at]),
+  });
+  store.set({playing:false});
+  click();
+  await tick();
+  assert.equal(store.state.playing,true);
+  view.key({key:'Escape'});
+  assert.equal(store.state.playing,false);
+  assert.deepEqual(transport,[['play',0],['stop'],['seek',2.5]]);
+  assert.equal(log.updates.length,2);
+  assert.equal(log.updates[1][0],model);
+});
+
+test('a variant started from rest replaces the excerpt timer and releases both palette pins',async t=>{
+  const {click,panel,model}=await openOrchestra(t);
+  const active=new Set(), calls=[];
+  Object.assign(store.services.audio,{
+    position:()=>2.5,
+    pinAudition:refs=>{
+      assert.ok(!refs.includes(model.byId.get('voce').ref));
+      assert.ok(refs.includes(model.byId.get('snare').ref));
+      active.add(refs);
+      return ()=>assert.ok(active.delete(refs));
+    },
+    play:at=>{calls.push(['play',at]);store.set({playing:true});},
+    stop:()=>{calls.push(['stop']);store.set({playing:false});},
+    seek:at=>calls.push(['seek',at]),
+  });
+  store.set({playing:false});
+  t.mock.timers.enable({apis:['setTimeout']});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  click();
+  await flush();
+  assert.equal(active.size,1);
+  const [first]=active;
+  t.mock.timers.tick(250);
+  panel.send('variant');
+  await flush();
+  assert.equal(active.size,1);
+  assert.ok(!active.has(first));
+  assert.deepEqual(calls,[['play',0],['stop'],['seek',2.5],['play',0]]);
+  assert.ok(store.state.playing);
+  view.key({key:'Escape'});
+  assert.equal(active.size,0);
+  assert.deepEqual(calls.slice(-2),[['stop'],['seek',2.5]]);
+  t.mock.timers.tick(60000);
+  assert.equal(calls.length,6);
+});
+
+test('the note cycles back to music without committing a constellation or losing the original tracks', async t=>{
+  const {panel,click,log,model}=await openOrchestra(t);
+  click();
+  await tick();
+  assert.notEqual(log.updates.at(-1)[0],model);
+  panel.send('monitor');
+  assert.match(panel.innerHTML,/data-mode="music"/);
+  assert.equal(log.updates.at(-1)[0],model);
+  assert.equal(log.apply.length,0);
+  assert.equal(store.state.model,model);
+  assert.equal(panel.innerHTML.match(/data-act="monitor"/g).length,1);
+  store.set({voiceRec:{active:true}});
+  panel.send('monitor');
+  assert.match(panel.innerHTML,/data-mode="music"/);
+});
+
+test('Costellazione search and recent buttons preview on hover, click commits only the active version', async t=>{
+  const {panel,punti,log,model}=await openOrchestra(t);
+  const a={'data-ref':punti[6].ref},b={'data-ref':punti[7].ref};
+  panel.send('focus',a,'mouseover');
+  await tick(150);
+  assert.equal(log.updates[0][0].byId.get('kick').ref,punti[6].ref);
+  panel.send('focus',a,'mouseout');
+  assert.equal(log.updates.at(-1)[0],model);
+  panel.send('recent',b,'mouseover');
+  await tick(150);
+  const trial=log.updates.at(-1)[0];
+  assert.equal(trial.byId.get('kick').ref,punti[7].ref);
+  panel.send('recent',b);
+  assert.equal(log.apply.length,0);
+  panel.send('keep');
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,trial.arr);
+});
+
+test('early click does not keep unheard audio, second click keeps the existing preview',async t=>{
+  const {click,hover,log}=await openOrchestra(t);
+  let unblock;
+  const wait=new Promise(resolve=>{unblock=resolve;});
+  store.services.audio.prepareHover=()=>wait;
+  hover();
+  await tick(150);
+  click();
+  unblock(true);
+  await tick();
+  assert.equal(log.updates.length,1);
+  assert.equal(log.apply.length,0);
+  click();
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,log.updates[0][0].arr);
+});
+
+test('Costellazione with Auto measures decoded sounds once and keeps the balanced preview including the untouched vocal',async t=>{
+  const {log,model,hover,click}=await openOrchestra(t);
+  let reads=0;
+  const pcm=value=>({length:48000,numberOfChannels:1,sampleRate:48000,
+    getChannelData:()=>{reads++;return new Float32Array(48000).fill(value);}});
+  const old=pcm(.1), loud=pcm(.7);
+  const refs=new Set(model.tracks.map(t=>t.ref));
+  store.services.monitorState=()=>({auto:true});
+  store.services.audio.sampleCached=ref=>refs.has(ref)?old:loud;
+  hover();
+  await tick(160);
+  const preview=log.updates.at(-1)[0];
+  assert.equal(preview.arr.meta.constellation_mix.kick.db,-8);
+  assert.equal(reads,2);
+  assert.deepEqual(preview.arr.tracks.at(-1),model.arr.tracks.at(-1));
+  assert.equal(model.arr.meta?.constellation_mix,undefined);
+  click();
+  view.key({key:"Tab"});
+  assert.equal(store.state.model.arr,preview.arr);
+  assert.equal(reads,2);
+});
+
+test('Costellazione filters hover, playback and Keep to one row, leaving the rest untouched',async t=>{
+  const {log,punti,panel,reads,model,hover,click}=await openOrchestra(t);
+  const groups=[];
+  store.services.audio.libraryGroup=ids=>groups.push(ids && [...ids]);
+  store.set({selection:{scope:'riga',tracks:['kick']}});
+  assert.deepEqual(groups.at(-1),['kick']);
+  panel.send('focus',{'data-ref':punti[20].ref},'mouseover');
+  await tick(160);
+  assert.deepEqual(reads,[]);
+  hover();
+  await tick(160);
+  assert.deepEqual(reads,[punti[6].ref]);
+  const draft=log.updates.at(-1)[0];
+  assert.equal(draft.byId.get('kick').ref,punti[6].ref);
+  assert.deepEqual(draft.arr.tracks.slice(1),model.arr.tracks.slice(1));
+  click();
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,draft.arr);
+  panel.send('monitor');
+  assert.equal(groups.at(-1),null);
+});
+
+test('changing the group during decode discards stale previews even with just vocals left',async t=>{
+  const {log,punti,panel,model,hover}=await openOrchestra(t);
+  const groups=[];
+  let finish;
+  store.services.audio.libraryGroup=ids=>groups.push(ids && [...ids]);
+  store.services.audio.prepareHover=()=>new Promise(resolve=>{finish=resolve;});
+  store.set({selection:{scope:'riga',tracks:['kick']}});
+  hover();
+  await tick(160);
+  store.set({selection:{scope:'riga',tracks:['voce']}});
+  finish({duration:1});
+  await tick();
+  assert.deepEqual(groups.at(-1),['voce']);
+  assert.equal(log.updates.length,0);
+  store.services.audio.prepareHover=async()=>({duration:1});
+  panel.send('focus',{'data-ref':punti[6].ref},'mouseover');
+  await tick(160);
+  assert.equal(log.updates.length,0);
+  store.set({pinnedRows:['snare','voce'],solo:['snare','voce']});
+  panel.send('focus',{'data-ref':punti[20].ref},'mouseover');
+  await tick(160);
+  assert.deepEqual(groups.at(-1),['snare','voce']);
+  const draft=log.updates.at(-1)[0];
+  assert.equal(draft.byId.get('snare').ref,punti[20].ref);
+  assert.equal(draft.byId.get('kick').ref,model.byId.get('kick').ref);
+  assert.deepEqual(draft.arr.tracks.at(-1),model.arr.tracks.at(-1));
+  store.set({pinnedRows:null,solo:[]});
+});
+
+test('Porta solo previews and commits just the chosen sounds and their measured Auto levels',async t=>{
+  const {log,model,hover,click,panel,reads}=await openOrchestra(t);
+  const pcm=v=>({length:400,numberOfChannels:1,sampleRate:8000,getChannelData:()=>new Float32Array(400).fill(v)});
+  const refs=new Set(model.tracks.map(t=>t.ref));
+  store.services.monitorState=()=>({auto:true});
+  store.services.audio.sampleCached=ref=>pcm(refs.has(ref)?.1:.8);
+  hover();await tick(160);
+  const full=log.updates.at(-1)[0];
+  click();
+  panel.send('pick');
+  assert.equal(log.updates.at(-1)[0],model);
+  panel.send('keep');
+  assert.equal(log.apply.length,0);
+  panel.send('choose-row',{'data-id':'snare'});
+  const partial=log.updates.at(-1)[0];
+  assert.equal(partial.byId.get('snare').ref,full.byId.get('snare').ref);
+  assert.equal(partial.byId.get('kick').ref,model.byId.get('kick').ref);
+  assert.deepEqual(partial.arr.meta.constellation_mix,{snare:full.arr.meta.constellation_mix.snare});
+  assert.deepEqual(partial.arr.tracks.at(-1),model.arr.tracks.at(-1));
+  assert.equal(store.state.model,model);
+  panel.send('keep');
+  assert.equal(log.apply.length,1);
+  assert.equal(store.state.model.arr,partial.arr);
+  assert.equal(reads.length,0);
 });

@@ -143,3 +143,11 @@ test('trimming an aligned stem retains the timeline and fades both new boundarie
   assert.equal(out[500],1);
   assert.ok(src.getChannelData(0).every(x=>x===1));
 });
+
+test('lead and doubles keep distinct red and green palettes across frequency bands', () => {
+  for (const bands of [null,[1,0,0],[0,1,0],[0,0,1]]) for (const peak of [.5,.9]) {
+    const rgb = slot => voiceInk(bands,0,peak,slot).slice(1).match(/../g).map(s=>parseInt(s,16));
+    const [r,g,b] = rgb(1), [dr,dg,db] = rgb(2);
+    assert.ok(r>g && r>b && dg>dr && dg>db);
+  }
+});

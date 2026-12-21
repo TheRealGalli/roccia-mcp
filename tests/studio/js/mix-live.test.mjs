@@ -40,7 +40,7 @@ function setup(t, count=46, targets=null, panel=null, spectral=true) {
   mix.frame(.25);
   t.after(() => { mix.unmount(); store._reset(); });
   const point = (type,p,x=0,y=0) => mix.pointer({type,x:p.x+x,y:p.y+y});
-  return {arr,live,undo,modes,loc,mix,point};
+  return {arr,live,undo,modes,loc,mix,point,G};
 }
 
 test('46 tracks: EQ and fader bursts coalesce, stale frames and unchanged snapshots cost no writes', t => {
@@ -213,4 +213,65 @@ test('Forma mirrors the stroke, applies instrument-specific effects and persists
   assert.equal(next.tracks[1].automation.find(a=>a.type==='reverb').points[0][1],live[1].patch.reverb);
   assert.deepEqual(next.tracks.slice(2),undo[0].tracks.slice(2));
   assert.deepEqual(Object.keys(next.meta.roccia_vertices),['track0','track1']);
+});
+
+test('live FFT, silence and pause share one editable axis without writing to the mix', t=>{
+  const {mix,point,live,undo,G}=setup(t);
+  const bins=new Float32Array(2048).fill(-Infinity);
+  const dots=[];
+  let reads=0;
+  G.glyph=(x,y,ch)=>{ if (ch==='●') dots.push({x,y}); };
+  store.services.audio.spectrum=()=>{
+    reads++;
+    return {left:bins,right:bins,binHz:12};
+  };
+  function draw() {
+    dots.length=0;
+    mix.resize();
+    mix.frame(1);
+    assert.equal(dots.length,24);
+    return new Set(dots.map(p=>p.y)).size;
+  }
+  bins[9]=-16;
+  assert.ok(draw()>1);
+  bins[9]=-Infinity;
+  assert.equal(draw(),1);
+  bins[9]=-20;
+  assert.ok(draw()>1);
+  store.set({playing:false});
+  assert.equal(draw(),1);
+  assert.equal(reads,3);
+  assert.deepEqual(live,[]);
+  const target=dots[13];
+  point('down',target);
+  point('move',target,5,-25);
+  assert.equal(draw(),2);
+  assert.ok(live.length>0);
+  point('up',target,5,-25);
+  assert.equal(draw(),1);
+  assert.ok(mix.pending);
+  assert.ok(mix.key({key:'Escape'}));
+  assert.equal(mix.pending,false);
+  assert.deepEqual(undo,[]);
+});
+
+test('undo replays one preview gesture at a time without committing an arrangement', t => {
+  const {live,undo,loc,mix,point} = setup(t);
+  const stroke=(p,x,y)=>{
+    point('down',p);
+    for(let i=1;i<=12;i++) point('move',p,x*i/12,y*i/12);
+    point('up',p,x,y);
+  };
+  stroke(loc.vertex,8,-20);
+  const previous=live.slice(-46).map(v=>v.patch);
+  stroke(loc.fader,0,50);
+  assert.notDeepEqual(live.at(-1).patch,previous.at(-1));
+  assert.equal(mix.undoTrial(),true);
+  assert.deepEqual(live.slice(-46).map(v=>v.patch),previous);
+  assert.equal(mix.pending,true);
+  assert.equal(mix.key({key:'z',metaKey:true}),true);
+  assert.equal(mix.pending,false);
+  assert.ok(live.slice(-46).every(v=>v.patch===null));
+  assert.equal(mix.undoTrial(),false);
+  assert.deepEqual(undo,[]);
 });

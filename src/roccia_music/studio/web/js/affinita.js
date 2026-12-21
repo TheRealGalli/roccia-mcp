@@ -7,7 +7,7 @@ import { soundPlan } from './selezione-suono.js';
 import { splitTrackId, splitHits, trackHitCells, volumeDip } from './model-split.js';
 import { barSeconds, trackEvents, edit } from './model.js';
 
-function profile(item, track) {
+export function profile(item, track) {
   const ref = item.ref || track?.ref;
   const guess = guessRole(ref, item, item);
   const hint = guessRole(track?.id);

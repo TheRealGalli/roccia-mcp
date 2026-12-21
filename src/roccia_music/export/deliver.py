@@ -47,20 +47,15 @@ def _encode(src_wav: str, dst: str, fmt: str, warnings: list, ceiling_db: float 
         shutil.copy2(src_wav, dst)
         return dst
     try:
-        x = audio.load(src_wav, cache=False)
-        out = audio.save(x, dst, bitrate="320k")
-        if ceiling_db is None or fmt not in ("mp3", "m4a"):
-            return out
-        # lossy encoders overshoot the master's true-peak ceiling (typically 0.2-0.5 dB): measure the decoded file
-        # and trim the gain until the delivered file itself respects the ceiling (E: integration fix)
-        from ..measure.loudness import true_peak_db
-        for _ in range(3):
-            tp = true_peak_db(audio.load(out, cache=False))
-            if tp <= ceiling_db:
-                break
-            x = x * 10 ** (-(tp - ceiling_db + 0.05) / 20)
-            out = audio.save(x, dst, bitrate="320k")
-        return out
+        if fmt in ("mp3", "m4a") and ceiling_db is not None:
+            audio.encode_delivery(src_wav, dst, ceiling_db)
+            return dst
+        return audio.save(audio.load(src_wav, cache=False), dst, bitrate="320k")
+    except OSError as e:
+        if fmt not in ("mp3", "m4a"):
+            raise
+        warnings.append(f"{fmt} not written: {e}. The original WAV is unchanged.")
+        return None
     except NotInstalled as e:
         warnings.append(f"{fmt} not written: {e} ({e.hint}). The WAV is delivered instead.")
         return None

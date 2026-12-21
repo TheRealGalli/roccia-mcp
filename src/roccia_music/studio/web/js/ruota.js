@@ -182,15 +182,15 @@ function rowState(st) {
 
 // ------------------------------------------------------------------ drawing
 
-function drawWord(m, geom) {
-  const sec = V.sectionAt(m, S.win.from);
+function drawWord(m, geom, bar) {
+  const sec = V.sectionAt(m, bar);
   if (!sec) return;
   const G = S.G;
-  const name = String(sec.name || '').toUpperCase();
+  const name = String(sec.title || sec.name || '').toUpperCase();
   const w100 = G.measure(name, 100, 'title');
   if (!(w100 > 0)) return;
   const size = Math.min(geom.R * 0.95, (100 * geom.R * 1.9) / w100);
-  G.text(geom.cx, geom.cy, name, { font: 'title', size, outline: 1, color: T.testo, alpha: 0.07, align: 'center' });
+  G.text(geom.cx, geom.cy, name, { font: 'title', size, outline: 1, color: sec.color || T.testo, alpha: sec.color ? 0.12 : 0.07, align: 'center' });
 }
 
 function drawDisc(ctx) {
@@ -310,7 +310,7 @@ function drawOuter(ctx) {
   ctx2.stroke();
   ctx2.restore();
   // Sections: a tick at each start and the name in tiny mono outside the ring.
-  const cur = V.sectionAt(m, w.from);
+  const cur = V.sectionAt(m, ctx.bar);
   for (const s of m.sections || []) {
     const a = V.barAngle(s.from, bars);
     const ca = Math.cos(a);
@@ -320,7 +320,7 @@ function drawOuter(ctx) {
     const tx = cx + (R + 24) * Math.cos(am);
     const ty = cy + (R + 24) * Math.sin(am);
     const align = Math.cos(am) > 0.35 ? 'left' : Math.cos(am) < -0.35 ? 'right' : 'center';
-    G.text(tx, ty, String(s.name).toUpperCase(), { size: 8.5, spacing: 1.4, align, color: s === cur ? T.crema : T.grigio2, alpha: s === cur ? 0.9 : 0.75 });
+    G.text(tx, ty, String(s.title || s.name).toUpperCase(), { size: 8.5, spacing: 1.4, align, color: s === cur ? T.crema : T.grigio2, alpha: s === cur ? 0.9 : 0.75 });
   }
   // Where the music is now in the whole piece.
   if (now != null && Number.isFinite(now) && now >= 0) {
@@ -370,7 +370,7 @@ function drawCentre(ctx) {
   const scrub = S.down?.kind === 'scrub' ? S.down : null;
   const compact = geom.rInner < 84;
   const label = scrub ? (compact ? '' : 'BATTUTA ') + Math.floor(scrub.step / V.SPB) + '.' + (1 + Math.floor(scrub.step % V.SPB / 4))
-    : compact ? S.win.from + '–' + (S.win.from + S.win.len) : V.windowLabel(m, S.win);
+    : compact ? S.win.from + '–' + (S.win.from + S.win.len) : V.windowLabel(m, S.win, ctx.bar);
   G.text(cx, cy - 5, label, { size: 10, spacing: compact ? .5 : 2, align: 'center', color: T.testo2, alpha: 0.9 });
   if (scrub) {
     G.text(cx, cy + 13, 'BRANO', { size: 9, spacing: 1.4, align: 'center', color: T.crema });
@@ -458,7 +458,7 @@ function drawOver(ctx) {
     drawTrackName(track.id, sub, placing ? T.blu : T.crema);
   } else if (S.over.kind === 'outer') {
     const sec = V.sectionAt(m, S.over.bar);
-    V.drawName(G, S.mouse.x, S.mouse.y, sec ? `BATTUTA ${S.over.bar} · ${sec.name}` : `BATTUTA ${S.over.bar}`);
+    V.drawName(G, S.mouse.x, S.mouse.y, sec ? `BATTUTA ${S.over.bar} · ${sec.title || sec.name}` : `BATTUTA ${S.over.bar}`);
   }
 }
 
@@ -752,9 +752,10 @@ const ruota = {
     S.discPhase = S.placementPhase ?? (reduced() ? 0 : S.phase);
     if (S.mouse && !S.down) updateOver();
     const dmap = st.diff ? V.diffGrid(st.diff, S.grid.n, m) : null;
-    const ctx = { m, st, geom, picks, N, base, dmap, now, state: rowState(st) };
+    const bar = S.win.from + S.phase / V.SPB;
+    const ctx = { m, st, geom, picks, N, base, dmap, now, bar, state: rowState(st) };
 
-    drawWord(m, geom);
+    drawWord(m, geom, bar);
     drawDisc(ctx);
     if (placing) drawPlacement(ctx, placing);
     drawOuter(ctx);

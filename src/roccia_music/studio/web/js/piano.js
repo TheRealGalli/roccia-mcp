@@ -48,7 +48,7 @@ export function openPiano(store) {
   dialog.setAttribute('aria-labelledby', 'piano-title');
   dialog.innerHTML = `
     <header><h2 id="piano-title">Piano</h2><span data-sound></span>
-      <button data-close>Chiudi</button></header>
+      <button data-close aria-label="Chiudi">×</button></header>
     <p>Suona un tasto per aggiungere una nota. Ogni battuta ha 16 passi.</p>
     <section><button data-down>Più grave</button><button data-up>Più acuto</button>
       <button data-midi>Collega MIDI</button><button data-voice>Da voce</button></section>

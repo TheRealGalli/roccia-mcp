@@ -12,7 +12,7 @@ import { installDom } from './dom-stub.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const WEB_JS = join(here, '../../../src/roccia_music/studio/web/js');
-const BACKBONE = ['store.js', 'glyph.js', 'model.js', 'api.js', 'app.js', 'palette.js', 'claude.js', 'folder.js', 'intro.js', 'dock.js', 'nota.js', 'ascolta.js', 'mixer.js', 'linee-voce.js', 'manopole.js', 'take-edit.js', 'ingressi.js', 'libreria-locale.js', 'import-files.js', 'vista-geo.js', 'mini-ruota.js'];
+const BACKBONE = ['store.js', 'glyph.js', 'model.js', 'api.js', 'app.js', 'palette.js', 'claude.js', 'folder.js', 'intro.js', 'portal.js', 'dock.js', 'nota.js', 'ascolta.js', 'mixer.js', 'linee-voce.js', 'manopole.js', 'mix-auto.js', 'auto-voce.js', 'gesto.js', 'take-edit.js', 'ingressi.js', 'libreria-locale.js', 'import-files.js', 'vista-geo.js', 'mini-ruota.js'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('boot without views, audio or midi: folder screen, silent audio stub, quiet notes', async () => {
@@ -40,10 +40,11 @@ test('boot without views, audio or midi: folder screen, silent audio stub, quiet
     assert.equal(store.services.actions, app.actions);
     assert.equal(dom.els.avvio.hidden, false, 'the folder screen is shown');
     assert.match(dom.els.avvio.innerHTML, /VIBE<br>PRODUCER/);
-    assert.match(dom.els.avvio.innerHTML, /Crea cartella/);
+    assert.match(dom.els.avvio.innerHTML, /king-mcp pieno.*github.com\/TheRealGalli\/roccia-mcp.*Scarica MCP/);
+    assert.doesNotMatch(dom.els.avvio.innerHTML, /Nuovo progetto|Riprendi|Crea cartella/i);
     assert.match(dom.els.avvio.innerHTML, /Apri cartella/);
     assert.match(dom.els.alto.innerHTML, /hud-titolo/);
-    assert.match(dom.els.basso.innerHTML, /hud-trasporto/);
+    assert.match(dom.els.basso.innerHTML, /hud-trasporto[\s\S]*hud-undo[\s\S]*hud-play/);
     assert.doesNotMatch(dom.els.basso.innerHTML, /hud-hints/, 'no hint line at the bottom (§10.1)');
     assert.match(dom.els.basso.innerHTML, /hud-tasti/, 'the ? button');
     const destinations = ['tela','scolpisci','costellazione'];
@@ -73,7 +74,13 @@ test('boot without views, audio or midi: folder screen, silent audio stub, quiet
     assert.equal(await app.actions.save(), null);
     app.actions.palette('suona');
     assert.equal(dom.els.palette.hidden, false, '⌘K palette opens');
-    dom.els.palette.hidden = true; // what its ESC does (its input handles that key)
+    dom.els.palette.dispatch('click', {target:{closest:()=>null}});
+    assert.equal(dom.els.palette.hidden, false);
+    dom.els.palette.dispatch('click');
+    assert.equal(dom.els.palette.hidden, true);
+    app.actions.palette();
+    dom.els.palette.dispatch('click', {target:{closest:s=>s==='.pal-close'}});
+    assert.equal(dom.els.palette.hidden, true);
     app.actions.toast('prova', 'claude');
     dom.keydown(' ');
     dom.keydown('Delete');

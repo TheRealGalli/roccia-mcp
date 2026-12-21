@@ -28,16 +28,23 @@ REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 INSTRUCTIONS = (
     "Roccia MCP makes music through code: beats, songs, film/game music, sound design and effects. "
     "Start every session with the `guide` tool (topic 'start') and `doctor`. Talk to the user in their language. "
-    "For Vibe Producer and shared projects, call guide(topic='studio') first. Open the existing project under "
+    "For Vibe Producer and shared projects, call guide(topic='studio') first. For a new song choose a title, "
+    "use project_new in progetti and follow its studio_instructions. Compose the first loop and design static "
+    "background titles and colors for the actual sections in meta.roccia_scene. Validate before delivery. "
+    "For revisions open the existing project under "
     "progetti, read .studio/stato.json and matching requests in .studio/richieste.json. Compose a playable draft, "
     "keep the MIDI and stems editable, then let the user audition and revise. Preserve their recordings and edits. "
+    "Read versioni in the studio guide. Each save appends a separately titled arrangements/vN.json. Keep previous versions. "
+    "Use studio_constellation to search, audition and save single or ensemble replacements in selected bars or "
+    "full versions. Use studio_montage to weave those saved versions into one editable arrangement. "
+    "Only on explicit export render that exact file into renders/vN. Never inherit a master. Cleanup requires separate approval. "
     "The user decides genre, theme, main sound, taste and the final listen; you do research, sound casting, "
     "composition (arrangement JSON), rendering, measuring and fixing. Use subagents for parallel work. "
     "If a tool call may run longer than your client allows (renders of long tracks, CLAP, Demucs), start it with "
     "`job_start` and poll `job_status`."
 )
 
-PACKAGES = ["method", "install", "sounds", "research", "instruments", "synth", "fx", "drums", "engine", "measure", "export"]
+PACKAGES = ["method", "install", "sounds", "research", "instruments", "synth", "fx", "drums", "engine", "measure", "export", "studio"]
 
 log = logging.getLogger("roccia_music")
 

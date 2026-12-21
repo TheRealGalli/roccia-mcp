@@ -9,6 +9,20 @@ export function chainLines(strip, saved, trial) {
   const {lp,hp,q,qh,send,eq,gdb,pan,vol,pa,bake,maxS,sampleGain,semis}=strip;
   const lines=[];
   const add=(name,value,color)=>lines.push({name,value,color});
+  const auto=strip.autoMix;
+  if (auto?.master) {
+    const row=(name,text)=>add('Auto · '+name,text,'#ff7326');
+    row(auto.family,'Passa-alto '+auto.hp_hz+' Hz · espansione fino a '+auto.gate.depth_db+' dB');
+    row('Livellamento','±'+num(auto.leveler.max_gain_db)+' dB');
+    for (const [hz,g] of auto.eq) row('EQ',hz+' Hz · '+num(g)+' dB');
+    row('Compressore',num(auto.compressor.threshold_db)+' dB · '+num(auto.compressor.ratio)+'∶1');
+    row('De-esser',auto.deess.hz+' Hz · fino a −'+num(auto.deess.max_db)+' dB');
+    if (auto.drive>1) row('Saturazione','Drive ×'+num(auto.drive));
+    if (auto.delay.mix) row('Delay',Math.round(auto.delay.seconds*1000)+' ms · '+num(auto.delay.mix*100)+' %');
+    if (auto.room.wet) row('Ambiente',num(auto.room.decay_s)+' s · '+num(auto.room.wet*100)+' %');
+    if (auto.duck_db) row('Spazio nella base','2 kHz · fino a −'+num(auto.duck_db)+' dB');
+    row('Master','Compressione '+num(auto.master.glue.ratio)+'∶1 · margine '+num(auto.master_trim_db)+' dB · limiter');
+  }
   for (const [hz,db,width] of eq) {
     if (!db) continue;
     const b=zone(hz);
@@ -21,7 +35,7 @@ export function chainLines(strip, saved, trial) {
   if (semis) add('Altezza',num(semis)+' semitoni');
   if (maxS && maxS<3600) add('Durata massima',num(maxS*1000)+' ms');
   if (sampleGain) add('Campione',num(sampleGain)+' dB');
-  for (const [label,steps] of [['Nel file',saved?.ref===strip.ref && saved.strokes],['Prova',trial]]) {
+  for (const [label,steps] of [['Nel file',saved && saved.ref===strip.ref && saved.strokes],['Prova',trial]]) {
     for (const p of steps || []) {
       if (p.trim) add(label,'Taglio '+(p.trim==='start'?'inizio':'coda')+' · '+num(p.frames*1000/p.sampleRate)+' ms');
       else if (p.tone!=null) add(label,'Zona '+num(p.at*100)+' % · '+num(p.db)+' dB · colore '+num(p.tone)+
@@ -39,6 +53,15 @@ export function chainLines(strip, saved, trial) {
   add('Livello', num(gdb)+' dB'+(vol!==1?' · automazione '+num(20*Math.log10(vol))+' dB':'')+
     ' · pan '+(pan?num(Math.abs(pan)*100)+' % '+(pan<0?'S':'D'):'centro')+
     (pa.some(v=>v!==1)?' · bilanciamento automatico S/D '+pa.map(num).join('/'):''));
+  for (const {effect,params:p,bypass} of strip.sculpt || []) {
+    if (bypass || !p) continue;
+    if (effect==='saturate' && p.drive>1) add('Saturazione','Drive ×'+num(p.drive));
+    if (effect==='compressor') add('Compressore',num(p.threshold_db)+' dB · rapporto '+num(Math.min(20,p.ratio))+
+      '∶1 · attacco '+num(p.attack_ms)+' ms · rilascio '+num(Math.min(1000,p.release_ms))+' ms');
+    if (effect==='gain') add('Compensazione',num(p.db)+' dB');
+    if (effect==='reverb' && p.wet>0) add('Riverbero', 'Stanza '+num(p.room*100)+' % · smorzamento '+
+      num(p.damping*100)+' % · passa-alto '+num(p.hp)+' Hz · mandata '+num(p.wet*100)+' %');
+  }
   return lines;
 }
 
@@ -87,7 +110,9 @@ export function showChain(rows,audio,bar,arr,trial,point) {
   };
   const top=append(dialog,'header','');
   append(top,'strong','Catena · '+(trial?'Prova':audio.engine==='anteprima'?'Anteprima':'Progetto'));
-  append(top,'button','Chiudi ×').onclick=()=>dialog.close();
+  const close=append(top,'button','×');
+  close.setAttribute('aria-label','Chiudi');
+  close.onclick=()=>dialog.close();
   append(dialog,'p','Istantanea alla battuta '+num(bar)+' · '+rows.length+(rows.length===1?' traccia':' tracce')+
     (audio.engine==='anteprima'?'':' · Impostazioni del progetto, il render è già elaborato'));
   const info=append(dialog,'details','');
@@ -108,11 +133,6 @@ export function showChain(rows,audio,bar,arr,trial,point) {
     }
   }
   dialog.onclose=()=>dialog.remove();
-  dialog.onclick=e=>{
-    if (e.target!==dialog) return;
-    const box=dialog.getBoundingClientRect();
-    if (e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom) dialog.close();
-  };
   document.body.appendChild(dialog);
   dialog.showModal();
   return dialog;

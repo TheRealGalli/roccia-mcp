@@ -8,11 +8,12 @@ import { store as globalStore, onProjectChange, TOKENS as T, hitColor } from './
 import { pointInfo, cueRows, instrument, beatLabel } from './tela-note.js';
 import { edit } from './model.js';
 import { destination, moveLabel, previewMove } from './sposta-colpo.js';
-import { createVoiceLanes, voiceShift } from './tela-voce.js';
+import { voiceLabel, voiceTakes } from './linee-voce.js';
+import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · LINEETTE ↕ isola · VOCE ↔ sposta la take · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · LINEETTE ↕ isola · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -28,7 +29,7 @@ const S = {
   order: null,
   L: null,
   Lkey: '',
-  voiceRowsKey: null,
+  voiceRowsKey: null, regions: [],
   cam: null,          // what is drawn: {s0 (first sixteenth), span (sixteenths across the grid)}
   target: null,       // where the camera is going (zoom and pan ease toward it)
   inset: 0,           // px kept free on the right for the dock, easing toward 0 or V.PANEL_INSET
@@ -62,17 +63,57 @@ function select(sel) {
   services().actions?.select?.(sel);
 }
 
+function clearBin() {
+  S.bin?.classList.remove('over');
+  S.bin=null;
+  if (S.canvas?.style) S.canvas.style.cursor='';
+}
+
+function overBin(v,e) {
+  const button=services().voiceBins?.get(v.slot);
+  const rect=button?.getBoundingClientRect();
+  const x=e.raw?.clientX, y=e.raw?.clientY;
+  const inside=v.mode==='move' && rect && x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom;
+  if (S.bin!==button) clearBin();
+  S.bin=button;
+  button?.classList.toggle('over',!!inside);
+  return !!inside;
+}
+
+function finishClip(v,d,e,sel) {
+  const trash=overBin(v,e);
+  clearBin();
+  if (S.store.state.voiceRec || S.model.byId.get(v.id)!==v.track) return;
+  if (!trash && (e.x<S.L.gridL-3 || e.x>S.L.gridR+3 || e.y<0 || e.y>S.L.H)) return;
+  if (!trash && v.mode==='move' && v.from===0 && v.to>=S.model.bars) {
+    const hit=V.hitTestTelaClamped(S.L,S.cam,e.x,e.y);
+    if (hit) seekStep(hit.abs);
+    return;
+  }
+  const part=v.track.parts[v.index];
+  if (trash && v.track.parts.length===1 && v.from===part.from && v.until>=part.to-1e-9) {
+    const index=voiceTakes(S.model.arr,v.id).findIndex(t=>t.stem===v.track.ref);
+    if (index>=0) services().actions.deleteVoiceTake(v.id,index);
+    return;
+  }
+  const next=previewClip(v,S.model,e.x-d.x,d.shift || e.shift);
+  if (!trash && next.from===v.from && next.to===v.to) return;
+  const label=trash ? 'Rimuovi clip' : v.mode==='move' ? 'Sposta voce' : 'Ritaglia voce';
+  if (apply(label+' · '+v.id,arr=>changeClip(arr,v,trash ? null : next))) select(sel);
+}
+
 // ------------------------------------------------------------------ model, layout, camera
 
 function publishVoiceRows(L) {
   const rows = L ? L.drafts.filter(row => row !== L.live) : [];
   if (L) {
     const voices = L.rows.filter(row => row.voice);
-    voices.forEach(({ id, y, h }, i) => {
-      const slot = voices.length === 1 && id === 'voce-2' ? 2 : i + 1;
-      voices[i].slot = slot;
+    voices.forEach(({ id, slot, members, y, h }) => {
+      const trackIds=members.map(m=>m.id);
+      const trackId=trackIds.find(id=>S.store.state.voiceRec?.trackId===id)
+        || trackIds.find(id=>selection().tracks?.includes(id)) || id;
       const labelH = h >= 80 ? 22 : 0;
-      rows.push({ trackId: id, slot, labelH, sideGrip:L.sideGrip, inlineTake:L.inlineTake, laneTop:L.laneTop, y: y + labelH / 2, h: h - labelH, x: L.gridL });
+      rows.push({ trackId, trackIds, slot, labelH, sideGrip:L.sideGrip, inlineTake:L.inlineTake, laneTop:L.laneTop, y: y + labelH / 2, h: h - labelH, x: L.gridL });
     });
   }
   const key = JSON.stringify(rows);
@@ -101,6 +142,10 @@ function ensure(m) {
     }
     S.order = V.telaOrder(m);
     S.Lkey = '';
+  }
+  if (S.voiceSelection!==S.store.state.selection) {
+    S.voiceSelection=S.store.state.selection;
+    if (S.L?.rows.some(row=>row.members?.length>1) && S.Lkey) publishVoiceRows(S.L);
   }
   const G = S.G;
   const inset = Math.round(S.inset);
@@ -206,18 +251,17 @@ function drawSections(m, L, cam) {
     const x0 = V.stepToX(L, cam, sec.from * V.SPB);
     const x1 = V.stepToX(L, cam, sec.to * V.SPB);
     if (x1 < L.gridL || x0 > L.gridR) continue;
-    const name = String(sec.name || '').toUpperCase();
+    const name = String(sec.title || sec.name || '').toUpperCase();
     if (!name) continue;
     const pad = 6;
     const w100 = G.measure(name, 100, 'title');
     if (!(w100 > 0)) continue;
-    const size = Math.min(maxSize, (100 * (x1 - x0 - 2 * pad)) / w100);
+    const left = Math.max(x0, L.gridL) + pad;
+    const right = Math.min(x1, L.gridR) - pad;
+    const size = Math.min(maxSize, (100 * (right - left)) / w100);
     if (size < 14) continue;
-    const w = (w100 * size) / 100;
-    const lo = x0 + pad;
-    const hi = x1 - w - pad;
-    const x = hi < lo ? lo : V.clamp(L.gridL + pad, lo, hi);   // the word stays in view while its section does
-    G.text(x, midY, name, { font: 'title', size, outline: 1, color: T.testo, alpha: 0.11 });
+    G.text(left, midY, name, { font: 'title', size, outline: 1,
+      color: sec.color || T.testo, alpha: sec.color ? 0.15 : 0.11 });
   }
   ctx.restore();
 }
@@ -276,7 +320,8 @@ function drawBuses(L, dmap) {
 function drawRowHandles({ L, sel, dmap, st }) {
   const G = S.G;
   const hover = S.mouse && !S.drag && !st.voiceRec ? V.gutterRowAt(L, S.mouse.x, S.mouse.y) : -1;
-  const selected = sel?.scope === 'riga' ? new Set(sel.tracks) : null;
+  const selected = st.pinnedRows && !S.drag?.rows ? new Set(st.pinnedRows)
+    : sel?.scope === 'riga' ? new Set(sel.tracks) : null;
   const right = L.gridL - 12;
   if (L.rows.length) {
     const title = S.drag?.rows ? selected.size + (selected.size === 1 ? ' RIGA' : ' RIGHE') : 'RIGHE ↕';
@@ -287,8 +332,8 @@ function drawRowHandles({ L, sel, dmap, st }) {
     if (row.voice && st.voiceRec) continue;
     const labelAbove = row.voice && !L.sideGrip;
     const y = labelAbove ? row.y - row.h / 2 + 12 : row.y;
-    if (labelAbove) G.text(8, y, 'Voce ' + row.slot, { size: 11, color: '#63d9d4' });
-    const chosen = selected?.has(row.id);
+    if (labelAbove) G.text(10,y,voiceLabel(row.slot),{size:11,color:row.slot===2?'#63e786':'#ff626b'});
+    const chosen = selected?.has(row.id) || row.members?.some(m=>selected?.has(m.id));
     const hot = hover === i || (S.down?.gutter === i && !S.drag);
     const color = chosen ? T.arancio : hot ? T.crema : dmap?.get(row.id)?.isNew ? T.blu : T.hitO;
     const width = chosen || hot ? 26 : 18;
@@ -543,8 +588,9 @@ function drawHover(ctx) {
   if (!S.mouse) return;
   if (S.drag) {
     if (S.drag.voice) {
-      const { track, delta } = S.drag.voice;
-      const seconds = (track.parts[0].from + delta) * S.model.barS;
+      const { track, preview, mode, trash } = S.drag.voice;
+      if (trash) return;
+      const seconds = (mode==='right' ? preview.to : preview.from) * S.model.barS;
       V.drawName(G,S.mouse.x,S.mouse.y,track.id,seconds.toFixed(3) + ' s', T.arancio);
     } else if (S.drag.seek!=null) {
       const x=V.stepToX(L,ctx.cam,S.drag.seek);
@@ -558,7 +604,7 @@ function drawHover(ctx) {
     const gr = V.gutterRowAt(L, S.mouse.x, S.mouse.y);
     if (gr >= 0 && !ctx.st.voiceRec) {
       const name = L.rows[gr].id.toUpperCase();
-      const sub = ctx.st.quickSolo ? 'SOLO · RICLICCA PER IL MIX' : 'SOLO · TRASCINA ↕';
+      const sub = ctx.st.pinnedRows ? 'SOLO · CLIC AGGIUNGI O TOGLI' : 'SOLO · TRASCINA ↕';
       const x = L.gridL;
       const y = L.gridT - 20;
       const size = 10;
@@ -571,6 +617,7 @@ function drawHover(ctx) {
   }
   const track = S.model.tracks[h.ti];
   const row = L.rows[h.row];
+  if (row.voice && voiceHit(S.regions,S.mouse.x,S.mouse.y)) return;
   const cs = CELL;
   const start = Math.floor(h.abs / cs) * cs;
   const tg = grid.tracks[h.ti];
@@ -679,7 +726,10 @@ function cycleVel(h, note) {
 }
 
 function isolateRows(sel) {
-  if (cueRows(S.store, S.grid, sel)) (services().actions?.quickSolo || select)(sel);
+  if (!cueRows(S.store, S.grid, sel)) return;
+  const quick=services().actions?.quickSolo;
+  if (quick) quick(sel, true);
+  else select(sel);
 }
 
 function click(d) {
@@ -690,8 +740,11 @@ function click(d) {
     return;
   }
   if (d.gutter >= 0) {                                 // the margin of a row: the whole line
-    const id = L.rows[d.gutter].id;
-    isolateRows(d.shift ? V.selToggleRow(sel, id) : V.selRows([id]));
+    const row=L.rows[d.gutter];
+    const ids=row.members?.map(m=>m.id) || [row.id];
+    const keep=S.store.state.pinnedRows || (d.shift && sel.scope==='riga' ? sel.tracks : []);
+    const remove=ids.every(id=>keep.includes(id));
+    isolateRows(V.selRows(remove ? keep.filter(id=>!ids.includes(id)) : [...keep,...ids]));
     return;
   }
   const h = d.hit;
@@ -840,7 +893,7 @@ const tela = {
       S.mq = null;
     }
     for (const off of S.unsub) off();
-    const resetGesture = () => { finishMove(); S.down = S.drag = null; };
+    const resetGesture = () => { finishMove(); clearBin(); S.regions=[]; S.down = S.drag = null; };
     S.unsub = [
       onProjectChange(S.store, () => { resetGesture(); S.cam = null; S.L = null; }),
       S.store.on('model', resetGesture),
@@ -851,6 +904,7 @@ const tela = {
 
   unmount() {
     backing = null;
+    clearBin();
     finishMove();
     S.canvas = null;
     publishVoiceRows(null);
@@ -895,7 +949,9 @@ const tela = {
     if (S.mouse && !S.drag) S.hit = V.hitTestTela(L, cam, S.mouse.x, S.mouse.y);
     const dmap = st.diff ? V.diffGrid(st.diff, grid.n, m) : null;
     const sel = S.drag ? S.drag.sel : st.selection;
-    const ctx = { L, cam, grid, dmap, p, st, sel, shift:S.drag?.voice, state: rowState(st) };
+    S.regions=[];
+    const ctx = { L, cam, grid, dmap, p, st, sel, shift:S.drag?.voice, state: rowState(st),
+      regions:S.regions,mouse:st.voiceRec ? null : S.mouse };
 
     const splitVoices = paintBacking(ctx,envelopesChanged);
     const draftHover = S.mouse && !S.drag ? V.voiceDraftAt(L, cam, S.mouse.x, S.mouse.y) : null;
@@ -920,6 +976,7 @@ const tela = {
     if (!e || e.raw?.isPrimary === false) return;
     const range=services().actions?.placingSound?.()?.range;
     if (e.raw?.type === 'pointercancel' || e.type === 'cancel') {
+      clearBin();
       range?.mark(null);
       if (!S.move?.trial) finishMove();
       S.down = S.drag = S.mouse = S.hit = null;
@@ -973,21 +1030,23 @@ const tela = {
     }
     if (!placing && S.down?.placing) S.down = null;
     if (S.move?.trial) return;
+    const region = !S.store.state.voiceRec && voiceHit(S.regions,e.x,e.y);
     if (style) style.cursor = e.type === 'leave' ? '' : S.drag?.rows && e.type === 'move' ? 'ns-resize'
+      : region ? region.mode==='move' ? 'grab' : 'ew-resize'
       : draft || V.gutterRowAt(L, e.x, e.y) >= 0 ? 'pointer' : '';
     switch (e.type) {
       case 'move': {
         if (S.caption && S.mouse && Math.hypot(e.x - S.mouse.x, e.y - S.mouse.y) > 0) S.caption = null;
         S.mouse = { x: e.x, y: e.y };
         const d = S.down;
-        if (d?.voice && !S.drag && Math.abs(e.x - d.x) > (d.shift ? 0 : DRAG_PX) &&
-            Math.abs(e.x - d.x) > Math.abs(e.y - d.y)) {
-          S.drag = { voice:d.voice, sel:V.selRows([d.voice.id]) };
+        if (d?.voice && !S.drag && Math.hypot(e.x-d.x,e.y-d.y)>(d.shift ? 0 : DRAG_PX)) {
+          S.drag={voice:d.voice,sel:V.selRows([d.voice.id])};
         }
         if (S.drag?.voice) {
-          const v = S.drag.voice;
-          v.delta = voiceShift(S.model, v.track, e.x - d.x, v.width, d.shift || e.shift);
-          if (style) style.cursor = 'ew-resize';
+          const v=S.drag.voice;
+          v.preview=previewClip(v,S.model,e.x-d.x,d.shift || e.shift);
+          v.trash=overBin(v,e);
+          if (style) style.cursor=v.mode==='move' ? 'grabbing' : 'ew-resize';
           return;
         }
         if (d?.onset && !S.drag && !S.move && Math.abs(e.x - d.x) > DRAG_PX &&
@@ -1012,8 +1071,9 @@ const tela = {
           if (!b) return;
           if (S.drag.rows) {
             const a=Math.min(S.drag.first,b.row), end=Math.max(S.drag.first,b.row);
-            const keep=d.shift && selection().scope==='riga' ? selection().tracks : [];
-            S.drag.sel=V.selRows([...keep,...L.rows.slice(a,end+1).map(row=>row.id)]);
+            const keep=S.drag.solo && S.store.state.pinnedRows ||
+              (d.shift && selection().scope==='riga' ? selection().tracks : []);
+            S.drag.sel=V.selRows([...keep,...L.rows.slice(a,end+1).flatMap(row=>row.members?.map(m=>m.id) || [row.id])]);
           } else S.drag.seek=b.abs;
           return;
         }
@@ -1030,15 +1090,9 @@ const tela = {
           band: V.bandBarAt(L, S.cam, e.x, e.y), shift: !!e.shift, alt: !!e.alt,
           time: e.raw?.timeStamp ?? nowMs(),
         };
-        const h = S.down.hit;
-        if (h && L.rows[h.row].voice && !S.store.state.voiceRec) {
-          const track = S.model.tracks[h.ti];
-          const bar = h.stepF / V.SPB;
-          const canMove = track.parts?.length && (track.parts.every(p => p.from > 0) ||
-            track.parts.every(p => p.to < S.model.bars));
-          if (canMove && track.parts.some(p => bar >= p.from && bar < p.to)) {
-            S.down.voice = { id:track.id, track, width:V.ppsOf(L,S.cam) * V.SPB };
-          }
+        if (region?.track.parts?.[region.index]) {
+          S.down.voice=region;
+          if (style) style.cursor=region.mode==='move' ? 'grabbing' : 'ew-resize';
         }
         S.down.onset = V.grabOnset(L, S.cam, S.model, S.down.hit, CELL, e.x, e.y);
         return;
@@ -1056,24 +1110,11 @@ const tela = {
           const {sel,rows,solo,seek,voice}=S.drag;
           S.drag = null;
           if (voice) {
-            if (style) style.cursor = '';
-            const { id, track, width } = voice;
-            const delta = voiceShift(S.model, track, e.x - d.x, width, d.shift || e.shift);
-            if (delta && !S.store.state.voiceRec) {
-              const changed = services().actions.apply('Sposta voce · ' + id, arr => {
-                const lane = arr.tracks.find(t => t.id === id);
-                if (lane?.stem !== track.ref) throw new Error('Take cambiata');
-                lane.parts = lane.parts.map(p => {
-                  const from = p.from + delta;
-                  const span = p.to - p.from;
-                  const to = Math.min(arr.bars, from + span);
-                  return { ...p, from, to };
-                });
-                return arr;
-              });
-              if (changed) select(sel);
-            }
-          } else if (rows) (solo ? isolateRows : select)(sel);
+            finishClip(voice,d,e,sel);
+          } else if (rows) {
+            if (!solo) select(sel);
+            else if (sel.tracks.length!==S.store.state.pinnedRows?.length) isolateRows(sel);
+          }
           else if (seek!=null) seekStep(seek);
           return;
         }
@@ -1099,7 +1140,8 @@ const tela = {
   key(e) {
     if (!e || !S.L || !S.model) return false;
     const k = e.key;
-    if (S.drag?.voice && k === 'Escape') {
+    if ((S.down?.voice || S.drag?.voice) && k === 'Escape') {
+      clearBin();
       S.down = S.drag = null;
       if (S.canvas?.style) S.canvas.style.cursor = '';
       return true;

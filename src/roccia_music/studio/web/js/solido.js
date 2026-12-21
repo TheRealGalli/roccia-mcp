@@ -1,5 +1,6 @@
 // Orthographic projection of one faceted surface. Time runs along x. Each
 // track owns a contiguous strip, sharing both its seams with its neighbours.
+import { drawVolume, drawThread } from './volume-3d.js';
 import { peakTrace } from './profilo.js';
 import { clamp } from './scolpisci-geo.js';
 import { TOKENS as T } from './store.js';
@@ -214,94 +215,79 @@ export function drawSurfaceGrip(G, mesh, hit, tool) {
   G.glyph(x,y,'●',color,12,1);
 }
 
-// Dots follow the same projected strips as hit testing. Draw each strip
-// in one path, avoiding a glyph texture lookup and a draw call per dot.
-export function dotStrip(ctx,a,b,c,d,color,alpha,energy=0) {
-  const count = clamp(Math.ceil(Math.abs(b.x-a.x)/4.3),2,40);
-  const rows = clamp(Math.round((c.y-b.y+d.y-a.y)/11),1,12);
-  ctx.beginPath();
-  for (let k=0;k<count;k++) {
-    const t=k/count;
-    const x=a.x+(b.x-a.x)*t, y=a.y+(b.y-a.y)*t;
-    const dx=d.x+(c.x-d.x)*t-x, dy=d.y+(c.y-d.y)*t-y;
-    for (let m=0;m<rows;m++) {
-      const f=m/rows;
-      const r=(m===0?1.12:.72)+.42*energy;
-      const px=x+dx*f, py=y+dy*f;
-      ctx.moveTo(px+r,py);
-      ctx.arc(px,py,r,0,Math.PI*2);
-    }
-  }
-  ctx.fillStyle=color;
-  ctx.globalAlpha=Math.min(1,alpha);
-  ctx.fill();
+// Project the signed PCM extremes into the skin of the cloud. Sample time
+// follows the same nonlinear map as grabColumn, even on compressed tails.
+function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
+  const nodes=mesh.map(({points})=>({x:points[0].x,top:points[0].y,bottom:points.at(-1).y}));
+  const traces=layers.map(l=>peakTrace(l.source || l.rings,l.values.sporco));
+  const inks=layers.map((layer,index)=>({
+    index, accent:index===focus, pending:layer.loaded===false,
+    alpha:layer.muted ? .28 : focus!=null && focus!==index ? .52 : 1,
+  }));
+  const regions=Array.from({length:4},(_,index)=>({...inks[0],index}));
+  const accent={index:0,accent:true,alpha:1};
+  drawVolume(ctx,nodes,{
+    seconds,
+    material(j,t,y) {
+      const col=mesh[j], next=mesh[j+1];
+      let i=0;
+      for (let k=col.cuts;k<col.points.length-1;k+=col.cuts) {
+        const a=col.points[k], b=next.points[k];
+        if (y<a.y+(b.y-a.y)*t) break;
+        i++;
+      }
+      if (col.points[i*col.cuts].chosen || (pointer?.j===j+1 && pointer.owner===i)) return accent;
+      if (layers.length>1) return inks[i];
+      const u=col.u+(next.u-col.u)*t;
+      return regions[Math.min(3,Math.floor(4*u))];
+    },
+    detail(j,t) {
+      const a=mesh[j], b=mesh[j+1], u=a.u+(b.u-a.u)*t;
+      let energy=0, upper=0, lower=0, twist=0, hot=false;
+      for (let k=0;k<layers.length;k++) {
+        const {rings}=layers[k];
+        const time=sampleTime(rings,u);
+        const ring=rings[Math.min(rings.length-1,Math.floor(time*rings.length))];
+        if (progress!=null && Math.abs(time-progress)<.012) hot=true;
+        const trace=traces[k];
+        const amp=Math.min(1,ring.radius);
+        energy+=amp;
+        twist+=.6*(ring.flux || 0)+.45*(ring.light || 0);
+        if (!trace?.peak) { upper+=amp; lower+=amp; continue; }
+        const idx=Math.min(trace.positive.length-1,Math.floor(time*trace.positive.length));
+        upper+=Math.sqrt(trace.positive[idx]/trace.peak);
+        lower+=Math.sqrt(-trace.negative[idx]/trace.peak);
+      }
+      const n=layers.length;
+      return {energy:energy/n,upper:.83+.19*upper/n,lower:.83+.19*lower/n,twist:twist/n,hot};
+    },
+  });
 }
 
-// Draw signed PCM peaks inside the corresponding instrument. Reuse the
-// sample's nonlinear time scale even when gain, colour or pan changes.
-function drawPeaks(ctx,mesh,layer,index,focus) {
-  const {rings,values}=layer;
-  const trace=peakTrace(layer.source || rings,values.sporco);
-  if (!trace?.peak || layer.muted) return;
-  const start=index*mesh[0].cuts, end=start+mesh[0].cuts;
-  const n=trace.positive.length, samples=n/rings.length;
-  ctx.beginPath();
-  for (let k=0;k<n;k++) {
-    const time=(k+.5)/n;
-    if (time>(values.coda ?? 1)) break;
-    const bin=Math.floor(k/samples), delta=(k%samples+.5)/samples-.5;
-    const here=rings[bin].u;
-    const next=delta<0 ? rings[bin-1]?.u ?? 0 : rings[bin+1]?.u ?? 1;
-    const u=here+Math.abs(delta)*(next-here);
-    const j=Math.min(steps-1,Math.max(0,Math.floor(u*steps)));
-    const a=mesh[j+1],b=mesh[j+2],t=clamp(u*steps-j,0,1);
-    const top=a.points[start], bot=a.points[end];
-    const y0=top.y+t*(b.points[start].y-top.y);
-    const y1=bot.y+t*(b.points[end].y-bot.y);
-    if (y1-y0<2) continue;
-    const x0=top.x+t*(b.points[start].x-top.x);
-    for (let side=0;side<2;side++) {
-      const value=side ? trace.negative[k] : trace.positive[k];
-      if (!value) continue;
-      const y=y0+(y1-y0)*(.5-.425*value/trace.peak);
-      const x=x0-a.skew*(y-y0);
-      ctx.moveTo(x+1.18,y);
-      ctx.arc(x,y,1.18,0,Math.PI*2);
-    }
-  }
-  ctx.fillStyle=focus===index || values.sporco>.02 ? T.arancio : edge;
-  ctx.globalAlpha=focus!=null && focus!==index ? .38 : .97;
-  ctx.fill();
-}
-
-export function drawSolid(G, mesh, layers, focus, progress, pointer) {
+export function drawSolid(G, mesh, layers, focus, progress, pointer, {flat=false,seconds=0}={}) {
   if (!mesh.length) return;
-  const ctx = G.ctx;
+  if (flat) {
+    drawThread(G,mesh.map(c=>({x:c.points[0].x,y:c.center,band:Math.min(3,Math.floor(4*c.u))})));
+    return;
+  }
+  if (G.ctx?.arc) {
+    soundVolume(G.ctx,mesh,layers,focus,progress,pointer,seconds);
+    return;
+  }
+  // Outline for render targets without a Canvas2D particle surface.
   const n = layers.length, rows = mesh[0].points.length - 1;
   const edgeLine = (a,b,color,alpha,w) => G.line(a.x,a.y,b.x,b.y,color,alpha,w);
-  ctx?.save();
   for (let j = 1; j < mesh.length; j++) {
     const l = mesh[j-1], r = mesh[j];
     if (l.radius + r.radius < .1) continue;
     for (let i = 0; i < rows; i++) {
       const a = l.points[i], b = r.points[i], c = r.points[i+1], d = l.points[i+1];
       if (d.y-a.y + c.y-b.y < .001) continue;
-      const layer = layers[a.owner];
-      const level = layer.level || 0;
       const hot = focus === a.owner;
-      const accent = hot || a.chosen || (pointer?.j === j && pointer.i === i);
-      const color = accent ? T.arancio : layer.loaded === false ? T.grigio2 : tones[Math.round(a.hue * 4)];
-      const dim = layer.muted ? .28 : focus != null && !hot ? .56 : 1;
-      if (ctx?.arc) {
-        const depth = a.z/Math.max(1,l.radius);
-        dotStrip(ctx,a,b,c,d,color,dim*(accent ? .98 : .42+.36*depth+.18*level),level);
-      }
-      const seam=i%r.cuts===0;
-      if (seam || !ctx) edgeLine(a,b,hot ? T.arancio : edge,hot ? .56 : .17*dim,.72);
-      if (i===rows-1) edgeLine(d,c,hot ? T.arancio : edge,.17*dim,.72);
+      edgeLine(a,b,hot ? T.arancio : tones[Math.round(a.hue*4)],hot ? .56 : .17,.72);
+      if (i===rows-1) edgeLine(d,c,hot ? T.arancio : edge,.17,.72);
     }
   }
-  if (ctx?.arc) layers.forEach((layer,i)=>drawPeaks(ctx,mesh,layer,i,focus));
   for (let j = 0; j < mesh.length; j++) {
     const col = mesh[j];
     if (col.radius < .1) continue;
@@ -321,5 +307,4 @@ export function drawSolid(G, mesh, layers, focus, progress, pointer) {
       }
     }
   }
-  ctx?.restore();
 }

@@ -39,10 +39,18 @@ Ogni voce di `proposals` contiene l’ID di traccia e una curva di volume `appen
 
 `auto` legge il genere dell’arrangiamento o del progetto e usa `pop` se manca una corrispondenza. Si tratta di punti di partenza da confrontare all’ascolto.
 
+## Rumore, timbro e spazio per la voce
+
+`voices[].analysis` descrive il file prima degli effetti. `active_dbfs` e `noise_floor_dbfs` stimano il livello delle frasi e quello dei passaggi deboli. Un valore nullo indica che mancano dati sufficienti. `noise_detected` segnala un fondo persistente. `tail_detected` richiede almeno due decadimenti graduali. Potrebbero essere respiri o finali di frase. Quando questi indizi sono presenti, `vocal_produce` propone un’espansione parallela leggera. Se rileva code ripetute evita di aggiungere delay e riverbero. Questo intervento può attenuare le code nelle pause. Non separa un’eco sovrapposta al canto.
+
+`resonance_hz` indica una concentrazione ricorrente fra 500 e 700 Hz. `resonance_db` la confronta con le bande vicine. Potrebbe coincidere con una nota della voce. Ascolta il taglio proposto anche in bypass. `presence_db` e `air_db` misurano il contributo relativo di 2–5 kHz e 8,5–14 kHz. La catena adatta i piccoli aumenti al genere e al contenuto. La corsia `voce-2` è trattata come doppia, salvo un ruolo esplicito da voce principale.
+
+Sugli strumenti musicali coincidenti, `append_inserts` propone anche un taglio intorno ai 500 Hz limitato alle battute della frase. Restano disponibili fino a 32 insert per traccia, compresi quelli esistenti. Se necessario hanno precedenza le frasi più lunghe. Con `vocal_produce`, una catena personalizzata sullo strumento esclude questo EQ automatico e `duck:false` disattiva anche le curve di volume.
+
 ## Solo dopo l’approvazione
 
 1. Ricontrolla la versione e le take. Se nel frattempo sono cambiate, ripeti l’analisi prima di applicare la proposta.
-2. Crea una copia di lavoro nuova in `compose/`. Per ciascuna traccia approvata aggiungi una volta l’oggetto `append_automation` alla lista `automation`, creandola se manca. Conserva i punti e gli effetti precedenti, le note e i file voce.
+2. Crea una copia di lavoro nuova in `compose/`. Per ciascuna traccia approvata aggiungi una volta l’oggetto `append_automation` alla lista `automation`, creandola se manca. Aggiungi alla lista `inserts` solo i passaggi approvati di `append_inserts`. Conserva i punti e gli effetti precedenti, le note e i file voce.
 3. Chiama `arrangement_validate` sulla copia con `project_dir` impostato sulla cartella del brano. Se passa, salva con il comando locale `versione`, poi esegui `render` sul numero di versione appena restituito. Nell’esempio il numero è `v14`.
 
 ```sh

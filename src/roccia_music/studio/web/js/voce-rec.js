@@ -4,8 +4,10 @@ import { captureNode, enableCapture, click, uniqueId } from './registra.js';
 import { encodeRecording, RawRecording } from './wav.js';
 import { edit } from './model.js';
 import { isVoice, selRows } from './vista-geo.js';
+import { vocalPlan } from './auto-voce.js';
+import { firstMeter } from './primo-mix.js';
 import { voiceSpectrum } from './spettro-voce.js';
-import { setVoiceTake } from './linee-voce.js';
+import { setVoiceTake, availableSlots, voiceSlot, voiceLabel } from './linee-voce.js';
 
 const voices = model => (model?.tracks || []).filter(isVoice);
 const full = 'Ci sono già due voci nel brano.';
@@ -31,6 +33,37 @@ function insertVoice(arr, options, first) {
   return next;
 }
 
+// A missing packet can be delivered as literal zeroes, even if the AudioContext
+// clock kept running. Look for short, isolated gaps on ALL selected channels.
+// Run off the audio thread, after Stop, and never reconstruct or change the PCM.
+function captureGaps(rate) {
+  const report = { sample_rate:rate, count:0, gaps:[] };
+  let frame=0, silent=0, lastActive=-Infinity, candidate=null;
+  function inspect([left,right]) {
+    for (let i=0; i<left.length; i++,frame++) {
+      const amplitude=right ? Math.max(Math.abs(left[i]),Math.abs(right[i])) : Math.abs(left[i]);
+      if (amplitude===0) {
+        silent++;
+        continue;
+      }
+      // Allow a zero crossing next to a 128-frame quantum. Ignore the
+      // start/end of a take and long, intentionally gated rests.
+      if (silent>=128 && silent<=1026 && (silent%128)<=2 && frame-silent-lastActive<=64) {
+        candidate={frame:frame-silent,frames:silent};
+      }
+      silent=0;
+      if (amplitude<.0001) continue;
+      if (candidate && frame-candidate.frame-candidate.frames<64) {
+        report.count++;
+        if (report.gaps.length<32) report.gaps.push(candidate);
+      }
+      candidate=null;
+      lastActive=frame;
+    }
+  }
+  return {inspect,report};
+}
+
 export function createVoiceRecorder(store) {
   let live = null;
   let destroyed = false;
@@ -45,6 +78,8 @@ export function createVoiceRecorder(store) {
 
   function release(r) {
     clearInterval(r.timer);
+    r.tap?.close();
+    r.tap=null;
     for (const o of r.clicks) { try { o.stop(); } catch { /* finished */ } }
     if (r.ownsTransport) {
       r.ownsTransport = false;
@@ -95,6 +130,8 @@ export function createVoiceRecorder(store) {
       if (k >= r.peaks.length) break;
       const end = Math.min(samples.length, Math.max(i + 1, Math.ceil((k + 1) * r.framesPerBar / 64) - offset));
       r.spectrum.add(0,samples,i,end,k);
+      r.meter?.add(0,samples,i,end,k);
+      if (right) r.meter?.add(1,right,i,end,k);
       if (right) r.spectrum.add(1,right,i,end,k);
       i = end;
     }
@@ -104,6 +141,7 @@ export function createVoiceRecorder(store) {
   function update(r) {
     if (live !== r || !r.ownsTransport) return;
     const t = r.ctx.currentTime - r.output - r.at;
+    r.tap?.read(r.meter,t+r.output);
     if (t >= (r.to - r.from) * r.barS) return void stop();
     if (t >= 0) {
       if (r.phase !== 'recording') show(r, 'recording');
@@ -120,8 +158,8 @@ export function createVoiceRecorder(store) {
     const existing = voices(m);
     const target = draft?.trackId && existing.find(t => t.id === draft.trackId);
     if (draft?.trackId && !target) return toast('Linea vocale non disponibile.', 'errore');
-    if (!target && existing.length >= 2) return toast(full, 'errore');
-    const slot = draft?.slot ?? (existing.length && existing[0].id !== 'voce-2' ? 2 : 1);
+    const slot = target ? voiceSlot(target) : draft?.slot ?? availableSlots(m)[0];
+    if (!target && !availableSlots(m).includes(slot)) return toast(full, 'errore');
     const p = project();
     if (!m || !p || !a || a.stub || !api?.saveRecording || !actions || !globalThis.navigator?.mediaDevices?.getUserMedia) {
       toast('Per registrare apri un brano e abilita l’audio e il microfono nel browser.', 'errore');
@@ -139,7 +177,7 @@ export function createVoiceRecorder(store) {
     try {
       await a.unlock();
       if (r !== live) return;
-      if (!same(r) || m !== state().model || (!target && voices(state().model).length >= 2)) return cancel();
+      if (!same(r) || m !== state().model || (!target && !availableSlots(state().model).includes(slot))) return cancel();
       const ctx = r.ctx = a.ctx;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: {
         ...(id ? { deviceId: { exact: id } } : {}),
@@ -175,7 +213,7 @@ export function createVoiceRecorder(store) {
       r.sink.connect(ctx.destination);
       if (!same(r) || m !== state().model) return cancel();
       ascolta?.stop();
-      if (target) {
+      if (target || (slot===1 && a.engine==='render' && a.backingMeter)) {
         // A rendered mix includes the old take. Borrow preview playback for the
         // backing only, preserving both the arrangement and the user's mute/solo.
         if (state().playing) a.stop();
@@ -202,6 +240,10 @@ export function createVoiceRecorder(store) {
       r.output = a.latency?.() || 0;
       r.framesPerBar = barS * ctx.sampleRate;
       r.spectrum = voiceSpectrum(r.peaks,ctx.sampleRate,barS/64);
+      if (slot===1) {
+        r.meter=firstMeter(r.peaks.length,ctx.sampleRate,r.spectrum.hop);
+        try { r.tap=a.backingMeter?.(); } catch { /* vocal-only analysis */ }
+      }
       r.first = Math.round((r.at + r.output + (input > 0 && input < .5 ? input : 0)) * ctx.sampleRate);
       r.last = r.first + Math.round((to - from) * r.framesPerBar);
       r.raw = new RawRecording({ maxChannels: mode === 'stereo' ? 2 : 1 });
@@ -213,7 +255,7 @@ export function createVoiceRecorder(store) {
       cancel();
       toast(e.name === 'NotAllowedError' ? 'Consenti il microfono nel browser per registrare.' :
         e.name === 'OverconstrainedError' && e.constraint === 'channelCount' ? monoOnly :
-        e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Ingresso non disponibile. Scegline un altro con IN.' :
+        e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Ingresso non disponibile. Scegline un altro con ↓.' :
         `Non riesco ad avviare la registrazione · ${e.message || e}`, 'errore');
     }
   }
@@ -245,15 +287,18 @@ export function createVoiceRecorder(store) {
         r.length = length;
       }
       if (!r.wav) {
+        const gaps=captureGaps(r.ctx.sampleRate);
         r.wav = await encodeRecording(r.raw, r.first, r.length, r.ctx.sampleRate, {
           cancelled: () => r !== live || !same(r),
+          inspect: gaps.inspect,
         });
         if (r !== live) return;
         if (!r.wav) return cancel();
+        if (gaps.report.count) r.gaps=gaps.report;
         r.raw = null;
       }
       if (!same(r)) return cancel();
-      if (!r.target && voices(state().model).length >= 2) throw new Error(full);
+      if (!r.target && !availableSlots(state().model).includes(r.slot)) throw new Error(full);
       if (!r.file) r.file = (await r.api.saveRecording(r.p, 'voce', r.wav, {
         version: r.version, bpm: state().model.bpm, from: r.from, to: r.to,
         start_s: r.from * r.barS, frames: r.length, sample_rate: r.ctx.sampleRate,
@@ -267,17 +312,29 @@ export function createVoiceRecorder(store) {
       }
       // A take can finish uploading after another voice has been inserted.
       const current = voices(m);
-      if (!r.target && current.length >= 2) throw new Error(full);
+      if (!r.target && !availableSlots(m).includes(r.slot)) throw new Error(full);
       if (r.target && !current.some(t => t.id === r.target.id && t.ref === r.target.ref)) {
         throw new Error('La linea vocale è cambiata.');
       }
-      const id = r.target?.id ?? uniqueId(m, r.slot === 2 ? 'voce-2' : 'voce');
+      const base = r.slot === 2 ? 'voce-2' : m.tracks?.some(t=>t.id==='voce') ? 'voce-lead' : 'voce';
+      const id = r.target?.id ?? uniqueId(m, base);
       const options = { id, bus: 'voce', stem: r.file, from: r.from, to: r.to, lengthBars: r.to - r.from };
-      const saved = r.target
-        ? r.actions.apply('nuova take · ' + id, arr => setVoiceTake(arr, id, null, {
-            stem: r.file, parts: [{ from: r.from, to: r.to, length_bars: r.to - r.from }],
-          }))
-        : r.actions.apply('registrata la voce', arr => insertVoice(arr, options, current[0]));
+      let analysis;
+      const saved = r.actions.apply(r.target ? 'nuova take · ' + id : 'registrata la voce', arr => {
+        const next=r.target ? setVoiceTake(arr,id,null,{
+          stem:r.file, parts:[{from:r.from,to:r.to,length_bars:r.to-r.from}],
+        }) : insertVoice(arr,options,current[0]);
+        // Frame offsets refer to the untrimmed source, so moving a take
+        // does not invalidate the evidence available to the next MCP pass.
+        if (r.gaps) next.meta={...next.meta,capture_gaps:{...next.meta?.capture_gaps,[r.file]:r.gaps}};
+        if (r.meter) {
+          const track=next.tracks.find(t=>t.id===id);
+          const stats=r.meter.finish(r.spectrum,track.gain_db || 0,r.length/r.ctx.sampleRate);
+          analysis=vocalPlan({id,stem:r.file,from:r.from,source:'rec',...stats},m);
+          next.meta={...next.meta,first_mix:{...next.meta?.first_mix,[r.file]:analysis}};
+        }
+        return next;
+      });
       if (saved === null) {
         throw new Error('Traccia non inserita');
       }
@@ -287,9 +344,23 @@ export function createVoiceRecorder(store) {
       cancel();
       // A take has its own bounds in parts. Selecting it must not arm a passage loop.
       r.actions.select(selRows([id]));
+      if (analysis) store.emit('firstMix',analysis);
       const write = r.actions.voiceSaved?.();
       if (write && !await write) return;
-      toast(r.target ? `Nuova take · ${id} · le precedenti restano nel menu Take` : `Voce registrata · ${id}`, 'ok');
+      if (r.gaps) {
+        const centis=Math.round(100*(r.from*r.barS+r.gaps.gaps[0].frame/r.gaps.sample_rate));
+        const time=Math.floor(centis/6000)+':'+(centis%6000/100).toFixed(2).padStart(5,'0');
+        const label=r.gaps.count===1 ? 'Possibile interruzione' : r.gaps.count+' possibili interruzioni';
+        return toast('Take salvata · '+label+' in ingresso · riascolta da '+time+
+          (analysis?.clipped ? ' · anche picchi a fondo scala' : ''));
+      }
+      if (analysis?.clipped) return toast('Take salvata · Picchi a fondo scala. Abbassa il gain in ingresso prima della prossima REC.');
+      if (analysis?.reason==='weak' || !r.peaks.some(value=>value>=.004)) {
+        return toast('Take salvata · Segnale molto basso. Controlla ingresso, canale e gain della scheda con ↓.');
+      }
+      if (analysis?.settings) return toast(analysis.base_db==null ? 'Take salvata · Auto voce · base non rilevata' :
+        'Take salvata · Auto attivo · clic su Auto per confrontare','ok');
+      toast(r.target ? `Nuova take · ${id} · le precedenti restano nel menu Take` : `${voiceLabel(r.slot)} · registrazione salvata`, 'ok');
     } catch (e) {
       if (r !== live) return;
       r.busy = false;

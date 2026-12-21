@@ -14,7 +14,7 @@ function setup(t) {
     tracks:[
       {id:'one',bus:'voce',stem:'a.wav',gain_db:-4,pan:.1,parts:[{from:0,to:8}],
         automation:[{type:'hp',points:[[0,100],[8,220]]}]},
-      {id:'two',bus:'vocals',stem:'b.wav',gain_db:-9,pan:-.1,parts:[{from:0,to:8}]},
+      {id:'two',role:'double',bus:'vocals',stem:'b.wav',gain_db:-9,pan:-.1,parts:[{from:0,to:8}]},
       {id:'pad',bus:'music',stem:'pad.wav',parts:[]},
     ],
   };
@@ -44,7 +44,8 @@ test('one read-only monitor for either lane or both, no pan or master controls',
   for (const active of [rows,[{slot:1},rows[1]],rows.slice(0,1)]) {
     store.emit('voiceRows',active);
     assert.equal(strip.hidden,false);
-    assert.equal(strip.children.length,1);
+    assert.equal(strip.children.length,2);
+    assert.equal(strip.children[1].className,'gain-ascolto');
     assert.equal(strip.children[0],store.services.voiceMonitor(false));
     assert.equal(strip.children[0].className,'voice-monitor');
   }
@@ -69,4 +70,107 @@ test('recording uses its own monitor and cleans up when closed',t=>{
   assert.equal(strip.hidden,true);
   stop();
   assert.equal(store.services.voiceMonitor,undefined);
+});
+
+test('headphone mix is visible, independent of arrangement volume and resets on new sources',t=>{
+  const {strip,arr,live,undo}=setup(t);
+  const mixes=[];
+  store.services.audio.setMonitorMix=values=>mixes.push(values);
+  const [base,lead,doubles,auto]=strip.children[1].children;
+  for (const [box,db] of [[base,-9],[lead,3.5],[doubles,-2]]) {
+    assert.equal(box.hidden,false);
+    const input=box.children[2];
+    input.value=String(db);
+    input.dispatch('input');
+  }
+  assert.deepEqual(mixes.at(-1),[-9,3.5,-2]);
+  assert.equal(lead.children[1].textContent,'+3,5 dB');
+  store.set({model:buildModel(structuredClone(arr))});
+  assert.deepEqual(mixes.at(-1),[-9,3.5,-2]);
+  assert.equal(arr.tracks[0].gain_db,-4);
+  assert.deepEqual([live,undo],[[],[]]);
+  const next=structuredClone(arr);
+  next.tracks[0].stem='retake.wav';
+  store.set({model:buildModel(next)});
+  assert.deepEqual(mixes.at(-1),[-9,0,-2]);
+  doubles.children[1].dispatch('click');
+  assert.deepEqual(mixes.at(-1),[-9,0,0]);
+  base.children[1].dispatch('click');
+  assert.deepEqual(mixes.at(-1),[0,0,0]);
+  assert.equal(auto.className,'gain-auto');
+  assert.equal(strip.children[1].children.length,4);
+});
+
+test('Auto uses a specific lead only, exposes live trims for MCP, bypasses and clears on retake',t=>{
+  const {strip,arr}=setup(t);
+  const calls=[];
+  store.services.audio.setMonitorMix=(...args)=>calls.push(args);
+  const [base,lead,,auto]=strip.children[1].children;
+  base.children[2].value='-5';
+  base.children[2].dispatch('input');
+  const result={id:'one',stem:'a.wav',base_db:-15,settings:{base_trim_db:-10,voice_trim_db:2,
+    hp_hz:65,master_trim_db:-1,compressor:{ratio:2}}};
+  store.emit('firstMix',{...result,id:'two',stem:'b.wav'});
+  assert.equal(store.services.monitorState().auto,false);
+  store.emit('firstMix',result);
+  assert.deepEqual(calls.at(-1),[[-10,2,0],result]);
+  lead.children[2].value='3';
+  lead.children[2].dispatch('input');
+  assert.equal(store.services.monitorState().gain_db.voce,3);
+  auto.dispatch('click');
+  assert.deepEqual(calls.at(-1),[[-5,0,0],null]);
+  auto.dispatch('click');
+  assert.deepEqual(calls.at(-1),[[-10,2,0],result]);
+  const next=structuredClone(arr);
+  next.tracks[0].stem='new.wav';
+  store.set({model:buildModel(next)});
+  assert.equal(store.services.monitorState().first_mix,null);
+  assert.deepEqual(calls.at(-1),[[-5,0,0],null]);
+  store.services.resetMonitorMix();
+  assert.deepEqual(calls.at(-1),[[0,0,0],null]);
+});
+
+test('reset forgets Auto after bypass and invalidates a previous temporary pause',t=>{
+  const {strip}=setup(t);
+  const [,,,auto]=strip.children[1].children;
+  const report={id:'one',stem:'a.wav',base_db:-15,settings:{base_trim_db:-10,voice_trim_db:2,
+    hp_hz:65,master_trim_db:-1,compressor:{ratio:2}}};
+  store.emit('firstMix',report);
+  auto.dispatch('click');
+  assert.equal(store.services.monitorState().first_mix,null);
+  store.services.resetMonitorMix();
+  assert.equal(store.services.monitorState().first_mix,null);
+  store.emit('firstMix',report);
+  const resume=store.services.pauseMonitorMix();
+  store.services.resetMonitorMix();
+  resume();
+  assert.deepEqual(store.services.monitorState(),{auto:false,first_mix:null,solo_ascolto:true,gain_db:{base:0,voce:0,doppie:0}});
+});
+
+test('AI mix reopens on its reference and survives a beat edit, manual bypass and return',t=>{
+  const {strip,arr}=setup(t);
+  const calls=[];
+  store.services.audio.setMonitorMix=(...args)=>calls.push(args);
+  const [base,lead,,auto]=strip.children[1].children;
+  arr.meta={production:{from:'v19',voice:'a.wav',monitor_reference_db:{base:-12,voce:2}}};
+  const before=structuredClone(arr);
+  store.set({model:buildModel(arr)});
+  assert.equal(base.children[1].textContent,'-12 dB');
+  assert.equal(lead.children[1].textContent,'+2 dB');
+  const layer=calls.at(-1)[2];
+  assert.ok(layer);
+  assert.equal(calls.at(-1)[3],true);
+  assert.equal(store.services.monitorState().incorporato,true);
+  base.children[2].value='-14';
+  base.children[2].dispatch('input');
+  assert.deepEqual(store.services.monitorState().modifica_db,[-2,0,0]);
+  auto.dispatch('click');
+  assert.deepEqual(calls.at(-1),[[0,0,0],null,layer,false]);
+  const next=structuredClone(arr);
+  next.tracks.at(-1).stem='new.wav';
+  store.set({model:buildModel(next)});
+  assert.equal(store.services.monitorState().auto,false);
+  auto.dispatch('click');
+  assert.deepEqual(calls.at(-1),[[-14,2,0],null,layer,true]);
+  assert.deepEqual(arr,before);
 });

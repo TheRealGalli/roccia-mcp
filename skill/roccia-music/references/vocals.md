@@ -1,6 +1,9 @@
 # Producing a saved vocal and backing together in V6
 
-Start with the exact saved arrangement the user chose. Preserve takes, their offsets, manual moves and earlier versions.
+Start with the exact saved arrangement the user chose. Preserve takes, their offsets, manual moves and earlier versions. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master.
+Keep the source and AI proposals during production. Only on a separate cleanup request preview `project_finalize` with the
+approved instrumental and final versions. Show the planned removals and space. Apply only after explicit
+approval of cleanup with the returned preview_id. Keep originals, exports, parts and MIDI.
 Check `guide(topic="studio").voice_takes` for the open version. Each lane gives its active take (1-based),
 mute state and timeline for each file. Use `parts[].start_s` relative to the backing. The zero-based bar
 window can be longer than the file. The manifest's `params.capture` records the original start, even after
@@ -9,6 +12,19 @@ Use `vocal_finish` to inspect activity or `vocal_produce` to plan the chain and 
 The latter returns `takes`, phrase times, file peaks, the proposed changes, installed insert plugins and a preview ID.
 The analysis estimates activity from the dry audio, accounting for full-wet keep and drop edits. It does not interpret lyrics,
 echoes, repeated chops or the singer's intent. Audition consonants and breaths. Ask for a new take if clipping is severe.
+
+## Reading the voice measurements
+
+Read `voices[].role` before proposing edits. The second Studio lane `voce-2` and names such as `doppie` or
+`double` indicate supporting performances. Explicit lead or double roles take priority. Confirm the musical
+intent when uncertain. A supporting voice gets a lower level target, less presence and air, and no new delay.
+
+`voices[].analysis` describes the dry recording before inserts. Its room floor comes from quiet frames.
+When a measurable floor persists, the suggested chain can blend in gentle downward expansion. Repeated decays
+can also trigger this step and suppress added echo and reverb. Listen for chopped breaths or unnatural endings.
+Expansion cannot separate overlapping reflections. A recurrent 500–700 Hz peak may be the singer's own note.
+Compare the suggested small cut with bypass. Presence and air are relative band energies, in dB. Bright
+recordings get less lift. The preset skips added air when the noise detector fires.
 
 ## One production pass
 
@@ -20,7 +36,9 @@ echoes, repeated chops or the singer's intent. Audition consonants and breaths. 
    active performances, use complementary keep ranges with a short overlap. At a join of 2.5 seconds, try
    [[0,2.5]] on the first and [[2.495,5]] on the second with edge_ms 5 on both.
 3. By default the AI gets volume curves for up to three overlapping musical tracks. Set `backing_ids` to target
-   particular tracks, or `duck:false` to leave levels alone. Check existing curves. Try a short answer in a gap.
+   particular tracks, or `duck:false` to leave the backing alone. Musical tracks also get small 500 Hz cuts inside
+   overlapping vocal phrases using EQ inserts scoped by `bars`. Explicit chains skip automatic backing EQ.
+   With limited insert slots, the longest windows take priority. Review the existing curves and listen for masking.
 4. Specify `chains` by track ID for any active instrument or voice. Each supplied list takes the place of the proposed
    preset for that track. It appends to existing inserts. An empty list skips the preset. Existing chains stay intact.
    Reuse the steps from the preview to customise a preset. Timing edits normally precede tuning and dynamics.

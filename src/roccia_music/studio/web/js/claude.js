@@ -1,7 +1,4 @@
-// Roccia Studio: the Claude panel (#claude, left edge). Small, and empty when there is nothing:
-// open requests (blue, ✗ cancels), answers (for a few minutes), Claude's proposals (TIENI TUTTO / UNA ALLA VOLTA /
-// RIFIUTA, with the tracks Claude changed or deleted), running jobs. Everything here comes from store.state and goes
-// back through store.services.actions.
+// Requests, replies and jobs. Version changes follow the project watcher.
 
 import { versionLabel, barsLabel, escapeHtml as esc } from './model.js';
 
@@ -26,19 +23,8 @@ function contextLine(c) {
   return bits.join(' · ');
 }
 
-function changeLine(d) {
-  if (d.isNew) return 'nuova';
-  const bits = [];
-  if (d.added.length) bits.push(`+${d.added.length}`);
-  if (d.removed.length) bits.push(`−${d.removed.length}`);
-  if (d.sound) bits.push('suono');
-  if (d.params.length) bits.push(d.params.join(' '));
-  return bits.join(' · ');
-}
-
 export function initClaude({ store, actions, el }) {
   if (!el) return { render() {} };
-  const ui = { version: null, una: false, scelte: new Map(), guarda: false };
   let timer = null;
   let folded = false;
   let previousNotice = '';
@@ -47,19 +33,11 @@ export function initClaude({ store, actions, el }) {
     const st = store.state;
     const proj = st.project;
     const now = Date.now();
-    if (ui.version !== st.version) {
-      ui.version = st.version;
-      ui.una = false;
-      ui.scelte = new Map();
-      ui.guarda = false;
-    }
     const reqs = (st.requests || []).filter((r) => !proj || !r.progetto || r.progetto === proj.p);
     const open = reqs.filter((r) => r.stato === 'aperta');
     const answered = reqs.filter((r) => r.stato === 'fatta' && r._finoA && r._finoA > now);
-    const pending = (actions.proposals && actions.proposals()) || [];
-    const shown = !!(actions.isProposal && actions.isProposal(st.version));
     const jobs = (st.jobs || []).filter(j => !proj || j.p === proj.p);
-    const notice = JSON.stringify([proj?.p, open.map(q => q.id), answered.map(q => q.id), pending.map(v => v.nome),
+    const notice = JSON.stringify([proj?.p, open.map(q => q.id), answered.map(q => q.id),
       jobs.map(j => [j.id, j.stato])]);
     if (notice !== previousNotice) folded = false;
     previousNotice = notice;
@@ -84,54 +62,6 @@ export function initClaude({ store, actions, el }) {
         <p class="cl-frase">${esc(r.risposta || r.testo)}</p>
         ${r.versione_risposta && r.versione_risposta !== st.version
           ? `<button data-az="versione" data-v="${esc(r.versione_risposta)}">${esc(versionLabel(r.versione_risposta))}</button>` : ''}
-      </section>`);
-    }
-
-    if (pending.length && shown && st.diff) {
-      const d = st.diff;
-      const ids = Object.keys(d.tracks);
-      const all = [...ids, ...d.gone];
-      const first = !st.base || !st.base.tracks.length;
-      const n = pending.length;
-      const sotto = first
-        ? `${versionLabel(st.version)} · PRIMA BOZZA · ${ids.length} TRACCE`
-        : `${versionLabel(st.version)} · ${all.length} ${all.length === 1 ? 'TRACCIA CAMBIATA' : 'TRACCE CAMBIATE'}`;
-      let lista = '';
-      if (ui.una) {
-        const row = (id, cosa, tolta) => {
-          const c = ui.scelte.get(id);
-          return `<li class="${tolta ? 'tolta' : ''}${c === true ? ' si' : c === false ? ' no' : ''}">
-            <button class="cl-nome" data-az="seleziona" data-id="${esc(id)}">${esc(id)}</button>
-            <span class="cl-cosa">${esc(cosa)}</span>
-            <button class="cl-ok" data-az="si" data-id="${esc(id)}" aria-label="tieni ${esc(id)}">✓</button>
-            <button class="cl-x" data-az="no" data-id="${esc(id)}" aria-label="lascia ${esc(id)}">✗</button>
-          </li>`;
-        };
-        const yes = all.filter((id) => ui.scelte.get(id) === true).length;
-        lista = `<ul class="cl-tracce">${ids.map((id) => row(id, changeLine(d.tracks[id]), false)).join('')}${d.gone.map((id) => row(id, 'tolta', true)).join('')}</ul>
-          ${d.globals.length ? `<p class="cl-nota">tempo, bus e master restano quelli tenuti: per quelli serve TIENI TUTTO</p>` : ''}
-          <div class="cl-bottoni"><button data-az="conferma" class="pieno">TIENI LE ✓ (${yes})</button><button data-az="chiudi-una">INDIETRO</button></div>`;
-      } else if (d.gone.length) {
-        lista = `<p class="cl-tolte">TOLTE DALL’AI: ${d.gone.map(esc).join(', ')}</p>`;
-      }
-      parts.push(`<section class="cl-blocco blu cl-proposte">
-        <div class="cl-etichetta">● ${n === 1 ? 'UNA PROPOSTA' : `${n} PROPOSTE`} DELL’AI</div>
-        <p class="cl-sotto">${esc(sotto)}${st.dirty ? ' · CON LE TUE MODIFICHE' : ''}</p>
-        ${ui.una ? '' : `<div class="cl-bottoni">
-          <button data-az="tieni" class="pieno" title="INVIO">TIENI TUTTO</button>
-          <button data-az="una">UNA ALLA VOLTA</button>
-          <button data-az="rifiuta">RIFIUTA</button>
-        </div>`}
-        ${lista}
-      </section>`);
-    } else if (pending.length) {
-      const last = pending[pending.length - 1];
-      parts.push(`<section class="cl-blocco blu cl-proposte">
-        <div class="cl-etichetta">● ${pending.length === 1 ? 'UNA PROPOSTA' : `${pending.length} PROPOSTE`} DELL’AI</div>
-        <p class="cl-sotto">${esc(versionLabel(last.nome))}${st.dirty ? ' · SALVA O ANNULLA LE TUE MODIFICHE PER VEDERLA' : ''}</p>
-        <div class="cl-bottoni">${ui.guarda
-          ? `<span class="cl-domanda">PERDI LE MODIFICHE?</span><button data-az="guarda-si" data-v="${esc(last.nome)}">SÌ</button><button data-az="guarda-no">NO</button>`
-          : `<button data-az="guarda" data-v="${esc(last.nome)}">GUARDA</button>`}</div>
       </section>`);
     }
 
@@ -176,55 +106,6 @@ export function initClaude({ store, actions, el }) {
       }
       case 'annulla':
         await actions.cancelRequest(id);
-        break;
-      case 'versione':
-        await actions.openVersion(b.dataset.v);
-        break;
-      case 'tieni':
-        actions.keep();
-        break;
-      case 'rifiuta':
-        await actions.reject();
-        break;
-      case 'una':
-        ui.una = true;
-        render();
-        break;
-      case 'chiudi-una':
-        ui.una = false;
-        render();
-        break;
-      case 'si':
-      case 'no': {
-        const v = az === 'si';
-        ui.scelte.set(id, ui.scelte.get(id) === v ? undefined : v);
-        render();
-        break;
-      }
-      case 'seleziona':
-        actions.select({ tracks: [id], bars: null, cell: null });
-        break;
-      case 'conferma': {
-        const keep = [...ui.scelte.entries()].filter(([, v]) => v === true).map(([k]) => k);
-        await actions.keepTracks(keep);
-        break;
-      }
-      case 'guarda':
-        if (store.state.dirty) {
-          ui.guarda = true;
-          render();
-        } else {
-          await actions.openVersion(b.dataset.v);
-        }
-        break;
-      case 'guarda-si':
-        store.set({ dirty: false });
-        ui.guarda = false;
-        await actions.openVersion(b.dataset.v);
-        break;
-      case 'guarda-no':
-        ui.guarda = false;
-        render();
         break;
       default:
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- Search playable sounds, recast selected rows or whole ensembles, and save alternatives by title.
+- Assemble saved variations by bar with studio_montage and export a fresh master and stems.
+- Open Roccia Studio or audition the mobile showcase at rocciamcp.com.
+
+
 ## 0.6.0 · V6
 
 - Open Vibe Producer with `roccia-mcp studio`. Share local projects and versioned arrangements with a connected assistant.

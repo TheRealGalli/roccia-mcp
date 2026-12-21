@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -91,7 +92,7 @@ TOP_KEYS = {"schema", "title", "bpm", "bars", "key", "genre", "sounds", "tracks"
 SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
 TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
               "eq", "inserts", "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
-PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars"}
+PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars", "offset_s"}
 AUTOMATION_KEYS = {"type", "points", "q", "reverb", "v5_window"}
 AUTOMATION_TYPES = {"lp": (20, 22000, "hz"), "hp": (20, 22000, "hz"), "volume": (-80, 12, "dB"), "pan": (-1, 1, "-1..1"),
                     "reverb": (0, 1, "send 0..1")}
@@ -374,7 +375,8 @@ def stem_loops(arr: dict, track: dict, stem_seconds: float) -> list[dict]:
         b = p["from"]
         while b < p["to"] - 1e-9:
             out.append({"t": b * bar, "bar": b, "gain": 10 ** (p.get("gain_db", 0) / 20),
-                        "cut_at": p["to"] * bar if b + L > p["to"] else None})
+                        "cut_at": p["to"] * bar if b + L > p["to"] or "offset_s" in p else None,
+                        **({"offset_s": p["offset_s"]} if "offset_s" in p else {})})
             b += L
     return out
 
@@ -520,6 +522,11 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             _unknown(p, PART_KEYS, pw, E)
             if not isinstance(p, dict):
                 continue
+            if "offset_s" in p:
+                offset = p["offset_s"]
+                if ("stem" not in t or type(offset) not in (int, float)
+                        or not math.isfinite(offset) or offset < 0):
+                    E.append(f"{pw}: offset_s must be a non-negative number of seconds on a stem")
             if "hits" in p:
                 for h in p["hits"]:
                     if not isinstance(h, (list, tuple)) or len(h) < 3:
@@ -626,15 +633,52 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
         elif obj.get("tuning_root") is not None and where == "arrangement" and not any(
                 isinstance(t, dict) and t.get("tuning") for t in arr.get("tracks") or []):
             W.append("tuning_root without a tuning: it does nothing")
-    sections = arr.get("sections") or {}
-    for k, v in sections.items():
-        if not (isinstance(v, (list, tuple)) and len(v) == 2 and v[1] > v[0]):
-            E.append(f"sections.{k}: must be [from_bar, to_bar]")
+    _check_sections(arr, end_bar, E, W)
     seconds = round(end_bar * bar_s + tail_s, 2) if bar_s else None
     return {"errors": E, "warnings": W,
             "summary": {"bars": nbars, "end_bar": end_bar, "seconds": seconds, "tracks": len(arr.get("tracks") or []),
                         "buses": sorted(buses_used), "sounds_missing": missing,
                         "legacy_migrated": (arr.get("_loaded") or {}).get("legacy", False)}}
+
+
+def _check_sections(arr: dict, end_bar: float, errors: list, warnings: list) -> None:
+    sections = arr.get("sections", {})
+    if not isinstance(sections, dict):
+        errors.append("sections: expected an object keyed by section id")
+        return
+    spans = []
+    for key, v in sections.items():
+        if not (isinstance(v, (list, tuple)) and len(v) == 2 and
+                all(type(x) in (int, float) and math.isfinite(x) for x in v) and v[1] > v[0]):
+            errors.append(f"sections.{key}: must be [from_bar, to_bar]")
+        else:
+            spans.append((v[0], v[1], key))
+    # Legacy arrangements may only mark a few regions for measurement.
+    # Styling issues should never block a render.
+    meta = arr.get("meta")
+    if not isinstance(meta, dict) or "roccia_scene" not in meta:
+        return
+    scene = meta["roccia_scene"]
+    if not isinstance(scene, dict):
+        warnings.append("meta.roccia_scene: expected an object keyed by section id")
+        return
+    cursor = 0
+    for start, stop, key in sorted(spans):
+        if start != cursor:
+            problem = "gap" if start > cursor else "overlap"
+            warnings.append(f"sections.{key}: {problem} at bar {start}, expected {cursor}")
+        cursor = max(cursor, stop)
+        item = scene.get(key)
+        title = item.get("title") if isinstance(item, dict) else None
+        if not isinstance(title, str) or not 1 <= len(" ".join(title.split())) <= 24:
+            warnings.append(f"meta.roccia_scene.{key}: provide a title of 1–24 characters")
+        if isinstance(item, dict) and "color" in item and not re.fullmatch(r"#[a-fA-F0-9]{6}", str(item["color"])):
+            warnings.append(f"meta.roccia_scene.{key}.color: use #RRGGBB")
+    if cursor != end_bar:
+        warnings.append(f"sections: canvas ends at bar {cursor}, expected {end_bar}")
+    for key in scene:
+        if key not in sections:
+            warnings.append(f"meta.roccia_scene.{key}: no matching section")
 
 
 def _check_bus(c: Any, where: str, E: list) -> None:

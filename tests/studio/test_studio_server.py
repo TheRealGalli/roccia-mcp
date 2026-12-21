@@ -650,6 +650,13 @@ def test_guide_studio_starts_and_reuses():
     tmp = Path(tempfile.mkdtemp(prefix="roccia-studio-guide-"))
     root = tmp / "Roccia Studio"
     F.create_layout(root)
+    song = root / "progetti/x"
+    (song / "renders/v1").mkdir(parents=True)
+    (song / "project.json").write_text('{"title":"Test"}')
+    F.write_new_version(song, {"title": "Originale"})
+    F.write_new_version(song, {"title": "Variante", "meta": {"studio": {"da": "v1"}}})
+    (song / "renders/v1/mix.wav").write_bytes(b"test")
+    (song / "renders/v1/report.json").write_text("{}")
     F.add_request(root, "progetti/x", "v1", "più basso", {})
     F.write_state(root, {"progetto": "progetti/x", "versione": "v1", "vista": "tela"})
     old = {k: os.environ.get(k) for k in ("ROCCIA_STUDIO_DIR", "ROCCIA_STUDIO_PORT")}
@@ -659,6 +666,8 @@ def test_guide_studio_starts_and_reuses():
         g = guide_text("studio")
         assert g["topic"] == "studio" and g["url"].startswith("http://127.0.0.1:") and "?k=" in g["url"]
         assert g["cartella"] == str(root) and len(g["richieste_aperte"]) == 1 and g["stato"]["versione"] == "v1"
+        assert [(v["nome"], v["titolo"], v["da"], v["master"]) for v in g["versioni"]] == [
+            ("v1", "Originale", None, "renders/v1/mix.wav"), ("v2", "Variante", "v1", None)]
         assert "project_new" in g["text"] and "richieste.json" in g["text"] and g["url"] in g["text"]
         assert "`<id>-2`" in g["text"] and "`<id>-fx-N`" in g["text"] and "studio-scolpisci" in g["text"]
         run = config.read_run()

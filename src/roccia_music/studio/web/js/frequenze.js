@@ -1,14 +1,14 @@
 // Four broad, overlapping bell filters. The face under a finger has the
 // same frequency limits on the drawing, in the preview and in the project.
-import { dotStrip } from './solido.js';
+import { drawThread, drawVolume, spectrumColors } from './volume-3d.js';
 import { clamp } from './vista-geo.js';
 import { TOKENS as T } from './store.js';
 
 export const bands = [
-  { label:'Bassi', min:30, hz:85, max:200, color:'#ff9a54' },
-  { label:'Corpo', min:200, hz:450, max:1000, color:'#ffd197' },
-  { label:'Presenza', min:1000, hz:2200, max:4000, color:'#cbe9ff' },
-  { label:'Aria', min:4000, hz:8500, max:16000, color:'#68baff' },
+  { label:'Bassi', min:30, hz:85, max:200, color:spectrumColors[0] },
+  { label:'Corpo', min:200, hz:450, max:1000, color:spectrumColors[1] },
+  { label:'Presenza', min:1000, hz:2200, max:4000, color:spectrumColors[2] },
+  { label:'Aria', min:4000, hz:8500, max:16000, color:spectrumColors[3] },
 ];
 const Q = .73;
 
@@ -191,19 +191,23 @@ export function deform(mesh, offsets) {
 }
 
 // Macro view. At one frequency the two sides always change by the same
-// amount, tapering into the neighbouring bins. Keep precision mode separate.
-export function mirrorRelief(mesh,points) {
+// amount, tapering into the neighbouring bins with the width of the touched peak.
+export function mirrorRelief(mesh,points,widths=[]) {
   const {cy,hh}=mesh.L;
   const cols=mesh.cols.map((col,j)=>{
-    if (!j || j===24) return col;
+    if (j===24) return col;
+    if (!j) return col.map(p=>({x:p.x,y:cy-points[0].y*hh*.42}));
     let amount=0;
-    for (let i=Math.max(0,j-3);i<=Math.min(23,j+3);i++) {
+    for (let i=Math.max(0,j-5);i<=Math.min(23,j+5);i++) {
       const p=points[i], distance=j-i-p.x*.75;
-      amount+=p.y*Math.exp(-.65*distance**2)+p.x*distance*.35*Math.exp(-.55*distance**2);
+      const width=.94+.9*(widths[i] ?? .5);
+      const envelope=Math.exp(-.5*(distance/width)**2);
+      amount+=(p.y+p.x*distance*.29)*envelope;
     }
     const half=(col[4].y-col[0].y)/2;
     if (!(half>0)) return col;
-    const radius=clamp(half+amount*hh*.56,hh*.014,hh*1.08);
+    const travel=amount<0 ? half*.94 : (.34*hh+.42*half);
+    const radius=clamp(half+Math.tanh(amount)*travel,hh*.014,hh*1.08);
     return col.map(p=>({x:p.x,y:cy+radius*((p.y-col[0].y)/half-1)}));
   });
   return {...mesh,cols};
@@ -224,62 +228,71 @@ export function pickBand(mesh,p,slop=10) {
   return p.y >= y(0)-pad && p.y <= y(4)+pad ? i : -1;
 }
 
-// Keep the horizontal axis in Hz. The bright dotted ridge samples the
-// current stereo analyser across each logarithmic band, before smoothing
-// into the four broad handles. No invented peaks when playback is stopped.
-function spectralPeaks(ctx,a,b,j,fft,color) {
-  const band=bands[Math.floor(j/6)];
-  const count=clamp(Math.round((b[0].x-a[0].x)/2.8),1,64);
-  ctx.beginPath();
-  for (let k=0;k<count;k++) {
-    const t=k/count;
-    const hz=band.min*(band.max/band.min)**((j%6+t)/6);
-    const bin=Math.max(1,Math.round(hz/fft.binHz));
-    const db=Math.max(fft.left[bin],fft.right[bin]);
-    if (!Number.isFinite(db) || db<=-92) continue;
-    const power=clamp((db+92)/84,0,1);
-    const x=a[0].x+t*(b[0].x-a[0].x);
-    const top=a[0].y+t*(b[0].y-a[0].y), bottom=a[4].y+t*(b[4].y-a[4].y);
-    const y=bottom-(bottom-top)*(.08+.84*power);
-    const r=.78+power;
-    ctx.moveTo(x+r,y);
-    ctx.arc(x,y,r,0,2*Math.PI);
-  }
-  ctx.globalAlpha=1;
-  ctx.fillStyle=color;
-  ctx.fill();
+// Flatten after deformation, keeping the x of every edited filter. Only the
+// handle under the finger departs from the thread for vertical feedback.
+export function threadMesh(mesh, grab, lift=0) {
+  const cols=mesh.cols.map((col,j) => {
+    const y=mesh.L.cy-(j===grab ? lift : 0);
+    return col.map(p=>({x:p.x,y}));
+  });
+  return {...mesh,cols,flat:true};
 }
 
-export function paintRelief(G, mesh, levels, edits, focus, selectedBalance, {active=-1, edited, origin, fft, precision=true} = {}) {
-  const {cols,left,span,L} = mesh;
-  const ctx=G.ctx;
-  const line = (a,b,color,alpha,w=1) => G.line(a.x,a.y,b.x,b.y,color,alpha,w);
-  ctx?.save();
-  for (let j=0; j<24; j++) {
-    const i = Math.floor(j/6), a = cols[j], b = cols[j+1];
-    const hot = focus === i;
-    const color = bands[i].color;
-    const light = (.52 + .48*levels[i]) * (hot ? 1.35 : focus<0 ? 1 : .68);
-    if (ctx?.arc) {
-      for (let k=0;k<4;k++) {
-        const shade=[.94,.72,.44,.66][k];
-        dotStrip(ctx,a[k],b[k],b[k+1],a[k+1],color,shade*light,levels[i]);
+const green=['#44b386','#6ce0a7','#a4f6c3','#65e3ce'];
+const doubleBands=bands.map((b,i)=>({...b,color:green[i]}));
+function spectralVolume(ctx,cols,levels,fft,focus,seconds,doubles,interactive) {
+  const nodes=cols.map(c=>({x:c[0].x,top:c[0].y,bottom:c[4].y}));
+  const pigments=bands.map((_,index)=>({index,color:doubles && green[index],glint:doubles && '#caffea',alpha:focus<0 || index===focus ? 1 : .52}));
+  drawVolume(ctx,nodes,{
+    seconds,interactive,
+    material: j=>pigments[Math.floor(j/6)],
+    detail(j,t) {
+      const i=Math.floor(j/6), band=bands[i];
+      let energy=levels[i], stereo=0;
+      if (fft) {
+        const hz=band.min*(band.max/band.min)**((j%6+t)/6);
+        const bin=Math.max(1,Math.round(hz/fft.binHz));
+        const level=db=>Number.isFinite(db) ? clamp((db+96)/84,0,1) : 0;
+        const l=level(fft.left[bin]), r=level(fft.right[bin]);
+        energy=Math.max(l,r);
+        stereo=r-l;
       }
-      if (fft) spectralPeaks(ctx,a,b,j,fft,hot ? T.crema : color);
+      const radius=.88+.16*energy;
+      return {energy,upper:radius,lower:radius,twist:.54*energy+.65*stereo};
+    },
+  });
+}
+
+export function paintRelief(G, mesh, levels, edits, focus, selectedBalance, {active=-1, edited, origin, fft, precision=true, seconds=0, doubles=false, interactive=false} = {}) {
+  const palette=doubles ? doubleBands : bands;
+  const {cols,left,span,L} = mesh;
+  const line = (a,b,color,alpha,w=1) => G.line(a.x,a.y,b.x,b.y,color,alpha,w);
+  if (mesh.flat) {
+    drawThread(G,cols.map((c,j)=>({...c[0],band:Math.floor(j/6)})),focus,doubles ? green : undefined);
+  } else if (G.ctx?.arc) {
+    spectralVolume(G.ctx,cols,levels,fft,focus,seconds,doubles,interactive);
+    // Fine beads trace the editable ridge even above a very quiet bin.
+    for (let j=0;j<24;j++) {
+      const a=cols[j][0], b=cols[j+1][0], band=Math.floor(j/6);
+      const n=Math.max(1,Math.round(Math.hypot(b.x-a.x,b.y-a.y)/5));
+      for (let k=1;k<n;k++) {
+        const f=k/n;
+        G.hit?.(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,1,palette[band].color,focus===band ? 1.8 : 1.2,.82);
+      }
     }
-    if (!ctx?.arc) for (let k=1;k<4;k++) line(a[k],b[k],color,.4);
-    line(a[0],b[0],color,hot ? .56 : .27,.8);
-    line(a[4],b[4],color,.23,.7);
+  } else {
+    for (let j=0;j<24;j++) for (const k of [0,4]) {
+      line(cols[j][k],cols[j+1][k],palette[Math.floor(j/6)].color,.5);
+    }
   }
-  ctx?.restore();
   for (let i=0;i<4;i++) {
-    const {label,color} = bands[i];
+    const {label,color} = palette[i];
     const hot = focus===i;
     const x = left+span*(i+.5)/4;
     const apex = cols[6*i+3][0];
     const selected = selectedBalance?.[i];
     if (selected) G.ring(apex.x,apex.y,4+Math.sqrt(selected)*15,color,.92,1.4);
-    if (!precision && span<380) continue;
+    if (!precision && span<204) continue;
     G.text(x,L.labels,label.toUpperCase(),{size:span<340?8:11,spacing:span<445?0:1.55,
       color:hot?T.crema:color,align:'center'});
     const {db,hz} = edits[i];
@@ -287,10 +300,16 @@ export function paintRelief(G, mesh, levels, edits, focus, selectedBalance, {act
     if (span>240) G.text(x,L.labels+17,value,{size:span<380?8:10,align:'center',color:db||hot?T.crema:T.grigio2});
   }
 
+  if (!mesh.flat && G.ctx?.arc) {
+    for (let j=0;j<24;j++) {
+      const {x,y}=cols[j][0];
+      G.ring(x,y,j%6===3 ? 5.7 : 4,T.nero,.86,2.5);
+    }
+  }
   if (!precision) {
     for (let j=0;j<24;j++) {
       const {x,y}=cols[j][0];
-      G.glyph(x,y,'●',bands[Math.floor(j/6)].color,j%6===3 ? 12 : 7,1);
+      G.glyph(x,y,'●',palette[Math.floor(j/6)].color,j%6===3 ? 12 : 7,1);
     }
     return;
   }
@@ -306,12 +325,13 @@ export function paintRelief(G, mesh, levels, edits, focus, selectedBalance, {act
     const {x,y} = cols[j][0], i = Math.floor(j/6);
     const marked = edited?.has(j), hot = i === focus;
     if (marked) G.ring(x,y,6,T.crema,.86,1);
-    G.glyph(x,y,'●',marked || hot ? T.crema : bands[i].color, j%6 === 3 ? 12 : hot || marked ? 9 : 7,1);
+    const diameter=span<420 ? (j%6===3 ? 12 : 8) : j%6===3 ? 15 : hot || marked ? 12 : 10;
+    G.glyph(x,y,'●',marked || hot ? T.crema : palette[i].color,diameter,1);
   }
   if (moving) {
     const {x,y} = cols[active][0];
     G.ring(x,y,11,T.nero,.82,4);
-    G.ring(x,y,11,bands[Math.floor(active/6)].color,1,1.8);
+    G.ring(x,y,11,palette[Math.floor(active/6)].color,1,1.8);
     G.glyph(x,y,'●',T.crema,16,1);
   }
 }

@@ -36,7 +36,7 @@ Per rispondere, l’assistente deve avere accesso alla cartella o ricevere una r
 
 Con Codex o Claude collegati al server MCP, chiedi di usare guide(topic="studio") e di leggere le richieste aperte.
 Con ChatGPT o un’altra chat, seleziona “Usa in chat”, copia la richiesta e incolla la risposta JSON nello Studio.
-La proposta appare in blu. Puoi tenerla o rifiutarla. Lo Studio non invia automaticamente messaggi o registrazioni.
+Quando la sessione è libera, lo Studio apre automaticamente la nuova versione. Lo Studio non invia automaticamente messaggi o registrazioni.
 
 ## Cosa c'è dentro
 
@@ -47,7 +47,7 @@ La proposta appare in blu. Puoi tenerla o rifiutarla. Lo Studio non invia automa
   - `parts/`: le parti suonate, registrate o lavorate (file audio). Ognuna ha accanto la sua scheda `.roccia.json`,
     che dice da dove vengono i suoni e con quale licenza: non cancellarla.
   - `compose/`: gli script con cui l’AI scrive le versioni.
-  - `renders/`: l'audio finito di ogni versione (il mix e le tracce separate).
+  - `renders/`: il vinile di `vN` legge soltanto il master in `renders/vN/`. Ogni nuova versione parte senza master.
   - `references/`: brani di riferimento, solo da ascoltare e studiare. Non finiscono mai nella musica.
   - `export/`: i file da consegnare (MP3, WAV, tracce, MIDI, crediti).
   - `NOTES.md`: gli appunti del brano.
@@ -250,22 +250,30 @@ def next_version_name(pdir: Path) -> str:
     return f"v{max(nums, default=0) + 1}"
 
 
-_studio_flag_cache: dict[str, tuple[int, int, bool]] = {}
+_version_cache: dict[str, tuple[int, int, dict]] = {}
 
 
-def _is_studio_version(path: str) -> bool:
-    """True when the arrangement carries meta.studio (saved by the studio). Cached by mtime and size."""
+def _version_fields(path: str) -> dict:
+    """Read title and provenance together. Large arrangements stay off the polling path."""
     try:
         st = os.stat(path)
     except OSError:
-        return False
-    c = _studio_flag_cache.get(path)
-    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
-        return c[2]
-    a = read_json(path, {})
-    flag = isinstance(a, dict) and isinstance(a.get("meta"), dict) and "studio" in a["meta"]
-    _studio_flag_cache[path] = (st.st_mtime_ns, st.st_size, flag)
-    return flag
+        return {"studio": False}
+    key = st.st_mtime_ns, st.st_size
+    old = _version_cache.get(path)
+    if old and old[:2] == key:
+        return old[2]
+    arr = read_json(path, {})
+    if not isinstance(arr, dict):
+        arr = {}
+    meta = arr.get("meta")
+    record = meta.get("studio") if isinstance(meta, dict) else None
+    title = arr.get("title") or arr.get("titolo")
+    fields = {"studio": isinstance(meta, dict) and "studio" in meta,
+              "titolo": title if isinstance(title, str) else None,
+              "da": record.get("da") if isinstance(record, dict) else None}
+    _version_cache[path] = (*key, fields)
+    return fields
 
 
 def _render_info(pdir: Path, d: Path) -> dict | None:
@@ -330,7 +338,7 @@ def list_versions(pdir: Path) -> list[dict]:
     files = {e.name[:-5]: (e.path, e.stat().st_mtime) for e in _arrangement_files(pdir)}
     names = [n for n, _ in sorted(((n, t[1]) for n, t in files.items()), key=lambda t: _version_sort_key(*t))]
     renders = renders_by_version(pdir, names)
-    return [{"nome": n, "file": f"arrangements/{n}.json", "modificato": files[n][1], "studio": _is_studio_version(files[n][0]),
+    return [{"nome": n, "file": f"arrangements/{n}.json", "modificato": files[n][1], **_version_fields(files[n][0]),
              "render": renders.get(n)} for n in names]
 
 
@@ -369,7 +377,9 @@ def project_info(root: Path, pdir: Path) -> dict:
         notes = (pdir / "NOTES.md").read_text(encoding="utf-8")
     except OSError:
         pass
+    confirmed = read_json(pdir / ".studio-final.json", {})
     return {"p": rel_of(root, pdir), "progetto": meta if isinstance(meta, dict) else {}, "versioni": versions,
+            "finale": confirmed.get("final") if isinstance(confirmed, dict) else None,
             "ultima": versions[-1]["nome"] if versions else None, "parti": _parts(pdir), "note": notes}
 
 
@@ -387,6 +397,30 @@ def empty_arrangement(title: str, bpm: float, key: str | None = None, genre: str
     a["end"] = {"bar": 8, "tail_s": 1.5}
     a["meta"] = {"studio": {"da": None, "modifiche": ["brano nuovo, vuoto"], "quando": now_iso()}}
     return a
+
+
+def save_working(pdir: Path, arr: dict, source: str, modified: float) -> tuple[str, Path]:
+    """Reuse the latest unrendered Studio draft. AI proposals and published files are immutable."""
+    with _io_lock:
+        if not isinstance(source, str) or not _VNUM.fullmatch(source):
+            raise ValueError("Versione di lavoro non valida")
+        adir = pdir / "arrangements"
+        path = adir / f"{source}.json"
+        if adir.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_mtime != modified:
+            raise ValueError("La versione è cambiata su disco. Riaprila prima di salvare.")
+        versions = [v for v in list_versions(pdir) if _VNUM.fullmatch(v["nome"])]
+        last = versions[-1]
+        protected = read_json(pdir / ".studio-final.json", {})
+        if (source in (protected.get("final"), protected.get("base")) or len(versions) == 1 or source != last["nome"]
+                or not last["studio"] or last["render"]
+                or (pdir / "renders" / source).exists() or source == "v1"):
+            return write_new_version(pdir, arr)
+        previous = read_json(path, {}).get("meta", {}).get("studio")
+        if not isinstance(previous, dict):
+            raise ValueError("Versione di lavoro non riconosciuta")
+        arr["meta"]["studio"]["da"] = previous.get("da")
+        write_json_atomic(path, arr)
+        return source, path
 
 
 def write_new_version(pdir: Path, arr: dict) -> tuple[str, Path]:

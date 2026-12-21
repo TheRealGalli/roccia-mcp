@@ -13,6 +13,6 @@ def test_portal_bundle(tmp_path):
     html = (site / "index.html").read_text(encoding="utf-8")
     assert 'name="roccia-portal"' in html
     assert "connect-src 'none'" in html
-    assert 'import "loops/app.js"' in html
+    assert 'import "loops/entry.js"' in html
     assert 'src="js/' not in html
     assert str(scripts.parent) not in html

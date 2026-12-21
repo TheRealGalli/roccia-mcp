@@ -254,11 +254,12 @@ function fakeG(w = 1400, h = 900) {
   G.clear = () => {
     G.texts = [];
     G.glyphs = G.lines = 0;
+    G.strokes = [];
   };
   G.glyph = () => G.glyphs++;
   G.hit = () => G.glyphs++;
   G.text = (x, y, s) => (G.texts.push(String(s)), String(s).length * 7);
-  G.line = () => G.lines++;
+  G.line = (...line) => { G.lines++; G.strokes.push(line); };
   G.rect = G.ring = () => {};
   G.measure = (s) => String(s).length * 7;
   return G;
@@ -343,12 +344,15 @@ test('view: no selection opens the live mix geometry without an edit', async () 
   view.mount({ G, store, canvas: null, panel: null, opts: {} });
   await tick();
   view.frame(null, 0.016);
-  assert.ok(G.texts.includes('MIX  ·  FORMA  ·  STIMA IN PAUSA') || G.texts.includes('MIX  ·  FORMA  ·  PROFILO'));
+  assert.ok(G.texts.some(s=>/STIMA IN PAUSA|PROFILO/.test(s)));
   assert.ok(G.texts.includes('BASSI'));
-  assert.ok(G.lines > 100 && G.glyphs > 0);
+  const thread=G.strokes.filter(line=>['#ff9a54','#ffd197','#cbe9ff','#68baff'].includes(line[4]));
+  assert.equal(thread.length,24);
+  assert.ok(thread.every(([,y,,end])=>y===thread[0][1] && end===y));
+  assert.ok(G.glyphs>=24);
   store.set({ playing: true });
   view.frame(0.4, 0.016);
-  assert.ok(G.texts.includes('MIX  ·  FORMA  ·  STIMA LIVE'));
+  assert.ok(G.texts.some(s=>s.includes('STIMA LIVE')));
   view.unmount();
 });
 
@@ -671,7 +675,8 @@ test('point surface: a diagonal stroke previews gain and duration and commits on
   view.mount({ G, store, canvas: new dom.El(), panel: dom.els.pannello, opts: {} });
   await tick();
   view.frame(0, .016);
-  assert.ok(G.lines > 100 && G.glyphs > 0);
+  assert.equal(G.strokes.filter(([,y,,end])=>y===end).length,20);
+  assert.ok(G.glyphs>0);
   const original = model.arr.tracks[0];
   const down = () => view.pointer({ type: 'down', x: 700, y: 430 });
   const drag = () => view.pointer({ type: 'move', x: 549, y: 467 });
@@ -688,6 +693,16 @@ test('point surface: a diagonal stroke previews gain and duration and commits on
   await tick();
   assert.equal(log.apply.length, 0);
   assert.equal(store.state.model, model);
+  const previous=log.live.at(-1)[1];
+  down();
+  drag();
+  view.pointer({ type: 'up', x: 549, y: 467 });
+  assert.notDeepEqual(log.live.at(-1)[1],previous);
+  assert.equal(view.undoTrial(),true);
+  assert.deepEqual(log.live.at(-1)[1],previous);
+  view.key({key:'ArrowDown'});
+  assert.equal(view.key({key:'z',ctrlKey:true}),true);
+  assert.deepEqual(log.live.at(-1)[1],previous);
   assert.equal(view.key({ key: 'Tab' }), true);
   await tick();
   const edited = store.state.model.arr.tracks[0];
@@ -803,7 +818,7 @@ test('unmount drops the entire live preview, including an unconfirmed bake', asy
   view.unmount();
 });
 
-test('one instrument from the Mix list opens Forma, then Frequenze targets only that row and returns to Forma', async t => {
+test('Mix and a single row share one sound view and expose the chain outside navigation', async t => {
   const { installDom } = await import('./dom-stub.mjs');
   const dom = installDom({width:390});
   const { G, log } = setup({ selected:[] });
@@ -821,9 +836,7 @@ test('one instrument from the Mix list opens Forma, then Frequenze targets only 
   const query = panel.querySelector.bind(panel);
   panel.querySelector = s => s.startsWith('header ') ? panel.children[0].children[s.endsWith('strong') ? 1 : 0] : query(s);
   const nav = () => parent.children.find(e=>e.className==='sc-nav');
-  const mode = () => nav().children[2];
-  const targets = [];
-  store.services.audio.spectrum = ids => { targets.push(ids); return null; };
+  const chain = () => parent.children.filter(e=>e.className==='sc-chain');
   store.services.actions.select = selection => store.set({selection});
   store.services.actions.openView = (id, opts) => {
     assert.equal(id,'scolpisci');
@@ -834,77 +847,77 @@ test('one instrument from the Mix list opens Forma, then Frequenze targets only 
   t.after(() => { view.unmount(); dom.stop(); store._reset(); });
   view.mount({G,store,canvas,panel,opts:{}});
   view.frame(.2,.016);
-  assert.equal(nav().children[1].textContent,'Frequenze');
+  assert.equal(nav(),undefined);
+  assert.deepEqual(chain().map(b=>b.textContent),['· Catena']);
   panel.children.find(e => e.title==='Modifica clap').onclick();
   await tick();
-  assert.equal(mode().textContent,'Frequenze');
-  assert.equal(mode().className,'pieno');
+  assert.deepEqual(nav().children.map(b=>b.textContent),['Mix']);
+  assert.equal(chain().length,1);
   quickControl('gain_db',-5,true);
-  mode().onclick();
-  assert.equal(mode().textContent,'Frequenze');
   assert.equal(view.key({key:'Escape'}),true);
-  mode().onclick();
-  view.frame(.2,.016);
-  assert.deepEqual(targets.at(-1),['clap']);
-  assert.deepEqual(panel.children.slice(1).map(row=>row.firstChild.textContent),['clap']);
-  assert.equal(mode().textContent,'Forma');
-  mode().onclick();
-  await tick();
-  assert.equal(mode().textContent,'Frequenze');
   assert.deepEqual(store.state.selection.tracks,['clap']);
+  nav().children[0].onclick();
+  assert.equal(nav(),undefined);
+  assert.equal(chain().length,1);
+  assert.deepEqual(store.state.selection.tracks,[]);
   assert.equal(store.state.playing,true);
   assert.deepEqual(log.apply,[]);
 });
 
-test('Frequenze labels the entire row when entered from a note, keeps its selection and honors Tab and Esc', async t => {
+test('one wave stroke on one note auditions PCM, EQ and inserts, Esc restores and Tab saves one split', async t => {
   const { installDom } = await import('./dom-stub.mjs');
   const dom = installDom();
   const { G, log } = setup();
-  const parent = new dom.El();
-  const canvas = parent.appendChild(new dom.El('canvas'));
-  const mode = () => parent.children.find(e=>e.className==='sc-nav').children[2];
-  let dot;
-  G.glyph = (x,y,ch) => { if (!dot && ch === '●') dot = { x, y }; };
+  _useEdit(edit);
+  const arr=arrangement();
+  arr.tracks[0].eq=[[400,-1,1]];
   const selection = {scope:'colpo',tracks:['kick'],hits:[{track:'kick',bar:0,step:0}]};
-  store.set({model:buildModel(arrangement()),selection,playing:true,mode:'anteprima'});
-  const mount = opts => view.mount({G,store,canvas,opts});
-  store.services.actions.openView = (id, opts) => {
-    assert.equal(id,'scolpisci');
-    view.unmount();
-    mount(opts);
+  const model=buildModel(arr);
+  store.set({model,selection,playing:true,mode:'anteprima'});
+  const data=decay(48000,.5,120);
+  const make=d=>({length:d.length,duration:d.length/48000,sampleRate:48000,numberOfChannels:1,getChannelData:()=>d});
+  const copies=[];
+  Object.assign(store.services.audio,{
+    ctx:{createBuffer:(_,n)=>make(new Float32Array(n))},
+    update(){}, auditionBuffer:(id,pcm)=>copies.push([id,pcm]),
+    sample:async()=>make(data),
+  });
+  store.services.api.saveProcessed=async()=>({file:'parts/edited.wav'});
+  store.services.actions.apply=(label,fn)=>{
+    log.apply.push(label);
+    store.set({model:buildModel(fn(store.state.model.arr))});
   };
+  store.services.actions.select=selection=>store.set({selection});
   t.after(() => { view.unmount(); dom.stop(); store._reset(); });
-  mount({track:'kick'});
+  view.mount({G,store,canvas:new dom.El(),panel:dom.els.pannello,opts:{track:'kick'}});
   await tick();
-  assert.equal(mode().textContent,'Frequenze · riga');
-  mode().onclick();
   view.frame(.2,.016);
-  assert.equal(mode().textContent,'Forma');
-  assert.ok(dot);
-  const gesture = () => {
-    view.pointer({ type:'down', ...dot });
-    view.pointer({ type:'move', x:dot.x, y:dot.y-36 });
-    view.pointer({ type:'up', x:dot.x, y:dot.y-36 });
+  const stroke=()=>{
+    view.pointer({type:'down',x:510,y:430});
+    view.pointer({type:'move',x:610,y:350});
+    view.pointer({type:'up',x:610,y:350});
+    return log.live.at(-1);
   };
-  gesture();
-  assert.ok(log.live.some(([id,patch])=>id==='kick' && patch?.eq));
-  assert.ok(log.live.every(([id])=>id==='kick'));
-  mode().onclick();
-  assert.equal(mode().textContent,'Forma');
+  const [id,patch]=stroke();
+  assert.notEqual(id,'kick');
+  assert.equal(copies.at(-1)[0],id);
+  assert.ok(copies.at(-1)[1]);
+  assert.deepEqual(patch.eq[0],arr.tracks[0].eq[0]);
+  assert.ok(patch.sculpt.some(s=>s.effect==='compressor'));
   assert.equal(view.key({key:'Escape'}),true);
+  assert.deepEqual(copies.at(-1),[id,null]);
+  assert.equal(store.state.model,model);
   assert.deepEqual(log.apply,[]);
-  gesture();
+  stroke();
   assert.equal(view.key({key:'Tab'}),true);
-  assert.equal(log.apply.length,1);
-  assert.deepEqual(store.state.model.arr.tracks.slice(1),arrangement().tracks.slice(1));
-  assert.ok(store.state.model.arr.tracks[0].eq?.length);
-  assert.deepEqual(Object.keys(store.state.model.arr.meta.roccia_vertices),['kick']);
-  mode().onclick();
   await tick();
-  assert.deepEqual(store.state.selection,selection);
-  assert.equal(mode().textContent,'Frequenze · riga');
-  store.set({selection:{scope:'riga',tracks:['kick']}});
-  assert.equal(mode().textContent,'Frequenze');
+  assert.equal(log.apply.length,1);
+  const result=store.state.model.arr.tracks.find(t=>t.id===id);
+  assert.deepEqual(result.eq,patch.eq);
+  assert.deepEqual(result.inserts,patch.sculpt);
+  assert.equal(store.state.model.arr.sounds[result.sound].file,'parts/edited.wav');
+  assert.deepEqual(arr.tracks[0].eq,[[400,-1,1]]);
+  assert.equal(arr.tracks[0].inserts,undefined);
 });
 
 test('dragging a facet previews the whole mix, release is temporary and the origin is a true no-op', async t => {
@@ -913,22 +926,17 @@ test('dragging a facet previews the whole mix, release is temporary and the orig
   arr.tracks[1].gain_db = -12;
   arr.tracks[2].pan = -.45;
   store.set({ model: buildModel(arr), playing: true, mode: 'anteprima' });
-  let dot;
-  // The crest dots now own individual filters. Press inside the low facet,
-  // below the first prominent vertex and outside its grab radius.
-  G.glyph = (x,y,ch,color,size) => { if (!dot && ch === '●' && size === 12) dot = { x, y:y+20 }; };
+  const dot={x:480,y:370};
   t.after(() => view.unmount());
-  view.mount({ G, store, opts: {spectral:true} });
+  view.mount({ G, store, opts: {} });
   await tick();
   view.frame(.2, .016);
-  assert.ok(dot);
   const event = (type, x = 0, y = 0) => view.pointer({ type, x: dot.x + x, y: dot.y + y });
   event('down');
   event('move', 60, 32);
   view.frame(.2, .016);
   assert.equal(log.live.length, 3);
-  assert.equal(log.live[1][1].eq[0][1], -2.5);
-  assert.ok(log.live[1][1].eq[0][0] > 85);
+  assert.ok(log.live.every(([,patch])=>patch.eq.some(([,db])=>db!==0)));
   event('move');
   view.frame(.2, .016);
   assert.ok(log.live.slice(-3).every(([,v]) => v === null));
@@ -941,10 +949,11 @@ test('dragging a facet previews the whole mix, release is temporary and the orig
   assert.equal(log.apply.length, 0);
   assert.equal(view.key({ key: 'Tab' }), true);
   assert.equal(log.apply.length, 1);
-  assert.deepEqual(store.state.model.arr.tracks[1].eq, [[85,-2.5,.73]]);
-  assert.equal(store.state.model.arr.meta?.roccia_vertices,undefined);
-  assert.equal(store.state.model.arr.tracks[1].gain_db, -12);
-  assert.equal(store.state.model.arr.tracks[2].pan, -.45);
+  for (const track of store.state.model.arr.tracks) {
+    const patch=log.live.findLast(([id,p])=>id===track.id && p)?.[1];
+    assert.deepEqual(track.eq,patch.eq);
+    assert.equal(track.pan ?? 0,patch.pan ?? arr.tracks.find(t=>t.id===track.id).pan ?? 0);
+  }
   assert.ok(store.state.playing);
 });
 
@@ -1033,6 +1042,9 @@ test('single-sample rim edits the touched audio interval, protects it on a dista
   await tick();
   view.frame(0,.016);
   assert.ok(!G.texts.some(s => s.includes('BORDO')));
+  assert.equal(edges.length,0);
+  view.pointer({ type:'move', x:700, y:450, alt:true });
+  view.frame(0,.016);
   const top = edges[10], bottom = edges[11], far = edges[32];
   const event = (type,p,dy=0,raw) => view.pointer({ type, x:p.x, y:p.y+dy, raw, alt:true });
   event('down',top);
@@ -1144,4 +1156,64 @@ test('undoing a new line in Suono restores the ranged mix, redo restores its sin
   view.unmount();
   await tick();
   assert.equal(opened.length,2);
+});
+
+test('a linked gesture blends a different installed synth on release and saves separate chains', async t=>{
+  const { installDom } = await import('./dom-stub.mjs');
+  const dom=installDom();
+  const {G,log}=setup();
+  _useEdit(edit);
+  const arr=arrangement(), tracks=['kick','clap'];
+  const first='pack:presets/original', other='pack:presets/alternate';
+  arr.sounds.clap={file:first,root_midi:60};
+  store.set({model:buildModel(arr),selection:{scope:'riga',tracks},playing:true,mode:'anteprima'});
+  const buf=d=>({numberOfChannels:1,sampleRate:48000,length:d.length,duration:d.length/48000,getChannelData:()=>d});
+  const reads=[], previews=[],saved=[];
+  Object.assign(store.services.audio,{
+    ctx:{createBuffer:(_,n)=>buf(new Float32Array(n))},
+    sample:async ref=>{
+      reads.push(ref);
+      return buf(new Float32Array(24000).fill(ref===other ? -.3 : .14));
+    },
+    auditionBuffer:(id,b)=>{if (b && id==='clap') previews.push(b.getChannelData(0).slice());}
+  });
+  const alternate={ref:other,root_midi:60,role:'pad'};
+  Object.assign(store.services.api,{
+    soundMap:async()=>({punti:[alternate]}),
+    soundInfo:ref=>ref===first?{category:'synth',preset:'original',root_midi:60}:null,
+    saveProcessed:async(_,name,wav,ref,recipe)=>{
+      saved.push({ref,recipe});
+      return {file:'parts/'+name+'.wav'};
+    }
+  });
+  store.services.actions.apply=(label,fn)=>{
+    log.apply.push(label);
+    store.set({model:buildModel(fn(clone(store.state.model.arr)))});
+  };
+  t.after(()=>{view.unmount();dom.stop();store._reset();});
+  view.mount({G,store,canvas:new dom.El(),panel:dom.els.pannello,opts:{}});
+  await tick();
+  view.frame(.2,.016);
+  view.pointer({type:'down',x:490,y:430});
+  view.pointer({type:'move',x:630,y:352});
+  view.pointer({type:'up',x:630,y:352});
+  await tick();
+  assert.ok(reads.includes(other));
+  assert.equal(previews.length,2);
+  assert.notDeepEqual(previews[0],previews[1]);
+  view.pointer({type:'down',x:520,y:430});
+  view.pointer({type:'move',x:560,y:396});
+  view.pointer({type:'up',x:560,y:396});
+  assert.notDeepEqual(previews.at(-1),previews[1]);
+  assert.equal(view.undoTrial(),true);
+  await tick();
+  assert.deepEqual(previews.at(-1),previews[1]);
+  assert.equal(view.key({key:'Tab'}),true);
+  await tick();
+  assert.equal(log.apply.length,1);
+  assert.equal(saved.length,2);
+  assert.equal(saved.find(p=>p.ref===first).recipe.forma[0].patchRef,other);
+  const [kick,clap]=store.state.model.arr.tracks;
+  assert.ok(kick.inserts.length && clap.inserts.length);
+  assert.notDeepEqual(kick.inserts,clap.inserts);
 });

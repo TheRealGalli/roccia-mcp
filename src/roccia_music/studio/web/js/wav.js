@@ -340,7 +340,7 @@ const yieldToBrowser = () => globalThis.scheduler?.yield?.() ?? new Promise(reso
  * after `filled`. Only automatic inputs get a first pass to choose channels
  * across the entire take. Explicit stereo must stay stereo even if silent. */
 export async function encodeRecording(raw, start, length, sampleRate,
-  { filled = length, autoChannels = false, cancelled = () => false } = {}) {
+  { filled = length, autoChannels = false, cancelled = () => false, inspect = null } = {}) {
   const frames = Math.min(filled, length);
   const count = Math.max(1, raw.channels);
   const power = autoChannels && count === 2 ? [0, 0, 0] : null;
@@ -365,7 +365,11 @@ export async function encodeRecording(raw, start, length, sampleRate,
   const { v, o } = wavHeader(mono == null ? count : 1, length, sampleRate, 24);
   let offset = o;
   const done = await blocks(channels => {
-    offset = writeSamples(v, offset, mono == null ? channels : [channels[mono]], 24);
+    const output = mono == null ? channels : [channels[mono]];
+    // Inspect the exact, bounded take slices during the existing yielding
+    // write pass. Exclude count-in, post-roll and any final WAV padding.
+    inspect?.(output);
+    offset = writeSamples(v, offset, output, 24);
   });
   return done && !cancelled() ? v.buffer : null;
 }

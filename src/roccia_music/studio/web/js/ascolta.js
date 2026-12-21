@@ -16,6 +16,7 @@ export function listeningRange({ model, selection }, passage = false) {
 export function createAscolta(store) {
   let previous = null;
   let current = null;
+  let paused = false;
   const audio = () => store.services.audio;
 
   function switchTracks(range, transport) {
@@ -28,6 +29,7 @@ export function createAscolta(store) {
     if (!previous) return false;
     const { solo, mute, loop } = previous;
     previous = null;
+    if (store.state.pinnedRows) store.set({ pinnedRows: null });
     if (store.state.quickSolo) store.set({ quickSolo: false, selection: { scope: null, tracks: [], bars: null, hits: null, cell: null } });
     // Invalidate pending play/decode without pausing a running song.
     if (!store.state.playing) audio().stop();
@@ -37,6 +39,10 @@ export function createAscolta(store) {
 
   function rangeFor(passage, backing) {
     const {model,selection} = store.state;
+    // The orange handles own a listening set independent of the edit selection.
+    if (!backing && !passage && store.state.pinnedRows) {
+      return listeningRange({model,selection:{tracks:store.state.pinnedRows}});
+    }
     if (!backing) return listeningRange(store.state,passage);
     if (!selection?.tracks?.length || !selection.tracks.every(id => model?.byId.has(id) && isVoice(model.byId.get(id)))) return null;
     const solo = model.tracks.filter(t => !t.mute && !isVoice(t)).map(t => t.id);
@@ -48,6 +54,7 @@ export function createAscolta(store) {
     const range = rangeFor(passage,backing);
     if (!range || !a?.setIsolation || !a.ctx) return false;
     const { solo, mute, mode, playing, loop } = store.state;
+    if (!previous) paused=false;
     const snapshot = previous ??= { solo, mute, mode, loop };
     if (!current?.loop) snapshot.loop = loop;
     const failed = () => {
@@ -58,8 +65,8 @@ export function createAscolta(store) {
     try {
       if (!playing && !current) a.stop();
       a.preview(null);
-      switchTracks(range, { solo: range.solo, mute: [], loop: range.loop ?? snapshot.loop });
-      if (!playing) a.play().catch(failed);
+      switchTracks(range, { solo: range.solo, mute: store.state.pinnedRows ? mute : [], loop: range.loop ?? snapshot.loop });
+      if (!playing && !paused) a.play().catch(failed);
       return true;
     } catch {
       failed();
@@ -78,7 +85,15 @@ export function createAscolta(store) {
   store.on('selection', followSelection);
   store.on('model', followSelection);
   onProjectChange(store, stop);
-  for (const key of ['version', 'isolationStop']) store.on(key, stop);
+  store.on('version', stop);
+  store.on('mute', mute => {
+    if (previous && store.state.pinnedRows) previous.mute = mute;
+  });
+  store.on('playing', playing => { if (playing) paused=false; });
+  store.on('isolationStop', () => {
+    if (store.state.pinnedRows) paused=true;
+    else stop();
+  });
   return {
     get active() { return !!previous; },
     get previous() { return previous; },

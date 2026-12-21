@@ -11,7 +11,7 @@ Roccia MCP is one package and nothing in it is optional. A complete installation
 | the whole free sound library (core + every section) | ~5.6 GB | same command |
 | listening models (CLAP ear 0.6 GB, Demucs 0.1 GB) | ~0.7 GB | same command |
 
-Requirements: Python 3.10-3.13 (64-bit). Nothing has to be installed by hand: no plugin installers, no clicks, no
+Requirements: Python 3.10-3.13 (64-bit). For Studio constellations install Node.js 22.12 or later. Nothing has to be installed by hand: no plugin installers, no clicks, no
 admin password. The plugins exist for macOS (Apple Silicon and Intel), Windows x64 and Linux x64; on other
 processors (Windows or Linux on ARM) everything else works and the synth recipes and plugin colours are skipped.
 
@@ -23,7 +23,7 @@ Use the same **Roccia Studio** folder for the assistant and the browser. If you 
 [downloaded the ZIP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip),
 replace the git clone step below by unpacking the **contents** of the archive into the empty
 `motore` directory. Check that `motore/pyproject.toml` exists before continuing.
-After the index is built, open [Vibe Producer](https://therealgalli.github.io/roccia-mcp/) in Chrome
+After the index is built, open [Vibe Producer](https://rocciamcp.com/) in Chrome
 or Edge on desktop and select the parent **Roccia Studio** folder. Allow read and write access to
 save takes and edits. The browser checks the local installation files, environment and library index.
 You can also open the local HTML file or start the Studio server.

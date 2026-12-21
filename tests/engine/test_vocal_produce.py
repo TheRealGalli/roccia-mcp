@@ -1,6 +1,7 @@
 """The MCP workflow, from two Studio takes to a new version, its backing and its render."""
 import asyncio
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -180,3 +181,61 @@ def test_hook_only():
     np.testing.assert_array_equal(x[:, 2*SR:], y[:, 2*SR:])
     np.testing.assert_allclose(y[:, SR+300:2*SR-300], .02)
     assert np.abs(np.diff(y)).max() < .001
+
+
+def test_measured_cleanup_and_spectral_space(project):
+    root = project.parent.parent
+    t = np.arange(2 * SR) / SR
+    amp = sum(np.where(t < a, 0, np.exp(-13 * np.maximum(0, t - a - .24))) for a in (.15, 1.05))
+    wave = .18 * np.sin(2 * np.pi * 600 * t) * amp + np.random.default_rng(42).normal(0, .001, len(t))
+    sf.write(root / "parts/take.wav", np.stack([wave, -wave], axis=1), SR)
+    before = project.read_bytes()
+    proposal = vocal_produce(project)
+    tracks = proposal["plan"]["tracks"]
+    lead, double = proposal["voices"]
+    assert lead["role"] == "lead" and double["role"] == "double"
+    info = lead["analysis"]
+    assert info["noise_detected"] and info["tail_detected"] and info["resonance_hz"] == 600
+    fx = tracks["take"]["append_inserts"]
+    assert any(step["effect"] == "gate" and 0 < step["mix"] < .5 for step in fx)
+    assert any(step["effect"] == "eq" and step["params"]["hz"] == 600 for step in fx)
+    assert not any(step["effect"] in ("delay", "reverb") for step in fx)
+    assert not double["analysis"]["noise_detected"] and not double["analysis"]["tail_detected"]
+    assert not any(s["effect"] == "gate" for s in tracks["double"]["append_inserts"])
+    cuts = tracks["pad"]["append_inserts"]
+    assert all(s["params"]["hz"] == 500 and s["bars"][0] >= 1 for s in cuts)
+    x = np.tile(.12 * np.sin(2 * np.pi * 500 * np.arange(4 * SR) / SR), (2, 1))
+    y = chain(cuts, 120, x=x)
+    np.testing.assert_array_equal(x[:, :2 * SR], y[:, :2 * SR])
+    assert y[:, 3*SR:3*SR+4800].std() < .95 * x[:, 3*SR:3*SR+4800].std()
+    assert project.read_bytes() == before
+
+
+def test_second_lane_and_existing_processing(project):
+    arr = json.loads(project.read_text())
+    arr["tracks"][1]["id"] = "voce-2"
+    arr["tracks"][0]["inserts"] = [{"effect": "reverb", "params": {"wet": .08}}]
+    project.write_text(json.dumps(arr))
+    p = vocal_produce(project, duck=False)
+    assert p["voices"][1]["role"] == "double"
+    assert list(p["plan"]["tracks"]) == ["voce-2"]
+    assert not any(s["effect"] == "delay" for s in p["plan"]["tracks"]["voce-2"]["append_inserts"])
+    arr["tracks"][1]["role"] = "lead"
+    project.write_text(json.dumps(arr))
+    assert vocal_produce(project)["voices"][1]["role"] == "lead"
+
+
+def test_studio_macro_remains_editable_after_first_vocal_production(project):
+    arr = json.loads(project.read_text())
+    for i in (0, 2):
+        arr["tracks"][i]["inserts"] = [{"effect": "saturate", "params": {"drive": 1.4}}]
+    macro = arr["meta"]["roccia_sculpt"] = {t["id"]: t["inserts"] for t in arr["tracks"] if t.get("inserts")}
+    project.write_text(json.dumps(arr))
+    preview = vocal_produce(project)
+    assert preview["plan"]["tracks"]["take"]["prepend_inserts"]
+    assert preview["plan"]["tracks"]["pad"]["before_sculpt"]
+    kept = vocal_produce(project, save=True, preview_id=preview["preview_id"])
+    version = json.loads(Path(kept["arrangement_path"]).read_text())
+    for t in version["tracks"]:
+        if t["id"] in macro:
+            assert t["inserts"][-1:] == macro[t["id"]]

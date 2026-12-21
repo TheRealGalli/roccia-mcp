@@ -158,9 +158,18 @@ export function buildModel(arr, meta = {}) {
   const stepS = barS / 16;
   const endIn = a.end && typeof a.end === 'object' ? a.end : {};
   const end = { bar: get(endIn, 'bar', bars) ?? bars, tail_s: get(endIn, 'tail_s', DEFAULT_TAIL_S) ?? DEFAULT_TAIL_S };
+  // Geometry and audio always use the original section ids and bar ranges.
+  const scene = a.meta?.roccia_scene;
   const sections = Object.entries(a.sections || {})
     .filter(([, v]) => Array.isArray(v) && v.length === 2)
-    .map(([name, v]) => ({ name, from: v[0], to: v[1] }))
+    .map(([name, [from, to]]) => {
+      const section = { name, from, to };
+      const entry = get(scene, name, null);
+      const title = typeof entry?.title === 'string' ? entry.title.trim().replace(/\s+/gu, ' ') : '';
+      if (title && [...title].length <= 24) section.title = title;
+      if (typeof entry?.color === 'string' && /^#[0-9a-f]{6}$/i.test(entry.color)) section.color = entry.color;
+      return section;
+    })
     .sort((x, y) => x.from - y.from);
   const sounds = a.sounds || {};
   const mains = mainIds(a);
@@ -169,7 +178,7 @@ export function buildModel(arr, meta = {}) {
   if (a.tuning) warnings.push(`accordatura ${a.tuning}: le note sono quelle scritte, il render le riaccorda`);
   const activeChain = t => Array.isArray(t?.inserts) && t.inserts.some(s => s && !s.bypass && s.mix !== 0);
   if (activeChain(a.master) || (Array.isArray(a.tracks) && a.tracks.some(activeChain))) {
-    warnings.push('Gli effetti in catena si sentono nel render. L’anteprima dal vivo li esclude.');
+    warnings.push('Suono e Auto lavorano dal vivo. I plugin nativi e gli effetti non disponibili nel browser si ascoltano nel render finale.');
   }
   const calc = { ...a, bpm };
   const tracks = [];
@@ -218,6 +227,7 @@ export function buildModel(arr, meta = {}) {
         if (!has(p, 'from') || !has(p, 'to')) continue;
         tr.loops.push({
           bar: p.from, t: p.from * barS, toBar: p.to,
+          ...(p.offset_s != null ? { offset_s: p.offset_s } : {}),
           lengthBars: p.length_bars ?? null, gain: 10 ** ((p.gain_db ?? 0) / 20),
         });
         for (let b = Math.max(0, Math.trunc(p.from)); b < Math.min(bars, Math.ceil(p.to)); b++) tr.active[b] = 1;
@@ -451,6 +461,27 @@ function makeSound(ref, opts = {}, old = null) {
   return s;
 }
 
+function replaceSound(a,id,ref,opts) {
+  const t = trackOf(a, id);
+  const shape=a.meta?.roccia_vertices?.[id];
+  if (shape) shape.ref=ref;
+  if (has(t, 'stem')) {
+    t.stem = ref;
+    return a;
+  }
+  a.sounds = a.sounds || {};
+  const key = t.sound;
+  const shared = (a.tracks || []).some((x) => x && x !== t && x.sound === key);
+  const old = a.sounds[key] || null;
+  if (shared || key == null) {
+    const nk = uniqueKey(a.sounds, String(t.id));
+    a.sounds[nk] = makeSound(ref, opts, old);
+    t.sound = nk;
+  } else {
+    a.sounds[key] = makeSound(ref, opts, old);
+  }
+}
+
 function cleanUnusedSound(a, key) {
   if (key == null || !a.sounds || !has(a.sounds, key)) return;
   if (!(a.tracks || []).some((t) => t && t.sound === key)) delete a.sounds[key];
@@ -625,21 +656,26 @@ export const edit = {
   /** Change the sound of a track. A sound key shared with other tracks gets a new key (the track id). */
   setSound(arr, id, ref, opts = {}) {
     const a = clone(arr);
-    const t = trackOf(a, id);
-    if (has(t, 'stem')) {
-      t.stem = ref;
-      return a;
-    }
-    a.sounds = a.sounds || {};
-    const key = t.sound;
-    const shared = (a.tracks || []).some((x) => x && x !== t && x.sound === key);
-    const old = a.sounds[key] || null;
-    if (shared || key == null) {
-      const nk = uniqueKey(a.sounds, String(t.id));
-      a.sounds[nk] = makeSound(ref, opts, old);
-      t.sound = nk;
-    } else {
-      a.sounds[key] = makeSound(ref, opts, old);
+    replaceSound(a,id,ref,opts);
+    return a;
+  },
+
+  // A complete orchestration gets one private copy, including shared sound keys.
+  setSounds(arr, choices) {
+    const a=clone(arr);
+    for (const {id,ref,options,events} of choices) {
+      if (events) {
+        const row=trackOf(a,id);
+        const {stem,parts}=row;
+        if (!stem || !events.length) throw new Error('Partitura mancante');
+        a.meta ??= {};
+        a.meta.roccia_midi ??= {};
+        a.meta.roccia_midi[id]={stem,parts,score:'compose/notes.mid'};
+        delete row.stem;
+        row.sound=null;
+        row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
+      }
+      replaceSound(a,id,ref,options);
     }
     return a;
   },
@@ -666,6 +702,8 @@ export const edit = {
       const copy = clone(t);
       copy.id = nid;
       copy.sound = key;
+      if (a.meta?.roccia_vertices?.[id]) a.meta.roccia_vertices[nid]={...clone(a.meta.roccia_vertices[id]),ref};
+      if (a.meta?.roccia_sculpt?.[id]) a.meta.roccia_sculpt[nid]=clone(a.meta.roccia_sculpt[id]);
       if (opts.role) delete copy.role;
       delete copy.main;
       a.tracks.splice(a.tracks.indexOf(t) + 1, 0, copy);

@@ -210,7 +210,10 @@ export function serverApi(key, base = '') {
     readSound: (ref, p) => req('GET', '/api/suono', { q: { ref, p }, as: 'buffer' }),
     wave: (ref, p, hop_ms = 10) => req('GET', '/api/onda', { q: { ref, p, hop_ms } }),
     propose: (p, o) => req('POST', '/api/proposta', { body: { ...o, p } }),
-    saveVersion: (p, { da, arrangement, modifiche }) => req('POST', '/api/versione', { body: { p, da, arrangement, modifiche } }),
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) =>
+      req('POST', '/api/versione', { body: { p, da, arrangement, modifiche, lavoro, modificato } }),
+    finalize: (p, final, plan) => req('POST', '/api/finale', {body: {p,final,base:plan?.base,
+      apply:!!plan,preview_id:plan?.preview_id}}),
     validate: (p, arrangement) => req('POST', '/api/valida', { body: { p, arrangement } }),
     newProject: (o) => req('POST', '/api/progetti', { body: o }),
     requests: () => req('GET', '/api/richieste'),
@@ -611,7 +614,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       const files = await list(`${p}/renders/${d.name}`);
       const names = new Set(files.map((x) => x.name));
       const mix = names.has('mix.mp3') ? 'mix.mp3' : names.has('mix.wav') ? 'mix.wav' : null;
-      if (!mix) continue;
+      if (!mix || names.has('.studio-render') || d.name.startsWith('.')) continue;
       const dir = `renders/${d.name}`;
       const stems = {};
       for (const s of await list(`${p}/${dir}/stems`)) {
@@ -624,12 +627,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       let owner = d.name;
       if (names.has('mix.roccia.json')) {
         const man = await readJSONMaybe(`${p}/${dir}/mix.roccia.json`, null);
-        const a = man && man.params && man.params.arrangement;
+        const a = man?.arrangement ?? man?.params?.arrangement;
         const m = typeof a === 'string' && /arrangements[\\/]([^\\/]+)\.json$/.exec(a);
-        if (m && !map.has(d.name)) owner = m[1];
+        if (m && !/^v\d+$/.test(d.name)) owner = m[1];
       }
-      if (!map.has(d.name) || owner === d.name) map.set(owner, info);
-      if (owner !== d.name && !map.has(d.name)) map.set(d.name, info);
+      if (!map.has(owner) || owner === d.name) map.set(owner, info);
     }
     return map;
   }
@@ -760,14 +762,15 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       for (const v of vs) {
         const ck = `${p}/${v.file}|${v.modificato}`;
         if (!studioCache.has(ck)) {
-          let studio = false;
+          let studio = false, titolo;
           try {
             const j = JSON.parse(await v.f.text());
+            titolo = j?.title || j?.titolo;
             studio = !!(j && j.meta && typeof j.meta === 'object' && j.meta.studio);
           } catch { /* unreadable version */ }
-          studioCache.set(ck, studio);
+          studioCache.set(ck, {studio,titolo});
         }
-        versioni.push({ nome: v.nome, file: v.file, modificato: v.modificato, studio: studioCache.get(ck), render: renders.get(v.nome) || null });
+        versioni.push({ nome: v.nome, file: v.file, modificato: v.modificato, ...studioCache.get(ck), render: renders.get(v.nome) || null });
       }
       const order = sortVersionNames(versioni.map((v) => v.nome), (n) => versioni.find((v) => v.nome === n).modificato);
       versioni.sort((a, b) => order.indexOf(a.nome) - order.indexOf(b.nome));
@@ -776,7 +779,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       try {
         note = await (await getFile(`${p}/NOTES.md`)).text();
       } catch { /* no notes */ }
-      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note };
+      const confirmed=await readJSONMaybe(p+'/.studio-final.json',null);
+      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note, finale:confirmed?.final || null };
     }),
 
     readJSON: (rel, p) => wrap(async () => JSON.parse(await (await getFile(join(rel, p))).text())),
@@ -794,18 +798,31 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return api.readFile(ref, p);
     },
 
-    saveVersion: (p, { da, arrangement, modifiche }) => wrap(async () => {
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) => wrap(async () => {
       const check = lightValidate(arrangement);
       if (check.errori.length) throw new ApiError('la versione non è valida', 422, { errore: 'la versione non è valida', errori: check.errori });
-      const names = (await versionFiles(p)).map((v) => v.nome);
-      let nome = nextVersionName(names);
-      while (await exists(`${p}/arrangements/${nome}.json`)) nome = nextVersionName([...names, nome]);
+      const versions = await versionFiles(p);
+      const names = sortVersionNames(versions.map(v=>v.nome),n=>versions.find(v=>v.nome===n).modificato);
+      const origin=versions.find(v=>v.nome===da);
+      if (lavoro && (!origin || origin.modificato!==modificato)) {
+        throw new ApiError('La versione è cambiata su disco. Riaprila prima di salvare.',409);
+      }
+      const previous=lavoro && da===names.filter(n=>/^v\d+$/.test(n)).at(-1) && da!=='v1' && /^v\d+$/.test(da) && names.length>1
+        ? JSON.parse(await origin.f.text()).meta?.studio : null;
+      const protectedVersions=await readJSONMaybe(p+'/.studio-final.json',{});
+      const reuse=previous && typeof previous==='object' && ![protectedVersions.base,protectedVersions.final].includes(da) &&
+        !(await renderOf(p)).has(da) &&
+        !(await list(p+'/renders')).some(e=>e.name===da);
+      let nome = reuse ? da : nextVersionName(names);
+      while (!reuse && await exists(`${p}/arrangements/${nome}.json`)) nome = nextVersionName([...names, nome]);
       const arr = clone(arrangement);
       const meta = arr.meta && typeof arr.meta === 'object' && !Array.isArray(arr.meta) ? arr.meta : {};
-      arr.meta = { ...meta, studio: { da: da ?? null, modifiche: modifiche || [], quando: isoNow() } };
-      await writeFile(`${p}/arrangements/${nome}.json`, JSON.stringify(arr, null, 1), { overwrite: false });
+      arr.meta = { ...meta, studio: { da: (reuse ? previous.da : da) ?? null, modifiche: modifiche || [], quando: isoNow() } };
+      const path=`${p}/arrangements/${nome}.json`;
+      if (reuse && (await getFile(path)).lastModified/1000!==modificato) throw new ApiError('Versione modificata su disco',409);
+      await writeFile(path, JSON.stringify(arr, null, 1), { overwrite: !!reuse });
       await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), azione: 'versione', progetto: p, da: da ?? null, a: nome, modifiche: modifiche || [] })}\n`);
-      return { nome, file: `arrangements/${nome}.json`, avvisi: check.avvisi };
+      return { nome, file: `arrangements/${nome}.json`, avvisi: check.avvisi, modificato:(await getFile(path)).lastModified/1000 };
     }),
 
     validate: async (_p, arr) => lightValidate(arr),
@@ -920,6 +937,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       const origin = sample ? null : await readJSONMaybe(path, null);
       const sources = sample ? [{ id: ref, licence: sample.licence, credit: sample.credit,
         music_use: sample.music_use, redistributable: false }] : origin?.sources?.length ? origin.sources : [{ file: ref, licence: 'unknown' }];
+      const used=new Set([ref]);
+      for (const step of params?.montaggio?.steps || []) {
+        const stem=step.source?.stem;
+        if (!stem || used.has(stem)) continue;
+        used.add(stem);
+        const info=await readJSONMaybe(join(stem,p).replace(/\.[^.]+$/,'.roccia.json'),null);
+        sources.push(...(info?.sources?.length ? info.sources : [{file:stem,licence:'unknown'}]));
+      }
       const base = slugify(nome || 'effetto');
       let name = base;
       for (let n = 2; await exists(p + '/parts/' + name + '.wav') || await exists(p + '/parts/' + name + '.roccia.json'); ++n) name = base + '-' + n;
@@ -971,14 +996,21 @@ export function folderApi(attached = null, catalog = null, portal = false) {
           for (const e of await list(`${project}/arrangements`)) if (e.kind === 'file') await stat(`${project}/arrangements/${e.name}`);
           for (const d of await list(`${project}/renders`)) {
             if (d.kind !== 'directory') continue;
-            for (const f of ['mix.mp3', 'mix.wav', 'report.json']) await stat(`${project}/renders/${d.name}/${f}`);
+            for (const f of ['mix.mp3', 'mix.wav', 'report.json', 'mix.roccia.json', '.studio-render']) await stat(`${project}/renders/${d.name}/${f}`);
           }
         }
         if (n % 5 === 0) {
           // presence of every project (a new or removed piece); the open one keeps its real mtime
           const paths = [];
           await scan(need(), '', 0, paths);
-          for (const p of paths) if (!m.has(`${p}/project.json`)) m.set(`${p}/project.json`, 'c');
+          for (const p of paths) {
+            if (p===project) continue;
+            // A new folder can be visible long before its first playable version.
+            const path=`${p}/project.json`;
+            await stat(path);
+            const versions=(await list(`${p}/arrangements`)).filter(e=>e.kind==='file' && /\.json$/i.test(e.name));
+            m.set(path,String(m.get(path))+'|'+versions.map(e=>e.name).sort().join('/'));
+          }
         } else if (prev) {
           for (const [k, v] of prev) if (k.endsWith('/project.json') && !m.has(k)) m.set(k, v);
         }

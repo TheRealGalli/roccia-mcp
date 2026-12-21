@@ -19,7 +19,7 @@ EXPECTED_TOOLS = {
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
     "project_new", "arrangement_validate", "vocal_finish", "vocal_produce", "vocal_plugins", "vocal_meter",
     "render", "measure_mix", "measure_compare", "export_track", "export_midi",
-    "job_start", "job_status", "jobs_list",
+    "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage",
 }
 
 
@@ -51,6 +51,15 @@ def test_tool_errors_are_structured(server):
     assert r.structured_content["ok"] is False and r.structured_content["error"]
 
 
+def test_project_instructions(server, tmp_path):
+    args = {"name": "Luna", "parent_dir": str(tmp_path), "language": "it"}
+    for created in (True, False):
+        result = asyncio.run(server.call_tool("project_new", args)).structured_content
+        assert result["created"] is created
+        guide = result["studio_instructions"]
+        assert all(term in guide for term in ("meta.roccia_scene", "compose/notes.mid", "arrangement_validate"))
+
+
 def test_background_job(server):
     r = asyncio.run(server.call_tool("job_start", {"tool": "sounds_status", "arguments": {}})).structured_content
     assert r["ok"] and r["job_id"]
@@ -75,10 +84,13 @@ def test_stdio_roundtrip():
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     async def run():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "roccia_music"])
+        # The child should exercise this checkout even if the venv also contains a release.
+        params = StdioServerParameters(command=sys.executable, args=["-m", "roccia_music"],
+                                       env={"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")})
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
-                await s.initialize()
+                init = await s.initialize()
+                assert "meta.roccia_scene" in init.instructions
                 tools = await s.list_tools()
                 res = await s.call_tool("doctor", {})
                 g = await s.call_tool("guide", {"topic": "start"})

@@ -8,7 +8,13 @@
 // The pure functions at the top (transport math, plans, envelopes) are exported for node tests.
 // Nothing runs at import time: createAudio(store) does the work, and the AudioContext is created on first need.
 
+import { matchingPrint, manualOnly } from './mix-auto.js';
+import { vocalRack } from './auto-voce.js';
+import { backingTap } from './primo-mix.js';
+import { voiceSlot } from './vista-geo.js';
 import { colorTransfer } from './scolpisci-geo.js';
+import { createSculptLive } from './sculpt-live.js';
+import { savedSculpt } from './gesto.js';
 import { monitor } from './livelli.js';
 import { stepPower, stemPower, powerToLevel } from './wav.js';
 
@@ -273,7 +279,8 @@ export function stemPlacements(loops, barS, bufDur) {
     const gain = lp.gain_db != null ? dbToLin(lp.gain_db) : (lp.gain ?? 1);
     if (!(L > 0)) continue;
     for (let b = from; b < to - 1e-9; b += L) {
-      out.push({ t: b * barS, bar: b, gain, cutAt: b + L > to ? to * barS : null });
+      out.push({ t: b * barS, bar: b, gain, cutAt: b + L > to || lp.offset_s != null ? to * barS : null,
+        ...(lp.offset_s ? { offset_s: lp.offset_s } : {}) });
     }
   }
   return out;
@@ -283,11 +290,11 @@ export function stemPlacements(loops, barS, bufDur) {
 export function planStem(placements, bufDur, endS = Infinity) {
   const hits = [];
   placements.forEach((p, i) => {
-    let len = bufDur;
+    let len = bufDur - (p.offset_s || 0);
     let cut = false;
     if (p.cutAt != null && p.cutAt - p.t < len) { len = p.cutAt - p.t; cut = true; }
     if (p.t + len > endS) { len = endS - p.t; cut = true; }
-    if (len > 1e-6) hits.push({ start: p.t, dur: len, fade: cut ? Math.min(FADE, len) : 0, gain: p.gain, rate: 1, stem: true, i });
+    if (len > 1e-6) hits.push({ start: p.t, dur: len, fade: cut ? Math.min(FADE, len) : 0, gain: p.gain, rate: 1, stem: true, i, ...(p.offset_s ? {offset_s:p.offset_s} : {}) });
   });
   hits.sort((a, b) => a.start - b.start || a.i - b.i);
   return hits;
@@ -341,6 +348,15 @@ export function busAudibility(model, mute = [], solo = [], buses = null) {
   return out;
 }
 
+// A rendered vocal bus cannot isolate the lead from its doubles. Borrow
+// the sampler while a voice is muted, then honour the chosen mode again.
+export function mutedVoice(model, ids) {
+  return ids.some(id => {
+    const t = trackOf(model, id);
+    return t?.kind === 'stem' && (t.bus === 'voce' || t.bus === 'vocals');
+  });
+}
+
 export function needsStems(aud) {
   return Object.values(aud || {}).some((v) => !v);
 }
@@ -361,8 +377,9 @@ export function envelopeFromFile(filePow, placements, stepS, steps, gain = 1) {
     const s0 = Math.round(p.t / stepS);
     const stop = p.cutAt != null ? Math.ceil(p.cutAt / stepS - 1e-9) : Infinity;
     const g2 = (p.gain * gain) ** 2;
-    for (let k = 0; k < filePow.length; k++) {
-      const i = s0 + k;
+    const skip = Math.round((p.offset_s || 0) / stepS);
+    for (let k = skip; k < filePow.length; k++) {
+      const i = s0 + k - skip;
       if (i >= steps || i >= stop) break;
       if (i >= 0) acc[i] += filePow[k] * g2;
     }
@@ -483,14 +500,17 @@ export function waveEnvelope({ durata_s: dur, hop_s: hop, db }, stepS) {
 
 export function createAudio(store) {
   const hasWindow = typeof window !== 'undefined';
-  const pool = createPool(6, 2);
+  // The editor plays source tracks even if a finished file exists.
+  // Limit concurrent long WAV decodes while leaving room for hover.
+  const liveOnly=!!store.state.liveOnly;
+  const pool = createPool(liveOnly ? 3 : 6, 2);
   const S = {
     ctx: null, g: null,
     model: null, p: null, arrById: new Map(),
     playing: false, hasPos: false, pausedAt: 0,
     tr: { startCtx: 0, startSong: 0, loop: null },
     cursor: 0, lastS1: null,
-    engine: store.state.mode === 'anteprima' ? 'anteprima' : 'render',
+    engine: liveOnly || store.state.mode === 'anteprima' ? 'anteprima' : 'render',
     wantMode: null, forced: null, isolation: null,
     loopBars: Array.isArray(store.state.loop) ? [...store.state.loop] : null,
     mute: [...(store.state.mute || [])], solo: [...(store.state.solo || [])],
@@ -504,7 +524,7 @@ export function createAudio(store) {
     fileEnv: new Map(),       // key|stepS -> {pow, dur}
     envCache: new Map(),      // track id -> {track, fe, env}
     renderVoices: [], renderUsesStems: false, renderEnd: null, comparisonBuffer: null,
-    reports: new Map(), trimDb: -2,
+    reports: new Map(), trimDb: -2, monitorMix: null, firstMix: null,
     prog: { total: 0, done: 0, failed: 0, label: '' },
     timer: null, playToken: 0, switchToken: 0, previewToken: 0, previewVoice: null,
     toastDone: false, envTimer: null, stemFreeTimer: null, modeFreeTimer: null, sinkId: null,
@@ -646,10 +666,75 @@ export function createAudio(store) {
     return n;
   }
 
+  let sculptLive;
+  function sculptSteps(id) {
+    return S.live.get(id)?.sculpt ?? (S.model?.arr ? savedSculpt(S.model.arr,id) : null);
+  }
+
+  function setSculpt(n, wake = false) {
+    const steps = sculptSteps(n.id);
+    // Keep silent rows inexpensive in large sessions. startVoice calls this
+    // before scheduling the first hit, including a stopped audition.
+    if (!wake && !n.voices.size && !n.rack && !n.sculptSend) return;
+    if (!steps?.length && !n.rack && !n.sculptSend) return;
+    sculptLive ??= createSculptLive(S.ctx,S.g.master,later);
+    sculptLive.update(n,steps,audible(trackOf(S.model,n.id)));
+  }
+
+  // A separate insert ahead of the editable strip. Rebuilding the normal EQ
+  // or auditioning another chain must leave the monitor processors intact.
+  function firstInsert(n,track) {
+    const mix=S.layer ? (S.engine==='anteprima' && S.autoOn ? S.layer.preview : null) : S.firstMix;
+    const cfg=mix && track?.id===mix.id && track.ref===mix.stem && voiceSlot(track)===1 &&
+      (S.printed?.id!==track.id || mix.settings?.master) ? mix.settings : null;
+    const printed=!!cfg && S.printed?.id===n.id;
+    if ((n.firstCfg || null)===cfg && !!n.printed===printed) return;
+    detachMixTaps();
+    detachSpectrum();
+    n.printed=printed;
+    n.vocalRack?.dispose();
+    n.vocalRack=null;
+    for (const f of n.firstNodes || []) f.disconnect();
+    n.firstCfg=cfg;
+    n.firstNodes=[];
+    if (cfg?.master) {
+      n.vocalRack=vocalRack(S.ctx,n,S.g,cfg,printed);
+    } else if (cfg) {
+      const hp=S.ctx.createBiquadFilter();
+      hp.type='highpass';
+      hp.frequency.value=cfg.hp_hz;
+      hp.Q.value=-3;
+      n.firstNodes.push(hp);
+      for (const [hz,db,q] of cfg.eq) {
+        const f=S.ctx.createBiquadFilter();
+        f.type='peaking';
+        f.frequency.value=hz;
+        f.gain.value=db;
+        f.Q.value=q;
+        n.firstNodes.push(f);
+      }
+      const c=S.ctx.createDynamicsCompressor(), p=cfg.compressor;
+      c.threshold.value=p.threshold_db;
+      c.ratio.value=p.ratio;
+      c.attack.value=p.attack_ms/1000;
+      c.release.value=p.release_ms/1000;
+      c.knee.value=p.knee_db;
+      const trim=S.ctx.createGain();
+      trim.gain.value=dbToLin(p.compensation_db);
+      n.firstNodes.push(c,trim);
+    }
+    wire(n);
+  }
+
   function wire(n) {
     try { n.input.disconnect(); } catch { /* not connected */ }
     let head = n.input;
-    for (const f of [n.shape, n.hold, ...(n.eq || []), n.hp, n.lp]) {
+    if (n.vocalRack) {
+      head.connect(n.vocalRack.input);
+      head=n.vocalRack.output;
+      head.disconnect();
+    }
+    for (const f of [...(n.firstNodes || []), n.shape, n.hold, ...(n.eq || []), n.hp, n.lp]) {
       if (!f) continue;
       try { f.disconnect(); } catch { /* fresh */ }
       head.connect(f);
@@ -662,7 +747,7 @@ export function createAudio(store) {
   // Growing/shrinking the EQ only changes the tail. Preserve the running
   // input, colour, earlier bells, filters and reverb connections upstream.
   function wireEqTail(n, start) {
-    let head = n.eq[start - 1] || n.hold || n.shape || n.input;
+    let head = n.eq[start - 1] || n.hold || n.shape || n.firstNodes?.at(-1) || n.vocalRack?.output || n.input;
     head.disconnect();
     for (let i = start; i < n.eq.length; i++) {
       head.connect(n.eq[i]);
@@ -732,7 +817,7 @@ export function createAudio(store) {
   // Change the graph only if the number of active bands changes. A short
   // fade to unity keeps removal and undo smooth on a sustained stem.
   function setTrackEQ(n, now, wake = false) {
-    const bands = S.live.get(n.id)?.eq ?? S.arrById.get(n.id)?.eq ?? trackOf(S.model, n.id)?.eq;
+    const bands = monitorEQ(n.id,S.live.get(n.id)?.eq ?? S.arrById.get(n.id)?.eq ?? trackOf(S.model, n.id)?.eq);
     // Applying a macro to an arrangement can create hundreds of silent
     // filters. Defer idle strips until the scheduler queues their first hit.
     n.eqDormant = !wake && !n.voices.size && !n.eq?.length && lazyEQ() && !!bands?.length;
@@ -882,6 +967,18 @@ export function createAudio(store) {
     targets.set(param, v);
   }
 
+  function dryChange(id) {
+    return !S.autoOn && S.layer?.changes.get(id);
+  }
+
+  function monitorEQ(id,bands) {
+    return manualOnly(bands,dryChange(id)?.eq);
+  }
+
+  function monitorAutomation(t) {
+    return S.printed?.id===t.id ? [] : manualOnly(t.automation,dryChange(t.id)?.automation);
+  }
+
   function stripSettings(tr, lv, au, bar) {
     let vol = 1;
     let pa = [1, 1];
@@ -904,7 +1001,9 @@ export function createAudio(store) {
     if (lv.lp != null) { lp = lv.lp; q = 0.7071; }
     if (lv.hp != null) { hp = lv.hp; qh = 0.7071; }
     if (lv.reverb != null) send = Math.max(0, Math.min(1, lv.reverb));
-    const gdb = lv.gain_db ?? tr.gain_db ?? 0;
+    const correction=S.model?.arr?.meta?.constellation_mix?.[tr.id];
+    const undo=!S.autoOn && !S.firstMix && correction?.ref===tr.ref ? correction?.db || 0 : 0;
+    const gdb = (lv.gain_db ?? tr.gain_db ?? 0) - (dryChange(tr.id)?.gain || 0) - undo;
     const pb = balance(lv.pan ?? tr.pan ?? 0);
     return { lp, hp, q, qh, send, gdb, pb, vol, pa };
   }
@@ -926,8 +1025,19 @@ export function createAudio(store) {
       set(f.frequency, Math.max(hp ?? HP_OFF, HP_OFF), t);
       immediate(f.Q, 20 * Math.log10(qh));
     }
-    if (send > 0 || n.send) set(ensureSend(n).gain, send, t);
-    set(n.out.gain, audible(tr) ? 1 : 0, t);
+    n.sendLevel = send;
+    if (send > 0) ensureSend(n);
+    applyMonitor(n,tr,t);
+  }
+
+  // Post-fader headphone mix. The sculpt sends already pick up n.out.
+  // The independent reverb send needs exactly the same gain once.
+  function applyMonitor(n,track,now) {
+    const gain = audible(track) ? (S.monitorMix?.[voiceSlot(track)] ?? 1)
+      * (S.autoOn && !S.printed && track.id===S.layer?.id ? dbToLin(S.layer.levels[1]) : 1) : 0;
+    set(n.out.gain,gain,now);
+    n.vocalRack?.audible(gain>0);
+    if (n.send) set(n.send.gain,gain*(n.sendLevel || 0),now);
   }
 
   function currentBar() {
@@ -944,8 +1054,55 @@ export function createAudio(store) {
     tap.out = tap.id = null;
   }
 
-  // One stereo measurement for the focused set of tracks, independent
-  // of the number of instruments. The tap has no connection to the output.
+  // One stereo tap per populated group. The shared meter reads only
+  // analyser nodes and has no connections to the output.
+  let taps=null;
+  function detachMixTaps() {
+    if (!taps) return;
+    for (const tap of taps) {
+      if (!tap) continue;
+      const {sources,split}=tap;
+      for (const out of sources) try { out.disconnect(split); } catch { /* removed track */ }
+      split.disconnect();
+    }
+    taps=null;
+  }
+  function mixPeaks() {
+    if (!S.ctx || !S.model || S.engine!=='anteprima') return null;
+    if (!taps) {
+      const groups=[[],[],[]];
+      for (const t of S.model.tracks) {
+        const n=S.tracks.get(t.id);
+        if (!n) continue;
+        const sources=groups[voiceSlot(t)];
+        if (n.out) sources.push(n.out);
+        if (n.vocalRack?.returns) sources.push(n.vocalRack.returns);
+      }
+      taps=groups.map(sources=>{
+        if (!sources.length) return null;
+        const split=S.ctx.createChannelSplitter(2);
+        for (const out of sources) out.connect(split);
+        const meters=[0,1].map(ch=>{
+          const m=S.ctx.createAnalyser();
+          m.fftSize=1024;
+          split.connect(m,ch);
+          return m;
+        });
+        return {sources,split,meters,buffer:new Float32Array(1024)};
+      });
+    }
+    return taps.map(tap=>{
+      if (!tap) return 0;
+      const {meters,buffer}=tap;
+      let p=0;
+      for (const m of meters) {
+        m.getFloatTimeDomainData(buffer);
+        for (let i=0;i<buffer.length;i++) p=Math.max(p,Math.abs(buffer[i]));
+      }
+      return Math.min(1,p);
+    });
+  }
+
   let spectrumTap = null;
   function detachSpectrum() {
     if (!spectrumTap) return;
@@ -956,6 +1113,7 @@ export function createAudio(store) {
   }
 
   function syncTrackNodes() {
+    detachMixTaps();
     detachSpectrum();
     if (!S.ctx || !S.model) return;
     const now = S.ctx.currentTime;
@@ -964,6 +1122,9 @@ export function createAudio(store) {
       if (ids.has(id)) continue;
       if (tap?.out === n.out) detachLevel();
       n.room?.disconnect();
+      n.vocalRack?.dispose();
+      n.vocalRack=null;
+      sculptLive?.clear(n);
       setColor(n, null);
       fadeVoices(n, now, true);
       setTimeout(() => { try { n.out.disconnect(); } catch { /* gone */ } }, 200);
@@ -975,15 +1136,17 @@ export function createAudio(store) {
       const bus = t.bus || 'main';
       if (n.bus !== bus) {
         if (tap?.out === n.out) detachLevel();
-        n.out.disconnect();
+        n.out.disconnect(busNode(n.bus));
         n.out.connect(busNode(bus));
         n.bus = bus;
       }
-      n.auto = prepAuto(t.automation);
+      firstInsert(n,t);
+      n.auto = prepAuto(monitorAutomation(t));
       const ir=t.automation?.find(a=>a.type==='reverb')?.reverb?.ir;
       roomFor(n,typeof ir==='string' && ir.startsWith('pack:') ? ir : undefined);
       setColor(n, S.live.get(n.id)?.bake);
       setTrackEQ(n, now);
+      setSculpt(n);
       applyTrackParams(n, bar, now);
     }
   }
@@ -1050,6 +1213,11 @@ export function createAudio(store) {
       n.idleTimer = null;
     }
     if (n.eqDormant) setTrackEQ(n, ctx.currentTime, true);
+    if (!n.voices.size) {
+      clearTimeout(n.sculptIdle);
+      n.sculptIdle = null;
+      setSculpt(n,true);
+    }
     src.connect(g);
     g.connect(n.input);
     src.start(when, bufOffset);
@@ -1061,6 +1229,12 @@ export function createAudio(store) {
       n.voices.delete(v);
       try { g.disconnect(); } catch { /* gone */ }
       idleEQ(n);
+      if (!n.voices.size && (n.rack || n.sculptSend) && !n.sculptIdle) {
+        n.sculptIdle = later(()=>{
+          n.sculptIdle = null;
+          if (!n.voices.size) sculptLive.clear(n);
+        },3000);
+      }
     };
     if (choke) {
       const prev = n.lastChoke;
@@ -1170,7 +1344,11 @@ export function createAudio(store) {
     return e.promise;
   }
 
+  // A palette can exceed the hover budget before it becomes the current
+  // model. Keep its references and the originals for a synchronous undo.
+  const auditionPins = new Set();
   function release(key) {
+    for (const keys of auditionPins) if (keys.has(key)) return;
     const e = S.cache.get(key);
     S.cache.delete(key);
     if (!e || !e.buffer) return;
@@ -1183,6 +1361,7 @@ export function createAudio(store) {
   // library can otherwise retain every hovered PCM buffer until project close.
   function trimAuditions(newest) {
     const pinned = new Set();
+    for (const keys of auditionPins) for (const key of keys) pinned.add(key);
     for (const track of S.model?.tracks || []) {
       const original = track.ref || track.stem || S.arrById.get(track.id)?.stem;
       if (original) pinned.add(keyOf(original, S.p));
@@ -1288,7 +1467,8 @@ export function createAudio(store) {
       const old = S.plans.get(t.id);
       const { ref, root } = soundOf(t);
       const e = ref ? S.cache.get(keyOf(ref, S.p)) : null;
-      const buf = S.overrides.get(t.id)?.buffer ?? e?.buffer;
+      const printed=S.printed?.id===t.id;
+      const buf = printed ? S.printed.buffer : S.overrides.get(t.id)?.buffer ?? e?.buffer;
       if (t.mute || !buf) {
         S.plans.set(t.id, { sig: t.mute ? 'mute' : 'attesa', hits: null, buffer: null });
         if (old && old.hits) ch.gone.add(t.id);
@@ -1309,7 +1489,7 @@ export function createAudio(store) {
       }
       let hits;
       if (t.kind === 'stem') {
-        hits = planStem(stemPlacements(t.loops, m.barS, buf.duration), buf.duration, endS);
+        hits = planStem(printed ? [{t:0,gain:1}] : stemPlacements(t.loops, m.barS, buf.duration), buf.duration, endS);
       } else {
         const arrT = S.arrById.get(t.id);
         const stepS = m.stepS || m.barS / 16;
@@ -1333,7 +1513,7 @@ export function createAudio(store) {
       }
       S.plans.set(t.id, { sig, score, model: m, hits, buffer: buf });
       if (!old || !old.hits) ch.fresh.add(t.id);
-      else if (t.kind === 'stem') ch.stem.add(t.id);
+      else if (t.kind === 'stem' || old.score?.events === null) ch.stem.add(t.id);
       else ch.sound.add(t.id);
     }
     if (!only) {
@@ -1394,6 +1574,12 @@ export function createAudio(store) {
   }
 
   // ---------------------------------------------------------------- scheduler (anteprima)
+  function inListeningGroup(id) {
+    const parent=S.previewParents?.get(id) ?? id;
+    return (!S.libraryGroup || S.libraryGroup.has(parent)) &&
+      (!S.isolation || S.isolation.solo.includes(parent));
+  }
+
   function scheduleRange(c0, c1, onlyIds = null, chaseIds = null, firstChase = CHASE) {
     const m = S.model;
     if (!m || !(c1 > c0)) return;
@@ -1403,8 +1589,13 @@ export function createAudio(store) {
       const sp = spans[k];
       const jump = onlyIds ? k > 0 : prev == null || Math.abs(sp.s0 - prev) > 1e-6;
       for (const t of m.tracks) {
+        if (!onlyIds && t.id===S.layer?.id) {
+          const rack=S.tracks.get(t.id)?.vocalRack;
+          if (jump) rack?.cancel?.(sp.c0);
+          rack?.schedule?.(sp);
+        }
         if (onlyIds && !onlyIds.has(t.id)) continue;
-        if (S.isolation && !S.isolation.solo.includes(S.previewParents?.get(t.id) ?? t.id)) continue;
+        if (!inListeningGroup(t.id)) continue;
         const plan = S.plans.get(t.id);
         if (!plan || !plan.hits || !plan.hits.length) continue;
         const n = S.tracks.get(t.id);
@@ -1431,8 +1622,8 @@ export function createAudio(store) {
       const remaining = limit[1] - (hit.start + offset);
       if (dur > remaining) { dur = remaining; fade = FADE; }
     }
-    const v = startVoice(n, buf, { when, offset: offset * rate, dur, fade, gain: hit.gain, rate,
-      base: rate / liveRate(lv), choke: hit.choke, fadeIn: offset > 0, stem: !!hit.stem });
+    const v = startVoice(n, buf, { when, offset: (hit.offset_s || 0) + offset * rate, dur, fade, gain: hit.gain, rate,
+      base: rate / liveRate(lv), choke: hit.choke, fadeIn: offset > 0 || hit.offset_s > 0, stem: !!hit.stem });
     if (v && !hit.stem) {
       v.index = hit.i;
       v.elapsed = offset;
@@ -1551,6 +1742,7 @@ export function createAudio(store) {
   }
 
   function renderInfo() {
+    if (liveOnly) return null;
     const v = versionEntry();
     return v && v.render && v.render.mix ? v.render : null;
   }
@@ -1579,7 +1771,65 @@ export function createAudio(store) {
 
   function setTrim(db) {
     S.trimDb = db;
-    if (S.g) S.g.master.gain.setTargetAtTime(dbToLin(db), S.ctx.currentTime, 0.02);
+    // Never use the wet render's makeup on the unattenuated dry beat.
+    const live=S.layer && S.engine==='anteprima';
+    const trim=live && !S.autoOn ? Math.min(-2,S.layer.levels[0]+db) :
+      live && !S.printed ? S.layer.preview?.settings.master_trim_db ?? -2 :
+      db+(S.firstMix?.settings.master_trim_db || 0);
+    if (S.g) S.g.master.gain.setTargetAtTime(dbToLin(trim), S.ctx.currentTime, 0.02);
+  }
+
+  // The stereo master is the reference at unity. Move only the difference
+  // on the corresponding printed buses. A shared bus with unequal levels
+  // needs the live mixer, as do edits to the notes or individual takes.
+  function busTrims() {
+    if (!S.autoOn || !S.monitorMix) return null;
+    const stems=renderInfo()?.stems, gains=new Map();
+    for (const t of S.model.tracks) {
+      if (t.mute) continue;
+      const bus=t.bus || 'main', g=S.monitorMix[voiceSlot(t)];
+      if (!stems?.[bus] || (gains.has(bus) && gains.get(bus)!==g)) return null;
+      gains.set(bus,g);
+    }
+    return gains.size ? gains : null;
+  }
+
+  function stemLevel(bus,aud) {
+    return aud[bus]===false ? 0 : S.busTrims?.get(bus) ?? 1;
+  }
+
+  // Reuse the one vocal print across beat previews, including timed
+  // throws. Never replace an edited take or sum it with its own print.
+  function selectPrint() {
+    const row=!liveOnly && S.autoOn && matchingPrint(S.model,S.layer);
+    S.printed=null;
+    if (!row) return;
+    const v=store.state.project?.versioni?.find(v=>v.nome===S.layer.print.version);
+    const path=v?.render?.stems?.[row.bus];
+    if (!path) return;
+    const rel=renderRel(S.p,path);
+    const buffer=cached(rel);
+    if (buffer) S.printed={id:row.id,buffer,rel};
+    else if (S.pendingPrint!==rel && inListeningGroup(row.id)) {
+      S.pendingPrint=rel;
+      need(rel,null,{file:true,prio:1}).then(buf=>{
+        if (S.pendingPrint!==rel) return;
+        S.pendingPrint=null;
+        if (buf && S.model && S.autoOn && !S.printed) refreshMonitor();
+      });
+    }
+  }
+
+  function refreshMonitor() {
+    const old=S.printed;
+    selectPrint();
+    syncTrackNodes();
+    setTrim(S.trimDb);
+    if (old?.buffer!==S.printed?.buffer) {
+      const changed=rebuildPlans();
+      if (S.playing && S.engine==='anteprima') reschedule(changed);
+      if (old && !S.printed) loadAnteprima();
+    }
   }
 
   function loadRender() {
@@ -1589,7 +1839,7 @@ export function createAudio(store) {
     const rel = renderRel(S.p, info.mix);
     const jobs = [need(rel, null, { file: true, label: 'CARICO IL RENDER' })];
     const aud = busAudibility(S.model, S.mute, S.solo, Object.keys(info.stems || {}));
-    if (needsStems(aud)) {
+    if (S.busTrims || needsStems(aud)) {
       for (const [bus, path] of Object.entries(info.stems || {})) {
         if (aud[bus]) jobs.push(need(renderRel(S.p, path), null, { file: true, label: 'CARICO LE TRACCE DEL RENDER' }));
       }
@@ -1609,7 +1859,7 @@ export function createAudio(store) {
     const mix = S.comparisonBuffer || cached(renderRel(S.p, info.mix));
     const aud = busAudibility(S.model, S.mute, S.solo, Object.keys(info.stems || {}));
     const stems = {};
-    let useStems = needsStems(aud);
+    let useStems = !!S.busTrims || needsStems(aud);
     if (useStems) {
       for (const [bus, path] of Object.entries(info.stems || {})) {
         const b = cached(renderRel(S.p, path));
@@ -1639,7 +1889,7 @@ export function createAudio(store) {
     if (useStems) {
       let dur = 0;
       for (const [bus, buf] of Object.entries(stems)) {
-        mk(buf, S.g.master, aud[bus] === false ? 0 : 1, bus);
+        mk(buf, S.g.master, stemLevel(bus,aud), bus);
         dur = Math.max(dur, buf.duration);
       }
       S.renderEnd = dur || mix?.duration || songEndOf(S.model);
@@ -1690,19 +1940,20 @@ export function createAudio(store) {
 
   function applyRenderAudibility() {
     const info = renderInfo();
-    if (!info || S.engine !== 'render') return;
+    if (!info || S.engine !== 'render' || S.wantMode === 'anteprima') return;
     const aud = busAudibility(S.model, S.mute, S.solo, Object.keys(info.stems || {}));
-    const want = needsStems(aud);
+    const want = !!S.busTrims || needsStems(aud);
     clearTimeout(S.stemFreeTimer);
     if (!want) {
       S.stemFreeTimer = later(() => {
         if (S.renderUsesStems) return;
-        for (const path of Object.values(info.stems || {})) release(keyOf(renderRel(S.p, path), null, true));
+        for (const path of Object.values(info.stems || {})) if (renderRel(S.p,path)!==S.printed?.rel) release(keyOf(renderRel(S.p, path), null, true));
       }, 60000);
     }
     const model = S.model;
-    const { mute, solo } = S;
+    const { mute, solo, busTrims } = S;
     const restart = () => {
+      if (busTrims!==S.busTrims) return;
       if (model !== S.model || mute !== S.mute || solo !== S.solo || info !== renderInfo()) return;
       if (!S.playing || S.engine !== 'render') return;
       const stems = Object.entries(info.stems || {});
@@ -1710,7 +1961,7 @@ export function createAudio(store) {
       if (want && S.renderUsesStems) {
         const missing = stems.some(([b]) => aud[b] && !S.renderVoices.some((v) => v.bus === b));
         if (!missing) {
-          for (const v of S.renderVoices) v.g.gain.setTargetAtTime(aud[v.bus] ? 1 : 0, S.ctx.currentTime, 0.01);
+          for (const v of S.renderVoices) v.g.gain.setTargetAtTime(stemLevel(v.bus,aud), S.ctx.currentTime, 0.01);
           return;
         }
         if (ready) restartEngine();
@@ -1763,6 +2014,7 @@ export function createAudio(store) {
       if (!startRenderSources(at, S.tr.startSong)) {
         // no render buffer: play the sampler instead of staying silent
         S.engine = 'anteprima';
+        if (S.layer) setTrim(S.trimDb);
         S.wantMode = 'anteprima';
         store.set({ mode: 'anteprima' });
         syncTrackNodes();
@@ -1780,6 +2032,7 @@ export function createAudio(store) {
   }
 
   function stopEngine(t) {
+    for (const n of S.tracks.values()) n.vocalRack?.cancel?.(t);
     stopRenderSources(t);
     stopAnteprima(t);
   }
@@ -1822,16 +2075,30 @@ export function createAudio(store) {
     if (!S.model) return;
     // A trial borrows the sampler only while it has audible changes. The
     // mode explicitly chosen in the transport survives Esc, Keep and Undo.
-    const forced = S.phraseTrial || S.isolation || S.live.size || S.overrides.size ? 'anteprima' : S.forced;
+    S.busTrims=busTrims();
+    // Live transport never changes source when a master arrives or a view opens.
+    if (liveOnly) { S.wantMode='anteprima'; return; }
+    const forced = S.libraryGroup || (S.layer && !S.autoOn) || (S.monitorMix && !S.busTrims) || S.phraseTrial || S.isolation || S.live.size || S.overrides.size || mutedVoice(S.model, S.mute) ? 'anteprima' : S.forced;
     const want = wantedMode({ hasRender: !!renderInfo(), dirty: !!store.state.dirty, forced });
     if (want === S.wantMode && want === S.engine) return;
     S.wantMode = want;
     switchTo(want);
   }
 
+  function activateEngine(m) {
+    S.engine=m;
+    if (S.layer) {
+      setTrim(S.trimDb);
+      for (const t of S.model.tracks) {
+        const n=S.tracks.get(t.id);
+        if (n) firstInsert(n,t);
+      }
+    }
+  }
+
   async function switchTo(m) {
     const token = ++S.switchToken;
-    if (m === 'anteprima' && store.state.dirty && !S.toastDone) {
+    if (!liveOnly && m === 'anteprima' && store.state.dirty && !S.toastDone) {
       S.toastDone = true;
       store.emit('toast', { testo: 'ANTEPRIMA: senti le modifiche, il render è la versione vera', tipo: 'info' });
     }
@@ -1841,7 +2108,7 @@ export function createAudio(store) {
       S.modeFreeTimer = later(() => {
         if (S.engine !== m || S.wantMode !== m) return;
         if (m === 'render') freeAnteprimaStems();
-        else for (const [k, e] of S.cache) if (e.file) release(k);
+        else for (const [k, e] of S.cache) if (e.file && e.ref!==S.printed?.rel) release(k);
       }, 10000);
     };
     if (S.engine === m) {
@@ -1856,7 +2123,7 @@ export function createAudio(store) {
       if (m === 'render') detachLevel();
       scheduleRelease();
       if (!S.playing) {
-        S.engine = m;
+        activateEngine(m);
         store.set({ mode: m });
         return;
       }
@@ -1864,14 +2131,14 @@ export function createAudio(store) {
       const s = isolationPosition(at);
       stopRenderSources(at, m === 'anteprima');
       stopAnteprima(at);
-      S.engine = m;
+      activateEngine(m);
       store.set({ mode: m });
       syncTrackNodes();
       startEngine(at, s, { handoff: true });
     } else {
       if (m === 'render') detachLevel();
       scheduleRelease();
-      S.engine = m;
+      activateEngine(m);
       store.set({ mode: m });
       if (m === 'render') loadRender();
       else loadAnteprima();
@@ -1885,9 +2152,10 @@ export function createAudio(store) {
     const sounds = [];
     const stems = [];
     for (const t of m.tracks) {
-      if (t.mute || (S.isolation && !S.isolation.solo.includes(S.previewParents?.get(t.id) ?? t.id))) continue;
+      if (t.mute || !inListeningGroup(t.id)) continue;
       const ir=S.tracks.get(t.id)?.roomRef;
       if (ir && !seen.has(ir)) { sounds.push(ir); seen.add(ir); }
+      if (t.id===S.printed?.id) continue;
       const { ref } = soundOf(t);
       if (!ref || seen.has(ref)) continue;
       seen.add(ref);
@@ -1963,7 +2231,7 @@ export function createAudio(store) {
     const seen = new Set();
     for (const t of m.tracks) {
       if (S.model !== m) return;
-      if (t.kind !== 'stem') continue;
+      if (t.kind !== 'stem' || !inListeningGroup(t.id)) continue;
       const { ref } = soundOf(t);
       if (!ref) continue;
       const key = keyOf(ref, S.p);
@@ -2001,17 +2269,22 @@ export function createAudio(store) {
 
   // ---------------------------------------------------------------- project change
   function onProjectChange(p) {
+    detachMixTaps();
     detachLevel();
     ++S.switchToken;
     ++S.playToken;
     clearTimeout(S.envTimer);
     clearTimeout(S.stemFreeTimer);
     clearTimeout(S.modeFreeTimer);
-    S.wantMode = S.forced = S.renderEnd = S.comparisonBuffer = null;
+    S.printed=S.pendingPrint=S.layer=S.busTrims=S.libraryGroup=null;
+    S.autoOn=false;
+    S.wantMode = S.forced = S.renderEnd = S.comparisonBuffer = S.monitorMix = S.firstMix = null;
+    for (const n of S.tracks.values()) if (n.firstCfg) firstInsert(n,null);
     S.pausedAt = 0;
     S.hasPos = false;
     S.prog = { total: 0, done: 0, failed: 0, label: '' };
     store.set({ loading: null });
+    auditionPins.clear();
     S.cache.clear();
     S.fileEnv.clear();
     scans.clear();
@@ -2025,6 +2298,7 @@ export function createAudio(store) {
       const n = S.tracks.get(id);
       if (n) setColor(n, null);
     }
+    if (sculptLive) for (const n of S.tracks.values()) sculptLive.clear(n);
     S.live.clear();
     S.reports.clear();
     S.p = p;
@@ -2080,7 +2354,8 @@ export function createAudio(store) {
       A.compareBuffer(null);
       ensureCtx();
       const p = projectOf(model) ?? store.state.project?.p ?? null;
-      if (p !== S.p) {
+      const newProject=p!==S.p;
+      if (newProject) {
         if (S.playing) A.stop();
         onProjectChange(p);
       }
@@ -2103,12 +2378,17 @@ export function createAudio(store) {
             (changedVersion || track.ref !== ov.ref || track.root_midi !== ov.root_midi))) S.overrides.delete(id);
       }
       for (const id of [...S.live.keys()]) if (!trackOf(model, id)) S.live.delete(id);
+      if (newProject && model===store.state.model) store.services.syncMonitorMix?.();
+      if (S.layer) selectPrint();
+      syncTrackNodes();
+      if (S.layer) setTrim(S.trimDb);
+      const ch = rebuildPlans();
+      // release() clears plans backed by the old PCM. Classify transitions
+      // first so a replaced stem fades even when its file is no longer used.
       if (previousStems.length && !phraseTrial) {
         const used = new Set(model.tracks.map(t => soundOf(t).ref));
         for (const ref of previousStems) if (ref && !used.has(ref)) release(keyOf(ref, p));
       }
-      syncTrackNodes();
-      const ch = rebuildPlans();
       // Re-anchor from the old clock when tempo or arrangement length changes.
       if (S.playing && !replaceMix &&
           (!sameList(S.tr.loop, loopSeconds()) || !sameList(S.tr.repeat, repeatSeconds()))) restartEngine();
@@ -2132,7 +2412,34 @@ export function createAudio(store) {
     },
 
     // Temporary override leaves the user's explicit/automatic mode preference intact.
-    // Temporary monitor, independent of solo, mute and the library filter.
+    // Whole-row selections in Costellazione are temporary. Keep the
+    // transport's own Solo, pinned handles, mute and loop unchanged.
+    libraryGroup(ids) {
+      const old=S.libraryGroup;
+      if (ids===old || (!ids && !old) ||
+          (old && ids && ids.size===old.size && [...ids].every(id=>old.has(id)))) return;
+      S.libraryGroup=ids;
+      if (!S.model || !S.ctx) return;
+      const runningLive=S.engine==='anteprima' && S.wantMode==='anteprima';
+      if (S.autoOn && !S.printed && S.layer.print && inListeningGroup(S.layer.id)) refreshMonitor();
+      evaluateMode();
+      applyAudibility();
+      if (runningLive && S.wantMode==='anteprima') {
+        loadAnteprima();
+        // Chase long parts only on rows just added. Do not retrigger any
+        // voice that was already audible across the change of selection.
+        const fresh=new Set();
+        for (const t of S.model.tracks) {
+          if (!inListeningGroup(t.id)) {
+            const n=S.tracks.get(t.id);
+            if (n?.voices.size) fadeVoices(n,S.ctx.currentTime,true);
+          } else if (old && !old.has(t.id)) fresh.add(t.id);
+        }
+        if (S.playing && fresh.size) reschedule({fresh,gone:[],stem:[],sound:[]});
+      }
+      scheduleEnvelopePass();
+    },
+
     librarySolo(id) {
       if (S.libraryOnly === id) return;
       S.libraryOnly = id;
@@ -2143,6 +2450,7 @@ export function createAudio(store) {
 
     setIsolation(range, transport) {
       S.isolation = range;
+      if (S.autoOn && !S.printed && S.layer.print && inListeningGroup(S.layer.id)) refreshMonitor();
       // Publish all three transport settings together. Changing them one by
       // one would restart the rendered stems and re-anchor the loop twice.
       if (transport) {
@@ -2206,6 +2514,14 @@ export function createAudio(store) {
         store.emit('transport', { playing: true, seconds: s });
       };
       const resumed = A.unlock();
+      if (liveOnly && !S.isolation && !opts.excerpt && opts.at==null) {
+        // Start on a common downbeat, once the selected source audio is ready.
+        return Promise.all([resumed,loadAnteprima()]).then(([,buffers])=>{
+          if (token!==S.playToken) return;
+          if (buffers?.some(b=>!b)) store.emit('toast',{testo:'Alcune sorgenti audio non sono disponibili.',tipo:'errore'});
+          go();
+        });
+      }
       if (S.isolation || opts.excerpt) {
         return Promise.all([resumed, loadAnteprima()]).then(([, buffers]) => {
           if (token !== S.playToken) return;
@@ -2298,9 +2614,64 @@ export function createAudio(store) {
       if (!same && S.playing) reanchor();
     },
 
+    // The vocal trace follows the print in render mode and the live rack during edits.
+    voiceTrail(id,now) {
+      if (S.engine!=='anteprima') {
+        if (S.printed?.id!==id) return null;
+        const b=S.printed.buffer, data=S.printed.trail ??= {peaks:new Float32Array(72),hop:1/60};
+        data.peaks.fill(0);
+        const trim=S.monitorMix?.[1] ?? 1;
+        for (let ch=0;ch<b.numberOfChannels;ch++) {
+          const samples=b.getChannelData(ch);
+          for (let i=0;i<72;i++) {
+            const start=Math.floor((now+(i-72)*data.hop)*b.sampleRate);
+            const end=Math.min(samples.length,start+b.sampleRate*data.hop);
+            for (let k=Math.max(0,start);k<end;k+=8) data.peaks[i]=Math.max(data.peaks[i],Math.abs(samples[k])*trim);
+          }
+        }
+        return {data,head:72,slot:1};
+      }
+      return S.tracks.get(id)?.vocalRack?.trail(now) ?? null;
+    },
+
+    backingMeter() {
+      if (!S.ctx || !S.model || S.engine!=='anteprima') return null;
+      const outputs=S.model.tracks.filter(t=>!voiceSlot(t) && audible(t)).map(t=>S.tracks.get(t.id)?.merge).filter(Boolean);
+      return outputs.length ? backingTap(S.ctx,outputs) : null;
+    },
+
+    setMonitorMix(levels,firstMix=null,layer=null,enabled=false) {
+      const transition=layer!==(S.layer ?? null) || enabled!==!!S.autoOn;
+      S.layer=layer;
+      S.autoOn=!!layer && enabled;
+      const gains = [0,1,2].map(i=>dbToLin(Math.max(-36,Math.min(i ? 12 : 6,Number(levels[i]) || 0))
+        -(S.autoOn ? layer.levels[i] : 0)));
+      const active = !!firstMix || gains.some(g=>g!==1);
+      if (firstMix!==S.firstMix) {
+        S.firstMix=firstMix;
+        setTrim(S.trimDb);
+        if (S.model) for (const t of S.model.tracks) {
+          const n=S.tracks.get(t.id);
+          if (n) {
+            firstInsert(n,t);
+            if (S.model.arr?.meta?.constellation_mix) applyTrackParams(n,currentBar(),S.ctx.currentTime);
+          }
+        }
+      }
+      const changed = active !== !!S.monitorMix;
+      S.monitorMix = active ? gains : null;
+      if (transition && S.model) refreshMonitor();
+      if (changed || transition || layer) evaluateMode();
+      if (layer && S.engine==='render' && S.wantMode==='render' && S.playing) applyRenderAudibility();
+      if (S.ctx) for (const n of S.tracks.values()) {
+        applyMonitor(n,trackOf(S.model,n.id),S.ctx.currentTime);
+      }
+    },
+
     setMute(ids) {
       S.mute = [...(ids || [])];
       if (!sameList(store.state.mute, S.mute)) store.set({ mute: S.mute });
+      evaluateMode();
       applyAudibility();
     },
 
@@ -2455,6 +2826,23 @@ export function createAudio(store) {
 
     // The map waits for this low-priority decode before touching the mix.
     // The hover scheduler allows one request and one latest pointer target.
+    pinAudition(refs, p) {
+      const keys = new Set();
+      for (const ref of refs) if (ref) keys.add(keyOf(ref,p ?? S.p));
+      auditionPins.add(keys);
+      return () => {
+        if (auditionPins.delete(keys)) trimAuditions();
+      };
+    },
+
+    warmOrchestra(notes) {
+      if (!S.model || !S.layer || !S.autoOn || S.engine!=='render' || S.libraryGroup || S.isolation) return;
+      // The first hover may replace dozens of one-shots. Prepare long
+      // unscored parts once while the map opens, outside the gesture.
+      for (const t of S.model.tracks) if (t.kind==='stem' && !t.mute && t.id!==S.printed?.id && !notes?.has(t.id) && t.ref)
+        need(t.ref,S.p,{prio:1});
+    },
+
     prepareHover(ref, p) {
       return need(ref, p ?? S.p, { prio: 1 });
     },
@@ -2508,6 +2896,7 @@ export function createAudio(store) {
         }
         if (previous?.eq !== lv?.eq) setTrackEQ(n, now);
         if (previous?.bake !== lv?.bake) setColor(n, lv?.bake);
+        if (previous?.sculpt !== lv?.sculpt) setSculpt(n);
         if (previous?.bake === lv?.bake && previous?.semis === lv?.semis && previous?.max_s === lv?.max_s) {
           if (!!had !== !!S.live.size) evaluateMode();
           return;
@@ -2645,17 +3034,18 @@ export function createAudio(store) {
     // Both analysers are already attached to the final stereo output. Read FFTs
     // only when the mix page is visible and reuse the buffers between frames.
     releaseSpectrum: detachSpectrum,
+    mixPeaks, releaseMixTaps:detachMixTaps,
     // Snapshot the targets used by the scheduler, including trial overrides.
     // No analyser, AudioNode or transport change is required while paused.
     stripAt(id, bar, fallback) {
       const tr = trackOf(S.model,id) || fallback;
       if (!tr) return null;
       const lv = S.live.get(id) || {};
-      const strip = stripSettings(tr,lv,prepAuto(tr.automation),bar);
+      const strip = stripSettings(tr,lv,prepAuto(monitorAutomation(tr)),bar);
       return { ...strip, id, ref:tr.ref, pan:lv.pan ?? tr.pan ?? 0,
-        eq:lv.eq ?? S.arrById.get(id)?.eq ?? tr.eq ?? [], bake:lv.bake,
+        eq:monitorEQ(id,lv.eq ?? S.arrById.get(id)?.eq ?? tr.eq ?? []), bake:lv.bake,
         semis:lv.semis, maxS:lv.max_s ?? tr.max_s, sampleGain:tr.sound_gain_db,
-        enabled:audible(tr) };
+        autoMix:S.tracks.get(id)?.firstCfg, sculpt:sculptSteps(id), enabled:audible(tr) };
     },
 
     spectrum(ids = null) {
@@ -2664,7 +3054,10 @@ export function createAudio(store) {
         if (S.engine !== 'anteprima' || !g?.aL.getFloatFrequencyData) return null;
         if (spectrumTap?.ids !== ids) {
           detachSpectrum();
-          const outputs = ids.map(id => S.tracks.get(id)?.out).filter(Boolean);
+          const outputs = ids.flatMap(id=>{
+            const n=S.tracks.get(id);
+            return [n?.out,n?.vocalRack?.returns].filter(Boolean);
+          });
           if (!outputs.length) return null;
           const split = S.ctx.createChannelSplitter(2);
           const aL = S.ctx.createAnalyser(), aR = S.ctx.createAnalyser();
@@ -2709,7 +3102,8 @@ export function createAudio(store) {
 
   function audible(t) {
     const parent = S.previewParents?.get(t?.id);
-    return trackAudible(parent ? trackOf(S.model, parent) : t, S.mute, S.solo);
+    return (!S.libraryGroup || S.libraryGroup.has(parent ?? t?.id)) &&
+      trackAudible(parent ? trackOf(S.model, parent) : t, S.mute, S.solo);
   }
 
   function applyAudibility() {
@@ -2717,7 +3111,8 @@ export function createAudio(store) {
       const now = S.ctx.currentTime;
       for (const n of S.tracks.values()) {
         const t = trackOf(S.model, n.id);
-        set(n.out.gain, audible(t) ? 1 : 0, now);
+        applyMonitor(n,t,now);
+        if (n.sculptSend) sculptLive.gate(n,audible(t));
       }
     }
     applyRenderAudibility();
@@ -2730,6 +3125,7 @@ export function createAudio(store) {
   store.on('model', (m) => A.update(m));
   store.on('dirty', () => evaluateMode());
   store.on('project', (pr) => {
+    if (liveOnly) return;
     if (!S.model || (pr?.p ?? null) !== S.p) return;   // another project is opening: wait for its model
     S.wantMode = null;
     evaluateMode();

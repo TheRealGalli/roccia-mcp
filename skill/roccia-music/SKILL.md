@@ -6,11 +6,22 @@ description: Make real music through code with the Roccia MCP - beats, songs, fi
 # Roccia MCP
 
 Compose with the user in chat or through Vibe Producer. For a shared project call `guide(topic="studio")`.
-Read the current version and the request, compose a draft, keep the individual tracks and score editable,
+For a new song choose a title when none was given. Use project_new in the shared progetti folder,
+compose the loop, save compose/notes.mid and arrangements/v1.json, then render. The project appears by title
+once the first version exists. For revisions read the current version and the request, keep the individual tracks and score editable,
 and give the user a version to audition. They can record, swap sounds and reshape the audio in the DAW.
-Carry their changes into the next version. Never replace a recorded take or a previous arrangement.
+Follow studio_instructions from project_new. Give each musical section a short localised title and a
+coordinated color in meta.roccia_scene. Match the actual bars in sections, including after edits.
+Validate the arrangement before delivery. Carry their changes into the next version. Never replace a recorded take or a previous arrangement.
 For recorded vocals, read `guide(topic="vocals")`. Preview `vocal_produce` to coordinate vocal chains, timed
-edits and backing automation. Save an approved proposal as a new version and audition its engine render.
+edits and backing automation. Save each revision as a new editable version. Render only on explicit export.
+For sound versions, search the Studio library with `studio_constellation`. Use single or ensemble,
+optional tracks, ranges and precise overrides. Preview first. Save complete variations with unique titles
+from the same source. Use `studio_montage` to combine only those saved casts by track and fractional bar.
+Preserve the voice, score and groove. Check changes before saving. For explicit final delivery only,
+use job_start with render=true and inspect job_status, the master report and stems. See guide(topic="studio").
+The planner runs locally with Node.js 22.12+.
+
 Built in collaboration with Claude.
 
 ## 0. First minute: explain yourself in the user's language
@@ -202,5 +213,7 @@ Guide topics: `start`, `method`, `quality`, `subagents`, `research`, `sound-cast
 - One line per phase ("Sounds chosen: ... Now arranging."), in their language.
 - Do not ask permission for creative micro-decisions. Ask only about genre, theme or main sound if unclear, before
   downloads and installs, and before anything that costs them time.
-- When they give feedback, change exactly that, keep the previous version (v1, v2...) and redeliver the track.
+- When they give feedback, preserve the current version and deliver one new AI proposal. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master.
+- When refining a vocal mix, start from the current Auto settings in the studio guide. Preserve all manual Suono inserts, recording positions and edits. When the arrangement already contains the processing, apply only the requested differences. For a new AI mix, record the pre-Auto version in meta.production.from, the lead stem in voice, the applied base, voce and doppie trims in monitor_reference_db and the matching analysis in first_mix. Remove stale print links. Export separate buses only on final delivery. Auto off must give the user their manual mix.
+- Only on an explicit cleanup request, preview `project_finalize` with the approved instrumental and final version. Show the versions to keep and remove and the space to recover. Only apply the matching preview after explicit cleanup approval. Keep recordings, parts, exports and score.
 - Remember their taste for the rest of the session (what they rejected and why) and apply it to every new track.

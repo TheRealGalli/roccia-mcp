@@ -75,6 +75,25 @@ export function isVoice(track) {
   return track.kind === 'stem' && (track.bus === 'voce' || track.bus === 'vocals');
 }
 
+// Keep the recorder's historical ids. Explicit roles override the name.
+// Accept either a SongModel track or its source arrangement record.
+export function voiceSlot(track) {
+  if (!track || !(track.kind==='stem' || track.stem) || !['voce','vocals'].includes(track.bus)) return 0;
+  const backing=/(?:^|[^a-z])(?:double[sd]?|doppi[aeo]?|ad[ _-]?libs?|back(?:ing)?|bgv|harmon(?:y|ies)|armoni[ae]|cori)(?:$|[^a-z])/i;
+  if (backing.test(track.role)) return 2;
+  if (/^(lead|main|principal[e]?)(?:$|[^a-z])/i.test(track.role)) return 1;
+  return /^voce-2(?:$|[-_])/i.test(track.id) || backing.test(track.id) ? 2 : 1;
+}
+
+export function voiceGroups(model) {
+  const groups=[[],[]];
+  for (const track of model?.tracks || []) {
+    const slot=voiceSlot(track);
+    if (slot) groups[slot-1].push(track);
+  }
+  return groups;
+}
+
 /** Track indices for the TELA rows: grouped by bus (canonical order), arrangement order inside a bus. */
 export function telaOrder(model) {
   const first = busFirst(model);
@@ -310,10 +329,10 @@ export function sectionAt(model, bar) {
 }
 
 /** "BATTUTE 16–20 · HOOK1" (bars as in the arrangement: from 0, end exclusive). */
-export function windowLabel(model, win) {
-  const sec = sectionAt(model, win.from);
+export function windowLabel(model, win, bar = win.from) {
+  const sec = sectionAt(model, bar);
   const bars = win.len === 1 ? `BATTUTA ${win.from}` : `BATTUTE ${win.from}–${win.from + win.len}`;
-  return sec ? `${bars} · ${String(sec.name).toUpperCase()}` : bars;
+  return sec ? `${bars} · ${String(sec.title || sec.name).toUpperCase()}` : bars;
 }
 
 /** The short name of a track's sound: last part of the ref or stem path, no extension. */
@@ -350,10 +369,12 @@ export function telaLayout(model, W, H, order = telaOrder(model), { right = 0, r
   const slots = voiceDrafts.map(d => d.slot).sort((a, b) => a - b);
   const liveIndex = recording ? slots.indexOf(recording.slot) : -1;
   const voices = order.filter(ti => isVoice(model.tracks[ti]));
+  const groups = [1,2].map(slot=>({slot, indices:voices.filter(ti=>voiceSlot(model.tracks[ti])===slot)}))
+    .filter(group=>group.indices.length);
   // In landscape the knobs share the Play row (see manopole.css).
   const shortFooter = W >= 540 && H <= 450;
   const bottom = H - EDGE.bottom - 10 - (voices.length && W <= 1050 ? (shortFooter ? 18 : 54) : 0);
-  const lanes = voices.length + slots.length + (recording && liveIndex < 0 ? 1 : 0);
+  const lanes = groups.length + slots.length + (recording && liveIndex < 0 ? 1 : 0);
   const laneH = lanes ? Math.min(104, Math.max(0, bottom - top) * (voices.length === order.length ? 0.8 : 0.47) / lanes) : 0;
   const laneTop = bottom - laneH * lanes;
   order = order.filter(ti => !isVoice(model.tracks[ti]));
@@ -392,19 +413,27 @@ export function telaLayout(model, W, H, order = telaOrder(model), { right = 0, r
   const bars = Math.max(1, Math.ceil(Number(model.bars) || 1));
   // Keep the live lane out of hit testing until it becomes a track.
   // The second take may be recorded first. Keep its Y position across save and reload.
-  const secondFirst = lanes === 2 && model.tracks[voices[0]]?.id === 'voce-2';
-  if (secondFirst && model.tracks[voices[1]]?.id === 'voce') voices.reverse();
-  const draftAbove = secondFirst && slots[0] === 1;
-  voices.forEach((ti, i) => {
-    const { id, bus } = model.tracks[ti];
-    rows.push({ ti, id, bus, y: laneTop + (i + (draftAbove ? 1 : 0) + 0.5) * laneH, h: laneH, voice: true });
+  const draftAbove = groups[0]?.slot===2 && slots[0]===1;
+  groups.forEach(({slot,indices}, i) => {
+    const top=laneTop+(i+(draftAbove ? 1 : 0))*laneH;
+    // A single lane for each role. Thin individual waveforms retain exact
+    // IDs, so positioning one performance never moves a different file.
+    const members=indices.map((ti,k)=>({
+      ti, id:model.tracks[ti].id, slot, y:top+(k+.5)*laneH/indices.length, h:laneH/indices.length,
+    }));
+    const first=members[0];
+    rows.push({ti:first.ti,id:first.id,bus:model.tracks[first.ti].bus,slot,members,
+      y:top+laneH*.5,h:laneH,voice:true});
   });
   const drafts = slots.map((slot, i) => ({
-    slot, x: gridL, y: laneTop + ((draftAbove ? 0 : voices.length) + i + 0.5) * laneH, h: laneH,
+    slot, x: gridL, y: laneTop + ((draftAbove ? 0 : groups.length) + i + 0.5) * laneH, h: laneH,
   }));
-  const live = recording ? drafts[liveIndex] ?? { y: bottom - laneH / 2, h: laneH } : null;
+  const live = recording ? drafts[liveIndex] ?? { slot:recording.slot,y: bottom - laneH / 2, h: laneH } : null;
   const rowOfTi = new Int32Array(model.tracks.length).fill(-1);
-  rows.forEach((r, i) => { rowOfTi[r.ti] = i; });
+  rows.forEach((r, i) => {
+    if (r.members) for (const member of r.members) rowOfTi[member.ti]=i;
+    else rowOfTi[r.ti]=i;
+  });
   return { W, H, sideGrip, inlineTake, laneTop, gridL, gridR, gridW, gridT, gridB: gridT + used, top, bottom, rowH, rows, drafts, live, buses, rowOfTi, total: bars * SPB, bars };
 }
 
@@ -505,7 +534,8 @@ export function hitTestTela(L, cam, x, y) {
   if (row < 0) return null;
   const stepF = xToStep(L, cam, x);
   const abs = clamp(Math.floor(stepF), 0, L.total - 1);
-  const r = L.rows[row];
+  const lane = L.rows[row];
+  const r = lane.members?.find(m => y < m.y + m.h/2) || lane;
   return { row, ti: r.ti, id: r.id, abs, bar: Math.floor(abs / SPB), step: abs % SPB, stepF };
 }
 
@@ -553,7 +583,7 @@ export function hitTestTelaClamped(L, cam, x, y) {
 export function dragSelection(L, a, b, grid, model) {
   const r0 = Math.min(a.row, b.row);
   const r1 = Math.max(a.row, b.row);
-  const tracks = L.rows.slice(r0, r1 + 1).map((r) => r.id);
+  const tracks = L.rows.slice(r0, r1 + 1).flatMap(r => r.members?.map(m=>m.id) || [r.id]);
   const bars = [Math.min(a.bar, b.bar), Math.max(a.bar, b.bar) + 1];
   return selZone(grid, model, tracks, bars);
 }
@@ -880,6 +910,7 @@ export function parseWhere(model, text) {
   const q = String(text || '').trim().toLowerCase();
   if (!q) return null;
   for (const s of model?.sections || []) if (String(s.name).toLowerCase() === q) return { from: s.from, to: s.to };
+  for (const s of model?.sections || []) if (s.title?.toLowerCase() === q) return { from: s.from, to: s.to };
   const m = q.match(/^(?:battut[ae]|bar|bars)\s+(\d+)(?:\s*[-–]\s*(\d+))?$/);
   if (m) {
     const a = Number(m[1]);
@@ -898,7 +929,8 @@ export function drawEmpty(G, text, color = TOKENS.grigio2, alpha = 0.6, y = null
 
 // Only label the borrowed phrase when hovering the target that produced it.
 export function placementLabel(model, trackId, bar, trial) {
-  const section = String(sectionAt(model,bar)?.name || 'Battuta ' + bar).toUpperCase();
+  const sec = sectionAt(model,bar);
+  const section = String(sec?.title || sec?.name || 'Battuta ' + bar).toUpperCase();
   if (trial?.target !== trackId || bar < trial.from || bar >= trial.to) return section;
   const origin = trial.source === trackId ? trial.score : 'frase da ' + trial.source;
   return origin ? section + ' · ' + origin : section;

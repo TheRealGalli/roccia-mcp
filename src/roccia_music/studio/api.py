@@ -100,6 +100,7 @@ class Studio:
             ("GET", "/api/onda"): self.r_onda,
             ("POST", "/api/valida"): self.r_valida,
             ("POST", "/api/versione"): self.r_versione,
+            ("POST", "/api/finale"): self.r_finale,
             ("POST", "/api/proposta"): self.r_proposta,
             ("GET", "/api/richieste"): self.r_richieste,
             ("POST", "/api/richieste"): self.r_nuova_richiesta,
@@ -416,10 +417,37 @@ class Studio:
             meta = {"valore": meta}
         meta["studio"] = {"da": b.get("da"), "modifiche": mods, "quando": F.now_iso()}
         out["meta"] = meta
-        name, _path = F.write_new_version(pdir, out)
         p = F.rel_of(self.root, pdir)
+        if b.get("lavoro") is True:
+            if any(j["p"] == p and j["stato"] in ("in coda", "in corso") for j in self.jobs.list()):
+                raise ApiError(409, "Attendi la fine del lavoro in corso prima di salvare.")
+            try:
+                name, _path = F.save_working(pdir, out, b.get("da"), b.get("modificato"))
+            except ValueError as exc:
+                raise ApiError(409, str(exc)) from exc
+        else:
+            name, _path = F.write_new_version(pdir, out)
         F.append_log(self.root, {"azione": "versione", "progetto": p, "da": b.get("da"), "a": name, "modifiche": mods})
-        return {"nome": name, "file": f"arrangements/{name}.json", "avvisi": warns}
+        return {"nome": name, "file": f"arrangements/{name}.json", "avvisi": warns,
+                "modificato": _path.stat().st_mtime}
+
+    def r_finale(self, q: dict, b: Any) -> dict:
+        from ..core.errors import RocciaError
+        from .revisions import project_finalize
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        if any(j["p"] == b["p"] and j["stato"] in ("in coda", "in corso") for j in self.jobs.list()):
+            raise ApiError(409, "Attendi la fine del lavoro in corso.")
+        try:
+            result = project_finalize(str(pdir), b.get("final"), b.get("base"),
+                                      b.get("apply") is True, b.get("preview_id"))
+        except (RocciaError, TimeoutError) as error:
+            raise ApiError(409, self.scrub(str(error))) from error
+        if result["applied"]:
+            self.projects.invalidate()
+            F.append_log(self.root, {"azione": "finale", "progetto": b["p"], "versione": result["final"],
+                                     "base": result["base"], "rimosse": result["remove"]})
+        return result
 
     def r_proposta(self, q: dict, b: Any) -> dict:
         """Store an AI reply as a V5 proposal, never as the user's kept version."""

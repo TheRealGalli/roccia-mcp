@@ -75,6 +75,22 @@ def _base(sounds_dir, **over):
     return A.load(arr, sounds_dir)
 
 
+def test_canvas_sections(sounds_dir):
+    arr = _base(sounds_dir, sections={"hook": [8, 16], "verse": [0, 8]},
+                meta={"roccia_scene": {"verse": {"title": "Strofa"}, "hook": {"title": "Rit.", "color": "#F6Aa22"}}})
+    assert not A.validate(arr, sounds_dir)["warnings"]
+    arr["sections"] = {"new": [2, 9], "hook": [8, 14]}
+    arr["meta"]["roccia_scene"]["hook"]["color"] = "orange"
+    result = A.validate(arr, sounds_dir)
+    assert not result["errors"]
+    for problem in ("gap", "overlap", "ends at bar", "no matching section", "title", "#RRGGBB"):
+        assert any(problem in w for w in result["warnings"])
+    del arr["meta"]
+    assert not A.validate(arr, sounds_dir)["warnings"]
+    arr["sections"] = {"bad": [2, "wrong"]}
+    assert A.validate(arr, sounds_dir)["errors"]
+
+
 def test_validate_catches_errors(sounds_dir):
     assert A.validate(_base(sounds_dir), sounds_dir)["errors"] == []
     bad_char = _base(sounds_dir, tracks=[{"id": "kick", "bus": "drums", "sound": "kick",

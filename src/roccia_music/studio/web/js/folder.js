@@ -1,13 +1,14 @@
-// Roccia Studio: the full-screen #avvio screens. "La cartella" (first run: where the music lives, the BROWSER and
-// AI dots), "I tuoi brani" (the projects list) and "Nuovo brano" (the form). Black, big Anton words.
+// The AI writes the first arrangement. This screen only opens existing songs.
+import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
+import { archive, github, installation, showGuide } from './portal.js';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-import { keyToEnglish, keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
+const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
+export function beatRequest(idea) {
+  return idea.text+' '+installation+' Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
+}
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
-const FRASE = 'Leggi .studio/richieste.json e .studio/stato.json. Lavora sulle richieste aperte in una nuova versione del brano.';
-
-import { intro, ideas, paintCrown } from './intro.js';
-
 function when(epoch) {
   if (!epoch) return '';
   const d = new Date(epoch * 1000);
@@ -28,10 +29,10 @@ function folderLabel(c) {
 }
 
 export function initFolder({ store, actions, el }) {
-  if (!el) return { showFolder() {}, showProjects() {}, showNewProject() {}, hide() {}, isShown: () => false };
-  let screen = null;
+  if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
+  let screen = null, browsing, request=0;
   let poll = null;
-  let busy = false, demo=0, stopArt, pendingIdea=null, request=FRASE;
+  let busy = false, demo=0, stopArt;
   function showIdea() {
     const idea=ideas[demo];
     el.querySelector('.king-count').textContent='0'+(demo+1)+' / 03  ·  '+idea.genre.toUpperCase()+'  ·  '+idea.bpm+' BPM';
@@ -42,33 +43,6 @@ export function initFolder({ store, actions, el }) {
     stopArt=paintCrown(el.querySelector('.king-art canvas'));
     showIdea();
   }
-  const repo = 'https://github.com/TheRealGalli/roccia-mcp';
-  function help() {
-    const panel=document.createElement('dialog');
-    panel.className='king-guide';
-    panel.innerHTML=`<button data-az="close" aria-label="Chiudi">×</button>
-       <span class="king-credit">ROCCIAMCP.COM &nbsp; / &nbsp; V6</span>
-       <h2>DAL BEAT ALLA VOCE</h2>
-       <p><b>01 · Installa Roccia MCP</b>Scarica lo ZIP da GitHub e chiedi al tuo assistente di installarlo seguendo AGENTS.md. Servono circa 8 GB. <a href="${repo}/blob/main/docs/install.md" target="_blank" rel="noopener noreferrer">Guida all’installazione ↗</a></p>
-       <p><b>02 · Apri Roccia Studio</b>In Chrome o Edge sul computer seleziona la cartella che contiene motore e progetti. Consenti la scrittura per salvare le modifiche e le registrazioni.</p>
-       <p><b>03 · Descrivi il beat</b>In Nuovo progetto scrivi la tua idea o parti da un esempio. Copia la richiesta in Claude o ChatGPT con accesso ai file e a Roccia MCP. L’assistente crea la prima versione.</p>
-       <p><b>04 · Entra nella base</b>In Tela scegli il giro. Prova gli strumenti in Libreria, modellali in Suono e registra la voce. Puoi chiedere un’altra versione in chat e confrontarle qui.</p>
-       <button class="pieno" data-az="close">Ho capito</button>`;
-    panel.onclose=()=>panel.remove();
-    el.append(panel);
-    panel.showModal();
-  }
-  function handoff(project,idea) {
-    show('consegna');
-    request='Usa Roccia MCP e guide(topic="studio"). Apri il progetto esistente '+project.p+' nella cartella condivisa. Leggi la sua richiesta in .studio/richieste.json. '+idea+' Scrivi una nuova versione in arrangements, conserva le tracce modificabili e il MIDI in compose/notes.mid. Prepara il render e aggiorna la richiesta.';
-    el.innerHTML=`<div class="av-pagina av-form king-handoff">
-      <span class="king-credit">ROCCIA MCP / ${esc(project.p)}</span><h1 class="av-titolo">PASSA LA PALLA.</h1>
-      <p>La richiesta è salvata nella cartella. ${store.state.liveClaude?'Il monitor di Claude Code è attivo.':'Copiala in una chat con Claude o ChatGPT che abbia accesso alla cartella e a Roccia MCP.'}</p>
-      <textarea readonly aria-label="Richiesta da copiare" rows="6">${esc(request)}</textarea>
-      <div class="av-bottoni"><button class="pieno" data-az="copia">Copia richiesta</button><button data-az="chiudi">Entra in Tela →</button><button data-az="indietro">Progetti</button></div>
-      <p>La prima versione comparirà in Tela quando l’assistente l’avrà scritta.</p></div>`;
-  }
-
   const isShown = () => !el.hidden;
   const api = () => store.services.api;
 
@@ -77,7 +51,14 @@ export function initFolder({ store, actions, el }) {
     poll = null;
   }
 
+  function resume() {
+    if (typeof window!=='undefined' && window.history?.pushState && !window.history.state?.studioView)
+      window.history.pushState({studioView:store.state.view},'');
+    hide();
+  }
+
   function hide() {
+    request++;
     el.hidden = true;
     stopArt?.();
     screen = null;
@@ -85,6 +66,7 @@ export function initFolder({ store, actions, el }) {
   }
 
   function show(name) {
+    request++;
     stopArt?.();
     el.scrollTop=0;
     screen = name;
@@ -102,22 +84,20 @@ export function initFolder({ store, actions, el }) {
     const needPermission = !server && c.configurata && !c.esiste && c.permesso === 'prompt';
     const unsupported = a && a.mode === 'cartella' && a.supported === false;
     const disabled=unsupported?'disabled':'';
-    const cta=a?.portal ? `<a class="king-mcp pieno" href="${repo}/archive/refs/heads/main.zip" rel="noreferrer">Scarica Roccia MCP ↓</a>
-      <a class="king-mcp" href="${repo}/blob/main/docs/install.md#fresh-studio-installation" target="_blank" rel="noopener noreferrer">Guida ↗</a>` : `${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
-      <button class="${needPermission?'':'pieno'}" data-az="usa" ${disabled}>Apri cartella ↗</button>
-      <button data-az="crea" ${disabled}>+ Crea cartella</button>
+    const access=`${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
+      <button data-az="usa" ${disabled}>Apri cartella ↗</button>
       <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>`;
-    el.innerHTML = `<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
+    const cta=download()+(a?.portal ? `<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : '');
+    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
       <span class="av-riga" data-k="browser"><i>●</i><b>STUDIO</b><span role="status"></span></span>
-      ${a?.portal ? `${needPermission ? `<button data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
-        <button data-az="usa" ${disabled}>Apri cartella ↗</button>` : ''}
+      ${access}
       ${store.state.project?'<button data-az="indietro">Progetti</button>':''}`)}
       <form class="av-percorso" hidden>
         <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia Studio" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
       </form>
-      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':a?.portal?'Dopo l’installazione apri Roccia Studio. I brani e le registrazioni restano sul tuo computer.':'Scegli la cartella che contiene motore e progetti. I brani restano sul tuo computer.'}</p>
-      <p class="av-nota" role="alert">${esc(a?.note || '')}</p>
+      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':'Dopo l’installazione apri la cartella Roccia Studio. I brani e le registrazioni restano sul tuo computer.'}</p>
+      <p class="av-nota arancio" role="alert">${esc(a?.note || '')}</p>
     </div>`;
     mountArt();
     const form = el.querySelector('.av-percorso');
@@ -157,14 +137,17 @@ export function initFolder({ store, actions, el }) {
     if (busy) return;
     busy = true;
     try {
-      const status = await actions.setupFolder(o);
-      if (api()?.portal && status?.cartella?.esiste) {
+      await actions.setupFolder(o);
+      if (screen==='cartella' && store.state.status?.browser==='ok') {
         stopPoll();
         await actions.afterFolder();
       } else renderFolderStatus();
     } catch (err) {
-      if (err?.codice === 'installazione') el.querySelector('[role=alert]').textContent = err.message;
-      else if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
+      if (err?.codice === 'installazione' && screen==='cartella') {
+        const alert=el.querySelector('[role=alert]');
+        alert.textContent=err.message;
+        alert.scrollIntoView({block:'nearest'});
+      } else if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
     } finally {
       busy = false;
     }
@@ -180,94 +163,67 @@ export function initFolder({ store, actions, el }) {
 
   function renderProjects() {
     if (screen !== 'brani') return;
-    const list = store.state.projects || [];
+    const list = (store.state.projects || []).filter(p=>p.versioni>0);
     const open = store.state.project;
     const c = store.state.folder || {};
-    const recent=open || list[0];
-    const cta=`${recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:''}
-      <button class="${recent?'':'pieno'}" data-az="nuovo">+ Nuovo progetto</button>`;
+    const recent=c.esiste===false ? null : list.find(p=>p.p===open?.p) || list[0];
+    const cta=`${recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:''}${download(!recent)}`;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
-    el.innerHTML = `<div class="king">${intro(cta,heading)}
-      ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="apri" data-p="${esc(p.p)}">
+    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading)}
+      ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="versioni" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
           <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
-          <span class="b-v">${p.versioni ? `${p.versioni} ${p.versioni === 1 ? 'VERSIONE' : 'VERSIONI'}` : 'VUOTO'}</span>
+          <span class="b-v">${esc(p.versioni)} ${p.versioni === 1 ? 'VERSIONE' : 'VERSIONI'}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
         </button>`).join('')}</div>`
-    : '<p class="av-vuoto">ancora nessun brano: creane uno, oppure chiedilo all’AI</p>'}
+    : '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena salva il primo giro, qui compare il titolo del brano.</p>'}
     </div>`;
     mountArt();
   }
 
-  // ---------------------------------------------------------------- "Nuovo brano"
-
-  function showNewProject(example) {
-    show('nuovo');
-    stopPoll();
-    example=example || pendingIdea; pendingIdea=null;
-    el.innerHTML = `<form class="av-pagina av-form" autocomplete="off">
-      <h1 class="av-titolo">NUOVO PROGETTO</h1>
-      <label class="av-campo"><span class="av-etichetta">NOME</span><input name="nome" type="text" required spellcheck="false" placeholder="tempesta"></label>
-      <label class="av-campo"><span class="av-etichetta">La tua idea per l’AI</span>
-        <textarea name="idea" rows="3" placeholder="fammi un beat hardtekk, tema tempesta"></textarea></label>
-      <div class="av-tre">
-        <label class="av-campo"><span class="av-etichetta">BPM</span><input name="bpm" type="number" min="40" max="260" step="0.5" placeholder="facoltativo"></label>
-        <label class="av-campo"><span class="av-etichetta">TONALITÀ</span><input name="tonalita" type="text" spellcheck="false" placeholder="la minore"></label>
-        <label class="av-campo"><span class="av-etichetta">GENERE</span><input name="genere" type="text" spellcheck="false" placeholder="facoltativo"></label>
-      </div>
-      <fieldset class="av-inizio">
-        <label><input type="radio" name="inizio" value="claude" checked><span>Chiedi la prima bozza all’AI</span></label>
-        <label><input type="radio" name="inizio" value="vuoto"><span>Inizia da vuoto</span></label>
-      </fieldset>
-
-      <div class="av-bottoni"><button class="pieno" type="submit">CREA</button><button type="button" data-az="indietro">INDIETRO</button></div>
-    </form>`;
-    const form = el.querySelector('form');
-    if (example) {
-      form.bpm.value=example.bpm;
-      form.genere.value=example.genre;
-      form.idea.value=example.text;
-    }
-    form.onchange=()=>{form.idea.disabled=form.inizio.value==='vuoto';};
-    form.nome.focus();
-    form.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        showProjects();
+  // Read only the chosen project's titles. Older servers expose the
+  // arrangement path without a title, so use bounded parallel reads there.
+  async function showVersions(path) {
+    if (!path || store.state.voiceRec) return;
+    const token=++request;
+    const backend=api();
+    try {
+      const project=await backend.getProject(path);
+      if (token!==request || backend!==api()) return;
+      const versions=[...project.versioni].reverse();
+      const fallback=project.progetto?.title || path.split('/').pop();
+      let next=0;
+      const titles=[];
+      async function fill() {
+        while (next<versions.length && token===request) {
+          const i=next++, v=versions[i];
+          try {
+            titles[i]=v.titolo || (await backend.readJSON(v.file,path)).title || fallback;
+          } catch { titles[i]=fallback; }
+        }
       }
-    });
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (busy) return;
-      const nome = form.nome.value.trim();
-      if (!nome) return;
-      const inizio = form.inizio.value;
-      const genere = form.genere.value.trim() || null;
-      const bpm = Number(form.bpm.value) > 0 ? Number(form.bpm.value) : null;
-      const tonalita = keyToEnglish(form.tonalita.value.trim()) || null;
-      let idea = inizio==='claude' ? form.idea.value.trim() : '';
-      if (!idea && inizio === 'claude') {
-        idea = [`un brano chiamato «${nome}»`, genere, bpm ? `${bpm} bpm` : '', form.tonalita.value.trim()].filter(Boolean).join(', ');
-      }
-      const btn = form.querySelector('button[type=submit]');
-      busy = true;
-      btn.disabled = true;
-      btn.textContent = 'CREO…';
-      try {
-        const project=await actions.createProject({ nome, bpm, tonalita, genere, idea: idea || null, inizio });
-        if (project && inizio==='claude') handoff(project,idea);
-        else if (!project) { btn.disabled=false; btn.textContent='CREA'; }
-      } catch (err) {
-        actions.toast(`non creato: ${err.message || err}`, 'errore');
-        btn.disabled = false;
-        btn.textContent = 'CREA';
-      } finally {
-        busy = false;
-      }
-    });
+      await Promise.all(Array.from({length:Math.min(4,versions.length)},fill));
+      if (token!==request || backend!==api()) return;
+      const scroll=screen==='versioni' && browsing===path ? el.scrollTop : 0;
+      show('versioni');
+      browsing=path;
+      el.innerHTML=`<section class="av-pagina av-storia">
+        <header class="av-testa"><button data-az="indietro">← I tuoi progetti</button>
+        ${store.state.model?'<button data-az="chiudi">Torna alla sessione ↗</button>':''}</header>
+        <div><small>VERSIONI · ${versions.length}</small><h2>${esc(fallback)}</h2></div>
+        <div class="av-lista">${versions.map((v,i)=>{
+          const current=store.state.project?.p===path && store.state.version===v.nome;
+          const ready=v.render?.mix && (v.render.report || v.nome===project.finale);
+          return `<button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current}">
+            <span>${esc(v.nome.toUpperCase())}</span><strong>${esc(titles[i])}</strong>
+            <span>${current?'Aperta':i===0?'Ultima':''}</span><span>${ready?'◉ Master':''}</span><time>${esc(when(v.modificato))}</time>
+          </button>`;
+        }).join('')}</div></section>`;
+      el.scrollTop=scroll;
+    } catch (e) { if (token===request) actions.toast?.(e.message,'errore'); }
   }
 
   // ---------------------------------------------------------------- clicks
@@ -280,18 +236,26 @@ export function initFolder({ store, actions, el }) {
         demo=(demo+(b.dataset.az==='next'?1:ideas.length-1))%ideas.length;
         showIdea();
         break;
-      case 'come': help(); break;
+      case 'come': showGuide(el); break;
       case 'close': b.closest('dialog')?.close(); break;
-      case 'esempio':
-        if (screen==='brani') showNewProject(ideas[demo]);
-        else {
-          pendingIdea=ideas[demo];
-          actions.toast('Apri la cartella e scegli Nuovo progetto per usare questa idea.');
+      case 'copia-idea': case 'esempio': {
+        const text=beatRequest(ideas[demo]);
+        try {
+          await navigator.clipboard.writeText(text);
+          actions.toast('Richiesta copiata · Incollala nella chat con l’AI.');
+        } catch {
+          const panel=document.createElement('dialog');
+          panel.className='king-guide';
+          panel.innerHTML=`<p>Copia la richiesta e incollala nella chat con l’AI.</p>
+            <textarea readonly rows="8" aria-label="Richiesta per l’AI">${esc(text)}</textarea>
+            <button data-az="close">Chiudi</button>`;
+          panel.onclose=()=>panel.remove();
+          el.append(panel);
+          panel.showModal();
+          panel.querySelector('textarea').select();
         }
         break;
-      case 'crea':
-        await setup({ azione: 'crea' });
-        break;
+      }
       case 'usa':
         if (api() && api().mode === 'server') {
           const f = el.querySelector('.av-percorso');
@@ -305,26 +269,21 @@ export function initFolder({ store, actions, el }) {
       case 'permesso':
         await setup({ azione: 'permesso' });
         break;
-      case 'copia':
-        try {
-          await navigator.clipboard.writeText(request);
-          b.textContent = 'COPIATO';
-          setTimeout(() => {
-            b.textContent = 'COPIA';
-          }, 1600);
-        } catch {
-          el.querySelector('textarea')?.select(); actions.toast('Premi ⌘C o Ctrl+C per copiare.', 'info');
-        }
-        break;
       case 'entra':
         stopPoll();
         await actions.afterFolder();
         break;
-      case 'nuovo':
-        showNewProject();
+      case 'versioni':
+        await showVersions(b.dataset.p);
+        break;
+      case 'versione':
+        if (store.state.project?.p===b.dataset.p) {
+          if (store.state.version!==b.dataset.v) await actions.openVersion(b.dataset.v);
+          if (store.state.version===b.dataset.v) resume();
+        } else await actions.openProject(b.dataset.p,b.dataset.v);
         break;
       case 'apri':
-        if (store.state.project && store.state.project.p === b.dataset.p) hide();
+        if (store.state.project && store.state.project.p === b.dataset.p) resume();
         else await actions.openProject(b.dataset.p);
         break;
       case 'cartella':
@@ -341,11 +300,12 @@ export function initFolder({ store, actions, el }) {
   });
 
   store.on('change', (keys) => {
+    if (screen === 'versioni' && (keys.includes('projects') || keys.includes('project'))) showVersions(browsing);
     if (screen === 'brani' && keys.some((k) => k === 'projects' || k === 'project')) renderProjects();
     if (screen === 'cartella' && keys.some((k) => k === 'status' || k === 'folder')) renderFolderStatus();
   });
 
-  return { showFolder, showProjects, showNewProject, hide, isShown };
+  return { showFolder, showProjects, showVersions, hide, isShown };
 }
 
 export default { initFolder };

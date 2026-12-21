@@ -39,7 +39,7 @@ and record vocals. Keep the changes yourself or ask the assistant to revise them
 
 **[Download Roccia MCP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip)** ·
 **[Install in Roccia Studio](docs/install.md#fresh-studio-installation)** ·
-**[Open Vibe Producer](https://therealgalli.github.io/roccia-mcp/)**
+**[Open Vibe Producer](https://rocciamcp.com/)**
 
 Open the installed **Roccia Studio** folder in desktop Chrome or Edge. GitHub Pages serves the browser
 interface only. The engine, sound index, songs and recordings stay on your machine.
@@ -60,7 +60,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>5,848</h3>indexed sounds¹</td>
     <td align="center"><h3>4,016</h3>preset previews¹</td>
     <td align="center"><h3>1,832</h3>audio files¹</td>
-    <td align="center"><h3>39</h3>MCP tools</td>
+    <td align="center"><h3>42</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
@@ -84,6 +84,9 @@ the plugins, sounds and listening models. After installation, try one of these p
 - *"Here is a song I love: study it and make something with the same energy."*
 
 ## Find a synth by sound
+
+**[V6 · 0.6.1](CHANGELOG.md)** adds the updated portal and version workflow. Use Node.js 22.12+ for
+`studio_constellation` and `studio_montage`. Save original takes and compare editable variations by bar.
 
 **[V6 · 0.6.0](CHANGELOG.md)** adds a local preview index for the 4,021 preset IDs in the bundled
 Surge XT and Dexed collections. The number of playable previews depends on the local installation.

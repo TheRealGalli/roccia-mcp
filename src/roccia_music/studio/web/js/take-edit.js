@@ -1,9 +1,9 @@
 // The WAVs stay on disk. A take is just a reference and its own timeline parts.
 import { clone, edit } from './model.js';
-import { availableSlots, setVoiceTake, voiceTakes } from './linee-voce.js';
+import { availableSlots, setVoiceTake, voiceTakes, voiceSlot } from './linee-voce.js';
 
 function freeLane(arr, slot) {
-  const tracks = arr.tracks.map(({ id, bus, stem }) => ({ id, bus, kind: stem ? 'stem' : 'sound' }));
+  const tracks = arr.tracks;
   if (!availableSlots({ tracks }).includes(slot)) throw new Error('Linea vocale non disponibile.');
   const id = slot === 2 ? 'voce-2' : 'voce';
   // Tela uses these identifiers to place even a single voice in the right slot.
@@ -47,6 +47,8 @@ function newLane(arr, source, take, slot, only) {
     delete row.main;
     arr.tracks.push(row);
   }
+  const moved = arr.tracks.find(t=>t.id===id);
+  if (voiceSlot(moved)!==slot) moved.role=slot===2 ? 'double' : 'lead';
   return { arr: setVoiceTake(arr, id, 0), activeId: id };
 }
 

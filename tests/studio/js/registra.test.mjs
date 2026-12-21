@@ -389,7 +389,7 @@ test('Tela checks both voice buses before opening the mic and again after upload
   let mic = 0;
   const s = inline(t, async () => { mic++; return stream(); });
   const draft = { slot: 2, from: 0 };
-  const voices = ['voce', 'vocals'].map(bus => ({ id: bus, bus, kind: 'stem' }));
+  const voices = ['voce', 'vocals'].map((bus,i) => ({ id: bus, bus, kind: 'stem', role: i ? 'double' : 'lead' }));
   const full = { ...store.state.model, tracks: voices };
   store.set({ voiceDrafts: [draft], model: full });
   await s.rec.start(draft);
@@ -506,4 +506,108 @@ test('Tela rejects a mono-only device on input two before taking the transport',
   assert.equal(store.state.voiceRec, null);
   assert.ok(mic.track.stopped);
   assert.equal(s.files.length, 0);
+});
+
+test('multiple lead stems still leave Doppie free until the take is saved', async t => {
+  const s = inline(t);
+  const draft = { slot: 2, from: 0 };
+  const tracks = ['lead-a', 'lead-b'].map(id => ({ id, kind: 'stem', bus: 'vocals' }));
+  store.set({ model: { ...store.state.model, tracks }, voiceDrafts: [draft] });
+  await s.rec.start(draft);
+  s.feed(.25);
+  await s.rec.stop();
+  assert.equal(s.tracks[0].id, 'voce-2');
+  assert.equal(store.state.voiceRec, null);
+});
+
+test('a saved lead publishes the first mix with the actual file and no change to gain or effects',async t=>{
+  const s=inline(t);
+  let analysis,arr;
+  t.after(store.on('firstMix',r=>{analysis=r;}));
+  store.services.actions.apply=(_,fn)=>{arr=fn({});};
+  store.services.audio.backingMeter=()=>({read(m){for(let k=0;k<32;k++)m.backing(k/64,.04);},close(){}});
+  await s.rec.start({slot:1,from:0});
+  s.feed(.5);
+  await new Promise(resolve=>setTimeout(resolve,60));
+  await s.rec.stop();
+  assert.ok(analysis.settings);
+  assert.equal(analysis.stem,'parts/voce-3.wav');
+  assert.equal(analysis.base_db,-14);
+  assert.deepEqual(arr.meta.first_mix[analysis.stem],analysis);
+  assert.equal(arr.tracks[0].gain_db,undefined);
+  assert.equal(arr.tracks[0].eq,undefined);
+});
+
+test('Tela reports isolated missing quanta in source frames without editing PCM, including after upload retry', async t=>{
+  const s=inline(t);
+  const {ctx}=store.services.audio;
+  ctx.sampleRate=44100;
+  let arr;
+  const messages=[];
+  t.after(store.on('toast',m=>messages.push(m.testo)));
+  store.services.actions.apply=(_,fn)=>{arr=fn({});};
+  await s.rec.start({slot:1,from:2});
+  const data=new Float32Array(44100).fill(.1);
+  data.fill(0,32740,32740+128); // crosses the encoder's 32k transfer boundary
+  data.fill(0,36840,36840+256);
+  ctx.currentTime=2.12;
+  s.processor.onaudioprocess({playbackTime:ctx.currentTime,inputBuffer:{
+    numberOfChannels:1,length:data.length,getChannelData:()=>data,
+  }});
+  s.fail=true;
+  await s.rec.stop();
+  s.fail=false;
+  await s.rec.stop();
+  const report=arr.meta.capture_gaps['parts/voce-3.wav'];
+  assert.deepEqual(report,{sample_rate:44100,count:2,gaps:[
+    {frame:32740,frames:128},{frame:36840,frames:256},
+  ]});
+  assert.match(messages.at(-1),/2 possibili interruzioni.*0:02.74/);
+  const pcm=parseWav(s.files.at(-1)).channels[0];
+  assert.equal(pcm.length,data.length);
+  assert.ok(pcm.every((x,i)=>Math.abs(x-data[i])<2e-7));
+});
+
+test('Tela ignores count-in, gated rests, partial trailing silence and a silent stereo side',async t=>{
+  const mic=stream();
+  mic.track.getSettings=()=>({channelCount:2});
+  const s=inline(t,async()=>mic);
+  const {ctx}=store.services.audio;
+  ctx.sampleRate=48000;
+  store.services.voiceInputs=new Map([[2,{mode:'stereo'}]]);
+  let arr;
+  store.services.actions.apply=(_,fn)=>{arr=fn({});};
+  await s.rec.start({slot:2,from:0});
+  const signal=new Float32Array(24000+512).fill(.12);
+  signal.fill(0,100,228); // pre-roll
+  signal.fill(0,1200,1200+4096);
+  signal.fill(0,signal.length-128);
+  const left=signal.slice();
+  left.fill(0,10500,10628);
+  ctx.currentTime=1.62;
+  s.processor.onaudioprocess({playbackTime:ctx.currentTime,inputBuffer:{
+    numberOfChannels:2,length:signal.length,getChannelData:c=>c?signal:left,
+  }});
+  await s.rec.stop();
+  assert.ok(arr);
+  assert.equal(arr.meta?.capture_gaps,undefined);
+  assert.equal(parseWav(s.files[0]).channels.length,2);
+});
+
+test('Tela flags a gap between capture timestamps on the doubles track',async t=>{
+  const s=inline(t);
+  const {ctx}=store.services.audio;
+  ctx.sampleRate=48000;
+  let arr;
+  store.services.actions.apply=(_,fn)=>{arr=fn({});};
+  await s.rec.start({slot:2,from:0});
+  for (const n of [2048,4224]) {
+    ctx.currentTime=1.12+n/ctx.sampleRate;
+    s.processor.onaudioprocess({playbackTime:ctx.currentTime,inputBuffer:{
+      numberOfChannels:1,length:2048,getChannelData:()=>new Float32Array(2048).fill(.07),
+    }});
+  }
+  await s.rec.stop();
+  assert.deepEqual(arr.meta.capture_gaps['parts/voce-3.wav'].gaps,[{frame:2048,frames:128}]);
+  assert.equal(parseWav(s.files[0]).channels[0].length,4224);
 });

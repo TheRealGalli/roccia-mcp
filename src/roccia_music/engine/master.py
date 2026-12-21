@@ -29,19 +29,25 @@ def _stream(sr_in: int, sr_out: int):
     return soxr.ResampleStream(sr_in, sr_out, 2, dtype="float32", quality="HQ")
 
 
-def soft_clip_os(x: np.ndarray) -> np.ndarray:
+def soft_clip_os(x: np.ndarray, gain: float = 1.0) -> np.ndarray:
     """tanh soft clip at 4x oversampling (like ffmpeg asoftclip=type=tanh at 192 kHz), streamed in chunks."""
     up, down = _stream(SR, OS * SR), _stream(OS * SR, SR)
-    out = []
     n = x.shape[1]
+    out = np.empty((2, n), dtype=np.float64)
+    written = 0
     for i in range(0, n, CHUNK):
         last = i + CHUNK >= n
-        y = up.resample_chunk(np.ascontiguousarray(x[:, i:i + CHUNK].T, dtype=np.float32), last=last)
-        out.append(down.resample_chunk(np.tanh(y), last=last))
-    y = np.concatenate(out, 0).T.astype(np.float64)
-    if y.shape[1] < n:
-        y = np.pad(y, ((0, 0), (0, n - y.shape[1])))
-    return y[:, :n]
+        block = x[:, i:i + CHUNK]
+        if gain != 1.0:
+            block = block * gain
+        y = up.resample_chunk(np.ascontiguousarray(block.T, dtype=np.float32), last=last)
+        # Account for the streaming filters' variable output length. Never
+        # reset the resampler or insert silence between adjacent chunks.
+        samples = down.resample_chunk(np.tanh(y), last=last)[:n - written]
+        out[:, written:written + len(samples)] = samples.T
+        written += len(samples)
+    out[:, written:] = 0
+    return out
 
 
 def frame_peaks(x: np.ndarray, frame: int = FRAME) -> np.ndarray:
@@ -63,8 +69,17 @@ def frame_peaks(x: np.ndarray, frame: int = FRAME) -> np.ndarray:
         carry = a[m:]
     if len(carry) and k < nfr:
         peaks[k] = carry.max()
-    sp = np.pad(np.abs(x).max(0), (0, nfr * frame - n)).reshape(nfr, frame).max(1)
-    return np.maximum(peaks, sp)
+    # Include the original samples even when their intersample estimate is
+    # lower. Align blocks to full frames and keep the last partial frame.
+    step = max(1, CHUNK // frame)
+    for first in range(0, nfr, step):
+        last = min(first + step, nfr)
+        block = x[:, first * frame:last * frame]
+        if block.shape[1] % frame:
+            block = np.pad(block, ((0, 0), (0, frame - block.shape[1] % frame)))
+        local = np.abs(block).reshape(2, last - first, frame).max(axis=(0, 2))
+        np.maximum(peaks[first:last], local, out=peaks[first:last])
+    return peaks
 
 
 def _decaying_max(v: np.ndarray, a: float) -> np.ndarray:
@@ -75,8 +90,8 @@ def _decaying_max(v: np.ndarray, a: float) -> np.ndarray:
     return np.exp(np.maximum.accumulate(lv - j * c) + j * c) * (v.max() > 1e-12)
 
 
-def limiter_gain(peaks: np.ndarray, lim: float, n: int, frame: int = FRAME) -> np.ndarray:
-    """Per-sample gain so that peaks * gain <= lim (look-ahead attack, exponential release)."""
+def _limiter_curve(peaks: np.ndarray, lim: float, frame: int) -> tuple[np.ndarray, np.ndarray]:
+    """Linked stereo gain at frame centres, with look-ahead attack and exponential release."""
     dt = frame / SR
     need = 1 - np.minimum(1.0, lim / np.maximum(peaks, 1e-12))       # gain reduction needed (0 = none)
     red = _decaying_max(need, math.exp(-dt / RELEASE_S))            # release
@@ -84,12 +99,20 @@ def limiter_gain(peaks: np.ndarray, lim: float, n: int, frame: int = FRAME) -> n
     g = 1 - red
     g = np.minimum(np.minimum(g, np.roll(g, 1)), np.roll(g, -1))    # interpolation stays under every frame's need
     centers = (np.arange(len(g)) + 0.5) * frame
-    return np.interp(np.arange(n), centers, g)
+    return centers, g
+
+
+def limiter_gain(peaks: np.ndarray, lim: float, n: int, frame: int = FRAME) -> np.ndarray:
+    return np.interp(np.arange(n), *_limiter_curve(peaks, lim, frame))
 
 
 def push(x: np.ndarray, gain_db: float, lim: float) -> np.ndarray:
-    s = soft_clip_os(x * 10 ** (gain_db / 20))
-    return s * limiter_gain(frame_peaks(s), lim, s.shape[1])
+    s = soft_clip_os(x, 10 ** (gain_db / 20))
+    centers, g = _limiter_curve(frame_peaks(s), lim, FRAME)
+    for i in range(0, s.shape[1], CHUNK):
+        end = min(i + CHUNK, s.shape[1])
+        s[:, i:end] *= np.interp(np.arange(i, end, dtype=np.float64), centers, g)
+    return s
 
 
 def _glue(x: np.ndarray, c: dict) -> np.ndarray:

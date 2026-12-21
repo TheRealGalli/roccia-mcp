@@ -25,8 +25,47 @@ Per una modifica prepara un nuovo file di lavoro, ad esempio `progetti/demo/comp
 
 ```sh
 ./motore/venv/bin/python motore/loops.py versione progetti/demo progetti/demo/compose/proposta.json
-./motore/venv/bin/python motore/loops.py render progetti/demo v14
 ./motore/venv/bin/python motore/loops.py reply r-20261220-220000-aa "Ho abbassato la cassa nelle battute selezionate." --versione v14
+```
+
+## Costellazioni e Multiverso
+
+Parti dalla versione indicata dall’utente. Se chiede un multiverso, crea e salva prima le varianti complete dallo stesso originale. Mantieni intatti voce, tempo, note, automazioni, gruppi e registrazioni. Non sovrascrivere l’originale. I due strumenti usano il pianificatore JavaScript della DAW e richiedono Node.js 22.12 o successivo.
+
+1. Chiama `studio_constellation` con `project_dir` assoluto, `base` (es. `v21`) e `mode="search"`. Leggi le righe compatibili, la metrica e le sezioni. Restringi con `query` e `tracks`. Usa il riferimento restituito come `seed` senza ripetere la ricerca nella chiamata di modifica.
+2. Scegli `mode="single"` per una riga o `mode="ensemble"` per tutte le righe compatibili. Con `tracks` limita il gruppo, con `variation` varia la proposta. Con `overrides` assegna riferimenti precisi alle righe, anche senza seme. Con `trims_db` rifinisci i livelli dopo il bilanciamento automatico. Ometti `ranges` per salvare una versione completa. Per cambiare soltanto una porzione usa ad esempio `ranges=[[14,20],[52,53.5]]`. Le battute partono da zero, estremo finale escluso. Gli stem melodici richiedono la partitura corrispondente in `compose/notes.mid`.
+3. Controlla la proposta senza scrivere. Per conservarla ripeti con `save=true` e `title`. Leggi la versione restituita. Una modifica parziale resta una versione autonoma, ma per il montaggio servono varianti complete.
+4. Chiama `studio_montage` con la stessa `base` e `regions`. Usa soltanto le versioni complete appena salvate. Scegli prima pochi strumenti, poi frasi più larghe e infine scambi brevi in levare o sul battere. Conserva un elemento riconoscibile tra passaggi vicini. Gli intervalli lasciati liberi mantengono l’originale. Le righe sovrapposte nello stesso intervallo vengono rifiutate. Ogni suono entra sugli attacchi effettivi. Le tracce con sole pause in un intervallo non generano nuovi eventi.
+5. Confronta `changes` con il piano. Per la versione finale usa `title` e `save=true`. Solo se è richiesta l’esportazione aggiungi `render=true`, usa `job_start` con `tool="studio_montage"` e consulta `job_status`. Verifica WAV, MP3, stem e report in `renders/vN/`. Confronta voce, picchi e livelli ai cambi. Se il render fallisce dopo il salvataggio, riparti dal numero restituito. Non creare duplicati.
+
+Esempio di montaggio per due varianti che cambiano entrambe cassa e rullante. Sostituisci percorso e numeri con quelli effettivi.
+
+```json
+{
+  "project_dir": "/percorso/assoluto/progetti/brano",
+  "base": "v21",
+  "regions": [
+    {"version":"v22","from":14,"to":18,"tracks":["snare"]},
+    {"version":"v22","from":18,"to":24,"tracks":["snare","kick"]},
+    {"version":"v23","from":24,"to":32},
+    {"version":"v22","from":32,"to":32.5,"tracks":["kick"]},
+    {"version":"v23","from":32.5,"to":33,"tracks":["kick"]}
+  ]
+}
+```
+
+## Solo per la consegna finale
+
+Durante la produzione ascolta le tracce modificabili in Studio. Crea i file finali solo su richiesta esplicita.
+Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registrazioni, modifiche di Suono e livelli di Auto. Sceglila per numero e titolo dal progetto. Lo Studio carica le nuove versioni dell’AI appena la sessione è libera. Il vinile compare solo quando il master della versione aperta è pronto. Per esempio, `arrangements/v21.json` usa `renders/v21/`. Salvando la V22 parti senza vinile. I file precedenti restano disponibili.
+
+Dal menu **⌘K**, **Render finale** copia la richiesta da incollare in Claude Code. Controlla la versione, le take, i livelli di Auto
+e i respiri invadenti. Mantieni intatti gli originali. Se la cartella di destinazione esiste, usa una nuova versione.
+Il vinile vicino al titolo riproduce il master separatamente. Trascina il disco o tocca il bordo per spostarti.
+La pulizia della cronologia richiede una decisione separata.
+
+```sh
+./motore/venv/bin/python motore/loops.py render progetti/demo v14
 ./motore/venv/bin/python motore/loops.py export progetti/demo v14
 ```
 

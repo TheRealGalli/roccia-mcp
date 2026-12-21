@@ -26,7 +26,7 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
   if (!el) return { open() {}, close() {}, isOpen: () => false };
   el.innerHTML = `<div class="pal">
     <div class="pal-testa"><span class="pal-k">⌘K</span><input class="pal-in" type="text" spellcheck="false" autocomplete="off"
-      aria-label="comando, ricerca o richiesta all’AI" placeholder="un comando, una ricerca, o chiedi all’AI"></div>
+      aria-label="comando, ricerca o richiesta all’AI" placeholder="un comando, una ricerca, o chiedi all’AI"><button type="button" class="pal-close" aria-label="Chiudi">×</button></div>
     <div class="pal-domanda" hidden></div>
     <div class="pal-lista" role="listbox"></div>
     <div class="pal-piede">↑↓ scegli · INVIO fai · ESC chiudi</div>
@@ -79,10 +79,6 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     const L = [];
     L.push({ label: 'APRI BRANO…', keys: 'apri brano progetto canzone pezzo', run: () => go('brani') });
     if (proj) L.push({ label: 'VERSIONE…', keys: 'versione versioni apri vecchia', run: () => go('versioni') });
-    if (has && proj && actions.compareVersion) {
-      L.push({ label: 'CONFRONTA RENDER A/B…', keys: 'confronta confronto ascolta versioni ab a/b render', run: () => go('confronto') });
-    }
-    L.push({ label: 'NUOVO BRANO', keys: 'nuovo brano crea progetto', run: run(() => actions.newProjectForm()) });
     for (const [id, info] of Object.entries(viewInfo)) {
       const ok = !!views[id];
       L.push({
@@ -106,38 +102,19 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       if (actions.addVoice) L.push({ label: 'AGGIUNGI LINEA VOCALE', keys: 'voce registra microfono canta traccia', run: run(() => actions.addVoice()) });
       if (sel.scope && st.view === 'tela') L.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
       L.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
-      L.push({ label: 'SALVA VERSIONE', hint: '⌘S', keys: 'salva versione', run: run(() => actions.save()) });
+      if (store.services.api?.finalize && actions.finalize) L.push({label:'CONFERMA FINALE E PULISCI…',
+        keys:'versioni elimina spazio archivio',run:run(()=>actions.finalize())});
+      L.push({ label: 'SALVA', hint: '⌘S', keys: 'salva versione', run: run(() => actions.save()) });
       L.push({ label: 'ANNULLA', hint: '⌘Z', keys: 'annulla indietro undo', run: run(() => actions.undo()) });
       L.push({ label: 'RIFAI', hint: '⇧⌘Z', keys: 'rifai avanti redo', run: run(() => actions.redo()) });
     }
-    if (actions.isProposal && actions.isProposal(st.version)) {
-      L.push({ label: 'TIENI LA PROPOSTA DELL’AI', hint: 'INVIO', keys: 'tieni proposta accetta claude', tipo: 'blu', run: run(() => actions.keep()) });
-      L.push({ label: 'RIFIUTA LA PROPOSTA DELL’AI', keys: 'rifiuta proposta claude', tipo: 'blu', run: run(() => actions.reject()) });
-    }
     if (has) {
-      L.push({
-        label: 'RENDER', keys: 'render mix suono vero', run: () => {
-          if (!st.caps || !st.caps.render) {
-            close();
-            actions.render();
-            return;
-          }
-          confirmItems = [
-            { label: 'SÌ, FAI IL RENDER', run: run(() => actions.render()) },
-            { label: 'NO', run: () => go('comandi') },
-          ];
-          mode = 'conferma';
-          input.value = '';
-          update(st.dirty ? 'SALVO UNA NUOVA VERSIONE E PREPARO IL RENDER?' : 'PREPARO IL RENDER DI QUESTA VERSIONE?');
-        },
-      });
-      L.push({
-        label: 'ESPORTA · WAV, MP3, MIDI, STEM E REAPER', keys: 'esporta consegna daw export',
-        run: run(() => actions.exportMix()),
-      });
-      L.push(st.mode === 'render'
-        ? { label: 'ASCOLTA L’ANTEPRIMA', keys: 'anteprima modo ascolta', run: run(() => actions.setMode('anteprima')) }
-        : { label: 'ASCOLTA IL RENDER', keys: 'render modo ascolta', run: run(() => actions.setMode('render')) });
+      L.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
+      if (proj?.versioni?.some(v=>v.nome===st.version && v.render?.mix && (v.render.report || v.nome===proj.finale))) {
+        L.push({label:'ASCOLTA IL VINILE',keys:'master finale disco',run:run(()=>actions.vinyl())});
+      }
+      if (proj?.versioni?.find(v=>v.nome===st.version)?.render?.mix)
+        L.push({label:'ESPORTA FILE GIÀ PRONTI · MIDI, STEM E REAPER',keys:'consegna daw export',run:run(()=>actions.exportMix())});
       if (sel.bars) L.push({ label: st.passaggio ? 'TORNA AL MIX' : 'ASCOLTA SOLO IL PASSAGGIO', keys: 'ascolta solo zona ripeti', run: run(() => actions.listenSelection(true)) });
       if (sel.bars) L.push({ label: `LOOP SULLE BATTUTE ${barsLabel(sel.bars)}`, hint: 'L', keys: 'loop ripeti', run: run(() => actions.toggleLoop()) });
     }
@@ -196,14 +173,14 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
         if (st.liveClaude || ['tela','costellazione'].includes(st.view)) L.push(freeItem(text));
       }
       items = L;
-      input.placeholder = st.liveClaude ? 'Comando, ricerca o messaggio per Claude' : 'Cerca un comando o una sezione';
+      input.placeholder = st.liveClaude ? 'Comando, ricerca o messaggio per l’AI' : 'Cerca un comando o una sezione';
     } else if (mode === 'brani') {
       items = (st.projects || []).filter((p) => matches({ label: p.titolo, keys: `${p.genere || ''} ${p.p}` }, words)).map((p) => ({
         label: String(p.titolo || p.p).toUpperCase(),
         hint: [p.genere, p.bpm ? `${fmtNum(p.bpm)} BPM` : '', p.versioni ? `${p.versioni} V` : ''].filter(Boolean).join(' · '),
         run: run(() => actions.openProject(p.p)),
       }));
-      if (!items.length) items = [{ label: 'NESSUN BRANO: NUOVO BRANO', run: run(() => actions.newProjectForm()) }];
+      if (!items.length) items = [{ label: 'NESSUN RISULTATO · VAI AI PROGETTI', run: run(() => actions.showProjects()) }];
       input.placeholder = 'quale brano?';
     } else if (mode === 'confronto') {
       const versions = st.project?.versioni || [];
@@ -220,10 +197,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       const proj = st.project;
       const vs = proj ? [...proj.versioni].reverse() : [];
       items = vs.filter((v) => matches({ label: versionLabel(v.nome), keys: v.nome }, words)).map((v) => {
-        const prop = actions.isProposal && actions.isProposal(v.nome);
-        const tags = [prop ? 'proposta AI' : v.studio ? 'studio' : 'esterna', v.render ? 'render' : '', v.nome === st.version ? 'aperta' : ''];
+        const tags = [v.studio ? 'studio' : 'AI', v.render ? 'render' : '', v.nome === st.version ? 'aperta' : ''];
         return {
-          label: versionLabel(v.nome), hint: tags.filter(Boolean).join(' · '), tipo: prop ? 'blu' : '',
+          label: versionLabel(v.nome), hint: tags.filter(Boolean).join(' · '), tipo: v.studio ? '' : 'blu',
           run: run(() => actions.openVersion(v.nome)),
         };
       });
@@ -312,9 +288,12 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     const v = e.target.closest('.pal-voce');
     if (v) choose(Number(v.dataset.i));
   });
-  document.addEventListener('pointerdown', (e) => {
-    if (isOpen() && !el.contains(e.target)) close();
-  }, true);
+  el.addEventListener('click', e => {
+    if (e.target === el || e.target.closest?.('.pal-close')) close();
+  });
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && e.target !== input) close();
+  });
 
   return { open, close, isOpen, versions() { open('', 'versioni'); }, ask() { open(); pending = ''; go('chiedi'); } };
 }

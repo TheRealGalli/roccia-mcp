@@ -67,7 +67,7 @@ export function initScene(root, store, pending, onMovement) {
       if (times && model.byId.get(tracks[0]).kind === 'stem') actions.openView('scolpisci', { track: tracks[0] });
     };
     const exact = range && sections.find(s => s.from === range[0] && s.to === range[1]);
-    const options = [['all','Brano intero'], ...sections.map(s => [s.name, s.name + ' · ' + s.from + '–' + s.to,
+    const options = [['all','Brano intero'], ...sections.map(s => [s.name, (s.title || s.name) + ' · ' + s.from + '–' + s.to,
       !activeIn(track, [s.from, s.to])])];
     const custom = !exact && sel?.scope && sel.scope !== 'riga';
     if (custom) options.unshift(['custom', range ? 'Battute ' + range.join('–') : 'Colpi scelti', true]);

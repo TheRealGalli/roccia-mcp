@@ -6,6 +6,10 @@ per bus and a report. The complete reference (every key, defaults, validation ru
 `guide(topic='arrangement-format')` append it below this page when it is available. This page is the practical
 summary: how to use the format to follow the method.
 
+In Studio use the actual song form for the canvas. For example, an eight-bar loop can have
+`"sections":{"loop":[0,8]}` and `"meta":{"roccia_scene":{"loop":{"title":"Giro","color":"#FFC28A"}}}`.
+Use the same IDs in both maps. Keep other metadata intact. See `guide(topic='studio')` for the workflow.
+
 ## 1. The shape
 
 ```json
@@ -39,7 +43,8 @@ summary: how to use the format to follow the method.
 - `hits`: `[bar, step, velocity, note_or_null, duration_steps_or_null]` for anything that is not a loop (main-sound
   phrases, impacts, gestures). Steps can be fractional for swing or flams.
 - Stems (`stem`): rendered parts (pads, riffs, phrases) looped every `length_bars` from `from`. Render them in key,
-  at the project BPM, starting on a downbeat.
+  at the project BPM, starting on a downbeat. Preserve a trimmed stem part’s `offset_s` when moving it.
+  Each repeat skips that many seconds from the original recording. The clip ends at `to`.
 - Sound references: `pack:<pack>/<id>`, `starter:<id>`, `user:<alias>/<file>` or a path relative to the project.
 - `align_end: true` on a track makes each sound END at its hit time: use it for risers, reverses, downlifters.
 - `choke: true` lets a new hit cut the previous one (kicks, 808s).

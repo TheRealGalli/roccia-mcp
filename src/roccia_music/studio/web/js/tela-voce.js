@@ -1,11 +1,12 @@
 // Vocal lanes share the grid's horizontal camera. Audio stays in file time until drawn.
+import { voiceLabel } from './linee-voce.js';
 import { TOKENS as T } from './store.js';
 import { SPB, stepToX, ppsOf } from './vista-geo.js';
 import { pyRound } from './model-split.js';
 
-import { voiceSpectrum, voiceInk, monitorVoice } from './spettro-voce.js';
+import { voiceSpectrum, voiceInk, monitorMix } from './spettro-voce.js';
 
-const RED = '#FF454F';
+const RED = '#FF454F', GREEN = '#63e786';
 
 async function loadWave({ api, audio }, ref, project) {
   let buf;
@@ -39,11 +40,15 @@ async function loadWave({ api, audio }, ref, project) {
       }
     }
   }
-  return { peaks, bands:analysis.bands, hop: stride / buf.sampleRate, seconds: buf.duration };
+  // Scale quiet clips for editing only. Preserve the measured peaks for
+  // monitoring, clipping indicators and playback.
+  const peak=peaks.reduce((max,p)=>Math.max(max,p),0);
+  const scale=peak>0 ? Math.min(256,Math.max(1,.68/peak)) : 1;
+  return { peaks, scale, bands:analysis.bands, hop: stride / buf.sampleRate, seconds: buf.duration };
 }
 
 // One solid column per visible pixel. Take the peak over its entire interval at low zoom.
-function waveform(G, peaks, dx, origin, left, right, y, height, bands, alpha) {
+function waveform(G, peaks, dx, origin, left, right, y, height, bands, alpha, slot) {
   const end = Math.min(right, origin + peaks.length * dx);
   for (let x = left; x < end; x++) {
     const w = Math.min(1, end - x);
@@ -54,18 +59,63 @@ function waveform(G, peaks, dx, origin, left, right, y, height, bands, alpha) {
     // The centre line already represents silence and unwritten input.
     if (!peak) continue;
     const h = Math.max(1, Math.min(1, peak) * height);
-    G.rect(x, y - h / 2, w, h, voiceInk(bands,k,peak), alpha);
+    G.rect(x, y - h / 2, w, h, voiceInk(bands,k,peak,slot), alpha);
   }
 }
 
-// Move every part of this take together. Use the same fractional bars in
-// preview and in the arrangement, including when a lane has several clips.
-export function voiceShift(model, track, dx, barWidth, fine) {
-  const start = Math.min(...track.parts.map(p => p.from));
-  const stop = Math.max(...track.parts.map(p => p.to));
-  const grid = fine ? model.barS * 1000 : SPB;
-  const delta = fine ? Math.round(dx) / grid : Math.round(dx / barWidth * grid) / grid;
-  return Math.max(-start, Math.min(model.bars - stop, delta));
+// The canvas records the very same bounds it paints. A repeated phrase can
+// be edited independently without rewriting the other repetitions.
+export function voiceHit(regions, x, y) {
+  for (let i=regions.length-1;i>=0;i--) {
+    const r=regions[i];
+    if (y<r.top || y>r.bottom || x<r.left || x>r.right) continue;
+    const edge=Math.min(10,(r.end-r.start)*.28);
+    const middle=Math.abs(y-(r.top+r.bottom)/2)<=Math.min(14,(r.bottom-r.top)*.35);
+    const mode=middle && x-r.start<=edge ? 'left' : middle && r.end-x<=edge ? 'right' : 'move';
+    return {...r,mode};
+  }
+  return null;
+}
+
+export function previewClip(v, model, dx, fine) {
+  const {barS,bars}=model;
+  const delta=fine ? Math.round(dx)/(barS*1000)
+    : v.mode==='move' ? Math.round(dx/v.width*SPB)/SPB : dx/v.width;
+  const min=Math.min(.025/barS,v.to-v.from);
+  const limit=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+  if (v.mode==='left') {
+    const from=limit(v.from+delta,Math.max(0,v.from-v.skip/barS),v.to-min);
+    return {from,to:v.to,skip:Math.max(0,v.skip+(from-v.from)*barS)};
+  }
+  if (v.mode==='right') {
+    const max=Math.min(bars,v.from+(v.seconds-v.skip)/barS);
+    return {from:v.from,to:limit(v.to+delta,v.from+min,max),skip:v.skip};
+  }
+  const shift=limit(delta,-v.from,bars-v.to);
+  return {from:v.from+shift,to:v.to+shift,skip:v.skip};
+}
+
+export function changeClip(arr,v,next) {
+  const lane=arr.tracks.find(t=>t.id===v.id);
+  const p=lane?.parts?.[v.index];
+  if (!p || lane.stem!==v.track.ref || v.from<p.from || v.from>=p.to) throw new Error('Take cambiata');
+  const parts=[];
+  if (v.from>p.from+1e-9) parts.push({...p,to:v.from});
+  if (next) {
+    const edited={...p,from:next.from,to:next.to};
+    if (v.mode!=='move' || p.offset_s!=null) {
+      // Mark both edges explicitly. Even an exact loop boundary can cut a tail.
+      edited.offset_s=next.skip;
+      edited.length_bars=next.to-next.from;
+    } else if (p.from===v.from && p.to===v.until) {
+      // Keep any end padding on a plain move, unless it would cross the song end.
+      edited.to=Math.min(arr.bars,next.from+(p.to-p.from));
+    }
+    parts.push(edited);
+  }
+  if (v.until<p.to-1e-9) parts.push({...p,from:v.until});
+  lane.parts.splice(v.index,1,...parts);
+  return arr;
 }
 
 export function createVoiceLanes(onWaveChange = () => {}) {
@@ -81,7 +131,7 @@ export function createVoiceLanes(onWaveChange = () => {}) {
     return cache.get(key);
   }
 
-  return function draw(G, { L, cam, st, sel, state, shift }, model, services, now, hover, layer = 'all') {
+  return function draw(G, { L, cam, st, sel, state, shift, regions, mouse }, model, services, now, hover, layer = 'all') {
     const barW = ppsOf(L, cam) * SPB;
     const at = b => stepToX(L, cam, b * SPB);
     const head = Number.isFinite(now) ? at(now / model.barS) : null;
@@ -96,11 +146,11 @@ export function createVoiceLanes(onWaveChange = () => {}) {
       const { y, h } = row;
       if (h < 2) return;
       const selected = track && sel?.tracks?.includes(track.id) && sel.scope === 'riga';
-      const ink = draft ? RED : '#63d9d4';
+      const ink = (row.slot ?? rec?.slot) === 2 ? GREEN : RED;
       const alpha = track ? state(track).alpha : 1;
-      const height = Math.max(1, h - 6);
+      const height = Math.max(1, h - Math.min(6,h*.18));
       const top = y - height / 2;
-      const label = rec ? ({ waiting: 'MIC', count: 'CONTO', recording: 'REC', saving: 'SALVO' })[rec.phase] : 'VOCE';
+      const label = rec ? ({ waiting: 'MIC', count: 'CONTO', recording: 'REC', saving: 'SALVO' })[rec.phase] : voiceLabel(row.slot).toUpperCase();
       if (st.voiceRec && !draft && h >= 14) G.text(12, h >= 38 ? y - 9 : y, label, { color: ink, size: 10, spacing: 1, alpha });
       if (track && st.voiceRec && h >= 38) {
         const n = Math.max(3, Math.floor((L.gridL - 22) / 6));
@@ -113,21 +163,37 @@ export function createVoiceLanes(onWaveChange = () => {}) {
         G.line(at(b), top, at(b), top + height, ink, b % 4 ? 0.08 : 0.19);
       }
       G.line(L.gridL, y, L.gridR, y, ink, (draft ? 0.85 : 0.65) * alpha, 1.5);
-      function clip(from, to, peaks, dx,bands) {
-        const delta = track && shift?.id === track.id ? shift.delta : 0;
-        const origin = at(from + delta);
-        const left = Math.max(L.gridL, origin), right = Math.min(L.gridR, at(to + delta));
-        if (!(right > left)) return;
-        G.rect(left, top, right - left, height, ink, 0.15 * alpha);
-        if (origin === left) G.rect(left, top, 1, height, ink, 0.65 * alpha);
-        if (peaks) waveform(G, peaks, dx, origin, left, right, y, height * 0.94, bands, alpha);
+      function clip(from,to,peaks,dx,bands,skip=0,region=null,scale=1) {
+        const start=at(from), end=at(to);
+        const left=Math.max(L.gridL,start), right=Math.min(L.gridR,end);
+        if (!(right>left)) return;
+        const bounds={start,end,left,right,top,bottom:top+height};
+        if (region && regions && !st.voiceRec) regions.push({...region,...bounds});
+        const hot=region && (shift ? shift.id===track.id && shift.index===region.index && shift.from===region.from
+          : mouse && mouse.x>=left && mouse.x<=right && mouse.y>=top && mouse.y<=top+height);
+        G.rect(left,top,right-left,height,ink,(hot ? .27 : .15)*alpha);
+        if (peaks) waveform(G,peaks,dx,start-skip*barW/model.barS,left,right,y,height*.94*scale,bands,alpha,row.slot);
+        if (!region) return;
+        const edge=hot ? T.arancio : ink;
+        const opacity=hot ? 1 : .65*alpha;
+        const grip=Math.min(18,height*.45);
+        for (const [x,dir] of [[start,1],[end,-1]]) if (x>=L.gridL && x<=L.gridR) {
+          G.line(x,top,x,top+height,edge,opacity,hot?2:1);
+          if (end-start>=8 && !st.voiceRec) {
+            const gx=x+dir*Math.min(4,(end-start)*.2);
+            // The waveform often fills the entire grip on a short, loud syllable.
+            G.line(gx,y-grip/2-1,gx,y+grip/2+1,T.nero,.82,4);
+            G.line(gx,y-grip/2,gx,y+grip/2,T.crema,hot ? 1 : .8,hot ? 2 : 1.5);
+          }
+        }
+        if (hot) for (const yy of [top+1,top+height-1]) G.line(left,yy,right,yy,edge,1,2);
       }
       if (draft) {
         const start = at(draft.from);
         const hot = hover?.slot === row.slot;
-        const label = `Voce ${row.slot} · da battuta ${draft.from}`;
+        const label = `${voiceLabel(row.slot)} · da battuta ${draft.from}`;
         if (height >= 32 && L.gridW >= 160) {
-          G.text(L.gridL + 10, y - 11, label, { color: T.testo, size: 11 });
+          G.text(L.gridL + 10, y - 11, label, { color: ink, size: 11 });
         }
         if (start >= L.gridL && start <= L.gridR) {
           G.line(start, y, start, top + height, ink, 1, 2);
@@ -145,19 +211,21 @@ export function createVoiceLanes(onWaveChange = () => {}) {
         clip(rec.from, rec.to, rec.peaks, barW / 64,rec.spectrum?.bands);
       } else {
         const data = wave(services, track.ref, st.project?.p);
-        const delta = shift?.id === track.id ? shift.delta : 0;
-        for (const part of track.loops || []) {
-          if (!data.peaks) {
-            clip(part.bar, part.toBar);
-            continue;
-          }
-          const duration = data.seconds / model.barS;
-          const period = part.lengthBars || Math.max(1, pyRound(duration));
-          if (!(period > 0)) continue;
-          const first = Math.max(0, Math.floor((cam.s0 / SPB - delta - part.bar) / period));
-          const end = Math.min(part.toBar, (cam.s0 + cam.span) / SPB - delta);
-          for (let b = part.bar + first * period; b < end; b += period) {
-            clip(b, Math.min(part.toBar, b + duration, b + period), data.peaks, barW * data.hop / model.barS,data.bands);
+        for (const [index,part] of (track.loops || []).entries()) {
+          const skip=part.offset_s || 0;
+          const seconds=data.seconds ?? (part.toBar-part.bar)*model.barS+skip;
+          const period=part.lengthBars || Math.max(1,pyRound(seconds/model.barS));
+          if (!(period>0)) continue;
+          const first=Math.max(0,Math.floor((cam.s0/SPB-part.bar)/period));
+          const end=Math.min(part.toBar,(cam.s0+cam.span)/SPB);
+          for (let k=first;part.bar+k*period<end-1e-9;k++) {
+            const from=part.bar+k*period;
+            const until=Math.min(part.toBar,from+period);
+            const to=Math.min(until,from+(seconds-skip)/model.barS);
+            const region={id:track.id,slot:row.slot,track,index,from,to,until,skip,seconds,width:barW};
+            const moving=shift?.id===track.id && shift.index===index && shift.from===from;
+            const view=moving ? shift.preview : region;
+            clip(view.from,view.to,data.peaks,barW*data.hop/model.barS,data.bands,view.skip,region,data.scale);
           }
         }
         if (!data.peaks && h > 36 && L.gridW > 160) G.text(L.gridL + 10, y - 10, data.failed ? 'Onda non disponibile' : 'Leggo la voce…', { size: 11, color: ink });
@@ -165,7 +233,7 @@ export function createVoiceLanes(onWaveChange = () => {}) {
       if (layer !== 'backing') cursor(row);
     }
 
-    for (const row of L.rows) if (row.voice) {
+    for (const group of L.rows) if (group.voice) for (const row of group.members || [group]) {
       if (st.voiceRec?.trackId === row.id) {
         if (layer !== 'backing') lane(row, null, st.voiceRec);
       } else if (layer === 'live') cursor(row);
@@ -179,25 +247,8 @@ export function createVoiceLanes(onWaveChange = () => {}) {
     }
     const monitor = services.voiceMonitor?.(!!st.voiceRec);
     if (monitor) {
-      const streams=[];
       const live=st.voiceRec?.spectrum;
-      if (live) streams.push({data:live,head:live.head});
-      if (!st.voiceRec && st.playing && Number.isFinite(now)) for (const row of L.rows) {
-        if (!row.voice) continue;
-        const t=model.tracks[row.ti];
-        if (t.mute || st.mute?.includes(t.id) || (st.solo?.length && !st.solo.includes(t.id))) continue;
-        const data=wave(services,t.ref,st.project?.p);
-        if (!data.peaks) continue;
-        const bar=now/model.barS;
-        for (const part of t.loops || []) {
-          if (bar<part.bar || bar>=part.toBar) continue;
-          const period=part.lengthBars || Math.max(1,pyRound(data.seconds/model.barS));
-          const elapsed=((bar-part.bar)%period)*model.barS;
-          if (elapsed < data.seconds+1.2) streams.push({data,head:Math.floor(elapsed/data.hop)});
-          break;
-        }
-      }
-      monitorVoice(monitor,streams);
+      monitorMix(monitor,st.playing,services.audio?.mixPeaks,live && {data:live,slot:st.voiceRec.slot});
     }
     if (L.live) lane(L.live, null, st.voiceRec);
   };

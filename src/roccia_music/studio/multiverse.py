@@ -1,0 +1,176 @@
+"""Branch an editable Studio score and interleave saved instrumental casts."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from ..core.errors import RocciaError
+from ..engine import arrangement
+from . import folder, library
+
+META = "roccia_constellation"
+
+
+def _require(ok, message):
+    if not ok:
+        raise RocciaError(message)
+
+
+def _project(project_dir: str) -> Path:
+    root = Path(project_dir).expanduser().resolve()
+    _require((root / "project.json").is_file() and (root / "arrangements").is_dir()
+             and not any((root / d).is_symlink() for d in ("arrangements", "renders")), "Choose a Studio project folder")
+    return root
+
+
+def _read(root, version):
+    _require(isinstance(version, str) and re.fullmatch(r"v[1-9]\d*", version), "Use a numbered version, e.g. v21")
+    path = root / "arrangements" / f"{version}.json"
+    _require(path.is_file() and not path.is_symlink(), f"Missing local version {version}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    _require(data.get("schema") == "roccia.arrangement/1" and data.get("tracks"), "Expected an editable Studio arrangement")
+    return data
+
+
+def _hash(arr):
+    return hashlib.sha256(json.dumps(arr, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def _bridge(op, **payload):
+    node = shutil.which("node")
+    _require(node, "Install Node.js 22.12+ on the Studio machine and restart the MCP client")
+    run = subprocess.run([node, str(Path(__file__).with_name("constellation.mjs"))],
+                         input=json.dumps({"op": op, **payload}, allow_nan=False),
+                         capture_output=True, text=True, timeout=60, encoding="utf-8")
+    _require(run.returncode == 0, run.stderr.strip()[:1000] or "Studio planner failed")
+    return json.loads(run.stdout)
+
+
+def _buffers(root, refs):
+    import numpy as np
+    import soundfile as sf
+
+    result = {}
+    for ref in dict.fromkeys(refs):
+        if not ref:
+            continue
+        path = arrangement.resolve_ref(ref, str(root))
+        try:
+            with sf.SoundFile(path) as f:
+                rate = f.samplerate
+                data = f.read(round(rate * 1.5), dtype="float32", always_2d=True)[:, :2].T
+        except sf.LibsndfileError:
+            # Follow the engine fallback for Ogg/Opus, bounded to the analysis window.
+            from ..core.audio import SR, ffmpeg
+            rate = SR
+            audio = subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-i", path, "-t", "1.5",
+                                    "-f", "f32le", "-ac", "2", "-ar", str(rate), "pipe:1"],
+                                   capture_output=True, check=True, timeout=15)
+            data = np.frombuffer(audio.stdout, "<f4").reshape(-1, 2).T
+        _require(data.size and np.isfinite(data).all(), f"Empty audio: {ref}")
+        result[ref] = dict(rate=rate, channels=data.shape[0], data=base64.b64encode(data.astype("<f4").tobytes()).decode())
+    return result
+
+
+def _scope(ids):
+    if ids is not None:
+        _require(isinstance(ids, list) and ids and all(isinstance(i, str) and i for i in ids)
+                 and len(set(ids)) == len(ids), "Expected distinct track IDs, or omit tracks for the whole ensemble")
+
+
+def _span(lo, hi, bars):
+    _require(type(lo) in (float, int) and type(hi) in (float, int) and 0 <= lo < hi <= bars, f"Use 0 <= from < to <= {bars}")
+
+
+def _finish(root, source, base, result, title, save, render, meta):
+    arr = result["arr"]
+    _require(not render or save, "Render requires save=true")
+    _require(not save or title.strip(), "Give the new version a title")
+    if title.strip():
+        arr["title"] = title.strip()
+    arr.setdefault("meta", {}).pop("studio", None)
+    arr["meta"][META] = {"base": source, "base_hash": _hash(base), **meta}
+    check = arrangement.validate(arrangement.load(arr, str(root)), str(root))
+    _require(not check["errors"], "; ".join(check["errors"][:8]))
+    response = dict(base=source, title=arr.get("title"), saved=False, changes=result["changes"],
+                    summary=check["summary"], warnings=check["warnings"])
+    if not save:
+        return response
+    _require(_hash(_read(root, source)) == _hash(base), "The source version changed. Preview again.")
+    if render:
+        _require(not (root / "renders" / folder.next_version_name(root)).exists(), "Destination already exists")
+    version, path = folder.write_new_version(root, arr)
+    response.update(version=version, saved=True, path=str(path))
+    if render:
+        from ..engine.render import render as produce
+        out = root / "renders" / version
+        try:
+            out.mkdir(parents=True, exist_ok=False)
+            report = produce(str(path), str(out), project_dir=str(root), stems=True)
+            response["render"] = {k: report[k] for k in ("mix", "mp3", "report", "master", "warnings", "stems")}
+        except Exception as exc:
+            response.update(ok=False, error=f"{version} saved, render failed: {exc}", hint="Keep this version. Check the render folder.")
+    return response
+
+
+def constellation(project_dir, base, mode="search", query="", tracks=None, seed="", variation=0, overrides=None,
+                  ranges=None, title="", save=False, limit=12, trims_db=None):
+    root = _project(project_dir)
+    arr = _read(root, base)
+    _scope(tracks)
+    _require(mode in ("search", "single", "ensemble"), "Use search, single or ensemble")
+    _require(mode != "single" or tracks and len(tracks) == 1, "Single requires one track ID")
+    _require(mode != "search" or not save, "Search is read-only")
+    _require(not (mode == "search" and (seed or overrides or ranges or trims_db)), "Use single or ensemble to replace sounds")
+    _require(mode == "search" or not query, "Search first, then pass the chosen ref as seed")
+    _require(1 <= limit <= 100, "Limit must be 1..100")
+    if ranges is not None:
+        _require(ranges and all(len(r) == 2 for r in ranges), "Supply [from,to] pairs")
+        for lo, hi in ranges:
+            _span(lo, hi, arr["bars"])
+    midi = root / "compose" / "notes.mid"
+    score = None
+    if midi.is_file() and not midi.is_symlink():
+        _require(midi.stat().st_size <= 2 * 1024 * 1024, "Score too large for Studio")
+        score = base64.b64encode(midi.read_bytes()).decode()
+    catalog = library.sound_map(None, None, None, 100000, include_bands=True)["punti"]
+    plan = _bridge("plan", arr=arr, score=score, catalog=catalog, query=query, tracks=tracks, limit=limit, mode=mode,
+                   seed=seed, variation=variation, overrides=overrides or {})
+    if mode == "search":
+        return {**plan, "versions": folder.version_names(root), "base": base, "title": arr.get("title"),
+                "bpm": arr["bpm"], "bars": arr["bars"], "sections": arr.get("sections")}
+    choices = plan["choices"]
+    buffers = _buffers(root, [*plan["previous"], *(c["ref"] for c in choices)])
+    result = _bridge("apply", arr=arr, choices=choices, buffers=buffers, ranges=ranges, trims=trims_db or {})
+    meta = dict(mode=mode, seed=seed, variation=variation, ranges=ranges, trims_db=trims_db or {},
+                tracks=[c["id"] for c in result["changes"]])
+    return _finish(root, base, arr, result, title, save, False, meta)
+
+
+def montage(project_dir, base, regions, title="", save=False, render=False):
+    root = _project(project_dir)
+    arr = _read(root, base)
+    _require(regions, "Supply one or more regions with version, from, to and optional tracks")
+    donors = {}
+    for region in regions:
+        _require(isinstance(region, dict) and {"version", "from", "to"} <= region.keys()
+                 <= {"version", "from", "to", "tracks"}, "Expected version, from, to and optional tracks")
+        _span(region["from"], region["to"], arr["bars"])
+        _scope(region.get("tracks"))
+        version = region["version"]
+        if version in donors:
+            continue
+        donor = _read(root, version)
+        info = donor.get("meta", {}).get(META, {})
+        _require(info.get("base") == base and info.get("base_hash") == _hash(arr) and info.get("tracks")
+                 and not info.get("ranges") and all(arr.get(k) == donor.get(k) for k in ("bpm", "bars", "key", "sections")),
+                 f"{version} must be a full saved cast made from this exact {base}")
+        donors[version] = donor
+    result = _bridge("montage", arr=arr, donors=donors, regions=regions)
+    meta = dict(mode="montage", sources=list(donors), regions=regions, changes=result["changes"])
+    return _finish(root, base, arr, result, title, save, render, meta)

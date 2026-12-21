@@ -1,10 +1,12 @@
 // The mix has four editable ranges regardless of track count. Preview
 // relative to each track's original settings and commit in one undo step.
-import { mirrorRelief, bands, settings, changeEQ, changed, spectrumBands, bandStroke, relief, pickBand, paintRelief, deform, pickVertex, vertexOffset, vertexLimits } from './frequenze.js';
+import { threadMesh, mirrorRelief, bands, settings, changeEQ, changed, spectrumBands, bandStroke, relief, pickBand, paintRelief, deform, pickVertex, vertexOffset, vertexLimits } from './frequenze.js';
 import { createVertices, vertexHz } from './vertici.js';
 import { profile } from './macros.js';
 import { createCrystal } from './cristallo.js';
-import { writeAutomationConst } from './model.js';
+import { gesture, response, saveSculpt, savedSculpt } from './gesto.js';
+import { variation } from './variazione.js';
+import { edit, writeAutomationConst } from './model.js';
 import { trackValues, formChange, formStroke } from './scolpisci-geo.js';
 import { TOKENS as T } from './store.js';
 import { songGrid, refreshEnvelopes, sectionAt, clamp } from './vista-geo.js';
@@ -13,10 +15,11 @@ import { thresholds, reading } from './livelli.js';
 import { nomeNota } from './nota.js';
 
 const label = { size: 10, spacing: 1.8, color: T.grigio2 };
-function activity(grid) {
+function activity(grid,scope) {
   const result = new Float32Array(grid.n);
   let max = 1;
   for (const t of grid.tracks) {
+    if (scope && !scope.has(t.id)) continue;
     for (let j = 0; j < grid.n; j++) max = Math.max(max, result[j] += t.vel[j]);
   }
   return result.map(v => Math.sqrt(v / max));
@@ -62,8 +65,10 @@ export function mixChange(t, db, pan) {
   return change;
 }
 
-export function createMixLive({ G, panel, store, canvas, opts }, targets = null) {
-  const precision = !!opts?.spectral;
+export function createMixLive(ctx, targets = null) {
+  const {G,panel,store,canvas,lane,chooser}=ctx;
+  let timbre, headline='', contact=new Map();
+  const chain=ctx.chain || canvas?.parentNode?.querySelector?.('.sc-chain');
   let initial;
   const scope = targets && new Set(targets);
   let model, grid, rows, density, lastStep = -1, pos, hover, crystal, records, drag, pointer;
@@ -71,39 +76,36 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
   let rowId, mesh, start, edits, pinned = -1, focus = -1, volume, lastOrder, at, still, shownTime = 0;
   const levels = [0,0,0,0], fine = new Float32Array(20), detailLevels = new Float32Array(20);
   const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const strokes = [];
   const broad = () => edits?.some((v,i) => changed(v,start[i]));
   const pending = () => db || pan || vertices?.dirty.size || broad();
   // Keep the three independent parts of a trial separate. A fader gesture
   // must keep the same EQ reference in setLive, and a wide stroke need not
   // rebuild the instrument-specific bells attached to the crest.
-  let lastBands, lastPoints, lastDb, lastPan;
-  function prepare() {
-    if (!precision) {
-      if (lastPoints && vertices.now.every((p,i)=>p.x===lastPoints[i].x && p.y===lastPoints[i].y)) return true;
-      for (const r of records) {
-        const {eq,state}=vertices.patch(r,base=>base);
-        r.vertexState=state;
-        let x=0,y=0;
-        for (const j of vertices.dirty) {
-          const band=Math.floor(j/6);
-          const influence=.18+.82*Math.sqrt(r.balance?.[band] ?? .25);
-          x+=influence*(vertices.now[j].x-initial[j].x);
-          y+=influence*(vertices.now[j].y-initial[j].y);
-        }
-        // Local bells carry most of the move. Keep broad changes small
-        // and ease the master level back as more peaks are lifted.
-        const patch=formChange(r.base,r.family,{x:clamp(.72*x+.16*y,-1,1),y:clamp(y,-1,1)*.24});
-        if (y>0) patch.gain_db=+Math.max(Math.min(-60,r.base.gain_db),r.base.gain_db-Math.min(3,.8*y)).toFixed(2);
-        r.patch={...patch,eq};
-      }
-      lastPoints=vertices.now.slice();
-      return true;
+  let lastBands, lastPoints, lastDb, lastPan, lastPaint=0;
+  // Every edited point keeps its own EQ. The strongest move drives the
+  // shared character of the strip, with a different response per instrument.
+  function motion() {
+    let move=null;
+    for (const j of vertices.dirty) {
+      const x=clamp(vertices.now[j].x-initial[j].x,-1,1);
+      const y=clamp(vertices.now[j].y-initial[j].y,-1,1);
+      const amount=Math.min(1,Math.hypot(x*.88,y));
+      if (!move || amount>=move.amount) move={j,x,y,amount,band:Math.floor(j/6),...contact.get(j)};
     }
+    return move;
+  }
+  function prepare() {
     const eq = !!(vertices.dirty.size || broad());
     const wide = eq && (!lastBands || edits.some((v,i) => changed(v,lastBands[i])));
     const points = eq && (!lastPoints || vertices.now.some((p,i) =>
       p.x !== lastPoints[i].x || p.y !== lastPoints[i].y));
+    const move=motion();
     const faderChanged = db !== lastDb || pan !== lastPan;
+    if (points || !eq) {
+      headline=move ? gesture({...move,scope:'mix'}).label.toUpperCase() : '';
+      timbre.plan(move,shownTime/model.barS);
+    }
     for (const r of records) {
       if (points) {
         // patch validates saved metadata and separates the untouched EQ
@@ -114,9 +116,27 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       if (wide || points) {
         r.eq = r.vertexState ? r.wideEQ.concat(r.vertexState.filters) : r.wideEQ;
       }
-      if (faderChanged) r.fader = mixChange(r.base,db,pan);
+      if (points || !eq) {
+        r.macro={};
+        if (move) {
+          const scope=targets && lane!==0 ? records.length>1 ? 'group' : 'single' : 'mix';
+          const {x,y,band}=move;
+          const weight=response(r.family,band,r.balance);
+          const fx=gesture({...move,family:r.family,balance:r.balance,scope,lane});
+          const macro=lane ? {} : formChange(r.base,r.family,{
+            x:clamp((.88*x+.24*y)*weight,-1,1),y:y*weight*.53,
+          });
+          if (!lane && y>0) macro.gain_db=+Math.max(Math.min(-60,r.base.gain_db),
+            r.base.gain_db-Math.min(4,2.4*y*weight)).toFixed(2);
+          if (fx.steps.length && fx.steps.length<=r.capacity) macro.sculpt=fx.steps;
+          r.macro=macro;
+        }
+      }
+      if (faderChanged || points || !eq) {
+        r.fader={...r.macro,...mixChange({...r.base,...r.macro},db,pan)};
+      }
       const next = eq ? r.eq : undefined;
-      if (r.patch && r.patch.eq === next && r.patch.gain_db === r.fader.gain_db &&
+      if (!points && r.patch && r.patch.eq === next && r.patch.gain_db === r.fader.gain_db &&
           r.patch.pan === r.fader.pan) continue;
       r.patch = eq ? { ...r.fader, eq:next } : r.fader;
     }
@@ -171,7 +191,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       line.lit = lit;
     });
   }
-  store.set({ hints: !precision ? 'Trascina la forma · Tab tieni · Esc scarta' : 'Trascina un punto per il dettaglio o la fascia per l’insieme · Tab tieni · Esc scarta' });
+  store.set({ hints: 'Trascina l’onda per scolpire il suono · Maiusc per movimenti fini · Tab tieni · Esc scarta' });
   function open(id) {
     if (pending()) return actions.toast?.('Tieni o scarta prima la prova sul mix.');
     actions.select({ tracks: [id], scope: 'riga' });
@@ -183,6 +203,9 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     const active = !!pending();
     if (controls && controls.hidden === active) controls.hidden = !active;
     if (!active) {
+      timbre?.clear();
+      headline='';
+      lastBands=lastPoints=lastDb=lastPan=undefined;
       for (const r of records || []) if (r.live) {
         audio?.setLive?.(r.id, null);
         r.live = null;
@@ -196,7 +219,32 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     }
   }
 
+  function restoreStroke(d) {
+    const j=d.grab?.j ?? d.vertex;
+    if (j>=0) {
+      vertices.set(j,d.grab?.base ?? d.point);
+      if (d.previous) contact.set(j,d.previous);
+      else contact.delete(j);
+    }
+    db=d.db; pan=d.pan; edits=d.edits;
+    drag=null;
+    preview();
+    redraw=0;
+  }
+  function undoTrial() {
+    if (model!==store.state.model) return false;
+    if (!drag && !strokes.length) {
+      if (!pending()) return false;
+      reset();
+      return true;
+    }
+    restoreStroke(drag || strokes.pop());
+    if (canvas?.style) canvas.style.cursor='';
+    return true;
+  }
   function reset() {
+    strokes.length=0;
+    contact.clear();
     drag = null;
     if (pending() || queued) { db = pan = 0; edits = start.slice(); vertices.reset(); preview(); }
     redraw = 0;
@@ -205,6 +253,8 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     if (store.state.model !== model || !pending()) return reset();
     const metadata = Object.assign(Object.create(null),model.arr.meta?.roccia_vertices);
     const eq = prepare(); // Tab can arrive before the next animation frame.
+    if (timbre.loading) return actions.toast?.('Sto caricando il timbro. Ascoltalo prima di tenere la modifica.');
+    const choices=timbre.choices;
     const snapshot = new Map();
     for (const r of records) {
       if (eq) {
@@ -213,20 +263,21 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       }
       snapshot.set(r.id,r.patch);
     }
-    if (actions.apply(precision ? 'Frequenze e bilanciamento' : 'Forma del mix', arr => {
+    if (actions.apply(lane ? (lane===1?'Scolpisci la voce':'Scolpisci le doppie') : 'Scolpisci il suono', arr => {
+      if (choices.length) {
+        arr=edit.setSounds(arr,choices);
+        for (const c of choices) if (metadata[c.id]) metadata[c.id]={...metadata[c.id],ref:c.ref};
+      }
       if (Object.keys(metadata).length) arr.meta = { ...arr.meta, roccia_vertices:metadata };
       else if (arr.meta?.roccia_vertices) delete arr.meta.roccia_vertices;
-      if (!precision) {
-        for (const t of arr.tracks) {
-          const patch=snapshot.get(t.id);
-          if (!patch) continue;
-          for (const key of ['gain_db','pan','eq']) if (key in patch) t[key]=patch[key];
-          for (const key of ['lp','reverb']) if (key in patch) writeAutomationConst(arr,t,key,patch[key]);
-        }
-        return arr;
+      for (const t of arr.tracks) {
+        const patch=snapshot.get(t.id);
+        if (!patch) continue;
+        for (const key of ['gain_db','pan','eq']) if (key in patch) t[key]=patch[key];
+        for (const key of ['lp','reverb']) if (key in patch) writeAutomationConst(arr,t,key,patch[key]);
+        saveSculpt(arr,t.id,patch.sculpt);
       }
-      return { ...arr, tracks: arr.tracks.map(t =>
-        snapshot.has(t.id) ? { ...t, ...snapshot.get(t.id) } : t) };
+      return arr;
     }) !== null) {
       reset();
       actions.toast?.('Mix tenuto · ⌘Z per annullare', 'ok');
@@ -269,7 +320,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       const width = w * (s.to - s.from) / bars;
       const start = x + w * s.from / bars;
       G.line(start, y - 32, start, y + 32, T.grigio3);
-      const name = s.name.toUpperCase();
+      const name = (s.title || s.name).toUpperCase();
       if (name.length * 8 + 4 < width) G.text(start + 2, y + 45, name, { ...label, color: sec === s ? T.crema : T.grigio2 });
     }
     G.rect(x + w * clamp(bar / bars, 0, 1) - 1, y - 34, 2, 68, T.arancio);
@@ -285,6 +336,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     if (!st.model) { reset(); detach(); return G.clear(); }
     const time = performance.now();
     if (redraw > time && st.playing === wasPlaying && model === st.model) return;
+    lastPaint = time;
     wasPlaying = st.playing;
     redraw = time + (st.playing || drag ? 32 : 240);
     G.clear();
@@ -299,17 +351,20 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       panel?.style?.removeProperty?.('--zona');
       pinned = focus = -1;
       const tracks = model.tracks.filter(t => t.ref && (!scope || scope.has(t.id)));
-      rows = trackList(panel, model, tracks, open, id => { rowId = id; redraw = 0; });
-      start = settings(tracks);
+      rows = lane ? [] : trackList(panel, model, tracks, open, id => { rowId = id; redraw = 0; });
+      start = settings(lane ? [] : tracks);
       edits = start.slice();
       records = tracks.map((track,index) => ({
+        capacity:32-(track.inserts?.length || 0)+(savedSculpt(model.arr,track.id)?.length || 0),
         index, id: track.id, track, family:profile(track,store.services.api?.soundInfo?.(track.ref)), base: trackValues(model.arr, track.id), grid: grid.tracks[track.index],
       }));
       lastBands = lastPoints = lastDb = lastPan = undefined;
+      contact.clear();
+      timbre=variation(store,model,records,()=>{redraw=0;});
       vertices = createVertices(records,model.arr);
       initial=vertices.now.slice();
-      crystal = createCrystal(store, records, () => { redraw = 0; });
-      density = activity(grid);
+      crystal = createCrystal(store, records, () => { redraw = 0; }, !!lane);
+      density = activity(grid,scope);
       lastStep = -1;
     }
     // Read layout before writing meter and note updates for this frame.
@@ -318,7 +373,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     const w = Math.max(94, (panel?.offsetWidth ? panel.getBoundingClientRect().left - (G.w < 700 ? 8 : 40) : G.w - 32) - x);
     if (queued) preview();
     updateMeters(st,now || 0);
-    if (refreshEnvelopes(grid, store.services.audio, time)) density = activity(grid);
+    if (refreshEnvelopes(grid, store.services.audio, time)) density = activity(grid,scope);
     const bar = Math.max(0, (now || 0) / model.barS);
     shownTime = bar * model.barS;
     const step = Math.floor(bar * 16);
@@ -335,18 +390,18 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       });
     }
     const sec = sectionAt(model, bar);
-    const title = (sec?.name || 'MIX').toUpperCase();
+    const title = (sec?.title || sec?.name || 'MIX').toUpperCase();
     const size = Math.min(64, G.h * 0.075, w / Math.max(3, title.length * .65));
     const full = !scope || records.length === model.tracks.length;
-    const target = full ? 'MIX' : records.length === 1 ? records[0].id.toUpperCase() : records.length + ' TRACCE';
-    const y = G.h - 155;
-    const hint = y - 59;
+    const target = lane ? (lane===1?'PRINCIPALE':'DOPPIE') : lane===0 || full ? 'MIX' : records.length === 1 ? records[0].id.toUpperCase() : records.length + ' TRACCE';
+    const y = G.h - 113;
+    const hint = y - 56;
     const top = 117 + size;
-    const labels = hint - 47;
+    const labels = hint - 35;
     const L = { x0:x, x1:x+w, cx:x+w/2, cy:(top+labels-18)/2,
       hh:Math.max(20,(labels-top-18)*.42), labels };
     crystal.refresh(time);
-    const fft = st.playing ? audio?.spectrum?.(full ? null : targets) : null;
+    const fft = records.length && st.playing ? audio?.spectrum?.(full ? null : targets) : null;
     const power = [0,0,0,0];
     const visible = !st.playing || pinned >= 0
       ? [records.filter(r=>r.powers).length, JSON.stringify(st.mute), JSON.stringify(st.solo)].join('/') : '';
@@ -355,44 +410,56 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     }
     const here = !st.playing && Math.max(...still.total) > 1e-8;
     const highlighted = rowId && records.find(r=>r.id===rowId);
-    if (here) {
-      for (let i=0;i<4;i++) power[i] = still.total[i];
-    } else if (!fft) {
+    if (st.playing && !fft) {
       for (const r of records) {
         if (!r.balance || r.track.mute || st.mute.includes(r.id) || (st.solo.length && !st.solo.includes(r.id))) continue;
-        const level = st.playing ? audio?.activity?.(r.id) ?? r.grid?.vel[step] ?? 0 : 1;
+        const level = audio?.activity?.(r.id) ?? r.grid?.vel[step] ?? 0;
         const weight = level**2 * 10**(r.track.gain_db/10);
         for (let i=0;i<4;i++) power[i] += r.balance[i]*weight;
       }
     }
-    const max = Math.max(here ? 1e-8 : .001,...power);
+    const max = Math.max(.001,...power);
     const input = fft ? spectrumBands(fft,fine) : power.map(v => Math.sqrt(v/max)*.8);
+    const flat = !st.playing || !input.some(v=>v>0);
     for (let i=0;i<4;i++) {
-      levels[i] += (input[i]-levels[i]) * (!st.playing ? 1 : input[i]>levels[i] ? .65 : .16);
+      levels[i] = flat ? 0 : levels[i]+(input[i]-levels[i])*(input[i]>levels[i] ? .65 : .16);
     }
     for (let j=0;j<20;j++) {
-      if (!fft) detailLevels[j] = 0;
+      if (flat || !fft) detailLevels[j] = 0;
       else if (reduce) detailLevels[j]=fine[j];
       else detailLevels[j] += (fine[j]-detailLevels[j])*.4;
     }
     neutralMesh = relief(L, levels, edits, pan, db, fft ? detailLevels : null, !!fft);
     // Keep the grabbed crest under the pointer while the rest follows the FFT.
-    if (drag?.vertex >= 0) neutralMesh.cols[drag.vertex] = drag.column;
+    if (flat) neutralMesh=threadMesh(neutralMesh);
+    if (drag?.vertex >= 0 && !flat) neutralMesh.cols[drag.vertex] = drag.column;
     const edited = new Set();
-    mesh = !precision ? mirrorRelief(neutralMesh,vertices.now) : deform(neutralMesh, vertices.now.map(({x,y},j) => {
+    const widths=Array.from({length:24},(_,j)=>vertices.now[j].width ?? .5);
+    const horizontal=deform(neutralMesh,vertices.now.map(({x,y},j)=>{
       if (x || y) edited.add(j);
-      return vertexOffset(neutralMesh,j,{x,y});
+      return vertexOffset(neutralMesh,j,{x,y:0});
     }));
-    const active = !precision ? -1 : drag ? drag.vertex : pickVertex(mesh,pointer);
-    focus = !precision ? -1 : drag ? drag.hit : active>=0 ? Math.floor(active/6) : pickBand(mesh,pointer);
+    mesh=mirrorRelief(horizontal,vertices.now,widths);
+    if (flat) {
+      const j=drag?.grab?.j ?? drag?.vertex;
+      const base=drag?.grab?.base ?? drag?.point;
+      const lift=base ? (vertices.now[j].y-base.y)*L.hh*.45 : 0;
+      mesh=threadMesh(mesh,j,lift);
+    }
+    const active = drag ? drag.vertex : pickVertex(mesh,pointer);
+    focus = drag ? drag.hit : active>=0 ? Math.floor(active/6) : pickBand(mesh,pointer);
     const zone = focus >= 0 && focus < 4 ? focus : pinned;
-    paintRelief(G,mesh,levels,edits,zone,highlighted?.balance,{active,edited,origin:drag?.origin,fft,precision});
+    if (records.length) paintRelief(G,mesh,levels,edits,zone,highlighted?.balance,{active,edited,origin:drag?.origin,fft,seconds:shownTime,doubles:lane===2,interactive:!!drag});
     if (drag?.grab) {
       const col=mesh.cols[drag.grab.j];
-      for (const i of [0,4]) G.ring(col[i].x,col[i].y,6,T.arancio,1,1.3);
+      for (const i of mesh.flat ? [0] : [0,4]) G.ring(col[i].x,col[i].y,6,T.arancio,1,1.3);
     }
     const origin = fft ? 'LIVE' : st.playing ? 'STIMA LIVE' : here ? 'STIMA IN PAUSA' : 'PROFILO';
-    G.text(x,86,target + (w>360 ? (precision ? '  ·  EQ  ·  ' : '  ·  FORMA  ·  ')+origin : ''),{ ...label, color:st.playing?T.crema:T.testo2 });
+    if (chooser) {
+      chooser.style.left=Math.round(x+w*(w>620?.45:.5))+'px';
+      chooser.style.top=w<330?'132px':'70px';
+    }
+    G.text(x,86,target + (w>(lane ? 610 : 450) ? '  ·  '+origin : ''),{ ...label, color:lane===2?'#72dfab':st.playing?T.crema:T.testo2 });
     G.text(x,104+size/2,title,{font:'title',size,color:T.testo});
     const point = vertices.now[active];
     const detail = active>=0 ? bands[zone].label.toUpperCase()+'  ·  '+vertexHz(active,point.x)+' Hz  ·  '+
@@ -400,13 +467,25 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       (edits[zone].db>0?'+':'')+ edits[zone].db.toFixed(1)+' dB' : '';
     const ctl = db || pan ? (db>0?'+':'')+db.toFixed(1)+' dB   ·   PAN '+Math.round(pan*100) : '↕ VOLUME   ↔ PAN';
     volume = {x:x+w-155,y:141,w:155,h:24};
-    if (w>420) {
-      G.text(x+w,86,highlighted ? highlighted.id.toUpperCase() : detail || '4 ZONE  ·  '+records.length+(records.length===1?' STRUMENTO':' STRUMENTI'),
+    if (chain) {
+      chain.style.right=Math.round(G.w-x-w)+'px';
+      chain.style.top='72px';
+    }
+    if (!records.length) {
+      G.text(L.cx,L.cy,lane ? 'Registra '+(lane===1?'la voce':'le doppie')+' in Tela' : 'Nessuna base',
+        {...label,align:'center',color:T.crema,spacing:0});
+      return;
+    }
+    if (w>(chooser?610:420)) {
+      G.text(x+w-(chain?82:0),86,highlighted ? highlighted.id.toUpperCase() : detail || '4 ZONE  ·  '+records.length+(lane ? (records.length===1?' TRACCIA':' TRACCE') : records.length===1?' STRUMENTO':' STRUMENTI'),
         {...label,align:'right',color:zone>=0 ? bands[zone].color : T.crema});
-      if (!precision) volume=null;
-      else G.text(x+w,153,ctl,{...label,align:'right',color:overVolume(pointer)||drag?.hit===4?T.crema:T.testo2});
+      G.text(x+w,153,ctl,{...label,align:'right',color:overVolume(pointer)||drag?.hit===4?T.crema:T.testo2});
     } else volume=null;
-    if (precision && w<=420 && (drag?.hit===4 || detail)) {
+    if (headline && w>360) {
+      const preset=timbre.loading ? ' · CARICO…' : timbre.choices.map(c=>' · '+c.name.toUpperCase()).join('');
+      G.text(L.cx,hint,(headline+preset).slice(0,Math.floor(w/8)),{...label,align:'center',color:T.arancio});
+    }
+    if (w<=420 && !headline && (drag?.hit===4 || detail)) {
       G.text(L.cx,hint,drag?.hit===4 ? ctl : detail,{...label,size:10,align:'center',color:T.testo2});
     }
     // Freeze the notes and the relative weights at contact. Never sort under
@@ -456,7 +535,6 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
 
   function pointerEvent(e) {
     if (!pos || store.state.model !== model) return;
-    redraw = 0;
     const id = e.raw?.pointerId;
     if (drag && id !== drag.id) return;
     const { x, w, y } = pos;
@@ -465,14 +543,17 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       ? Math.min(grid.bars-1,Math.floor((e.x-x)*grid.bars/w)) : null;
     const touch = e.raw?.pointerType==='touch';
     const moving = drag && e.type==='move';
-    const vertex = !precision ? -1 : moving ? drag.vertex : pickVertex(mesh,pointer,touch?19:12);
+    // Device input may run at 120+ Hz. Coalesce on-screen moves into
+    // one live patch per display interval, always flushing on release.
+    redraw = e.type==='move' && canvas?.getContext ? Math.min(redraw,lastPaint+15) : 0;
+    const vertex = moving ? drag.vertex : pickVertex(mesh,pointer,touch?19:12);
     const inForm=pointer && e.x>=x && e.x<=x+w && e.y>=mesh.L.cy-mesh.L.hh-38 && e.y<=y-49;
-    const hit = moving ? drag.hit : !precision ? (inForm ? 5 : -1)
-      : overVolume(pointer) ? 4 : vertex>=0 ? Math.floor(vertex/6) : pickBand(mesh,pointer,touch?22:10);
+    const band=moving ? drag.hit : pickBand(mesh,pointer,touch?22:10);
+    const labelHit=pointer && Math.abs(e.y-mesh.L.labels)<20;
+    const hit = moving ? drag.hit : overVolume(pointer) ? 4 : vertex>=0 ? Math.floor(vertex/6)
+      : inForm && !labelHit ? 5 : band;
     if (drag && (e.raw?.type === 'pointercancel' || e.type === 'cancel')) {
-      if (drag.vertex>=0) vertices.set(drag.vertex,drag.point);
-      if (drag.grab) vertices.set(drag.grab.j,drag.grab.base);
-      db=drag.db; pan=drag.pan; edits=drag.edits; drag=null; preview();
+      restoreStroke(drag);
     } else if (e.type==='down' && !e.button && !drag) {
       if (hover!=null) {
         pinned = -1;
@@ -481,10 +562,18 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       if (hit>=0) {
         drag={id,hit,time:shownTime,playing:store.state.playing,x:e.x,y:e.y,db,pan,edits:edits.slice(),fine:e.shift,
           vertex:hit===4 ? -1 : vertex};
-        if (!precision) {
-          let j=1;
-          for (let k=2;k<24;k++) if (Math.abs(mesh.cols[k][0].x-e.x)<Math.abs(mesh.cols[j][0].x-e.x)) j=k;
-          drag.grab={j,base:vertices.now[j],side:e.y<=mesh.L.cy ? 1 : -1};
+        if (hit===5) {
+          let j=0;
+          for (let k=1;k<24;k++) if (Math.abs(mesh.cols[k][0].x-e.x)<Math.abs(mesh.cols[j][0].x-e.x)) j=k;
+          drag.grab={j,base:vertices.now[j],side:mesh.flat || e.y<=mesh.L.cy ? 1 : -1};
+        }
+        const j=drag.grab?.j ?? drag.vertex;
+        if (j>=0) {
+          const band=Math.floor(j/6);
+          const energy=levels[band];
+          const local=detailLevels[band*5+clamp(j%6-1,0,4)];
+          drag.previous=contact.get(j);
+          contact.set(j,{energy,width:clamp(.65-local*.6+energy*.14,.25,1)});
         }
         if (drag.vertex>=0) {
           drag.point=vertices.now[vertex];
@@ -496,10 +585,10 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
     } else if (drag && e.type==='move') {
       const dx=e.x-drag.x, dy=drag.y-e.y;
       if (Math.hypot(dx,dy)>(drag.vertex>=0?3:5)) drag.moved=true;
-      if (drag.moved && !precision) {
+      if (drag.moved && drag.grab) {
         const {j,base,side}=drag.grab;
-        const next=formStroke(base,dx*2,dy*side*1.55,w);
-        if (vertices.set(j,next)) queued=true;
+        const next=formStroke(base,dx*(drag.fine?.5:2),dy*side*(drag.fine?.4:1.55),w);
+        if (vertices.set(j,{...next,width:contact.get(j)?.width})) queued=true;
       } else if (drag.moved && drag.vertex>=0) {
         const axis = (base,delta,negative,positive,minRange) => {
           if (Math.abs(delta)<=2) return base;
@@ -511,7 +600,7 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
         const {minDx,maxDx,minDy,maxDy}=drag.limits;
         const x=axis(drag.point.x,dx,minDx,maxDx,9);
         const y=axis(drag.point.y,dy,minDy,maxDy,18);
-        if (vertices.set(drag.vertex,{x,y})) queued=true;
+        if (vertices.set(drag.vertex,{x,y,width:contact.get(drag.vertex)?.width})) queued=true;
       } else if (drag.moved && drag.hit===4) {
         const previousDB=db, previousPan=pan;
         db=+clamp(drag.db+Math.sign(dy)*Math.max(0,Math.abs(dy)-5)/9,-36,12).toFixed(1);
@@ -534,6 +623,15 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
         lastOrder = null;
       }
       if (d.hit<4 && !edits[d.hit].db && !start[d.hit].db) edits[d.hit]=start[d.hit];
+      const j=d.grab?.j ?? d.vertex;
+      const before=d.grab?.base ?? d.point;
+      const moved=j>=0 && (vertices.now[j].x!==before.x || vertices.now[j].y!==before.y);
+      if (j>=0 && !moved) d.previous ? contact.set(j,d.previous) : contact.delete(j);
+      if (!pending()) strokes.length=0;
+      else if (moved || db!==d.db || pan!==d.pan || edits.some((v,i)=>changed(v,d.edits[i]))) {
+        strokes.push(d);
+        if (strokes.length>64) strokes.shift();
+      }
     }
     const cursor = drag?'grabbing':hover!=null?'pointer':hit>=0?'grab':'';
     if (canvas?.style && canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
@@ -543,13 +641,15 @@ export function createMixLive({ G, panel, store, canvas, opts }, targets = null)
       if (e.key !== 'Escape' || pinned<0) return false;
       pinned=-1; redraw=0; return true;
     }
-    if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z')) reset();
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase()==='z') return undoTrial();
+    if (e.key === 'Escape') reset();
     else if (e.key === 'Tab' && !e.shiftKey && !e.repeat) keep();
     else return false;
     return true;
   }
-  return { frame, get strips() { return records?.map(({id,family,track})=>({id,family,track})) || []; }, get pending() { return !!pending(); }, pointer: pointerEvent, key, resize() { redraw = 0; }, unmount() {
+  return { frame, keep, undoTrial, get strips() { return records?.map(({id,family,track})=>({id,family,track})) || []; }, get pending() { return !!pending(); }, pointer: pointerEvent, key, resize() { redraw = 0; }, unmount() {
     reset();
+    timbre?.clear();
     detach();
     crystal?.close();
     audio?.releaseSpectrum?.();

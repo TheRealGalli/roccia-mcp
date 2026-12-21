@@ -2,13 +2,20 @@
 
 In **Suono → Catena** trovi una fotografia della battuta corrente. Aprila mentre provi un gesto per vedere i filtri che stai applicando. Chiudila e riaprila dopo il gesto per confrontare i valori. La finestra indica le impostazioni delle righe, comprese quelle momentaneamente in silenzio. Il misuratore accanto alla riga indica se sta arrivando audio. L’elenco **Bus e master** riguarda il render del progetto.
 
-## Forma e Frequenze
+## Scolpire l’onda
+
+In pausa resta una linea colorata. Puoi prendere un punto direttamente sulla linea e trascinarlo in alto per aumentare il livello o in basso per ridurlo. In riproduzione la linea si apre in una nuvola 3D. La profondità rende visibile il volume della forma e lascia fissa la posizione dei controlli.
+
+Su un campione il colore passa dall’arancione al blu seguendo il tempo. L’anello arancione indica dove sta suonando il campione. In pausa fai clic per sentirlo oppure muovi il puntatore tenendo premuto **Alt** per ritrovare i bordi. In un gruppo ogni strato identifica uno strumento.
+
+Sulla base e sulle linee vocali i colori identificano **Bassi**, **Corpo**, **Presenza** e **Aria**. I sei punti per fascia restano disponibili anche in pausa. Il punto finale a destra chiude la forma.
 
 - **Forma su una o più onde** mostra il tempo da sinistra a destra, per un massimo di quattro sorgenti caricate. Porta il puntatore in un punto qualsiasi del suono. I due anelli indicano lo stesso istante. Trascina verso l’esterno per espandere il tratto, verso il centro per stringerlo. Spostati anche di lato per variarne il timbro. L’effetto diminuisce fino a zero ai margini della zona. Nei gruppi il gesto raggiunge la posizione corrispondente su ciascuna onda e la risposta varia secondo lo strumento.
 - **Taglio**. Trascina l’anello sinistro verso destra per togliere l’inizio oppure quello destro verso sinistra per togliere la coda. Sul nuovo bordo si applica una dissolvenza fino a 3 ms. Un campione conserva almeno 12 ms quando la sorgente lo consente. Su uno stem il taglio azzera la parte esclusa e sfuma il bordo in 4 ms, così la registrazione resta a tempo. Tab crea copie WAV a 24 bit e registra il gesto in `meta.roccia_forme`. Esc scarta la prova.
 - **Forma del mix o di un gruppo numeroso** mostra le frequenze da sinistra a destra. Trascinando un punto si aprono o si chiudono i due lati. La zona determina quali filtri parametrici applicare. Lo spostamento verticale crea una campana, quello orizzontale sposta il centro e combina due campane con guadagni diversi. Ogni strumento ha una sensibilità propria e conserva i filtri preesistenti. Il gesto complessivo può regolare anche livello, passa-basso, mandata al riverbero e pan. I rinforzi ricevono fino a 3 dB di compensazione. Le regolazioni automatiche di passa-basso e riverbero rispettano le curve già scritte.
-- **Frequenze** serve per intervenire direttamente sull’EQ. La fascia larga usa Q 0,73. Ogni punto ha un filtro più stretto, oppure due se lo sposti lateralmente. Il livello e il pan sono separati. Le modifiche restano relative ai valori di partenza di ogni riga. I punti vengono conservati in `meta.roccia_vertices`, i filtri in `tracks[].eq`.
-- **Live** usa lo spettro stereo. Per una selezione preleva la somma delle uscite delle sole righe interessate, prima del ritorno di riverbero condiviso e del master. Sul mix intero usa l’uscita stereo. Le quattro fasce hanno un riferimento comune. Ogni fascia contiene cinque intervalli logaritmici per il disegno. La scala comprime le differenze di livello per lasciare visibili le parti deboli. **Stima** e **Profilo** usano informazioni dei campioni quando manca la misura diretta, ad esempio in pausa. La sagoma è una rappresentazione interattiva, non un fonometro.
+- **Gesti**. Muovi un punto o il corpo dell’onda. I piccoli spostamenti correggono l’EQ. Quelli ampi combinano saturazione, compressione, compensazione e riverbero. L’energia al contatto e la famiglia dello strumento determinano la risposta. Il gesto più marcato guida il timbro, ogni punto conserva il proprio EQ. Con un gesto deciso, una o due parti melodiche compatibili possono cambiare preset. I nomi compaiono sotto l’onda. Trascina il nome di una fascia per regolarne solo l’EQ.
+- **Voce**. Le frecce cambiano la sorgente. In Principale o Doppie si lavora sulle tracce del gruppo. Le doppie ricevono più spazio. Gli insert e le automazioni scritti per le singole frasi restano indipendenti. La macro aggiunge effetti in coda, riconosciuti tramite `meta.roccia_sculpt`. Per la pulizia delle registrazioni e lo spazio sulla base consulta [la guida vocale](vocal-finish.md).
+- **Live** usa lo spettro stereo. Per una selezione preleva la somma delle uscite delle sole righe interessate, prima del ritorno di riverbero condiviso e del master. Sul mix intero usa l’uscita stereo. Le quattro fasce hanno un riferimento comune. Ogni fascia contiene cinque intervalli logaritmici per il disegno. La scala comprime le differenze di livello per lasciare visibili le parti deboli. Quando manca la misura diretta, **Stima live** usa l’attività delle tracce e il profilo dei campioni. In pausa puoi ancora selezionare una fascia per vedere il contributo stimato degli strumenti.
 
 ## Cosa modifica un gesto nel tempo
 
@@ -24,11 +31,11 @@ Il livello locale va da −15 a +7 dB. Il trattamento include bilanciamento dell
 
 ### Preset originali
 
-La Libreria parte dal file originale del catalogo. Il browser applica subito i gesti locali. Con il server Studio aggiornato e il plugin disponibile, al rilascio del mouse il motore può anche ricalcolare una nota del preset e miscelarla nella sola zona modificata. Sono ammessi preset riconosciuti, con nota di base e durata fino a 15 secondi. Il motore conserva le modifiche locali se il plugin è occupato, indisponibile o restituisce silenzio.
+La Libreria parte dal file originale del catalogo. Con un gesto ampio su un synth puoi sentire un secondo preset compatibile miscelato nella zona modificata. Il browser applica subito i gesti locali. Con il server Studio aggiornato e il plugin disponibile, al rilascio del mouse il motore può anche ricalcolare una nota del preset e miscelarla nella sola zona modificata. Sono ammessi preset riconosciuti, con nota di base e durata fino a 15 secondi. Il motore conserva le modifiche locali se il plugin è occupato, indisponibile o restituisce silenzio.
 
 - **Surge XT** varia cutoff e risonanza del primo filtro della scena A, detune dell’unisono dell’oscillatore 1 e, secondo la posizione del gesto, attacco o rilascio dell’inviluppo di ampiezza.
 - **Dexed** varia cutoff e risonanza.
-- **Catena** elenca i valori effettivamente ricevuti dal motore, normalizzati fra 0 e 1. Per includerli aspetta che scompaia «Synth · in elaborazione» prima di tenere la modifica. Tab durante il calcolo conserva il suono già in ascolto. Un altro gesto invalida il risultato precedente. L’HTML autonomo usa l’elaborazione locale. Il progetto salva la copia audio, la storia dei gesti e il riferimento al preset, senza sovrascrivere il banco.
+- **Catena** elenca i valori effettivamente ricevuti dal motore, normalizzati fra 0 e 1. Per includerli aspetta che scompaia «Synth · in elaborazione» prima di tenere la modifica. Tab attende che il timbro sia pronto. Premi di nuovo per confermare dopo l’ascolto. Un altro gesto invalida il risultato precedente. L’HTML autonomo usa l’elaborazione locale. Il progetto salva la copia audio, la storia dei gesti e il riferimento al preset, senza sovrascrivere il banco.
 
 ## Come cambia lo stesso gesto
 
@@ -59,6 +66,8 @@ I numeri nelle quattro colonne sono moltiplicatori del gesto, non dB già applic
 Per il gesto macro conta anche quanta energia dello strumento ricade nella fascia. Cassa e basso restano stabili nel panorama e ricevono il minimo riverbero. Voce, percussioni e melodie ammettono progressivamente più spazio. Il pan macro modifica la distanza dal centro dei suoni già decentrati. Si possono ritoccare più punti prima di Tab e annullare tutto il gruppo con ⌘Z.
 
 ## Cosa passa sull’uscita
+
+Gli effetti del gesto si ascoltano in Web Audio. Il render ricalcola saturazione, dinamica e riverbero nel motore Python, con gli insert di progetto, i bus e il master. La risposta può differire dall’anteprima. Per confrontare l’intera catena ascolta il nuovo render.
 
 **Anteprima nel browser.** Web Audio gestisce il lettore di campioni con intonazione, durata e interruzione dei colpi, livello, EQ parametrico, passa-alto e passa-basso, bilanciamento stereo, automazioni e mandata a un riverbero condiviso a convoluzione con passa-alto a 250 Hz. Il master live ha un compressore di protezione a −1 dB con rapporto 20∶1, attacco di 2 ms e rilascio di 120 ms e, dove supportata, una curva morbida per i picchi. Le modifiche locali al campione lavorano direttamente sui dati audio. Le prove esplicite di saturazione, bitcrush e attacco dipendono dai controlli e dal motore disponibili. Il timbro dei file di partenza può incorporare lavorazioni precedenti che un WAV da solo non identifica.
 

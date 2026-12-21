@@ -8,12 +8,15 @@ import { store, TOKENS } from './store.js';
 import * as sg from './scolpisci-geo.js';
 import { createOndaFX } from './onda-fx.js';
 import { encodeWav } from './wav.js';
-import { profileOf, previewProfile } from './profilo.js';
+import { gesture, saveSculpt } from './gesto.js';
+import { choosePatch } from './tavolozza.js';
+import { profileOf, previewProfile, bandBalance } from './profilo.js';
 import { sampleTime, pickSurface, surfaceGesture, drawSurfaceGrip } from './solido.js';
-import { createCloud, cloudLayout, shapePoint, shapeRegion, timbreParams, grabColumn } from './nuvola.js';
+import { createCloud, cloudLayout, shapePoint, shapeRegion, timbreParams, grabColumn, brush } from './nuvola.js';
 import { createGlyphs } from './glyph.js';
 import { initMacros, profile } from './macros.js';
-import { songGrid } from './vista-geo.js';
+import { songSurface } from './sorgenti.js';
+import { songGrid, voiceSlot } from './vista-geo.js';
 import { createCrystal, displayValues, followCurves } from './cristallo.js';
 import { showChain } from './catena-suono.js';
 import { createMixLive, mixChange } from './mix-live.js';
@@ -141,6 +144,8 @@ async function start(opts) {
   S.paint = createCloud();
   S.nextFrame = S.settle = 0;
   S.tap = -Infinity;
+  S.thread = false;
+  S.opened = -Infinity;
   S.pointer = null;
   S.tool = null;
   macros?.clearTool();
@@ -360,6 +365,11 @@ function trialFor(id) {
 function liveParams(id) {
   const d = trialFor(id);
   const o = {};
+  const part = S.point?.parts?.get(id);
+  if (part?.fx) {
+    o.eq = part.eq;
+    if (part.fx.steps.length) o.sculpt = part.fx.steps;
+  }
   if (typeof d.gain_db === 'number') o.gain_db = d.gain_db;
   if (typeof d.pan === 'number') o.pan = d.pan;
   if (typeof d.lp === 'number') o.lp = d.lp;
@@ -403,7 +413,53 @@ function pushLive(force = false) {
   }
 }
 
+// Preview gestures live only inside the current selection. Store references
+// to previous PCM results, never clones or the in-progress scratch buffers.
+const strokes=[];
+let macroStart=null;
+function checkpoint() {
+  return {point:S.point,form:S.form,pending:S.pending,live:{...S.live}};
+}
+function remember({point,form,pending,live}) {
+  if (!hasTrial()) return;
+  if (point===S.point && form===S.form && pending===S.pending &&
+      Object.keys(live).length===Object.keys(S.live).length &&
+      Object.keys(live).every(k=>live[k]===S.live[k])) return;
+  const buffers=point?.parts ? point.parts.values() : point ? [point] : [];
+  let bytes=0;
+  for (const {buffer} of buffers) bytes+=buffer.length*buffer.numberOfChannels*4;
+  strokes.push({point,form,pending,live,bytes});
+  // Keep the most recent undo even for an unusually long stereo stem.
+  let total=strokes.reduce((n,d)=>n+d.bytes,0);
+  while (strokes.length>1 && (strokes.length>32 || total>48*1024*1024)) total-=strokes.shift().bytes;
+}
+function adjustMacro(key,value,commit) {
+  const before=macroStart ?? checkpoint();
+  const ok=quickControl(key,value,commit);
+  if (ok && commit) remember(before);
+  macroStart=ok && !commit ? before : null;
+  return ok;
+}
+function undoTrial() {
+  if (mix) return mix.undoTrial();
+  if (waveEditor || (!S.job && !S.drag && !hasTrial())) return false;
+  if (S.job || S.curve) discardTrial();
+  else if (S.drag && macros) cancelStroke();
+  else {
+    const d=macroStart ?? strokes.pop();
+    macros?.endGesture?.();
+    macroStart=null;
+    S.drag=null;
+    if (d) restoreStroke(d);
+    else discardTrial();
+  }
+  S.nextFrame=0;
+  return true;
+}
+
 function clearLive() {
+  strokes.length=0;
+  macroStart=null;
   refreshMacros();
   const audio = svc().audio;
   if (audio && audio.setLive && S.trackId) {
@@ -479,6 +535,13 @@ function tryMovement(curve) {
 function withTrial(arr, edit, id) {
   const v = trialFor(id);
   const now = sg.trackValues(arr, id);
+  const part = S.point?.parts?.get(id);
+  if (part?.fx) {
+    arr = clone(arr);
+    const track = arr.tracks.find(t=>t.id===id);
+    if (part.eq.length) track.eq = part.eq;
+    saveSculpt(arr,id,part.fx.steps);
+  }
   if (S.curve) arr = changeMovement(arr, id, S.curve);
   if (v.semis && S.pending?.kind !== 'altezza') {
     if (now.root == null) throw new Error('Scegli un campione con una nota di base.');
@@ -556,7 +619,7 @@ function trimStroke(d,dx) {
     const history=prev?.history || (prev ? [prev.params] : []);
     const rings=stem ? previewProfile(buffer,profileOf(source),null,{at:d.edge==='start'?0:1,radius:fraction+.01}) : profileOf(buffer);
     r.previewRings=rings;
-    parts.set(r.id,{buffer,params,history:[...history,params],rings,ref:r.base.ref});
+    parts.set(r.id,{buffer,params,history:[...history,params],rings,ref:r.base.ref,fx:prev?.fx,eq:prev?.eq});
   }
   S.point={...parts.values().next().value,parts};
   d.control=true;
@@ -564,8 +627,9 @@ function trimStroke(d,dx) {
 }
 
 function moveRegion(d,dx,dy) {
-  const db=+sg.clamp(dy*d.column.side/10,-15,7).toFixed(1);
-  const tone=+sg.clamp(dx/175,-1,1).toFixed(2);
+  const y=+sg.clamp(dy*d.column.side/sg.clamp(S.L.hh*.6,74,134),-1,1).toFixed(2);
+  const db=+(y*(y<0?15:7)).toFixed(1);
+  const tone=+sg.clamp(dx/sg.clamp(d.span*.18,82,160),-1,1).toFixed(2);
   if (!db && !tone) return restoreStroke(d);
   if (d.lastDb===db && d.lastTone===tone && S.point!==d.point) return;
   d.lastDb=db; d.lastTone=tone;
@@ -575,21 +639,29 @@ function moveRegion(d,dx,dy) {
     const source=prev?.buffer || r.buffer;
     const original=profileOf(source);
     const at=sampleTime(original,d.column.u);
-    const radius=sg.clamp(.15/Math.max(.4,source.duration),.055,.19);
+    const {radius,band,width,energy}=brush(original,at,source.duration,r.family,tone,y);
+    const fx=gesture({id:r.id,family:r.family,x:tone,y,band,width,energy,
+      balance:bandBalance(source),scope:d.sources.length>1?'group':'single'});
+    // Previous strokes belong to the same trial. Refine the EQ without
+    // discarding an earlier compressor just because this move is small.
+    const eq=[...(prev?.eq || d.eq.get(r.id)),...fx.eq];
+    if (!fx.steps.length && prev?.fx?.steps.length) fx.steps=prev.fx.steps;
     const saved=arrNow().meta?.roccia_forme?.[r.id];
     const info=svc().api.soundInfo?.(r.base.ref);
-    const preset=info?.preset || (saved?.ref===r.base.ref ? saved.preset : null);
-    const synth=!!(preset || info?.category==='synth' || r.base.ref.startsWith('pack:presets/'));
+    const history=prev?.history || (prev ? [prev.params] : []);
+    const prior=saved?.ref===r.base.ref ? saved : null;
+    const preset=history.findLast(step=>step.preset)?.preset || info?.preset || prior?.preset;
+    const synth=!!(preset || info?.category==='synth' || r.base.ref.startsWith('pack:presets/') ||
+      prior?.strokes?.some(step=>step.synth));
     const controls=timbreParams(r.family,tone,db,at,synth);
-    const params={at,radius,db,tone,family:r.family,synth,controls};
+    const params={at,radius,db,tone,y,band,family:r.family,synth,controls};
     if (preset) params.preset=preset;
     const buffer=d.buffers.get(r.id) || svc().audio.ctx.createBuffer(source.numberOfChannels,source.length,source.sampleRate);
     d.buffers.set(r.id,buffer);
     shapeRegion(source,buffer,params);
     const rings=previewProfile(buffer,original,prev?.rings,params);
     r.previewRings=rings;
-    const history=prev?.history || (prev ? [prev.params] : []);
-    parts.set(r.id,{buffer,params,rings,history:[...history,params],ref:r.base.ref});
+    parts.set(r.id,{buffer,params,rings,fx,eq,history:[...history,params],ref:r.base.ref});
   }
   S.point={...parts.values().next().value,parts};
   d.control=true;
@@ -600,7 +672,7 @@ function moveRegion(d,dx,dy) {
 // invalidates the response. The immediate local result is always playable.
 let pendingPreset, renderingPreset=false;
 async function refinePreset(d,point) {
-  if (!svc().api?.caps?.timbro || !point?.parts || ![...point.parts.values()].some(p=>p.params.preset)) return;
+  if (!point?.parts || ![...point.parts.values()].some(p=>p.params.synth)) return;
   // A native host serves one note at a time. While it works, retain only
   // the newest request. Stale results never replace the current audition.
   pendingPreset={d,point};
@@ -619,12 +691,12 @@ async function refinePreset(d,point) {
 
 async function renderPreset(d,point) {
   const {api,audio}=svc();
-  if (!api?.caps?.timbro || !api.timbre || !point?.parts) return;
+  if (!api || !point?.parts) return;
   const valid=()=>S.point===point && !S.job && !S.drag;
   for (const row of d.sources) {
     const part=point.parts.get(row.id), p=part.params;
     const note=row.base.root ?? api.soundInfo?.(row.base.ref)?.root_midi;
-    if (!p.preset || !Number.isFinite(note) || !valid()) continue;
+    if (!p.synth || !valid()) continue;
     const source=d.point?.parts?.get(row.id)?.buffer || row.buffer;
     const saved=arrNow().meta?.roccia_forme?.[row.id];
     const previous=saved?.ref===row.base.ref ? saved.strokes || [] : [];
@@ -640,14 +712,34 @@ async function renderPreset(d,point) {
     if (seconds>15) continue;
     const at=(offset+p.at*source.duration)/seconds;
     try {
-      const result=await api.timbre({preset:p.preset,note,seconds,at,db:p.db,tone:p.tone});
-      if (!valid() || !result?.wav) continue;
-      const patch=await audio.ctx.decodeAudioData(Uint8Array.from(atob(result.wav),c=>c.charCodeAt(0)).buffer);
+      const alt=Math.hypot(p.tone,p.y)>.58 ? await choosePatch(api,{
+        id:row.id,family:p.family,band:p.band,x:p.tone,y:p.y,root:note,ref:row.base.ref
+      }) : null;
       if (!valid()) return;
+      const preset=alt ? alt.preset : p.preset;
+      let patch;
+      if (preset && api.caps?.timbro && api.timbre && Number.isFinite(note)) {
+        try {
+          const result=await api.timbre({preset,note,seconds,at,db:p.db,tone:p.tone});
+          if (!valid()) return;
+          if (result?.wav) {
+            patch=await audio.ctx.decodeAudioData(Uint8Array.from(atob(result.wav),c=>c.charCodeAt(0)).buffer);
+            if (!valid()) return;
+            p.native=result.knobs;
+          }
+        } catch { if (!valid()) return; }
+      }
+      if (!patch && alt?.ref) {
+        patch=await audio.sample(alt.ref,store.state.project.p);
+        if (!valid()) return;
+        if (Number.isFinite(note) && Number.isFinite(alt.root_midi)) p.patchRate=2**((note-alt.root_midi)/12);
+      }
+      if (!patch || offset+p.at*source.duration >= patch.duration/(p.patchRate || 1)) continue;
+      if (alt?.ref) p.patchRef=alt.ref;
+      if (preset) p.preset=preset;
       const buffer=audio.ctx.createBuffer(source.numberOfChannels,source.length,source.sampleRate);
       shapeRegion(source,buffer,p,patch,offset);
       const rings=previewProfile(buffer,profileOf(source),null,p);
-      p.native=result.knobs;
       Object.assign(part,{buffer,rings});
       if (row===d.sources[0]) Object.assign(point,{buffer,rings});
       row.previewRings=rings;
@@ -729,7 +821,7 @@ async function keepPoint() {
       const next=edit.setSound(withTrial(arr, edit, id), id, file, { root_midi: current.root, gain_db: arr.sounds?.[current.soundKey]?.gain_db });
       const part=parts.get(id);
       const prior=arr.meta?.roccia_forme?.[id];
-      const preset=svc().api.soundInfo?.(part.ref)?.preset || (prior?.ref===part.ref ? prior.preset : null);
+      const preset=part.history?.findLast(step=>step.preset)?.preset || svc().api.soundInfo?.(part.ref)?.preset || (prior?.ref===part.ref ? prior.preset : null);
       const previous=prior?.ref===part.ref ? prior.strokes || [] : [];
       const strokes=previous.concat(part.history || [part.params]);
       const recipe={source:part.ref,ref:file,strokes,...(preset ? {preset} : {})};
@@ -752,6 +844,7 @@ async function keepPoint() {
 function keepTrial() {
   if (S.drag?.queued) { sculptMove(S.drag,S.drag.queued); S.drag.queued=null; }
   if (!hasTrial() || S.job) return;
+  if (S.point?.rendering) return toast('Attendi il timbro del synth prima di tenere la modifica.');
   macros?.endGesture?.();
   S.drag = null;
   if (S.point) return keepPoint();
@@ -1116,6 +1209,7 @@ function sculptPointer(e) {
     }
     if (macro) {
       const column=grabColumn(S.crystal?.mesh || S.solid,e);
+      if (column && S.thread) column.side=1;
       if (column) {
         const mesh=S.crystal?.mesh || S.solid;
         const left=mesh[0].points[0].x,right=mesh.at(-1).points[0].x;
@@ -1127,7 +1221,8 @@ function sculptPointer(e) {
           toast('Attendi il caricamento delle onde selezionate.');
           return;
         }
-        Object.assign(S.drag,{column,sources,buffers:new Map(),edge,span:right-left});
+        const eq=new Map(soundPlan(arrNow(),S.trackId,store.state.selection,true).arr.tracks.map(t=>[t.id,t.eq || []]));
+        Object.assign(S.drag,{column,sources,eq,buffers:new Map(),edge,span:right-left});
       }
     }
     if (tool === 'punto') {
@@ -1136,13 +1231,15 @@ function sculptPointer(e) {
     }
     S.pointer = { x: e.x, y: e.y };
   } else if (e.type === 'move') {
-    S.pointer = S.drag || gesturePoint(e) ? { x: e.x, y: e.y } : null;
+    const inspect = !store.state.playing && (e.alt || e.raw?.altKey || S.expanded || S.tool);
+    S.pointer = S.drag || gesturePoint(e) ? { x: e.x, y: e.y, inspect } : null;
     if (S.drag?.sources) S.drag.queued={x:e.x,y:e.y};
     else if (S.drag) sculptMove(S.drag, e);
   } else if (e.type === 'up' && S.drag) {
     const d = S.drag;
     if (d.queued) sculptMove(d,d.queued);
     S.drag = null;
+    if (d.moved) remember(d);
     if (d.control && hasTrial()) {
       pushLive(true);
       if (d.sources && !d.trimming && S.point!==d.point) refinePreset(d,S.point);
@@ -1202,11 +1299,12 @@ function release() {
 // ------------------------------------------------------------------ keys: volume and pan
 
 function nudge(key, delta) {
+  const before=checkpoint();
   const d = dopo();
   if (key === 'gain_db') S.live.gain_db = Math.round(sg.clamp((d.gain_db || 0) + delta, -40, 12) * 10) / 10;
   else S.live.pan = Math.round(sg.clamp((d.pan || 0) + delta, -1, 1) * 100) / 100;
+  remember(before);
   pushLive(true);
-
 }
 
 // ------------------------------------------------------------------ drawing
@@ -1282,7 +1380,7 @@ function playProgress() {
     const bar = now / m.barS;
     S.placements ??= stemPlacements(m.arr, t, S.D.lenS);
     const pl = S.placements.find(p => p.start <= bar && p.end > bar);
-    const elapsed = pl ? now - pl.start * m.barS : Infinity;
+    const elapsed = pl ? now - pl.start * m.barS + (t.parts[pl.parte].offset_s || 0) : Infinity;
     return elapsed < S.D.lenS ? elapsed / S.D.lenS : null;
   }
   const ev = t && t.events;
@@ -1505,17 +1603,32 @@ function drawSculpture(G) {
   const meter = !S.crystal && (playing || tap) ? audio?.trackLevel?.(S.trackId) : null;
   const now = store.clock() ?? 0;
   const bar = now / store.state.model.barS;
-  S.crystal?.paint(S.foreground || G, L, t, now, S.expanded ? S.pointer : null, false, r => {
+  // Show the faces on deliberate inspection so Alt/precision gestures can
+  // still reach both rims while paused. A passive hover leaves one thread.
+  if (playing) {
+    S.tap = -Infinity;
+    if (S.pointer) S.pointer.inspect=false;
+  }
+  const inspect=!!(S.drag || S.pointer?.inspect);
+  const flat=!playing && !tap && !inspect;
+  // Ease the opening over four frames. Use the same mesh for drawing
+  // and picking. A short audition or a grab always opens immediately.
+  if (playing && S.thread) S.opened=t;
+  S.thread=flat;
+  const opening=playing && !inspect && t-S.opened<140 &&
+    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const projection=opening ? {...L, hh:L.hh*(1-.83*(1-(t-S.opened)/140)**3)} : L;
+  S.crystal?.paint(S.foreground || G, projection, t, now, S.expanded ? S.pointer : null, false, r => {
     const trial = trialFor(r.id);
     const v = displayValues({ ...r.base, ...trial }, r.seconds / rateFor(r.base, liveSemis()), values.altezza);
     v.attacco = values.attacco;
     v.sporco = values.sporco;
     if (S.pending?.kind === 'coda') v.coda = values.coda;
     return followCurves(v, r.track.automation, bar, trial, S.curve);
-  });
+  }, null, inspect || tap);
   const animated = followCurves({ ...values }, store.state.model.byId?.get(S.trackId)?.automation, bar, trialFor(S.now.id), S.curve);
-  if (!S.crystal) S.solid = S.paint(S.foreground || G, L, rings, animated, {
-    progress, playing, meter, source: S.point && !S.point.parts && profileOf(S.D.buffer), pointer: !S.expanded || S.drag ? null : S.pointer,
+  if (!S.crystal) S.solid = S.paint(S.foreground || G, projection, rings, animated, {
+    progress, playing, meter, inspect, seconds:tap ? elapsed : now, source: S.point && !S.point.parts && profileOf(S.D.buffer), pointer: !S.expanded || S.drag ? null : S.pointer,
   });
   const drag = S.drag;
   if (!S.expanded) {
@@ -1540,16 +1653,18 @@ function drawSculpture(G) {
       const k=sg.clamp(Math.floor(column.u*(mesh.length-3))+1,1,mesh.length-3);
       const a=mesh[k], b=mesh[k+1], t=(column.u-a.u)/(b.u-a.u);
       const x=a.points[0].x*(1-t)+b.points[0].x*t;
-      for (const i of [0,a.points.length-1]) {
+      if (flat) ink.ring?.(x,a.center,6,TOKENS.arancio,1,1.3);
+      else for (const i of [0,a.points.length-1]) {
         const y=a.points[i].y*(1-t)+b.points[i].y*t;
         ink.ring?.(x,y,6,TOKENS.arancio,1,1.3);
       }
     }
-    if (S.job || S.point?.rendering) G.text(L.cx,L.hint,S.job ? 'APPLICO…' : 'SYNTH · IN ELABORAZIONE…',{align:'center',color:TOKENS.arancio,size:10});
+    const label=S.job ? 'APPLICO…' : S.point?.rendering ? 'SYNTH · IN ELABORAZIONE…' : S.point?.fx?.label;
+    if (label) G.text(L.cx,L.hint,label,{align:'center',color:TOKENS.arancio,size:10});
     return;
   }
   const local = canPoint() && !S.pending;
-  const hit = !S.crystal && S.pointer ? drag?.hit ?? surfaceHit(S.pointer) : null;
+  const hit = !flat && !S.crystal && S.pointer ? drag?.hit ?? surfaceHit(S.pointer) : null;
   const zone = !drag && !S.tool && surfaceGesture(S.solid, hit, S.pointer, local);
   const tool = drag ? drag.tool : S.tool || zone?.tool;
   if (tool && hit) drawSurfaceGrip(S.foreground || G, S.solid, hit, tool);
@@ -1653,6 +1768,8 @@ function openChain(id) {
   const trial=mix ? mix.pending : hasTrial();
   report?.remove();
   report=showChain(rows,svc().audio,bars,arrNow(),trial,mix ? null : S.point);
+  const end=chain?.getBoundingClientRect?.().right;
+  if (end) report.style.setProperty('--chain-right',Math.max(12,Math.min(innerWidth-end,innerWidth-526))+'px');
 }
 let macros = null;
 let queued = false;
@@ -1687,10 +1804,9 @@ function openTela() {
   svc().actions?.openView?.('tela');
 }
 
-// The EQ edits original tracks, never the temporary ids of a split note.
-// Keep the narrower selection in the store so Forma can return to it.
+// Never replace a partial selection with an edit to whole tracks.
 const shapeLimit = 4;
-function frequencyScope(id, sel) {
+function groupScope(id, sel) {
   if (!sel?.tracks?.includes(id)) return { tracks: [id], partial: false };
   const partial = sel.scope !== 'riga' && !!(sel.bars || sel.hits?.length);
   if (partial && (sel.tracks.length > 1 || arrNow()?.tracks.some(t => t.id === id && t.stem))) return null;
@@ -1710,64 +1826,32 @@ function fitNavigation(w) {
   }
 }
 
-function navigation(ctx, id = null, spectral = false) {
+function navigation(ctx, id = null) {
   if (typeof document === 'undefined' || !ctx.canvas?.parentNode) return;
   back?.remove();
-  back = document.createElement('nav');
-  back.className = 'sc-nav';
-  const tela = document.createElement('button');
-  tela.type = 'button';
-  tela.className = 'pieno';
-  tela.textContent = '← Tela';
-  tela.onclick = openTela;
-  back.appendChild(tela);
+  back = null;
   if (id) {
+    back = document.createElement('nav');
+    back.className = 'sc-nav';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'mix-indietro';
     button.textContent = 'Mix';
     button.onclick = openMix;
     back.appendChild(button);
-    const scope = frequencyScope(id, store.state.selection);
-    if (scope) {
-      const mode = document.createElement('button');
-      mode.type = 'button';
-      tela.className = '';
-      mode.className = 'pieno';
-      mode.textContent = spectral ? 'Forma' : scope.partial ? 'Frequenze · riga' : 'Frequenze';
-      mode.style.letterSpacing = '.055em';
-      mode.title = spectral ? 'Torna alla forma del suono'
-        : 'Modifica le frequenze di ' + (scope.tracks.length === 1 ? id + ' · tutta la riga' : 'tutte le righe selezionate');
-      mode.onclick = () => {
-        if (mix?.pending || (!mix && (S.job || hasTrial()))) return toast('Tieni o scarta prima la prova.');
-        svc().actions.openView('scolpisci', { track: id, spectral: !spectral });
-      };
-      back.appendChild(mode);
-    }
+    if (macros && !S.expanded) back.hidden = true;
+    fitNavigation(ctx.G.w);
+    ctx.canvas.parentNode.appendChild(back);
   }
-  if (!id) {
-    const mode = document.createElement('button');
-    mode.type = 'button';
-    mode.textContent = ctx.opts?.spectral ? 'Forma' : 'Frequenze';
-    mode.onclick = () => {
-      if (mix?.pending) return toast('Tieni o scarta prima la prova.');
-      svc().actions.openView('scolpisci',{mix:true,spectral:!ctx.opts?.spectral});
-    };
-    back.appendChild(mode);
-  }
-  if (macros && !S.expanded) back.hidden = true;
-  fitNavigation(ctx.G.w);
-  ctx.canvas.parentNode.appendChild(back);
   chain?.remove();
   chain = document.createElement('button');
   chain.type='button';
   chain.className='sc-chain';
-  chain.textContent='Catena';
+  chain.textContent='· Catena';
   chain.title='Effetti per strumento alla battuta corrente';
   chain.onclick=()=>openChain(id);
-  const scoped=id && frequencyScope(id,store.state.selection);
-  if (!id || spectral || scoped?.tracks.length>shapeLimit) back.appendChild(chain);
-  else ctx.canvas.parentNode.appendChild(chain);
+  ctx.canvas.parentNode.appendChild(chain);
+  if (Object.isExtensible(ctx)) ctx.chain=chain;
 }
 
 function openMix() {
@@ -1777,7 +1861,12 @@ function openMix() {
 }
 
 const view = {
+  undoTrial,
   id: 'scolpisci',
+  commitForSave() {
+    if (mix) return mix.keep();
+    if (!waveEditor) return keepTrial();
+  },
   get editing() { return mix ? mix.pending : !!(S.job || hasTrial()); },
   nome: 'SCOLPISCI',
   tasto: '2',
@@ -1792,10 +1881,10 @@ const view = {
       if (S.applying) {
         S.trackId = track;
         navigation(ctx, track);
-      } else if (mix || waveEditor || !track || frequencyScope(track, sel)?.tracks.length > shapeLimit) {
+      } else if (mix || waveEditor || !track || groupScope(track, sel)?.tracks.length > shapeLimit) {
         queueMicrotask(() => {
           if (offSelection === off && store.state.selection === sel)
-            svc().actions.openView('scolpisci', { track, spectral:ctx.opts?.spectral });
+            svc().actions.openView('scolpisci', { track });
         });
       } else {
         navigation(ctx, track);
@@ -1806,12 +1895,18 @@ const view = {
     const id = pickTrackId(ctx.opts);
     if (ctx.opts?.mix || !id || !soundPlan(arrNow(), id, sel, true).ids.length) {
       navigation(ctx);
-      mix = createMixLive(ctx);
+      mix = songSurface(ctx);
       return;
     }
-    const scope = frequencyScope(id, sel);
-    if (scope && (ctx.opts?.spectral || scope.tracks.length > shapeLimit)) {
-      navigation(ctx, id, !!ctx.opts?.spectral);
+    const scope = groupScope(id, sel);
+    const lane=voiceSlot(store.state.model.byId?.get(id));
+    if (lane && scope && !scope.partial && scope.tracks.every(k=>voiceSlot(store.state.model.byId.get(k))===lane)) {
+      navigation(ctx);
+      mix=songSurface(ctx,lane);
+      return;
+    }
+    if (scope && scope.tracks.length > shapeLimit) {
+      navigation(ctx, id);
       mix = createMixLive(ctx, scope.tracks);
       return;
     }
@@ -1857,15 +1952,23 @@ const view = {
         S.foreground.resize();
       }
       S.expanded = false;
+      const endInspection = e => {
+        if (e.key !== 'Alt' || !S.pointer?.inspect || S.expanded || S.tool) return;
+        S.pointer.inspect=false;
+        S.nextFrame=0;
+      };
+      globalThis.addEventListener?.('keyup', endInspection);
+      S.offs.push(() => globalThis.removeEventListener?.('keyup', endInspection));
       if (back) back.hidden=true;
       macros = initMacros({
         onExpand(value) {
           S.expanded=value;
+          S.pointer=null;
           if (!value) macros?.clearTool();
           if (back) back.hidden=!value;
           layout(true);
         },
-        store, panel: ctx.panel, trackId: id, quickControl, onTool: key => { S.tool = key; S.nextFrame = 0; },
+        store, panel: ctx.panel, trackId: id, quickControl:adjustMacro, onTool: key => { S.tool = key; S.nextFrame = 0; },
         quickValues: () => S.job ? null : quickValues(),
         pending: () => hasTrial() && !S.job, canPoint, onMovement: tryMovement,
         onConfirm: keepTrial, onCancel: discardTrial, onExit: openTela,
@@ -1938,7 +2041,7 @@ const view = {
       svc().audio?.trackLevel?.(null);
       closeMacros();
       navigation(S.ctx);
-      mix = createMixLive(S.ctx);
+      mix = songSurface(S.ctx);
       for (const off of S.offs) off();
       S.offs = [];
       mix.frame(now, dt);
@@ -2001,10 +2104,7 @@ const view = {
       return true;
     }
     if (waveEditor) return waveEditor.key(e);
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && hasTrial()) {
-      discardTrial();
-      return true;
-    }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') return undoTrial();
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
     if (k === 'Escape') {

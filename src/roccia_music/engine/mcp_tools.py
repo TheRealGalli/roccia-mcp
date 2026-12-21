@@ -11,8 +11,23 @@ def register(server) -> None:
     def project_new(name: str, parent_dir: str, bpm: float | None = None, key: str | None = None,
                     genre: str | None = None, language: str | None = None) -> dict:
         """Create a music project folder (arrangements/, parts/, compose/, renders/, references/, export/, NOTES.md).
-        Call this first for every new piece. `language` = the user's language for notes (e.g. "it", "en")."""
-        return tool_result(project.new_project, name, parent_dir, bpm=bpm, key=key, genre=genre, language=language)
+        Call this first for every new piece. Use the user's language for notes. Follow studio_instructions
+        for the editable score, sections and static canvas in meta.roccia_scene. Reuse an existing project."""
+        from ..studio.guide import STUDIO_INSTRUCTIONS
+        result = tool_result(project.new_project, name, parent_dir, bpm=bpm, key=key, genre=genre, language=language)
+        if result["ok"]:
+            result["studio_instructions"] = STUDIO_INSTRUCTIONS
+        return result
+
+    @server.tool()
+    def project_finalize(project_dir: str, final: str, base: str | None = None,
+                         apply: bool = False, preview_id: str | None = None) -> dict:
+        """Preview older numbered arrangements and generated renders to retire after final approval.
+        Keep the backing version (base), final, newer work, recordings, parts, exports and score. Pass names
+        like v13 and v20. Show keep, remove and bytes. Only after explicit user approval of the final and
+        cleanup, repeat with apply=true and the matching preview_id. Deletion is permanent."""
+        from ..studio.revisions import project_finalize as finalize
+        return tool_result(finalize, project_dir, final, base, apply, preview_id)
 
     @server.tool()
     def arrangement_validate(arrangement_path: str, project_dir: str | None = None) -> dict:
@@ -40,7 +55,7 @@ def register(server) -> None:
         never transcribed or aligned. Audition suggestions with the user. Only after approval, append each
         append_automation object once to the target track's automation in a fresh copy of the exact source.
         Keep existing automation and recordings. Validate with arrangement_validate, save as a NEW version
-        with loops.py versione, and use render for A/B listening. Never overwrite the original."""
+        with loops.py versione, and listen live in Studio. Never overwrite the original."""
         from .vocal_finish import vocal_finish as analyze
         return tool_result(analyze, arrangement_path, style, lyrics, voice_ids, backing_ids, bars)
 
@@ -76,7 +91,7 @@ def register(server) -> None:
         master_inserts appends an ordered chain to the combined mix before loudness and the final limiter.
         Supports edit_audio, pitch_correct, vocal_double, harmony, EQ, compressor, delay, reverb, plugin, etc.
         master: project (preserve), genre (template) or streaming (-14 LUFS, -1.2 dBTP). Review first, then repeat
-        with save=true and preview_id to create a NEW version. Call render with returned render_args to hear it.
+        with save=true and preview_id to create a NEW version. Listen live in Studio. Use render_args only for requested final files.
         Never changes the source files. Analysis estimates activity, not lyrics, musical intent or pitch accuracy."""
         from .vocal_produce import vocal_produce as produce
         return tool_result(produce, arrangement_path, style, voice_ids, backing_ids, chains, duck, master, save,

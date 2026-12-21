@@ -3,7 +3,16 @@
 The user gave you this repository so you can make music for them. Do the setup yourself, briefly, in the user's
 language; ask only where marked **(ask)**.
 
-## Install (once)
+## Install or update from main
+
+Use the current GitHub main branch for Roccia Studio. Check Node.js 22.12+ for the local Studio planner.
+For an existing, clean git installation on main run `git pull --ff-only origin main` from motore.
+If the tree has edits or the install came from a ZIP, preserve it and back up the engine before merging updates.
+Never reset a working folder or delete the user's projects. Reuse the installed environment and library.
+Refresh the editable package, regenerate the Studio index and reload the client. Verify
+`studio_constellation` and `studio_montage` are listed before reporting success.
+
+## First installation
 
 Roccia MCP is **one package**: the code, every library (the CLAP "ear" and Demucs stem separation included),
 the five free plugins, the whole free sound library and the listening models. **Nothing is optional and there is
@@ -36,12 +45,29 @@ server and `... roccia-mcp install --apply` downloads the rest.
 
 ## Vibe Producer V6
 
+For sound versions, search the Studio library with `studio_constellation`. Use single or ensemble,
+optional tracks, ranges and precise overrides. Preview first. Save complete variations with unique titles
+from the same source. Use `studio_montage` to combine only those saved casts by track and fractional bar.
+Preserve the voice, score and groove. Check changes before saving. For explicit final delivery only,
+use job_start with render=true and inspect job_status, the master report and stems. See guide(topic="studio").
+The planner runs locally with Node.js 22.12+.
+
 When the user works with the portal, call `guide(topic="studio")` for the shared folder and project workflow.
-Check for an existing project before creating one. Read its request and make the first playable draft there.
+The user starts a beat in chat. Check for an existing project first. For a new beat choose a musical title
+unless supplied, use it for project_new under progetti and for the arrangement, then compose the first loop.
+Design the static canvas in the arrangement. Map the real form in sections and give every ID a short
+localised title and a coordinated #RRGGBB color in meta.roccia_scene. Follow studio_instructions from
+project_new. Keep this map in sync on revisions and check arrangement_validate.
+Save editable tracks, compose/notes.mid and a playable arrangements/v1.json before announcing the project.
+The home page lists it by title once v1 exists. If the user is revising a song, use its existing folder.
 The user may revise it in chat or in the DAW. Preserve recorded takes, timing, manual edits and older versions.
-Write a new arrangement and render for each revision. Keep the score in `compose/notes.mid` with stable track IDs.
+Write a new editable arrangement for each AI revision. Keep playback live in Studio.
+Only render when the user explicitly requests the final file. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master.
+Keep the source and AI proposals during production. Only on a separate cleanup request preview `project_finalize` with the
+approved instrumental and final versions. Show the planned removals and space. Apply only after explicit
+approval of cleanup with the returned preview_id. Keep originals, exports, parts and MIDI. Keep the score in `compose/notes.mid` with stable track IDs.
 For recorded takes, use `guide(topic="vocals")` and preview `vocal_produce`. Check the take numbers, backing
-moves and master target before saving a proposal. Audition its render because live preview omits inserts.
+moves and master target before saving a proposal. Use Web Audio during revisions. Reserve native plugin checks, loudness measurement and final file delivery for the requested export.
 
 ## First use
 

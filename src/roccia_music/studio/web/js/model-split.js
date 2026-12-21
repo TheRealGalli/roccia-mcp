@@ -210,8 +210,9 @@ export function stemSourceRange(arr, id, from, to, stemS = null) {
     const lo = Math.max(from, pl.start);
     const hi = Math.min(to, pl.end);
     if (!(lo < hi)) continue;
-    const ini = (lo - pl.start) * bar;
-    let fin = (hi - pl.start) * bar;
+    const skip = t.parts[pl.parte].offset_s || 0;
+    const ini = skip + (lo - pl.start) * bar;
+    let fin = skip + (hi - pl.start) * bar;
     if (stemS > 0) {
       if (ini >= stemS) continue;
       fin = Math.min(fin, stemS);
