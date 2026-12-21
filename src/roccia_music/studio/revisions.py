@@ -113,7 +113,7 @@ def _preview(root: Path, final: str, base: str | None):
         return (path.relative_to(root).as_posix(), st.st_size, st.st_mtime_ns, st.st_ino)
     stamps = sorted(stamp(f) for f in set(watched + files))
     token = hashlib.sha256(json.dumps([str(root), final, base, remove, stamps]).encode()).hexdigest()
-    result = dict(final=final, base=base, keep=keep, remove=remove, files=[str(f.relative_to(root)) for f in files],
+    result = dict(final=final, base=base, keep=keep, remove=remove, files=[f.relative_to(root).as_posix() for f in files],
                   bytes=sum(f.stat().st_size for f in files), preview_id=token, applied=False)
     return result, files
 

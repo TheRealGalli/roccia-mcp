@@ -346,6 +346,17 @@ def test_stato_studio_round_trip_and_registro():
         srv.stop()
 
 
+def test_zero_cache_ttl_rescans_within_one_clock_tick():
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp, patch.object(F.time, "monotonic", return_value=123.0):
+        root = Path(tmp)
+        cache = F.ProjectCache(ttl=0)
+        assert cache.get(root) == []
+        d = make_project(root, versions=())
+        assert cache.get(root) == [d]
+
+
 def test_cambiamenti_token_then_change():
     srv, c, root, tmp = start()
     try:

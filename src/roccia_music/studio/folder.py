@@ -202,7 +202,7 @@ class ProjectCache:
 
     def get(self, root: Path) -> list[Path]:
         with self._lock:
-            if self._root != root or time.monotonic() - self._at > self.ttl:
+            if self._root != root or time.monotonic() - self._at >= self.ttl:
                 self._dirs = scan_projects(root)
                 self._root, self._at = root, time.monotonic()
             return list(self._dirs)
