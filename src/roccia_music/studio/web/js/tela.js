@@ -8,11 +8,11 @@ import { store as globalStore, onProjectChange, TOKENS as T, hitColor } from './
 import { pointInfo, cueRows, instrument, beatLabel } from './tela-note.js';
 import { edit } from './model.js';
 import { destination, moveLabel, previewMove } from './sposta-colpo.js';
-import { createVoiceLanes } from './tela-voce.js';
+import { createVoiceLanes, voiceShift } from './tela-voce.js';
 import * as V from './vista-geo.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · LINEETTE ↕ isola · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · LINEETTE ↕ isola · VOCE ↔ sposta la take · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -143,7 +143,7 @@ function easeInset(dt, st) {
 
 function animate(dt, st, now) {
   const L = S.L;
-  if (S.move || S.down?.onset) return;    // keep the reference fixed under the pointer
+  if (S.move || S.down?.onset || S.down?.voice) return;    // keep the reference fixed under the pointer
   // While playing and zoomed in, turn the page when the playhead leaves the view (not right after a hand zoom/pan).
   if (st.playing && !services().actions?.placingSound?.() && now != null && Number.isFinite(now) && S.target.span < L.total - 0.5 && nowMs() - S.lastUser > 2500) {
     const sf = now / S.model.stepS;
@@ -542,7 +542,11 @@ function drawHover(ctx) {
   const G = S.G;
   if (!S.mouse) return;
   if (S.drag) {
-    if (S.drag.seek!=null) {
+    if (S.drag.voice) {
+      const { track, delta } = S.drag.voice;
+      const seconds = (track.parts[0].from + delta) * S.model.barS;
+      V.drawName(G,S.mouse.x,S.mouse.y,track.id,seconds.toFixed(3) + ' s', T.arancio);
+    } else if (S.drag.seek!=null) {
       const x=V.stepToX(L,ctx.cam,S.drag.seek);
       G.line(x,L.gridT,x,L.gridB,T.crema,.8);
       V.drawName(G,x,S.mouse.y,beatLabel(S.drag.seek));
@@ -891,7 +895,7 @@ const tela = {
     if (S.mouse && !S.drag) S.hit = V.hitTestTela(L, cam, S.mouse.x, S.mouse.y);
     const dmap = st.diff ? V.diffGrid(st.diff, grid.n, m) : null;
     const sel = S.drag ? S.drag.sel : st.selection;
-    const ctx = { L, cam, grid, dmap, p, st, sel, state: rowState(st) };
+    const ctx = { L, cam, grid, dmap, p, st, sel, shift:S.drag?.voice, state: rowState(st) };
 
     const splitVoices = paintBacking(ctx,envelopesChanged);
     const draftHover = S.mouse && !S.drag ? V.voiceDraftAt(L, cam, S.mouse.x, S.mouse.y) : null;
@@ -976,6 +980,16 @@ const tela = {
         if (S.caption && S.mouse && Math.hypot(e.x - S.mouse.x, e.y - S.mouse.y) > 0) S.caption = null;
         S.mouse = { x: e.x, y: e.y };
         const d = S.down;
+        if (d?.voice && !S.drag && Math.abs(e.x - d.x) > (d.shift ? 0 : DRAG_PX) &&
+            Math.abs(e.x - d.x) > Math.abs(e.y - d.y)) {
+          S.drag = { voice:d.voice, sel:V.selRows([d.voice.id]) };
+        }
+        if (S.drag?.voice) {
+          const v = S.drag.voice;
+          v.delta = voiceShift(S.model, v.track, e.x - d.x, v.width, d.shift || e.shift);
+          if (style) style.cursor = 'ew-resize';
+          return;
+        }
         if (d?.onset && !S.drag && !S.move && Math.abs(e.x - d.x) > DRAG_PX &&
             Math.abs(e.x - d.x) > 2 * Math.abs(e.y - d.y) && V.rowAt(L, e.y) === d.hit.row) {
           const held = (e.raw?.timeStamp ?? nowMs()) - d.time >= 350;
@@ -1016,6 +1030,16 @@ const tela = {
           band: V.bandBarAt(L, S.cam, e.x, e.y), shift: !!e.shift, alt: !!e.alt,
           time: e.raw?.timeStamp ?? nowMs(),
         };
+        const h = S.down.hit;
+        if (h && L.rows[h.row].voice && !S.store.state.voiceRec) {
+          const track = S.model.tracks[h.ti];
+          const bar = h.stepF / V.SPB;
+          const canMove = track.parts?.length && (track.parts.every(p => p.from > 0) ||
+            track.parts.every(p => p.to < S.model.bars));
+          if (canMove && track.parts.some(p => bar >= p.from && bar < p.to)) {
+            S.down.voice = { id:track.id, track, width:V.ppsOf(L,S.cam) * V.SPB };
+          }
+        }
         S.down.onset = V.grabOnset(L, S.cam, S.model, S.down.hit, CELL, e.x, e.y);
         return;
       }
@@ -1029,9 +1053,27 @@ const tela = {
           return;
         }
         if (S.drag) {
-          const {sel,rows,solo,seek}=S.drag;
+          const {sel,rows,solo,seek,voice}=S.drag;
           S.drag = null;
-          if (rows) (solo ? isolateRows : select)(sel);
+          if (voice) {
+            if (style) style.cursor = '';
+            const { id, track, width } = voice;
+            const delta = voiceShift(S.model, track, e.x - d.x, width, d.shift || e.shift);
+            if (delta && !S.store.state.voiceRec) {
+              const changed = services().actions.apply('Sposta voce · ' + id, arr => {
+                const lane = arr.tracks.find(t => t.id === id);
+                if (lane?.stem !== track.ref) throw new Error('Take cambiata');
+                lane.parts = lane.parts.map(p => {
+                  const from = p.from + delta;
+                  const span = p.to - p.from;
+                  const to = Math.min(arr.bars, from + span);
+                  return { ...p, from, to };
+                });
+                return arr;
+              });
+              if (changed) select(sel);
+            }
+          } else if (rows) (solo ? isolateRows : select)(sel);
           else if (seek!=null) seekStep(seek);
           return;
         }
@@ -1057,6 +1099,11 @@ const tela = {
   key(e) {
     if (!e || !S.L || !S.model) return false;
     const k = e.key;
+    if (S.drag?.voice && k === 'Escape') {
+      S.down = S.drag = null;
+      if (S.canvas?.style) S.canvas.style.cursor = '';
+      return true;
+    }
     if (S.move && (e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { finishMove(); return true; }
     if (S.move && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (k === 'Escape') { finishMove(); return true; }

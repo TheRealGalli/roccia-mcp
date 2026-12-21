@@ -1,6 +1,10 @@
 # Producing a saved vocal and backing together in V6
 
 Start with the exact saved arrangement the user chose. Preserve takes, their offsets, manual moves and earlier versions.
+Check `guide(topic="studio").voice_takes` for the open version. Each lane gives its active take (1-based),
+mute state and timeline for each file. Use `parts[].start_s` relative to the backing. The zero-based bar
+window can be longer than the file. The manifest's `params.capture` records the original start, even after
+the user moves the take. Follow the saved arrangement for the current placement. Leave unplaced WAVs alone.
 Use `vocal_finish` to inspect activity or `vocal_produce` to plan the chain and the backing moves in one call.
 The latter returns `takes`, phrase times, file peaks, the proposed changes, installed insert plugins and a preview ID.
 The analysis estimates activity from the dry audio, accounting for full-wet keep and drop edits. It does not interpret lyrics,

@@ -176,7 +176,8 @@ function inline(t, mic) {
   a.stop = () => store.set({ playing: false });
   a.setLoop = loop => store.set({ loop });
   store.services.actions.select = selection => store.set({ selection });
-  store.services.api.saveRecording = async (p, name, wav) => {
+  store.services.api.saveRecording = async (p, name, wav, capture) => {
+    s.capture = capture;
     s.files.push(wav);
     if (s.fail) throw new Error('offline');
     return { file: 'parts/voce-3.wav' };
@@ -266,7 +267,7 @@ test('Tela peaks match sample-by-sample maxima across split stereo blocks and fr
 
 test('Tela pre-roll, waveform, retry and a single selected voice stem', async t => {
   const s = inline(t);
-  store.set({ selection: { bars: [2, 3] }, loop: [0, 1] });
+  store.set({ model:buildModel({bpm:240,bars:4,tracks:[]},{project:'uno'}), selection: { bars: [2, 3] }, loop: [0, 1] });
   await s.rec.start();
   assert.equal(s.position, 1);
   assert.equal(store.state.voiceRec.count, 4);
@@ -285,6 +286,7 @@ test('Tela pre-roll, waveform, retry and a single selected voice stem', async t 
   const { channels } = parseWav(s.files[1]);
   assert.equal(channels.length, 1);
   assert.equal(channels[0].length, 4000);
+  assert.deepEqual(s.capture, {version: "v1", bpm: 240, from:2, to:3, start_s:2, frames:4000, sample_rate:8000});
   assert.deepEqual(s.tracks, [{ id: 'voce', bus: 'voce', stem: 'parts/voce-3.wav',
     parts: [{ from: 2, to: 3, length_bars: 1 }] }]);
   assert.deepEqual(store.state.selection.tracks, ['voce']);

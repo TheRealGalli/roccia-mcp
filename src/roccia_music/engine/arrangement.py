@@ -372,7 +372,7 @@ def stem_loops(arr: dict, track: dict, stem_seconds: float) -> list[dict]:
     for p in track.get("parts") or []:
         L = p.get("length_bars") or max(1, round(stem_seconds / bar))
         b = p["from"]
-        while b < p["to"]:
+        while b < p["to"] - 1e-9:
             out.append({"t": b * bar, "bar": b, "gain": 10 ** (p.get("gain_db", 0) / 20),
                         "cut_at": p["to"] * bar if b + L > p["to"] else None})
             b += L

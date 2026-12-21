@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import io
+import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -147,7 +149,6 @@ class Studio:
         if not body:
             return {}
         try:
-            import json
             return json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as e:
             raise ApiError(400, "Richiesta non valida: il JSON non si legge", str(e)) from None
@@ -515,14 +516,28 @@ class Studio:
             raise ApiError(400, "Il file non è un WAV leggibile", str(e)) from None
         if data.shape[0] == 0:
             raise ApiError(400, "La registrazione è vuota")
+        params = {"nome": F.safe_name(q.get("nome"), "registrazione"),
+                  "sample_rate_in": int(sr), "canali_in": int(data.shape[1])}
+        if q.get("capture"):
+            try:
+                capture = json.loads(q["capture"])
+                start, stop, bpm = (capture[k] for k in ("from", "to", "bpm"))
+                if not (0 <= start < stop and 0 < bpm and all(math.isfinite(v) for v in (start, stop, bpm))
+                        and math.isclose(capture["start_s"], start * 240 / bpm, abs_tol=1e-8)
+                        and capture["frames"] == len(data) and capture["sample_rate"] == sr):
+                    raise ValueError
+                params["capture"] = {k: capture[k] for k in ("version", "bpm", "from", "to", "start_s",
+                                                              "frames", "sample_rate")}
+            except (TypeError, KeyError, ValueError, OverflowError):
+                raise ApiError(400, "Posizione della registrazione non valida") from None
         x = resample(to_stereo(data.T), int(sr), SR)
-        stem = F.safe_name(q.get("nome"), "registrazione")
+        stem = params["nome"]
         parts = pdir / "parts"
         with F._io_lock:
             parts.mkdir(parents=True, exist_ok=True)
             out = F.unique_file(parts, stem, ".wav")
             res = write_part(x, str(out), "studio-record",
-                             {"nome": stem, "sample_rate_in": int(sr), "canali_in": int(data.shape[1])},
+                             params,
                              [{"id": f"studio-record:{out.name}", "licence": "user-declared:own-recording",
                                "music_use": "free", "credit": "", "redistributable": True,
                                "note": "own recording, made by the user in Roccia Studio"}])

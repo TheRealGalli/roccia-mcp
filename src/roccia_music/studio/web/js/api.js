@@ -76,7 +76,9 @@ function withLog(api) {
     };
   };
   logged('newProject', (res, o = {}) => ({ azione: 'nuovo_brano', progetto: res && res.p, inizio: o.inizio || null, idea: o.idea || null }));
-  logged('saveRecording', (res, p, nome) => ({ azione: 'registrazione', progetto: p, nome: nome || null, file: res && res.file, durata_s: res && res.durata_s }));
+  logged('saveRecording', (res, p, nome, wav, capture) => ({
+    azione: 'registrazione', progetto: p, nome: nome || null, file: res?.file, durata_s: res?.durata_s, capture,
+  }));
   logged('render', (job, p, versione) => ({ azione: 'render', progetto: p, versione, lavoro: job && job.id }));
   logged('sculpt', (job, p, o = {}) => ({ azione: 'scolpisci', progetto: p, ref: o.ref, effetto: o.effetto, nome: o.nome, lavoro: job && job.id }));
   return api;
@@ -215,7 +217,7 @@ export function serverApi(key, base = '') {
     getState: () => req('GET', '/api/stato-studio'),
     putState: (s) => req('PUT', '/api/stato-studio', { body: s }),
     log: (entry) => req('POST', '/api/registro', { body: entry }),
-    saveRecording: (p, nome, wav) => req('POST', '/api/registrazione', { q: { p, nome }, body: wav, type: 'audio/wav' }),
+    saveRecording: (p, nome, wav, capture) => req('POST', '/api/registrazione', { q: { p, nome, capture: JSON.stringify(capture) }, body: wav, type: 'audio/wav' }),
     searchSounds: (q) => req('GET', '/api/suoni', { q: typeof q === 'string' ? { q } : q }),
     soundMap: (q) => req('GET', '/api/suoni/mappa', { q: typeof q === 'string' ? { q } : q }),
     similar: (ref, n = 12) => req('GET', '/api/suoni/simili', { q: { ref, limite: n } }),
@@ -854,14 +856,14 @@ export function folderApi(attached = null, catalog = null) {
       return { ok: true };
     }),
 
-    saveRecording: (p, nome, wav) => wrap(async () => {
+    saveRecording: (p, nome, wav, capture) => wrap(async () => {
       const base = slugify(nome || 'registrazione');
       let name = base;
       for (let n = 2; await exists(`${p}/parts/${name}.wav`); n++) name = `${base}-${n}`;
       const buf = wav instanceof ArrayBuffer ? wav : wav && wav.arrayBuffer ? await wav.arrayBuffer() : wav.buffer;
       await writeFile(`${p}/parts/${name}.wav`, buf, { overwrite: false });
       const man = {
-        schema: 'roccia.part/1', generator: 'studio-record', params: { nome: name },
+        schema: 'roccia.part/1', generator: 'studio-record', params: { nome: name, capture },
         sources: [{ file: `parts/${name}.wav`, licence: 'user-declared:own-recording', credit: '', redistributable: false }],
       };
       await writeFile(`${p}/parts/${name}.roccia.json`, JSON.stringify(man, null, 1));

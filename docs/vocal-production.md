@@ -5,7 +5,10 @@ Pick a line that disappears and a gap where the instruments could answer. Keep t
 
 ## From Studio take to comparison B
 
-1. **Find the saved take.** In [Studio](studio.md), keep the recording and save the version. Read the selected
+1. **Find the saved take.** [Studio](studio.md) saves a new arrangement when you keep, move, switch or remove a
+   vocal take. Drag the waveform by sixteenths, or hold Shift for milliseconds. Undo and redo also save the new
+   placement. The version includes other current edits. Check `guide(topic="studio").voice_takes` for the active
+   lane and alternatives. The recording manifest's `params.capture` holds the original position only. Read the selected
    project's `arrangements/vN.json`. Check the active track IDs, stem files, exact offsets, tempo and existing edits.
    Preserve every WAV and its manifest. If another session saves a new version while you work, recheck what changed
    before adding your proposal. Unsaved browser edits may be missing from the file.

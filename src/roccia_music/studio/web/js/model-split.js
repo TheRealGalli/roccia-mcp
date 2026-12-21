@@ -186,7 +186,7 @@ export function stemPlacements(arr, t, stemS = null) {
   (t.parts || []).forEach((p, j) => {
     if (!has(p, 'from') || !has(p, 'to')) return;
     const L = p.length_bars || (stemS > 0 ? Math.max(1, pyRound(stemS / bar)) : Infinity);
-    for (let b = p.from; b < p.to; b += L) {
+    for (let b = p.from; b < p.to - 1e-9; b += L) {
       out.push({ parte: j, start: b, end: Math.min(b + L, p.to), L });
       if (!Number.isFinite(L)) break;
     }

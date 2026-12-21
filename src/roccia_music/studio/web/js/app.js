@@ -214,6 +214,10 @@ function selectionEmpty(sel) {
 }
 
 function confirmLose() {
+  if (voiceWrite) {
+    toast('Attendi il salvataggio della voce.');
+    return false;
+  }
   if (!S.state.dirty) return true;
   if (!HAS_DOM || typeof window.confirm !== 'function') return true;
   return window.confirm('Hai modifiche non salvate. Le perdi?');
@@ -310,6 +314,7 @@ async function showVersion(name) {
   }
   if (request !== versionLoad || S.state.project?.p !== proj.p || before !== S.state.model) return;
   resetHistory();
+  hist.saved = arr;
   const mode = v.render ? 'render' : 'anteprima';
   S.set({ version: name, model, base, diff, dirty: false, mode });
   if (model.legacy) toast('questa versione è nel formato vecchio (chiavi italiane): chiedi all’AI di convertirla', 'errore');
@@ -524,7 +529,8 @@ function persistSoon() {
   persistTimer = setTimeout(persistNow, 1000);
 }
 
-async function persistNow() {
+let stateWrite = Promise.resolve();
+async function persistNow(strict = false) {
   if (!session.ready || !api()) return;
   const before = S.services.ascolta?.previous;
   const sel = S.state.selection || emptySelection();
@@ -541,11 +547,10 @@ async function persistNow() {
     in_ascolto: { modo: before?.mode ?? S.state.mode, suona: !!S.state.playing, secondi: Math.round((before?.position ?? position()) * 10) / 10 },
   };
   session.stato = s;
-  try {
-    await api().putState(s);
-  } catch (err) {
-    console.warn('[app] stato.json', err);
-  }
+  const backend = api();
+  const write = stateWrite.then(() => backend.putState(s));
+  stateWrite = write.catch(err => console.warn('[app] stato.json', err));
+  return strict === true ? write : stateWrite;
 }
 
 // ---------------------------------------------------------------- views
@@ -639,11 +644,69 @@ function context() {
     secondi, battuta: m ? Math.floor(secondi / m.barS) : null, bpm: m?.bpm, suoni };
 }
 
-function setModel(arr, dirty, layers) {
+// A recorded file is immutable. The current version owns placement, including
+// edits to an active take made after the last switch between alternatives.
+function voiceLayout(arr) {
+  return JSON.stringify((arr?.tracks || []).filter(t => t.stem && isVoice({kind:'stem', bus:t.bus}))
+    .map(t => [t.id, t.stem, voiceTakes(arr, t.id), arr.bpm]));
+}
+
+function snapshot(arr) {
+  const lanes = arr.meta?.voice_takes;
+  if (!lanes) return arr;
+  const voice_takes = { ...lanes };
+  for (const id of Object.keys(lanes)) {
+    const takes = voiceTakes(arr, id);
+    if (takes.length) voice_takes[id] = takes;
+    else delete voice_takes[id];
+  }
+  return { ...arr, meta: { ...arr.meta, voice_takes } };
+}
+
+// Serialise writes, retaining the latest gesture during a slow disk write.
+// Do not reload the transport or clear undo history after a take.
+let voiceWrite = null, pendingVoice = null;
+async function saveVoices() {
+  // A manual save may have started immediately before the drag.
+  if (session.saving) await session.saving;
+  let res;
+  while (pendingVoice) {
+    const { source, backend, p, folder, label } = pendingVoice;
+    pendingVoice = null;
+    const here = () => api() === backend && S.state.project?.p === p && S.state.folder === folder;
+    if (!here()) continue;
+    try {
+      res = await backend.saveVersion(p, { da: S.state.version, arrangement: snapshot(source.arr), modifiche: [label] });
+      if (!here()) continue;
+      const project = await backend.getProject(p);
+      if (!here()) continue;
+      session.tenute[p] = res.nome;
+      hist.saved = source.arr;
+      // Preserve object identity used by live audio and in-progress gestures.
+      const model = S.state.model;
+      model.version = res.nome;
+      model.file = res.file;
+      S.set({ project, version: res.nome, base:null, diff:null, dirty: model.arr !== source.arr });
+      clearTimeout(persistTimer);
+      await persistNow(true);
+    } catch (err) {
+      res = null;
+      if (here()) {
+        S.set({ dirty:true });
+        toast('Posizione voce non confermata · riprova con ⌘S · ' + (err.errori?.[0] || err.message), 'errore');
+      }
+    }
+  }
+  voiceWrite = null;
+  return res;
+}
+
+function setModel(arr, dirty, layers, label) {
   const old = S.state.model;
   const model = buildModel(arr, { project: old ? old.project : null, version: old ? old.version : S.state.version, file: old ? old.file : null });
   const diff = S.state.base ? diffModels(S.state.base, model) : null;
-  const patch = { model, dirty, diff };
+  const changed = old && voiceLayout(old.arr) !== voiceLayout(arr);
+  const patch = { model, dirty: dirty || !!changed, diff };
   // Manual mixer switches belong to this session. A new layer follows
   // its source until committed, then has independent switches. Undo drops
   // only the missing IDs, redo follows the parent's current switches.
@@ -662,6 +725,10 @@ function setModel(arr, dirty, layers) {
   S.set(patch);
   if (patch.mode) au('setMode', 'anteprima');
   au('update', model);
+  if (changed && api()?.saveVersion && S.state.project?.p) {
+    pendingVoice = { source:model, backend:api(), p:S.state.project.p, folder:S.state.folder, label };
+    voiceWrite ??= Promise.resolve().then(saveVoices);
+  }
 }
 
 function localTask(operation) {
@@ -757,7 +824,7 @@ export const actions = {
     hist.undo.push({ label: label || 'modifica', arr: m.arr, selection: S.state.selection, layers });
     if (hist.undo.length > 200) hist.undo.shift();
     hist.redo = [];
-    setModel(next, true, layers);
+    setModel(next, true, layers, label);
     return S.state.model;
   },
 
@@ -765,7 +832,7 @@ export const actions = {
     const e = hist.undo.pop();
     if (!e || !S.state.model) return;
     hist.redo.push({ label: e.label, arr: S.state.model.arr, selection: S.state.selection, layers: e.layers });
-    setModel(e.arr, hist.undo.length > 0);
+    setModel(e.arr, hist.saved ? hist.saved !== e.arr : hist.undo.length > 0, null, 'Annulla · ' + e.label);
     if (e.selection !== S.state.selection) actions.select(e.selection);
     toast(`annullato: ${e.label}`);
   },
@@ -774,31 +841,40 @@ export const actions = {
     const e = hist.redo.pop();
     if (!e || !S.state.model) return;
     hist.undo.push({ label: e.label, arr: S.state.model.arr, selection: S.state.selection, layers: e.layers });
-    setModel(e.arr, true, e.layers);
+    setModel(e.arr, true, e.layers, 'Ripeti · ' + e.label);
     if (e.selection !== S.state.selection) actions.select(e.selection);
     toast(`rifatto: ${e.label}`);
   },
 
+  voiceSaved() { return voiceWrite; },
+
   async save() {
+    if (voiceWrite) {
+      const current = S.state.project?.p;
+      const saved = await voiceWrite;
+      if (current !== S.state.project?.p || !S.state.dirty) return saved;
+    }
     const proj = S.state.project;
     if (!proj || !S.state.model) return null;
     if (!S.state.dirty) {
       toast('niente da salvare');
       return null;
     }
-    if (session.saving) return null;
+    if (session.saving || S.state.voiceRec) return null;
     const source = S.state.model;
-    session.saving = true;
+    let finished;
+    session.saving = new Promise(resolve => { finished = resolve; });
     const modifiche = hist.undo.map((e) => e.label);
     let res;
     try {
-      res = await api().saveVersion(proj.p, { da: S.state.version, arrangement: S.state.model.arr, modifiche });
+      res = await api().saveVersion(proj.p, { da: S.state.version, arrangement: snapshot(S.state.model.arr), modifiche });
     } catch (err) {
       const first = err.errori && err.errori[0];
       toast(`non salvata: ${first || err.message}`, 'errore');
       return null;
     } finally {
-      session.saving = false;
+      session.saving = null;
+      finished();
     }
     session.tenute[proj.p] = res.nome;
     persistSoon();
@@ -1171,6 +1247,10 @@ export const actions = {
     }
     if (!S.state.model || !S.state.project) return toast('Apri o crea un brano per registrare la voce.');
     if (session.saving || session.startingVoice) return;
+    if (voiceWrite) {
+      await voiceWrite;
+      if (session.startingVoice || S.state.voiceRec || session.saving) return;
+    }
     if (placement?.state) return toast('Conferma o annulla prima la prova del suono.');
     const drafts = S.state.voiceDrafts;
     const target = trackId && S.state.model.byId.get(trackId);
@@ -2144,7 +2224,7 @@ export async function boot() {
     persistSoon();
   });
   window.addEventListener('beforeunload', (event) => {
-    if (S.state.dirty || S.state.voiceRec) {
+    if (S.state.dirty || S.state.voiceRec || voiceWrite) {
       event.preventDefault();
       event.returnValue = true;
     }

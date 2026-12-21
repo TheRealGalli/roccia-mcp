@@ -452,13 +452,20 @@ def test_recording_upload_writes_manifest():
     srv, c, root, tmp = start()
     try:
         d = make_project(root, "brano")
+        from urllib.parse import urlencode
         wav = sine_wav(0.5, 44100)
-        st, body = c.json("POST", "/api/registrazione?p=progetti/brano&nome=voce%20take", wav,
+        capture = {"version": "v1", "from": 2.125, "to": 3.125, "bpm": 120,
+                   "start_s": 4.25, "frames": 22050, "sample_rate": 44100}
+        query = urlencode({"p": "progetti/brano", "nome": "voce take", "capture": json.dumps(capture)})
+        st, body = c.json("POST", "/api/registrazione?" + query, wav,
                           headers={"Content-Type": "audio/wav"})
         assert st == 200, body
         assert body["file"] == "parts/voce-take.wav" and abs(body["durata_s"] - 0.5) < 0.01, body
         man = json.loads((d / "parts/voce-take.roccia.json").read_text(encoding="utf-8"))
         assert man["generator"] == "studio-record"
+        assert man["params"]["capture"] == capture
+        invalid = urlencode({"p": "progetti/brano", "capture": json.dumps({**capture, "frames": 1})})
+        assert c.json("POST", "/api/registrazione?" + invalid, wav)[0] == 400
         src = man["sources"][0]
         assert src["licence"] == "user-declared:own-recording" and src["music_use"] == "free"
         import soundfile as sf

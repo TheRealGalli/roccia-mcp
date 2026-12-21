@@ -272,7 +272,7 @@ export function stemPlacements(loops, barS, bufDur) {
     const L = Number(lp.lengthBars || lp.length_bars) || Math.max(1, Math.round(bufDur / barS));
     const gain = lp.gain_db != null ? dbToLin(lp.gain_db) : (lp.gain ?? 1);
     if (!(L > 0)) continue;
-    for (let b = from; b < to; b += L) {
+    for (let b = from; b < to - 1e-9; b += L) {
       out.push({ t: b * barS, bar: b, gain, cutAt: b + L > to ? to * barS : null });
     }
   }

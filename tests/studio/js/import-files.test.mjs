@@ -152,3 +152,17 @@ test('project title persists in project.json, retaining metadata and rejecting s
   await assert.rejects(api.renameProject('progetti/x','  ','Giro 2'));
   assert.deepEqual(JSON.parse(await files.get(path).text()),{...doc,title:'Giro 2'});
 });
+
+test('standalone Studio keeps the capture position beside each WAV independently of the timeline', async () => {
+  const { root } = memoryFolder();
+  const api = folderApi(root);
+  const capture = {version:'v2', bpm:120, from:2, to:3, start_s:4, frames:3, sample_rate:48000};
+  const p = 'progetti/song';
+  const a = await api.saveRecording(p, 'voce', sample.wav, capture);
+  const b = await api.saveRecording(p, 'voce', sample.wav, {...capture,from:3,to:4,start_s:6});
+  assert.notEqual(a.file,b.file);
+  const reopened = folderApi(root);
+  const timing = async file => (await reopened.readJSON(file.replace('.wav','.roccia.json'),p)).params.capture;
+  assert.deepEqual(await timing(a.file),capture);
+  assert.equal((await timing(b.file)).start_s,6);
+});

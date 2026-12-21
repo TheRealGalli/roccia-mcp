@@ -68,7 +68,8 @@ def register(server) -> None:
         """Preview a V6 vocal production on a saved Studio arrangement. Read guide(topic='vocals') first.
         style: auto, a genre ID/alias, pop, rap or intimate. Active voice stems get a genre chain unless already
         processed. duck adds phrase-based volume moves to backing_ids (default up to three musical tracks).
-        See takes for the active take and files per lane. take_numbers selects a saved take by lane, starting at 1.
+        See takes.timeline for each file, zero-based bars and start_s relative to the backing.
+        take_numbers selects a saved take by lane, starting at 1.
         chains maps ANY active track ID to steps e.g. {"voce":[{"effect":"deess","params":{"max_db":4}}]}.
         Explicit lists replace the suggested preset for that track, appending to existing inserts. [] skips it.
         Call vocal_plugins() first for native effects, then vocal_plugins(name) for controls.

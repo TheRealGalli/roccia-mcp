@@ -58,6 +58,16 @@ function waveform(G, peaks, dx, origin, left, right, y, height, bands, alpha) {
   }
 }
 
+// Move every part of this take together. Use the same fractional bars in
+// preview and in the arrangement, including when a lane has several clips.
+export function voiceShift(model, track, dx, barWidth, fine) {
+  const start = Math.min(...track.parts.map(p => p.from));
+  const stop = Math.max(...track.parts.map(p => p.to));
+  const grid = fine ? model.barS * 1000 : SPB;
+  const delta = fine ? Math.round(dx) / grid : Math.round(dx / barWidth * grid) / grid;
+  return Math.max(-start, Math.min(model.bars - stop, delta));
+}
+
 export function createVoiceLanes(onWaveChange = () => {}) {
   const cache = new Map();
   function wave(services, ref, project) {
@@ -71,7 +81,7 @@ export function createVoiceLanes(onWaveChange = () => {}) {
     return cache.get(key);
   }
 
-  return function draw(G, { L, cam, st, sel, state }, model, services, now, hover, layer = 'all') {
+  return function draw(G, { L, cam, st, sel, state, shift }, model, services, now, hover, layer = 'all') {
     const barW = ppsOf(L, cam) * SPB;
     const at = b => stepToX(L, cam, b * SPB);
     const head = Number.isFinite(now) ? at(now / model.barS) : null;
@@ -104,8 +114,9 @@ export function createVoiceLanes(onWaveChange = () => {}) {
       }
       G.line(L.gridL, y, L.gridR, y, ink, (draft ? 0.85 : 0.65) * alpha, 1.5);
       function clip(from, to, peaks, dx,bands) {
-        const origin = at(from);
-        const left = Math.max(L.gridL, origin), right = Math.min(L.gridR, at(to));
+        const delta = track && shift?.id === track.id ? shift.delta : 0;
+        const origin = at(from + delta);
+        const left = Math.max(L.gridL, origin), right = Math.min(L.gridR, at(to + delta));
         if (!(right > left)) return;
         G.rect(left, top, right - left, height, ink, 0.15 * alpha);
         if (origin === left) G.rect(left, top, 1, height, ink, 0.65 * alpha);
@@ -134,6 +145,7 @@ export function createVoiceLanes(onWaveChange = () => {}) {
         clip(rec.from, rec.to, rec.peaks, barW / 64,rec.spectrum?.bands);
       } else {
         const data = wave(services, track.ref, st.project?.p);
+        const delta = shift?.id === track.id ? shift.delta : 0;
         for (const part of track.loops || []) {
           if (!data.peaks) {
             clip(part.bar, part.toBar);
@@ -142,8 +154,8 @@ export function createVoiceLanes(onWaveChange = () => {}) {
           const duration = data.seconds / model.barS;
           const period = part.lengthBars || Math.max(1, pyRound(duration));
           if (!(period > 0)) continue;
-          const first = Math.max(0, Math.floor((cam.s0 / SPB - part.bar) / period));
-          const end = Math.min(part.toBar, (cam.s0 + cam.span) / SPB);
+          const first = Math.max(0, Math.floor((cam.s0 / SPB - delta - part.bar) / period));
+          const end = Math.min(part.toBar, (cam.s0 + cam.span) / SPB - delta);
           for (let b = part.bar + first * period; b < end; b += period) {
             clip(b, Math.min(part.toBar, b + duration, b + period), data.peaks, barW * data.hop / model.barS,data.bands);
           }

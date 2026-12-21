@@ -8,6 +8,7 @@ from pathlib import Path
 from ..core.errors import RocciaError
 from ..method import genres
 from ..studio import folder
+from ..studio.voice_timing import lane_takes, timeline
 from . import arrangement as A
 from .vocal_finish import VOICE, vocal_finish
 from .voice_plugins import catalog
@@ -94,21 +95,18 @@ def _takes(arr, tracks, selected, numbers, changes):
         t = tracks.get(tid)
         if not t or t["bus"].lower() not in VOICE or "stem" not in t or t.get("mute"):
             raise RocciaError(f"Select an active vocal recording, got {tid!r}")
-        current = {"stem": t["stem"], "parts": t.get("parts", [])}
-        takes = (meta.get("voice_takes") or {}).get(tid)
-        if not isinstance(takes, list) or not any(a.get("stem") == t["stem"] for a in takes):
-            takes = [current]
-        active = next(i for i, a in enumerate(takes, 1) if a["stem"] == t["stem"])
+        active, takes = lane_takes(arr, t)
         number = numbers.get(tid, active)
         if type(number) is not int or not 1 <= number <= len(takes):
             raise RocciaError(f"{tid} has takes 1..{len(takes)}")
-        inventory[tid] = {"active": active, "selected": number, "files": [a["stem"] for a in takes]}
+        inventory[tid] = {"active": active, "selected": number, "files": [a["stem"] for a in takes],
+                          "timeline": timeline(arr, takes)}
         if number == active:
             continue
         take = takes[number - 1]
         if not take.get("parts") or any(not 0 <= p["from"] < p["to"] <= arr["bars"] for p in take["parts"]):
             raise RocciaError(f"{tid}: take {number} does not fit the arrangement")
-        takes[active - 1] = current
+        meta["voice_takes"][tid] = takes
         shape = (meta.get("roccia_vertices") or {}).get(tid)
         if shape and shape.get("ref") == t["stem"]:
             shape["ref"] = take["stem"]

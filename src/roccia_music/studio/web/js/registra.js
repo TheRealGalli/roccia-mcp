@@ -567,7 +567,10 @@ async function keep() {
         ? encodeWav(chooseChannels(takeChannels(t)), R.sr, 24)
         : await encodeRecording(R.rec, t.start, R.takeFrames, R.sr, { filled:t.filled, autoChannels:true, cancelled });
       if (!wav || cancelled()) return;
-      const res = await api.saveRecording(p, name, wav);
+      const res = await api.saveRecording(p, name, wav, {
+        version, bpm: m.bpm, from: win.from, to: win.to, start_s: win.from * m.barS,
+        frames: R.takeFrames, sample_rate: R.sr,
+      });
       file = res?.file || `parts/${name}.wav`;
       if (R.pendingSave === save) R.saved = { key, file };
     }

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import config
 from . import folder as F
+from .voice_timing import studio_takes
 
 log = logging.getLogger("roccia_music.studio")
 
@@ -79,6 +80,10 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "- **Parts** go in the project's `parts/` with their `.roccia.json` manifest (the tools write it). Point a "
           "track's `stem` at them. Recordings made in the studio arrive there as `parts/<name>.wav` with an "
           "own-recording manifest.",
+          "- **Voice timing**: voice_takes below lists the saved active take (1-based), mute and all alternatives "
+          "per lane. Use timeline.parts from the open version. Bars start at zero, start_s is relative to the "
+          "backing, window_end_s is the grid boundary, not the WAV duration. A manifest params.capture is the "
+          "original recording position only. Never reactivate an unplaced or discarded file automatically.",
           "- **Tracks split by the studio** (the user's hand edits, keep them): when the user changes only some hits "
           "of a sound track, the studio moves those hits to a new track `<id>-2`, `<id>-3`... (same bus, sound and "
           "settings) and edits that one. When the user puts effects on a section of a stem (a voice, a melody), the "
@@ -154,6 +159,12 @@ def guide_studio(port: int | None = None) -> dict:
             registro = F.recent_log(root, 15)
         except Exception as e:
             problem = (problem + "; " if problem else "") + f"could not read .studio: {e}"
-    return {"topic": "studio", "text": _text(url, cartella, problem, exists, stato, len(richieste), registro),
+    lanes = {}
+    if exists:
+        try:
+            lanes = studio_takes(root, stato)
+        except Exception as e:
+            log.warning("Could not read the open vocal timeline: %s", e)
+    return {"topic": "studio", "voice_takes": lanes, "text": _text(url, cartella, problem, exists, stato, len(richieste), registro),
             "url": url, "cartella": cartella, "stato": stato, "richieste_aperte": richieste,
             "registro_recente": registro}

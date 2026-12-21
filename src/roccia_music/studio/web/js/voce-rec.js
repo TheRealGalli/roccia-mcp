@@ -130,7 +130,7 @@ export function createVoiceRecorder(store) {
     const barS = m.barS;
     const startBar = draft?.from ?? target?.parts?.[0]?.from ?? selection?.bars?.[0] ?? selection?.cell?.bar ?? a.position() / barS;
     const to = Math.min(m.bars, Math.ceil(m.end?.bar || m.bars));
-    const from = Math.max(0, Math.min(to - 1, Math.floor(startBar || 0)));
+    const from = target && startBar >= 0 && startBar < to ? startBar : Math.max(0, Math.min(to - 1, Math.floor(startBar || 0)));
     const { id, mode = 'mono' } = store.services.voiceInputs?.get(slot) || {};
     const needsPair = mode === 'second' || mode === 'stereo';
     const r = live = { a, api, actions, p, version, folder, slot, draft, target, from, to, barS, mode, needsPair, clicks: [],
@@ -194,7 +194,7 @@ export function createVoiceRecorder(store) {
       await a.play(Math.max(0, from - 1) * barS, { at: from ? at : at + barS });
       if (r !== live) return;
       if (!a.transport?.playing) throw new Error('Riproduzione non avviata');
-      r.at = a.transport.startCtx + (from ? barS : 0);
+      r.at = a.transport.startCtx + Math.min(1, from) * barS;
       if (!from) {
         for (let i = 0; i < 4; i++) r.clicks.push(click(ctx, r.at - barS + i * barS / 4, !i, a));
       }
@@ -254,7 +254,10 @@ export function createVoiceRecorder(store) {
       }
       if (!same(r)) return cancel();
       if (!r.target && voices(state().model).length >= 2) throw new Error(full);
-      if (!r.file) r.file = (await r.api.saveRecording(r.p, 'voce', r.wav)).file;
+      if (!r.file) r.file = (await r.api.saveRecording(r.p, 'voce', r.wav, {
+        version: r.version, bpm: state().model.bpm, from: r.from, to: r.to,
+        start_s: r.from * r.barS, frames: r.length, sample_rate: r.ctx.sampleRate,
+      })).file;
       if (!r.file) throw new Error('File della presa mancante');
       const m = state().model;
       if (r !== live || !same(r) || !m || m.barS !== r.barS || m.bars < r.to) {
@@ -284,6 +287,8 @@ export function createVoiceRecorder(store) {
       cancel();
       // A take has its own bounds in parts. Selecting it must not arm a passage loop.
       r.actions.select(selRows([id]));
+      const write = r.actions.voiceSaved?.();
+      if (write && !await write) return;
       toast(r.target ? `Nuova take · ${id} · le precedenti restano nel menu Take` : `Voce registrata · ${id}`, 'ok');
     } catch (e) {
       if (r !== live) return;

@@ -159,6 +159,9 @@ def test_studio_take_selection_preserves_offsets_and_lane(project):
     args = {"voice_ids": ["take"], "take_numbers": {"take": 2}}
     preview = vocal_produce(project, **args)
     assert preview["takes"]["take"]["active"] == 1
+    timing = preview["takes"]["take"]["timeline"]
+    assert [t["parts"][0]["start_s"] for t in timing] == [2, .5]
+    assert [t["number"] for t in timing] == [1, 2]
     assert preview["phrases"][0]["start_s"] == pytest.approx(.7, abs=.02)
     saved = vocal_produce(project, **args, save=True, preview_id=preview["preview_id"])
     new = json.loads((project.parent / (saved["version"] + ".json")).read_text())
