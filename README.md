@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/hero.svg" alt="Roccia MCP: make beats, songs, film and game music and sound design with your AI" width="100%">
+  <img src="docs/roccia-mcp-v6.svg" alt="Roccia MCP: make beats, songs, film and game music and sound design with your AI" width="100%">
 </p>
 
 <p align="center">
@@ -37,7 +37,13 @@
 compose a first draft. Open it from the project list, audition sounds on the actual melody, shape the waveform
 and record vocals. Keep the changes yourself or ask the assistant to revise them in a new version.
 
-Run `roccia-mcp studio` after installation or call `guide(topic="studio")` through MCP. Choose the same folder
+**[Download Roccia MCP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip)** ·
+**[Install in Roccia Studio](docs/install.md#fresh-studio-installation)** ·
+**[Open Vibe Producer](https://therealgalli.github.io/roccia-mcp/)**
+
+Open the installed **Roccia Studio** folder in desktop Chrome or Edge. GitHub Pages serves the browser
+interface only. The engine, sound index, songs and recordings stay on your machine.
+You can also run `roccia-mcp studio` after installation or call `guide(topic="studio")` through MCP. Choose the same folder
 in both places. A chat needs explicit access to the project files and an MCP connection to write music.
 Without a running monitor, copy the project prompt from the app into the connected chat.
 See the [installation guide](docs/install.md) for client setup and [the sound controls](docs/sound.md)
@@ -51,23 +57,25 @@ library of real instruments and delivered as MP3, stems and MIDI.
 
 <table align="center">
   <tr>
-    <td align="center"><h3>4,147</h3>free sounds</td>
-    <td align="center"><h3>204</h3>real instruments</td>
-    <td align="center"><h3>24</h3>genre guides</td>
-    <td align="center"><h3>36</h3>MCP tools</td>
+    <td align="center"><h3>5,848</h3>indexed sounds¹</td>
+    <td align="center"><h3>4,016</h3>preset previews¹</td>
+    <td align="center"><h3>1,832</h3>audio files¹</td>
+    <td align="center"><h3>39</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
+
+¹ The V6 reference Studio indexes 1,832 library files and 4,016 locally rendered synth preset previews.
+The total varies with the installed packs and rendered presets. See [sound credits and licences](CREDITS.md).
 
 ## Start in one sentence
 
 Open Claude (or any AI app that supports MCP), paste this link and say what you want:
 
-> **https://github.com/TheRealGalli/roccia-mcp: install this and make me a beat.**
+> **https://github.com/TheRealGalli/roccia-mcp: first create Roccia Studio on my Desktop with motore, progetti, suoni-miei and .studio. Follow AGENTS.md to install inside motore, then title and compose my first beat.**
 
-That is the whole setup. Your AI downloads it, installs it, connects it to itself and starts working. You never touch a
-file. It is **one package** (about 8 GB with the free plugins, the sound library and the "ear"): the AI tells you the size,
-asks once and installs everything, with nothing to choose and no installer to click through. From then on, just ask:
+Use an assistant with access to local files and a terminal. The complete setup takes about 8 GB including
+the plugins, sounds and listening models. After installation, try one of these prompts.
 
 - *"Make me a hard techno beat at 130 BPM with a screaming lead."*
 - *"A sad piano and strings song for the end credits of my short film."*

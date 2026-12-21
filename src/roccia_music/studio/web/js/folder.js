@@ -42,15 +42,17 @@ export function initFolder({ store, actions, el }) {
     stopArt=paintCrown(el.querySelector('.king-art canvas'));
     showIdea();
   }
+  const repo = 'https://github.com/TheRealGalli/roccia-mcp';
   function help() {
     const panel=document.createElement('dialog');
     panel.className='king-guide';
     panel.innerHTML=`<button data-az="close" aria-label="Chiudi">×</button>
        <span class="king-credit">ROCCIAMCP.COM &nbsp; / &nbsp; V6</span>
        <h2>DAL BEAT ALLA VOCE</h2>
-       <p><b>01 · Scegli la cartella</b>Apri Roccia Studio, la stessa cartella a cui accede il tuo assistente.</p>
-       <p><b>02 · Descrivi il beat</b>In Nuovo progetto scrivi la tua idea o parti da un esempio. Copia la richiesta in Claude o ChatGPT con accesso ai file e a Roccia MCP. L’assistente crea la prima versione.</p>
-       <p><b>03 · Entra nella base</b>In Tela scegli il giro. Prova gli strumenti in Libreria, modellali in Suono e registra la voce. Puoi chiedere un’altra versione in chat e confrontarle qui.</p>
+       <p><b>01 · Installa Roccia MCP</b>Scarica lo ZIP da GitHub e chiedi al tuo assistente di installarlo seguendo AGENTS.md. Servono circa 8 GB. <a href="${repo}/blob/main/docs/install.md" target="_blank" rel="noopener noreferrer">Guida all’installazione ↗</a></p>
+       <p><b>02 · Apri Roccia Studio</b>In Chrome o Edge sul computer seleziona la cartella che contiene motore e progetti. Consenti la scrittura per salvare le modifiche e le registrazioni.</p>
+       <p><b>03 · Descrivi il beat</b>In Nuovo progetto scrivi la tua idea o parti da un esempio. Copia la richiesta in Claude o ChatGPT con accesso ai file e a Roccia MCP. L’assistente crea la prima versione.</p>
+       <p><b>04 · Entra nella base</b>In Tela scegli il giro. Prova gli strumenti in Libreria, modellali in Suono e registra la voce. Puoi chiedere un’altra versione in chat e confrontarle qui.</p>
        <button class="pieno" data-az="close">Ho capito</button>`;
     panel.onclose=()=>panel.remove();
     el.append(panel);
@@ -100,19 +102,22 @@ export function initFolder({ store, actions, el }) {
     const needPermission = !server && c.configurata && !c.esiste && c.permesso === 'prompt';
     const unsupported = a && a.mode === 'cartella' && a.supported === false;
     const disabled=unsupported?'disabled':'';
-    const cta=`${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
+    const cta=a?.portal ? `<a class="king-mcp pieno" href="${repo}/archive/refs/heads/main.zip" rel="noreferrer">Scarica Roccia MCP ↓</a>
+      <a class="king-mcp" href="${repo}/blob/main/docs/install.md#fresh-studio-installation" target="_blank" rel="noopener noreferrer">Guida ↗</a>` : `${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
       <button class="${needPermission?'':'pieno'}" data-az="usa" ${disabled}>Apri cartella ↗</button>
       <button data-az="crea" ${disabled}>+ Crea cartella</button>
       <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>`;
     el.innerHTML = `<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
       <span class="av-riga" data-k="browser"><i>●</i><b>STUDIO</b><span role="status"></span></span>
+      ${a?.portal ? `${needPermission ? `<button data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
+        <button data-az="usa" ${disabled}>Apri cartella ↗</button>` : ''}
       ${store.state.project?'<button data-az="indietro">Progetti</button>':''}`)}
       <form class="av-percorso" hidden>
         <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia Studio" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
       </form>
-      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':'Scegli la cartella che contiene motore e progetti. I brani restano sul tuo computer.'}</p>
-      ${a?.note ? `<p class="av-nota">${esc(a.note)}</p>` : ''}
+      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':a?.portal?'Dopo l’installazione apri Roccia Studio. I brani e le registrazioni restano sul tuo computer.':'Scegli la cartella che contiene motore e progetti. I brani restano sul tuo computer.'}</p>
+      <p class="av-nota" role="alert">${esc(a?.note || '')}</p>
     </div>`;
     mountArt();
     const form = el.querySelector('.av-percorso');
@@ -152,10 +157,14 @@ export function initFolder({ store, actions, el }) {
     if (busy) return;
     busy = true;
     try {
-      await actions.setupFolder(o);
-      renderFolderStatus();
+      const status = await actions.setupFolder(o);
+      if (api()?.portal && status?.cartella?.esiste) {
+        stopPoll();
+        await actions.afterFolder();
+      } else renderFolderStatus();
     } catch (err) {
-      if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
+      if (err?.codice === 'installazione') el.querySelector('[role=alert]').textContent = err.message;
+      else if (err && err.codice !== 'annullato') actions.toast(err.message || String(err), 'errore');
     } finally {
       busy = false;
     }

@@ -626,8 +626,12 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
 .king h1,.king-guide h2,.king h2 {margin:0;font:400 clamp(86px,min(11.45vw,18vh),200px)/.98 var(--title);letter-spacing:-.018em;text-transform:uppercase}
 .king h1 {margin:.145em 0 .17em}
 .king-copy p {max-width:29em;color:var(--testo2);font:500 clamp(16px,1.3vw,20px)/1.5 var(--sans);margin:0}
+.king-mcp {color:var(--testo);font-family:var(--mono);text-decoration:none;text-transform:uppercase;border:1px solid var(--grigio3)}
+.king-mcp:not(.pieno):hover,.king-guide a {color:var(--crema);border-color:var(--crema)}
+.king [role=alert]:empty {display:none}
+.king [role=alert] {color:var(--arancio)}
 .king-actions {gap:12px;flex-wrap:wrap;margin-top:clamp(20px,3.8vh,48px)}
-.king-actions button {padding:16px 21px;font-weight:600;letter-spacing:.12em;font-size:12px}
+.king-actions :is(button,a) {padding:16px 21px;font-weight:600;letter-spacing:.12em;font-size:12px}
 .king .pieno,.king-guide .pieno {background:var(--crema);color:var(--nero);border-color:transparent}
 .king .pieno:hover,.king-guide .pieno:hover {background:#fff}
 .king-art {align-self:stretch;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0}
@@ -660,7 +664,7 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
 @keyframes kp-up {from{opacity:0;transform:translateY(12px)}}
 @keyframes kp-rise {from{opacity:0;transform:translateY(18px) rotate(4deg)}}
 @media (max-width:850px) {
-  .king-actions button {padding:13px 10px;font-size:11px}
+  .king-actions :is(button,a) {padding:13px 10px;font-size:11px}
   .king h1 {font-size:11.2vw}
   .king-credit {letter-spacing:.16em}
   .king .av-nome {display:none}

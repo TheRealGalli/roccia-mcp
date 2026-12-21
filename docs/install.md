@@ -17,22 +17,39 @@ processors (Windows or Linux on ARM) everything else works and the synth recipes
 
 ## 1. Get the code and install it
 
-### pip + venv (tested path)
+### Fresh Studio installation
+
+Use the same **Roccia Studio** folder for the assistant and the browser. If you have already
+[downloaded the ZIP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip),
+replace the git clone step below by unpacking the **contents** of the archive into the empty
+`motore` directory. Check that `motore/pyproject.toml` exists before continuing.
+After the index is built, open [Vibe Producer](https://therealgalli.github.io/roccia-mcp/) in Chrome
+or Edge on desktop and select the parent **Roccia Studio** folder. Allow read and write access to
+save takes and edits. The browser checks the local installation files, environment and library index.
+You can also open the local HTML file or start the Studio server.
+Reuse an existing Studio installation and its paths
+when present. Run this sequence only for a new installation. The empty `.studio/locale` marker lets the
+editable install find its packs, plugins and model caches inside `motore` when launched from another directory.
+Client configuration and system tool caches are managed by their respective applications.
 
 ```bash
-git clone https://github.com/TheRealGalli/roccia-mcp
-cd roccia-mcp
+studio="$HOME/Desktop/Roccia Studio"
+mkdir -p "$studio/motore" "$studio/progetti" "$studio/suoni-miei" "$studio/.studio"
+touch "$studio/.studio/locale"
+git clone https://github.com/TheRealGalli/roccia-mcp "$studio/motore"
+cd "$studio/motore"
 python3 -m venv .venv
 .venv/bin/pip install -e .            # Windows: .venv\Scripts\pip install -e .
 .venv/bin/python -m roccia_music install            # what is missing and how big it is
 .venv/bin/python -m roccia_music install --apply    # download everything: plugins + sounds + listening models
 .venv/bin/python -m roccia_music doctor             # "installation": {"complete": true}
+.venv/bin/python scripts/loops_html.py ..          # local index and Roccia Loops.html
 ```
 
 `install --apply` can be run again at any time: it only downloads what is missing (and small fixes to the library).
 The names `.[analysis]`, `.[separation]` and `.[dsp]` from older versions still work and install the same thing.
 
-### uv / uvx (no clone)
+### Separate CLI use with uv / uvx (no clone)
 
 ```bash
 uvx --from git+https://github.com/TheRealGalli/roccia-mcp roccia-mcp      # starts the server over stdio

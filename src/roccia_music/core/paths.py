@@ -49,7 +49,7 @@ def user_index_path() -> Path:
 
 def cache_dir() -> Path:
     """Disposable cache (resampled audio, CLAP embeddings, rendered recipe previews)."""
-    p = Path(user_cache_dir(APP, appauthor=False))
+    p = Path(os.environ.get("ROCCIA_MUSIC_CACHE") or user_cache_dir(APP, appauthor=False))
     p.mkdir(parents=True, exist_ok=True)
     return p
 

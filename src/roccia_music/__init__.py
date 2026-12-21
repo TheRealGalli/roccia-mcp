@@ -17,3 +17,26 @@ Package layout (each folder is owned by one work package, see docs/BUILD-PLAN.md
 """
 
 __version__ = "0.6.0"
+
+
+def _studio_paths():
+    """Opt-in editable install. Resolve paths again when a client launches outside the checkout."""
+    import os
+    from pathlib import Path
+
+    engine = Path(__file__).resolve().parents[2]
+    studio = engine.parent
+    if engine.name != "motore" or not (studio / ".studio" / "locale").is_file():
+        return
+    for key, path in {
+        "ROCCIA_STUDIO_DIR": studio,
+        "ROCCIA_MUSIC_HOME": engine / "home",
+        "ROCCIA_MUSIC_PACKS": engine / "packs",
+        "ROCCIA_MUSIC_CACHE": engine / "cache",
+        "HF_HUB_CACHE": engine / "cache" / "hub",
+        "TORCH_HOME": engine / "cache" / "torch",
+    }.items():
+        os.environ.setdefault(key, str(path))
+
+
+_studio_paths()

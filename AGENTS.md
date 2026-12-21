@@ -10,15 +10,21 @@ the five free plugins, the whole free sound library and the listening models. **
 nothing to choose: install all of it.** Before you start, tell the user the size (about 8 GB of disk: libraries 1.2 GB
 with ffmpeg, plugins 0.6 GB, sounds 5.6 GB, models 0.7 GB) and ask once **(ask)**. Nothing has to be clicked.
 
-1. Get the code into the current folder (or a new folder the user names):
-   `git clone https://github.com/TheRealGalli/roccia-mcp` (no git: download
-   `https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip` and unzip).
+1. **Before downloading anything**, locate the user's existing Roccia Studio folder or create
+   `~/Desktop/Roccia Studio`. Create the missing children `motore/`, `progetti/`, `suoni-miei/` and `.studio/` first.
+   Reuse an existing installation, its configured paths and projects. Never replace a nonempty engine directory.
+   For a fresh install, create an empty marker `.studio/locale` and clone into the empty `motore` directory.
+   From the Studio folder run `git clone https://github.com/TheRealGalli/roccia-mcp motore` and `cd motore`.
+   Without git, unpack the contents of the main branch archive into that same directory.
+   The marker keeps library downloads, plugins and model caches inside the engine across client restarts.
 2. Create a virtual environment with Python 3.10-3.13 and install (this also downloads PyTorch: a few minutes):
    - macOS/Linux: `python3 -m venv .venv && .venv/bin/pip install -e .`
    - Windows: `py -3 -m venv .venv && .venv\Scripts\pip install -e .`
 3. Download everything else: `.venv/bin/python -m roccia_music install` lists what is missing with the exact size;
    the same command with `--apply` downloads it (the whole sound library, the ear model, the separation model;
    resumable and verified). Run it in the background if your client limits how long a command may run.
+   Once complete run `.venv/bin/python scripts/loops_html.py ..` from motore to generate the local sound
+   index and browser page. Keep recordings and songs outside motore.
 4. Register the server with YOUR client. Preview first, then apply after the user's yes **(ask)**:
    `.venv/bin/python -m roccia_music setup <client>` then the same with `--apply`.
    Clients: `claude-code` (also installs the skill), `claude-desktop`, `cursor`, `vscode`, `windsurf`, `codex`.
