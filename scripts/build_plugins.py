@@ -41,7 +41,7 @@ import zipfile
 from pathlib import Path
 
 VERSION = 1
-UA = "roccia-music-mcp-build"
+UA = "roccia-mcp-build"
 _SURGE = "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/"
 _DEXED = "https://github.com/asb2m10/dexed/releases/download/v1.1.1/"
 _ODIN = "https://github.com/TheWaveWarden/odin2/releases/download/v2.4.2/"
@@ -267,7 +267,7 @@ def license_texts(dest: Path, cache: Path) -> None:
         "DEALINGS IN THE SOFTWARE.\n", encoding="utf-8")
 
 
-RELEASE = "https://github.com/TheRealGalli/rocciamusic-mcp/releases/download/plugins-v{v}/"
+RELEASE = "https://github.com/TheRealGalli/roccia-mcp/releases/download/plugins-v{v}/"
 
 
 def sources_md(meta: dict, version: int) -> str:

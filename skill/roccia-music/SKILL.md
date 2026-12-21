@@ -1,19 +1,21 @@
 ---
 name: roccia-music
-description: Make real music through code with the Roccia Music MCP - beats, songs, film and game music, sound design and effects - with sampled real instruments, synth recipes, a JSON arrangement engine, objective mix measurements and a free sound pack. Use when the user asks to make, compose, produce, remix or sound-design music, a beat, a track, a jingle or a game/film cue, names a genre or a reference song, or says "download this and make me a beat".
+description: Make real music through code with the Roccia MCP - beats, songs, film and game music, sound design and effects - with sampled real instruments, synth recipes, a JSON arrangement engine, objective mix measurements and a free sound pack. Use when the user asks to make, compose, produce, remix or sound-design music, a beat, a track, a jingle or a game/film cue, names a genre or a reference song, or says "download this and make me a beat".
 ---
 
-# Roccia Music
+# Roccia MCP
 
-You make finished, mixed and mastered music by writing code and calling the tools of the Roccia Music MCP. The user
-does not touch files or knobs: they tell you what they want, you research, design the sounds, arrange, render, measure,
-fix, and hand them the track. Built in collaboration with Claude.
+Compose with the user in chat or through Vibe Producer. For a shared project call `guide(topic="studio")`.
+Read the current version and the request, compose a draft, keep the individual tracks and score editable,
+and give the user a version to audition. They can record, swap sounds and reshape the audio in the DAW.
+Carry their changes into the next version. Never replace a recorded take or a previous arrangement.
+Built in collaboration with Claude.
 
 ## 0. First minute: explain yourself in the user's language
 
 1. Detect the user's language from their messages and **speak it for the whole session** (questions, notes, the
    delivery report). This skill is written in English; translate what you show. Keep tool and file names as they are.
-2. Call `doctor()`. Roccia Music is **one package and nothing in it is optional**: the five free plugins, the whole
+2. Call `doctor()`. Roccia MCP is **one package and nothing in it is optional**: the five free plugins, the whole
    sound library, the CLAP ear and stem separation all belong to it, and the method below needs them. If
    `installation.complete` is false, say what is missing and the total size (`sounds_status(check_updates=true)` gives
    the exact figure; from zero it is about 6.7 GB: plugins 0.35 GB, sounds 5.6 GB, listening models 0.7 GB), ask
@@ -151,7 +153,7 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 - **Free plugins come with the package**: Surge XT, Dexed and Odin2 (they play the synth recipes), CHOW Tape Model
   and Airwindows Consolidated (tape, console and density on buses and master), with Surge XT's patches and Dexed's
   cartridges. `sounds_install()` downloads the file made for this computer with everything else and unpacks it into
-  Roccia Music's own folder: no installers, no clicks. If `doctor()` lists them as missing, `plugins_install()` (no
+  Roccia MCP's own folder: no installers, no clicks. If `doctor()` lists them as missing, `plugins_install()` (no
   arguments) repairs them. They are open source (GPL-3 / MIT) and their authors' own builds. OTT and TDR Nova are
   closed source and not part of the package: nothing needs them (the bus key `"ott"` uses Roccia's own multiband when
   Xfer OTT is missing). Do not propose them; only if the user asks, `plugins_install(["OTT"])` shows the maker's

@@ -1,0 +1,38 @@
+/* The take itself is the handle. Only expose drop targets during a press. */
+.voice-row.voice-takes.take-edit {
+  display:grid; grid-template-columns:minmax(0,1fr) 34px;
+  grid-template-rows:repeat(2,minmax(0,30px)); gap:3px; align-content:center; padding:2px 0 2px 5px;
+}
+.voice-row.take-edit button, .voice-row.take-edit select {
+  display:grid; place-items:center; min-width:0; min-height:0; height:100%; padding:0;
+  font:10px/1 var(--mono); letter-spacing:0;
+}
+.voice-row.take-edit .take-handle {
+  grid-column:1/-1; justify-content:start; cursor:grab; color:var(--crema); border:0;
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.voice-row.take-edit.multiple .take-handle { grid-column:1; }
+.voice-row.take-edit select {
+  grid-column:2; width:100%; color:transparent; border:none; appearance:none;
+  background:linear-gradient(45deg,transparent 47%,var(--crema) 49% 62%,transparent 65%) calc(50% - 3px) center/6px 6px no-repeat,
+             linear-gradient(-45deg,transparent 47%,var(--crema) 49% 62%,transparent 65%) calc(50% + 3px) center/6px 6px no-repeat;
+}
+.voice-row.take-edit select option { color:var(--crema); background:black; }
+.voice-row.take-edit .voice-input { border:0; }
+.voice-row.take-edit .take-handle.dragging { cursor:grabbing; }
+.voice-row.take-edit .take-handle:is(:hover,:focus-visible,.dragging), .voice-row.take-target {
+  background:#fff3c41c; outline:1px solid var(--crema); outline-offset:-1px;
+}
+.take-tray { position:absolute; left:calc(100% + 12px); top:50%; transform:translateY(-50%); display:flex; gap:5px; pointer-events:auto; }
+.take-tray span {
+  display:flex; align-items:center; gap:5px; color:var(--crema); border:1px solid; background:#0b0c0d;
+  height:40px; padding:0 10px; white-space:nowrap; font:10px var(--mono);
+}
+.take-tray .take-delete { color:#ff626b; }
+.take-tray .over { color:black; background:var(--crema); }
+.take-tray .take-delete.over { background:#ff626b; color:black; }
+.voice-row.voice-takes.take-edit.inline-take {
+  grid-template-columns:minmax(0,1fr) 42px 32px; grid-template-rows:minmax(0,32px); padding-block:1px;
+}
+.voice-row.voice-takes.take-edit.inline-take.multiple { grid-template-columns:minmax(0,1fr) 20px 36px 32px; }
+.voice-row.take-edit.inline-take .take-handle { grid-column:1; }

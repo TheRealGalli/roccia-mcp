@@ -117,7 +117,7 @@ def test_credits_footer_written_once(tmp_path, monkeypatch):
     monkeypatch.setattr(licences, "audit", lambda path, project_dir=None: res)   # real credits_text()
     deliver.export_track(str(tmp_path / "r"), str(tmp_path / "exp"), "T", "trap", 140, formats=("wav",), midi=False)
     text = open(tmp_path / "exp" / "CREDITS.txt").read()
-    assert text.count("Made with Roccia Music MCP") == 1 and "Piano by A. Author" in text
+    assert text.count("Made with Roccia MCP") == 1 and "Piano by A. Author" in text
 
 
 def test_daw_pack_for_fl_studio(tmp_path, monkeypatch):

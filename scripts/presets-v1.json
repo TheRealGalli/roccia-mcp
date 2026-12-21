@@ -1,0 +1,14 @@
+{
+  "schema": "roccia.presets/1",
+  "bundle": 1,
+  "plugins": { "Surge XT": "1.3.4", "Dexed": "1.1.1" },
+  "sources": { "surge_factory": 606, "surge_3rdparty": 2359, "dexed": 1056 },
+  "no_preview": {
+    "surge:3rdparty/Bluelight/Keys/Ghost Glass Harmonium": "Muted sources in scene A, silent on MIDI 60, 48 and 72",
+    "surge:3rdparty/Bluelight/Pads/Ghost Glass Harmonium": "Muted sources in scene A, silent on MIDI 60, 48 and 72",
+    "surge:3rdparty/LinnStrument MPE/Strings/Erhu": "Below the loudness gate on MIDI 60, 48 and 72 without expression",
+    "surge:3rdparty/LinnStrument MPE/Vox/Talking Synth (Adult)": "Below the loudness gate on MIDI 60, 48 and 72 without expression",
+    "surge:3rdparty/LinnStrument MPE/Vox/Talking Synth (Alien)": "Below the loudness gate on MIDI 60, 48 and 72 without expression"
+  },
+  "catalog_sha256": "dd16eb5bf538564b676601f421193a51d065234f91956979a0240955a8117f45"
+}

@@ -1,0 +1,38 @@
+{
+ "schema": "roccia.arrangement/1",
+ "title": "patterns fixture",
+ "bpm": 132.5,
+ "key": "G# minor",
+ "sections": {"intro": [0, 4], "drop": [4, 12], "end": [12, 16]},
+ "sounds": {
+  "kick": {"file": "starter:drums/kick/kick", "root_midi": 27.6, "gain_db": -1},
+  "snare": {"file": "starter:drums/snare/snare"},
+  "hat": {"file": "starter:drums/hat/hat", "root_midi": null},
+  "bass": {"file": "parts/bass.wav", "root_midi": 31}
+ },
+ "tracks": [
+  {"id": "kick", "bus": "drums", "sound": "kick", "choke": true, "note": 31, "gain_db": -2,
+   "parts": [
+    {"from": 0, "to": 4, "pattern16": "x...x...x...x...", "last": "x...x...x.x.xxxx", "vel": 0.9},
+    {"from": 4, "to": 12, "pattern16": ["x...x...x...x...", "x...x...x..gx.o."], "gain_db": -3, "note": 29},
+    {"hits": [[12, 0, 1.0], [12, 8, 0.8, 34], [13.5, 2, 0.7, null, 6], [14, 13.15, 0.45]]}
+   ]},
+  {"id": "snare", "bus": "drums", "sound": "snare", "max_s": 0.4,
+   "parts": [
+    {"from": 4, "to": 12, "pattern16": "....x.......x...", "max_s": 0.2, "align_end": false},
+    {"hits": [[11, 14, 0.6, null, 2], [11, 15, 0.8, null, 0]], "vel": 0.5, "choke": true}
+   ]},
+  {"id": "hat", "bus": "drums", "sound": "hat", "pan": 0.3,
+   "parts": [{"from": 2, "to": 12, "pattern16": "o.g.o.g.o.g.oggg", "note": null}]},
+  {"id": "roll", "bus": "drums", "sound": "snare", "align_end": true,
+   "parts": [{"hits": [[3, 12, 0.5], [3, 14, 0.7], [3, 15, 0.9]], "align_end": false, "gain_db": 2}]},
+  {"id": "bass", "bus": "bass", "sound": "bass", "choke": true,
+   "parts": [{"hits": [[4, 0, 1.0, 31, 4], [4, 6, 0.78, 34, 2], [8, 0, 1.0, 29]]}]},
+  {"id": "pad", "bus": "music", "stem": "parts/pad.wav", "gain_db": -6,
+   "parts": [{"from": 4, "to": 12, "length_bars": 4}, {"from": 12, "to": 15, "gain_db": -3}]},
+  {"id": "empty", "bus": "fx", "sound": "kick", "mute": true, "parts": []}
+ ],
+ "sidechain": {"from": ["kick"], "to": ["bass", "music"], "db": -6, "release_ms": 140},
+ "master": {"lufs": -9.0},
+ "end": {"bar": 15, "tail_s": 2.0}
+}

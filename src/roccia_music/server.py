@@ -1,6 +1,6 @@
-"""Roccia Music MCP server (stdio). Every package registers its own tools in <package>/mcp_tools.py:register(server);
+"""Roccia MCP server (stdio). Every package registers its own tools in <package>/mcp_tools.py:register(server);
 this module wires them, adds structured output + JSON-safe results to every tool, the background-job tools, and the
-command line (`roccia-music-mcp` serves; `roccia-music-mcp setup|doctor|plugins` help the AI install it).
+command line (`roccia-mcp` serves; `roccia-mcp setup|doctor|plugins` help the AI install it).
 Work package E owns this file."""
 from __future__ import annotations
 
@@ -23,11 +23,14 @@ from mcp.server.mcpserver import MCPServer
 
 from . import __version__
 
-REPO_URL = "https://github.com/TheRealGalli/rocciamusic-mcp"
+REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 
 INSTRUCTIONS = (
-    "Roccia Music makes real music through code: beats, songs, film/game music, sound design and effects. "
+    "Roccia MCP makes music through code: beats, songs, film/game music, sound design and effects. "
     "Start every session with the `guide` tool (topic 'start') and `doctor`. Talk to the user in their language. "
+    "For Vibe Producer and shared projects, call guide(topic='studio') first. Open the existing project under "
+    "progetti, read .studio/stato.json and matching requests in .studio/richieste.json. Compose a playable draft, "
+    "keep the MIDI and stems editable, then let the user audition and revise. Preserve their recordings and edits. "
     "The user decides genre, theme, main sound, taste and the final listen; you do research, sound casting, "
     "composition (arrangement JSON), rendering, measuring and fixing. Use subagents for parallel work. "
     "If a tool call may run longer than your client allows (renders of long tracks, CLAP, Demucs), start it with "
@@ -178,7 +181,7 @@ def _register_jobs(reg: _Registrar) -> Jobs:
 
 
 def build_server() -> MCPServer:
-    server = MCPServer(name="roccia-music", title="Roccia Music", instructions=INSTRUCTIONS, version=__version__,
+    server = MCPServer(name="roccia-mcp", title="Roccia MCP", instructions=INSTRUCTIONS, version=__version__,
                        website_url=REPO_URL)
     reg = _Registrar(server)
     for pkg in PACKAGES:
@@ -199,7 +202,7 @@ def _print_json(d: dict) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
-    p = argparse.ArgumentParser(prog="roccia-music-mcp", description="Roccia Music MCP server (no arguments: serve over stdio).")
+    p = argparse.ArgumentParser(prog="roccia-mcp", description="Roccia MCP server (no arguments: serve over stdio).")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("serve", help="run the MCP server over stdio (default)")
@@ -216,8 +219,16 @@ def main(argv: list[str] | None = None) -> None:
     pl = sub.add_parser("plugins", help="where each free plugin is (the five of the package; OTT / TDR Nova: the maker's "
                                         "installer plan, never installed from the CLI)")
     pl.add_argument("names", nargs="*")
+    st = sub.add_parser("studio", help="open Roccia Studio, the browser interface (a local server on 127.0.0.1)")
+    st.add_argument("--folder", help="the studio folder (default: the saved one, else ~/Desktop/Roccia Studio)")
+    st.add_argument("--port", type=int, default=8765, help="first port to try (the next free one if busy)")
+    st.add_argument("--no-open", action="store_true", help="do not open the browser")
     a = p.parse_args(argv)
 
+    if a.cmd == "studio":
+        logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+        from .studio.server import cli_main
+        sys.exit(cli_main(folder=a.folder, port=a.port, open_browser=not a.no_open))
     if a.cmd in (None, "serve"):
         logging.basicConfig(level=logging.WARNING, stream=sys.stderr)   # stdout is the MCP channel: never print to it
         build_server().run("stdio")

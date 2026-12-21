@@ -1,0 +1,706 @@
+"""The /api/ routes of Roccia Studio (contract §5), independent of HTTP: `Studio.dispatch(method, path, query, body)`
+returns (status, JSON-able dict) or a FileReply for raw bytes. Errors are ApiError -> {"errore": <Italian>, ...}.
+
+Paths sent to the browser are relative (to the studio folder; `Version` fields to the project). The only absolute
+path that leaves is the studio folder itself, in /api/stato. Error texts are scrubbed of absolute paths."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import io
+import logging
+import os
+import re
+import shutil
+import threading
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+
+from . import folder as F
+from . import library
+from .config import read_json, save_folder
+from .jobs import JobQueue
+
+log = logging.getLogger("roccia_music.studio")
+
+WEB_DIR = Path(__file__).resolve().parent / "web"
+LIB_PREFIXES = ("pack:", "starter:", "user:")
+SOUND_EXTS = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".m4a")
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+    ".jsonl": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+    ".py": "text/plain; charset=utf-8", ".sfz": "text/plain; charset=utf-8", ".map": "application/json; charset=utf-8",
+    ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
+    ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".ico": "image/x-icon",
+    ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".aif": "audio/aiff",
+    ".aiff": "audio/aiff", ".m4a": "audio/mp4", ".mid": "audio/midi", ".midi": "audio/midi",
+    ".wasm": "application/wasm",
+}
+JSON_LIMIT = 32 * 1024 * 1024
+UPLOAD_LIMIT = 1024 * 1024 * 1024
+
+
+def content_type(name: str) -> str:
+    return CONTENT_TYPES.get(os.path.splitext(str(name))[1].lower(), "application/octet-stream")
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, errore: str, dettagli: Any = None, **extra: Any):
+        super().__init__(errore)
+        self.status, self.errore, self.dettagli, self.extra = status, errore, dettagli, extra
+
+    def payload(self) -> dict:
+        d = {"errore": self.errore}
+        if self.dettagli is not None:
+            d["dettagli"] = self.dettagli
+        d.update(self.extra)
+        return d
+
+
+class FileReply:
+    """Send this file's bytes (Range supported by the server)."""
+
+    def __init__(self, path: str | os.PathLike, ctype: str | None = None):
+        self.path = str(path)
+        self.ctype = ctype or content_type(self.path)
+
+
+def _int(v: Any, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
+class Studio:
+    def __init__(self, folder: str | os.PathLike, configured: bool, avviato_da: str = "cli"):
+        self.root = Path(os.path.abspath(os.path.expanduser(str(folder))))
+        self.configured = bool(configured)
+        self.avviato_da = avviato_da
+        self.projects = F.ProjectCache()
+        self.jobs = JobQueue(on_done=lambda job: self.projects.invalidate(), scrub=self.scrub)
+        self.on_folder_change = None          # set by the server: rewrites studio-run.json
+        self._tokens: OrderedDict[str, tuple[str, dict]] = OrderedDict()
+        self._tlock = threading.Lock()
+        self.routes = {
+            ("GET", "/api/stato"): self.r_stato,
+            ("POST", "/api/cartella"): self.r_cartella,
+            ("GET", "/api/progetti"): self.r_progetti,
+            ("POST", "/api/progetti"): self.r_nuovo_progetto,
+            ("GET", "/api/progetto"): self.r_progetto,
+            ("GET", "/api/file"): self.r_file,
+            ("GET", "/api/suono"): self.r_suono,
+            ("GET", "/api/onda"): self.r_onda,
+            ("POST", "/api/valida"): self.r_valida,
+            ("POST", "/api/versione"): self.r_versione,
+            ("POST", "/api/proposta"): self.r_proposta,
+            ("GET", "/api/richieste"): self.r_richieste,
+            ("POST", "/api/richieste"): self.r_nuova_richiesta,
+            ("PATCH", "/api/richieste"): self.r_aggiorna_richiesta,
+            ("GET", "/api/stato-studio"): self.r_stato_studio,
+            ("PUT", "/api/stato-studio"): self.r_scrivi_stato_studio,
+            ("POST", "/api/registro"): self.r_registro,
+            ("POST", "/api/registrazione"): self.r_registrazione,
+            ("GET", "/api/suoni"): self.r_suoni,
+            ("GET", "/api/suoni/mappa"): self.r_mappa,
+            ("GET", "/api/suoni/simili"): self.r_simili,
+            ("GET", "/api/suoni/categorie"): self.r_categorie,
+            ("POST", "/api/render"): self.r_render,
+            ("POST", "/api/esporta"): self.r_esporta,
+            ("POST", "/api/scolpisci"): self.r_scolpisci,
+            ("POST", "/api/timbro"): self.r_timbro,
+            ("GET", "/api/lavori"): self.r_lavori,
+            ("GET", "/api/cambiamenti"): self.r_cambiamenti,
+            ("POST", "/api/interfaccia/copia"): self.r_copia_interfaccia,
+        }
+        self.raw_body = {("POST", "/api/registrazione")}
+
+    # ------------------------------------------------------------------------------------------ plumbing
+    def body_limit(self, method: str, path: str) -> int:
+        return UPLOAD_LIMIT if (method, path) in self.raw_body else JSON_LIMIT
+
+    def dispatch(self, method: str, path: str, query: dict[str, str], body: bytes) -> tuple[int, Any] | FileReply:
+        if method == "HEAD":
+            method = "GET"
+        h = self.routes.get((method, path))
+        if h is None:
+            if any(p == path for _, p in self.routes):
+                raise ApiError(405, "Metodo non permesso su questo percorso")
+            raise ApiError(404, "Percorso sconosciuto", path)
+        if (method, path) in self.raw_body:
+            res = h(query, body)
+        elif method in ("POST", "PUT", "PATCH"):
+            res = h(query, self._json(body))
+        else:
+            res = h(query)
+        if isinstance(res, FileReply):
+            return res
+        return 200, res
+
+    @staticmethod
+    def _json(body: bytes) -> Any:
+        if not body:
+            return {}
+        try:
+            import json
+            return json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as e:
+            raise ApiError(400, "Richiesta non valida: il JSON non si legge", str(e)) from None
+
+    @staticmethod
+    def _obj(b: Any) -> dict:
+        if not isinstance(b, dict):
+            raise ApiError(400, "Richiesta non valida: serve un oggetto JSON")
+        return b
+
+    def scrub(self, s: Any) -> str:
+        """Text for the browser: the studio folder becomes relative, other absolute paths keep only their last part."""
+        s = str(s)
+        root = str(self.root)
+        s = s.replace(root + os.sep, "").replace(root, ".")
+        s = s.replace(str(Path.home()), "~")
+        return re.sub(r"(?:~|(?<![\w.]))/(?:[^\s/'\"(),:;]+/)+(?=[^\s/'\"(),:;]+)", "…/", s)
+
+    def _need_folder(self) -> None:
+        if not self.root.is_dir():
+            raise ApiError(409, "La cartella dello studio non c'è ancora: creala prima", {"cartella": self.root.name})
+
+    def _project(self, p: Any) -> Path:
+        self._need_folder()
+        try:
+            return F.project_dir(self.root, p)
+        except F.PathError as e:
+            raise ApiError(403, f"Percorso non permesso: {e}") from None
+        except FileNotFoundError:
+            raise ApiError(404, "Brano non trovato", self.scrub(p)) from None
+
+    def set_folder(self, path: Path, configured: bool = True) -> None:
+        self.root = Path(os.path.abspath(str(path)))
+        self.configured = configured
+        self.projects.invalidate()
+        if self.on_folder_change:
+            try:
+                self.on_folder_change(self.root)
+            except Exception as e:
+                log.warning("studio: could not update the run file: %s", e)
+
+    # ------------------------------------------------------------------------------------------ folder and status
+    def r_timbro(self, q: dict, b: Any) -> dict:
+        from . import timbre
+        try:
+            return timbre.preview(self._obj(b)) or {}
+        except (ValueError, TypeError, OverflowError):
+            raise ApiError(400, "Parametri del preset non validi") from None
+
+    def r_stato(self, q: dict) -> dict:
+        inter = self.root / "interfaccia"
+        pers = False
+        if inter.is_dir():
+            for _d, _sub, files in os.walk(inter):
+                if any(not f.startswith(".") for f in files):
+                    pers = True
+                    break
+        return {"cartella": {"path": str(self.root), "nome": self.root.name, "esiste": self.root.is_dir(),
+                             "configurata": self.configured},
+                "mcp": library.mcp_info(), "capacita": library.capabilities(), "interfaccia": {"personalizzata": pers},
+                "avviato_da": self.avviato_da}
+
+    def r_cartella(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        azione = b.get("azione")
+        if azione == "crea":
+            target = self.root
+        elif azione == "usa":
+            path = b.get("path")
+            if not isinstance(path, str) or not path.strip():
+                raise ApiError(400, "Manca il percorso della cartella")
+            path = os.path.expanduser(path.strip())
+            if not os.path.isabs(path):
+                raise ApiError(400, "Serve un percorso completo (che inizia con /)")
+            target = Path(os.path.normpath(path))
+            if target.exists() and not target.is_dir():
+                raise ApiError(400, "Quel percorso è un file, non una cartella")
+        else:
+            raise ApiError(400, "azione deve essere 'crea' o 'usa'")
+        try:
+            F.create_layout(target)
+        except OSError as e:
+            raise ApiError(400, "Non riesco a creare la cartella", self.scrub(e)) from None
+        try:
+            save_folder(target)
+        except OSError as e:
+            log.warning("studio: could not save studio.json: %s", e)
+        self.set_folder(target, configured=True)
+        return self.r_stato({})
+
+    # ------------------------------------------------------------------------------------------ projects
+    def r_progetti(self, q: dict) -> dict:
+        if not self.root.is_dir():
+            return {"progetti": []}
+        return {"progetti": F.list_projects(self.root, self.projects.get(self.root))}
+
+    def r_nuovo_progetto(self, q: dict, b: Any) -> dict:
+        from ..core.errors import RocciaError
+        from ..engine.project import new_project, slugify
+        b = self._obj(b)
+        self._need_folder()
+        nome = str(b.get("nome") or "").strip()
+        if not nome:
+            raise ApiError(400, "Dai un nome al brano")
+        inizio = b.get("inizio") or "claude"
+        if inizio not in ("claude", "vuoto"):
+            raise ApiError(400, "inizio deve essere 'claude' o 'vuoto'")
+        bpm = b.get("bpm")
+        if bpm in ("", None):
+            bpm = None
+        else:
+            try:
+                bpm = float(bpm)
+                bpm = int(bpm) if bpm.is_integer() else bpm
+            except (TypeError, ValueError):
+                raise ApiError(400, "Il BPM deve essere un numero") from None
+            if not 20 <= bpm <= 400:
+                raise ApiError(400, "Il BPM deve essere tra 20 e 400")
+        if inizio == "vuoto" and bpm is None:
+            bpm = 120
+        key = str(b.get("tonalita") or "").strip() or None
+        genre = str(b.get("genere") or "").strip() or None
+        idea = str(b.get("idea") or "").strip()
+        parent = self.root / "progetti"
+        with F._io_lock:
+            name, n = nome, 2
+            while (parent / slugify(name)).exists():      # never reuse another piece's folder
+                name, n = f"{nome} {n}", n + 1
+            try:
+                res = new_project(name, str(parent), bpm=bpm, key=key, genre=genre, language="it")
+            except RocciaError as e:
+                raise ApiError(400, "Non riesco a creare il brano", self.scrub(e)) from None
+        pdir = Path(res["project_dir"])
+        p = F.rel_of(self.root, pdir)
+        if inizio == "vuoto":
+            F.write_new_version(pdir, F.empty_arrangement(name, bpm, key, genre))
+        if idea:
+            F.add_request(self.root, p, "v1" if inizio == "vuoto" else None, f"prima bozza: {idea}", {})
+        self.projects.invalidate()
+        return F.project_info(self.root, pdir)
+
+    def r_progetto(self, q: dict) -> dict:
+        return F.project_info(self.root, self._project(q.get("p")))
+
+    def r_file(self, q: dict) -> FileReply:
+        self._need_folder()
+        try:
+            path = F.safe_path(self.root, q.get("p"))
+        except F.PathError as e:
+            raise ApiError(403, f"Percorso non permesso: {e}") from None
+        if not path.is_file():
+            raise ApiError(404, "File non trovato", self.scrub(q.get("p")))
+        return FileReply(path)
+
+    def _sound_path(self, q: dict) -> str:
+        """The file behind ?ref=&p= : a library ref (pack:/starter:/user:, no `..`), or a path relative to project p
+        (or to the folder) that must stay inside the studio folder. Audio files only."""
+        from ..core.errors import MissingSound
+        from ..engine.arrangement import resolve_ref
+        ref = q.get("ref")
+        if not isinstance(ref, str) or not ref.strip():
+            raise ApiError(400, "Manca il suono (ref)")
+        if ref.startswith(LIB_PREFIXES):
+            if "\\" in ref or ".." in ref.split("/"):
+                raise ApiError(403, "Riferimento al suono non permesso")
+            try:
+                path = resolve_ref(ref)
+            except MissingSound as e:
+                raise ApiError(404, "Suono non trovato nella libreria", self.scrub(e)) from None
+        else:
+            self._need_folder()
+            base = self._project(q.get("p")) if q.get("p") else self.root
+            if ".." in ref.replace("\\", "/").split("/"):
+                from ..engine.arrangement import LOOP_REF
+                if not LOOP_REF.fullmatch(ref) or base.parent != self.root / "progetti":
+                    raise ApiError(403, "Riferimento alla libreria non permesso")
+                try:
+                    path = resolve_ref(ref, str(base))
+                except MissingSound as e:
+                    raise ApiError(404, "Suono non disponibile nella libreria", self.scrub(e)) from None
+            else:
+                raw = os.path.expanduser(ref)
+                candidate = Path(raw) if os.path.isabs(raw) else base / raw
+                if not candidate.resolve().is_relative_to(self.root.resolve()):
+                    raise ApiError(403, "Il suono è fuori dalla cartella dello studio")
+                if not candidate.is_file():
+                    raise ApiError(404, "Suono non trovato", self.scrub(ref))
+                path = str(candidate)
+        if not str(path).lower().endswith(SOUND_EXTS):
+            raise ApiError(415, "Non è un file audio")
+        return str(path)
+
+    def r_suono(self, q: dict) -> FileReply:
+        return FileReply(self._sound_path(q))
+
+    def r_onda(self, q: dict) -> dict:
+        """{"durata_s", "sr", "hop_s", "db": base64 uint8 per hop (0 = -60 dB or less, 255 = 0 dB)}."""
+        from . import onda
+        path = self._sound_path(q)
+        try:
+            hop_ms = float(q.get("hop_ms") or 10)
+        except ValueError:
+            raise ApiError(400, "hop_ms deve essere un numero") from None
+        if not 1 <= hop_ms <= 1000:
+            raise ApiError(400, "hop_ms deve essere tra 1 e 1000")
+        try:
+            return onda.envelope(path, hop_ms)
+        except Exception as e:
+            raise ApiError(422, "Non riesco a leggere questo audio", self.scrub(e)) from None
+
+    # ------------------------------------------------------------------------------------------ versions
+    def _validate(self, pdir: Path, arr: Any) -> tuple[list[str], list[str]]:
+        from ..core.errors import RocciaError
+        from ..engine import arrangement as A
+        if not isinstance(arr, dict):
+            return ["l'arrangiamento deve essere un oggetto JSON"], []
+        try:
+            a = A.load(arr, str(pdir))
+            v = A.validate(a, str(pdir))
+        except RocciaError as e:
+            return [self.scrub(f"{e} ({e.hint})" if getattr(e, "hint", None) else e)], []
+        except Exception as e:
+            return [self.scrub(f"{type(e).__name__}: {e}")], []
+        return [self.scrub(x) for x in v["errors"]], [self.scrub(x) for x in v["warnings"]]
+
+    def r_valida(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        errs, warns = self._validate(pdir, b.get("arrangement"))
+        return {"errori": errs, "avvisi": warns}
+
+    def r_versione(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        arr = b.get("arrangement")
+        if not isinstance(arr, dict):
+            raise ApiError(400, "Manca l'arrangiamento")
+        errs, warns = self._validate(pdir, arr)
+        if errs:
+            raise ApiError(422, "La versione ha errori: non l'ho salvata", errori=errs, avvisi=warns)
+        mods = b.get("modifiche") or []
+        mods = [str(m) for m in mods] if isinstance(mods, list) else [str(mods)]
+        out = copy.deepcopy(arr)
+        out.pop("_loaded", None)
+        meta = out.get("meta")
+        if meta is None:
+            meta = {}
+        elif not isinstance(meta, dict):
+            meta = {"valore": meta}
+        meta["studio"] = {"da": b.get("da"), "modifiche": mods, "quando": F.now_iso()}
+        out["meta"] = meta
+        name, _path = F.write_new_version(pdir, out)
+        p = F.rel_of(self.root, pdir)
+        F.append_log(self.root, {"azione": "versione", "progetto": p, "da": b.get("da"), "a": name, "modifiche": mods})
+        return {"nome": name, "file": f"arrangements/{name}.json", "avvisi": warns}
+
+    def r_proposta(self, q: dict, b: Any) -> dict:
+        """Store an AI reply as a V5 proposal, never as the user's kept version."""
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        p = F.rel_of(self.root, pdir)
+        arr = b.get("arrangement")
+        if not isinstance(arr, dict) or not isinstance(arr.get("meta", {}), dict):
+            raise ApiError(400, "Arrangiamento della proposta non valido")
+        out = copy.deepcopy(arr)
+        out.pop("_loaded", None)
+        meta = out.setdefault("meta", {})
+        meta.pop("studio", None)
+        meta["proposta"] = {"richiesta": b.get("id"), "da": b.get("da")}
+        errors, warnings = self._validate(pdir, out)
+        if errors:
+            raise ApiError(422, "Proposta non valida", errori=errors, avvisi=warnings)
+        with F._io_lock:
+            doc = F.read_requests(self.root)
+            req = next((r for r in doc["richieste"] if isinstance(r, dict) and r.get("id") == b.get("id")), None)
+            if not req or req.get("progetto") != p or req.get("stato") != "aperta":
+                raise ApiError(409, "La richiesta non è più aperta per questo brano")
+            if req.get("versione") != b.get("da"):
+                raise ApiError(409, "La richiesta appartiene a un’altra versione")
+            versions = F.list_versions(pdir)
+            if (versions[-1]["nome"] if versions else None) != b.get("ultima"):
+                raise ApiError(409, "È arrivata una nuova versione. Controllala prima di proseguire.")
+            name, _ = F.write_new_version(pdir, out)
+            req.update(stato="fatta", risposta=str(b.get("risposta") or "Proposta pronta")[:500],
+                       versione_risposta=name, aggiornata=F.now_iso())
+            F.write_json_atomic(F.studio_dir(self.root) / "richieste.json", doc)
+        return {"nome": name, "avvisi": warnings}
+
+    # ------------------------------------------------------------------------------------------ .studio files
+    def r_richieste(self, q: dict) -> dict:
+        if not self.root.is_dir():
+            return {"richieste": []}
+        return {"richieste": F.read_requests(self.root)["richieste"]}
+
+    def r_nuova_richiesta(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        self._need_folder()
+        testo = str(b.get("testo") or "").strip()
+        if not testo:
+            raise ApiError(400, "Scrivi cosa chiedere all’AI")
+        return F.add_request(self.root, b.get("progetto"), b.get("versione"), testo, b.get("contesto"))
+
+    def r_aggiorna_richiesta(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        self._need_folder()
+        if b.get("stato") != "annullata":
+            raise ApiError(400, "Dal browser una richiesta si può solo annullare (stato 'annullata')")
+        with F._io_lock:
+            rid = str(b.get("id") or "")
+            if any(r.get("id") == rid and r.get("stato") == "fatta" for r in F.read_requests(self.root)["richieste"]
+                   if isinstance(r, dict)):
+                raise ApiError(409, "La richiesta ha già ricevuto risposta")
+            r = F.update_request(self.root, rid, "annullata")
+        if r is None:
+            raise ApiError(404, "Richiesta non trovata")
+        return r
+
+    def r_stato_studio(self, q: dict) -> dict:
+        if not self.root.is_dir():
+            return {"schema": F.STATE_SCHEMA}
+        return F.read_state(self.root)
+
+    def r_scrivi_stato_studio(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        self._need_folder()
+        return F.write_state(self.root, b)
+
+    def r_registro(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        self._need_folder()
+        F.append_log(self.root, b)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------------------------------ recording
+    def r_registrazione(self, q: dict, body: bytes) -> dict:
+        pdir = self._project(q.get("p"))
+        if not body:
+            raise ApiError(400, "La registrazione è vuota")
+        try:
+            import soundfile as sf
+
+            from ..core.audio import SR, resample, to_stereo
+            from ..fx._io import write_part
+        except ImportError as e:
+            raise ApiError(501, "Registrare non è disponibile su questa installazione", str(e)) from None
+        try:
+            data, sr = sf.read(io.BytesIO(body), dtype="float64", always_2d=True)
+        except Exception as e:
+            raise ApiError(400, "Il file non è un WAV leggibile", str(e)) from None
+        if data.shape[0] == 0:
+            raise ApiError(400, "La registrazione è vuota")
+        x = resample(to_stereo(data.T), int(sr), SR)
+        stem = F.safe_name(q.get("nome"), "registrazione")
+        parts = pdir / "parts"
+        with F._io_lock:
+            parts.mkdir(parents=True, exist_ok=True)
+            out = F.unique_file(parts, stem, ".wav")
+            res = write_part(x, str(out), "studio-record",
+                             {"nome": stem, "sample_rate_in": int(sr), "canali_in": int(data.shape[1])},
+                             [{"id": f"studio-record:{out.name}", "licence": "user-declared:own-recording",
+                               "music_use": "free", "credit": "", "redistributable": True,
+                               "note": "own recording, made by the user in Roccia Studio"}])
+        return {"file": f"parts/{out.name}", "durata_s": res["duration_s"]}
+
+    # ------------------------------------------------------------------------------------------ library
+    def r_suoni(self, q: dict) -> dict:
+        try:
+            return library.search(q.get("q"), q.get("categoria"), q.get("ruolo"), q.get("tipo"), q.get("genere"),
+                                  _int(q.get("limite"), 60, 1, 500))
+        except Exception as e:
+            raise ApiError(500, "La ricerca non è riuscita", self.scrub(e)) from None
+
+    def r_mappa(self, q: dict) -> dict:
+        return library.sound_map(q.get("categoria"), q.get("ruolo"), q.get("q"), _int(q.get("limite"), 400, 1, 20000))
+
+    def r_simili(self, q: dict) -> dict:
+        ref = q.get("ref")
+        if not ref:
+            raise ApiError(400, "Manca il suono (ref)")
+        r = library.similar(ref, _int(q.get("limite"), 12, 1, 200))
+        if r is None:
+            raise ApiError(404, "Suono non trovato nella libreria (i simili valgono solo per i suoni della libreria)")
+        return r
+
+    def r_categorie(self, q: dict) -> dict:
+        return library.categories()
+
+    # ------------------------------------------------------------------------------------------ jobs
+    def r_esporta(self, q: dict, b: Any) -> dict:
+        """Use V5's audited delivery path, with a new destination for every export."""
+        import tempfile
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        p = F.rel_of(self.root, pdir)
+        v = b.get("versione")
+        version = next((item for item in F.list_versions(pdir) if item["nome"] == v), None)
+        if not version or not version["render"]:
+            raise ApiError(400, "Prima prepara il render della versione da esportare")
+        rd = pdir / version["render"]["dir"]
+        if not (rd / "mix.wav").is_file():
+            raise ApiError(400, "Per esportare serve un render WAV")
+        path = pdir / version["file"]
+        arr = read_json(path, {})
+        meta = read_json(pdir / "project.json", {})
+
+        def job() -> dict:
+            from ..export.deliver import export_track
+            parent = pdir / "export"
+            parent.mkdir(exist_ok=True)
+            # A copied project can still carry absolute paths to the old folder in report.json.
+            # Use local audio and a private copy of the report for the licence and MIDI lookup.
+            with tempfile.TemporaryDirectory(dir=parent, prefix=".studio-") as tmp:
+                work = Path(tmp)
+                try:
+                    os.link(rd / "mix.wav", work / "mix.wav")
+                except OSError:
+                    shutil.copyfile(rd / "mix.wav", work / "mix.wav")
+                if (rd / "stems").is_dir():
+                    shutil.copytree(rd / "stems", work / "stems", copy_function=shutil.copyfile)
+                report = read_json(rd / "report.json", {})
+                report.update(project_dir=str(pdir), arrangement=str(path))
+                F.write_json_atomic(work / "report.json", report)
+                result = export_track(str(work), str(work / "out"), arr.get("title") or meta.get("title") or pdir.name,
+                                      arr.get("genre") or meta.get("genre") or "mix", float(arr["bpm"]),
+                                      arrangement=str(path), stems=True, daw_pack=True)
+                if result["audit"].get("available") is False:
+                    raise ValueError("Impossibile verificare le licenze")
+                dest = parent / v
+                n = 1
+                while dest.exists():
+                    n += 1
+                    dest = parent / f"{v}-{n}"
+                (work / "out").rename(dest)
+            return {"versione": v, "cartella": F.rel_of(pdir, dest), "file": len(result["files"]),
+                    "avvisi": [self.scrub(w) for w in result["warnings"]]}
+
+        return self.jobs.submit("esporta", p, job, heavy=True, label=f"esporta {v}")
+
+    def r_render(self, q: dict, b: Any) -> dict:
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        v = b.get("versione")
+        if not isinstance(v, str) or v in (".", "..") or not re.fullmatch(r"[\w.\-]+", v):
+            raise ApiError(400, "Versione non valida")
+        arr_path = pdir / "arrangements" / f"{v}.json"
+        if not arr_path.is_file():
+            raise ApiError(404, "Versione non trovata")
+        out_dir = pdir / "renders" / v
+        p = F.rel_of(self.root, pdir)
+
+        def job() -> dict:
+            from ..engine.render import render
+            # Only publish a complete render. The page polls while ffmpeg is still writing.
+            # Keep previous mixes intact, even if the same version was queued twice.
+            previous = F._render_info(pdir, out_dir)
+            if previous:
+                return {"versione": v, "render": previous, "avvisi": ["Il mix di questa versione è già pronto."]}
+            out_dir.mkdir(parents=True, exist_ok=True)
+            marker = out_dir / ".studio-render"
+            marker.touch()
+            r = render(str(arr_path), str(out_dir), variant="normal", project_dir=str(pdir), stems=True)
+            marker.unlink(missing_ok=True)
+            return {"versione": v, "render": F._render_info(pdir, out_dir),
+                    "avvisi": [self.scrub(w) for w in (r.get("warnings") or [])]}
+        # engine.render.render takes heavy_job("render") itself
+        return self.jobs.submit("render", p, job, heavy=False, label=f"render {v}")
+
+    def r_scolpisci(self, q: dict, b: Any) -> dict:
+        """Effects on the wave: {"p", "ref", "nome", "taglio"?: {"inizio_s", "fine_s"}, "catena"?: [{"effetto",
+        "parametri"}] | "effetto" + "parametri"} -> Job; result {"file": "parts/<nome>.wav", "durata_s"}."""
+        from . import sculpt as SC
+        b = self._obj(b)
+        pdir = self._project(b.get("p"))
+        ref = b.get("ref")
+        if not isinstance(ref, str) or not ref.strip():
+            raise ApiError(400, "Manca il suono da scolpire (ref)")
+        try:
+            catena = SC.parse_chain(b)
+            taglio = SC.parse_cut(b.get("taglio"))
+        except SC.SculptError as e:
+            raise ApiError(400, str(e)) from None
+        if not catena and not taglio:
+            raise ApiError(400, "Scegli almeno un effetto o un taglio")
+        if ref.startswith(LIB_PREFIXES):
+            if "\\" in ref or ".." in ref.split("/"):
+                raise ApiError(403, "Riferimento al suono non permesso")
+            source, label = ref, ref
+        else:
+            source = self._sound_path({"ref": ref, "p": b.get("p")})
+            label = F.rel_of(pdir, source) if F.inside(pdir, source) else F.rel_of(self.root, source)
+        first = catena[0]["effetto"] if catena else "taglio"
+        stem = F.safe_name(b.get("nome"), first.replace("_", "-"))
+        meta = read_json(pdir / "project.json", {})
+        meta = meta if isinstance(meta, dict) else {}
+        bpm = meta.get("bpm") if isinstance(meta.get("bpm"), (int, float)) else None
+        p = F.rel_of(self.root, pdir)
+
+        def job() -> dict:
+            parts = pdir / "parts"
+            with F._io_lock:                   # reserve the name now: the effects may take a while
+                parts.mkdir(parents=True, exist_ok=True)
+                out = F.unique_file(parts, stem, ".wav")
+                out.touch()
+            try:
+                r = SC.sculpt(source, label, catena, taglio, bpm, str(out))
+            except BaseException:
+                if out.exists() and out.stat().st_size == 0:
+                    out.unlink()
+                raise
+            return {"file": f"parts/{out.name}", "durata_s": r.get("duration_s")}
+        # the effects run in memory (not through fx_apply), so the queue takes heavy_job for the whole job
+        return self.jobs.submit("scolpisci", p, job, heavy=True, label=f"scolpisci {first}")
+
+    def r_lavori(self, q: dict) -> dict:
+        return {"lavori": self.jobs.list()}
+
+    # ------------------------------------------------------------------------------------------ changes
+    def r_cambiamenti(self, q: dict) -> dict:
+        snap = F.snapshot(self.root, self.projects.get(self.root)) if self.root.is_dir() else {}
+        h = hashlib.blake2s(digest_size=9)
+        h.update(str(self.root).encode())
+        for k in sorted(snap):
+            h.update(f"{k}\0{snap[k][0]}\0{snap[k][1]}\n".encode())
+        token = h.hexdigest()
+        dopo = q.get("dopo")
+        with self._tlock:
+            old = self._tokens.get(dopo) if dopo else None
+            self._tokens[token] = (str(self.root), snap)
+            self._tokens.move_to_end(token)
+            while len(self._tokens) > 64:
+                self._tokens.popitem(last=False)
+        if not dopo:
+            return {"token": token, "cambiati": []}
+        if old is None:
+            return {"token": token, "cambiati": [], "reset": True}
+        if old[0] != str(self.root):
+            return {"token": token, "cambiati": [], "reset": True}
+        return {"token": token, "cambiati": F.diff_snapshots(old[1], snap)}
+
+    # ------------------------------------------------------------------------------------------ interface copy
+    def r_copia_interfaccia(self, q: dict, b: Any) -> dict:
+        self._need_folder()
+        dst = self.root / "interfaccia"
+        n = 0
+        for dirpath, dirs, files in os.walk(WEB_DIR):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d != "__pycache__"]
+            for f in files:
+                if f.startswith("."):
+                    continue
+                src = Path(dirpath) / f
+                target = dst / src.relative_to(WEB_DIR)
+                if target.exists():
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, target)
+                n += 1
+        return {"copiati": n}

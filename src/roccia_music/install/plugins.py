@@ -41,7 +41,7 @@ EXTRAS = ("OTT", "TDR Nova")
 WHY = ("Surge XT, Dexed and Odin2 play the synth recipes, and Airwindows Consolidated and CHOW Tape Model give buses and "
        "master their console, density and tape colour")
 PLUGINS_GB = 0.4            # one OS's plugin file, used only when the release manifest cannot be read (offline)
-USER_AGENT = "roccia-music-mcp"
+USER_AGENT = "roccia-mcp"
 TIMEOUT = 30
 CHECKED = "2026-12-16"
 

@@ -205,7 +205,7 @@ def test_no_private_words_in_skill():
 # ---------------------------------------------------------------- guide, resources, prompts
 
 def test_guide_topics():
-    assert "Roccia Music" in guide_text("start")["text"]
+    assert "Roccia MCP" in guide_text("start")["text"]
     for t in METHOD_TOPICS:
         assert guide_text(t)["text"].strip()
     g = guide_text("genres")

@@ -1,0 +1,50 @@
+.hud-manopole {
+  flex: none; display: flex; align-items: center; height: 48px;
+  font: 10px var(--mono); letter-spacing: .04em;
+}
+.mn-knob {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 43px; height: 100%; padding: 0; gap: 3px; border: 0; pointer-events: auto;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize;
+  font: 500 10px/1 var(--mono); letter-spacing: .04em; color: var(--crema);
+}
+.mn-face {
+  display: grid; place-items: center; position: relative; width: 30px; height: 30px;
+  border: 1px solid currentColor; border-radius: 50%; pointer-events: none;
+}
+.mn-pointer { position: absolute; inset: 0; }
+.mn-pointer::before {
+  content: ''; position: absolute; left: 50%; top: -2.5px; transform: translateX(-50%);
+  width: 5px; height: 5px; border-radius: 50%; background: var(--crema);
+  box-shadow: 0 0 0 2px var(--nero);
+}
+.mn-value { font-size: 8px; color: var(--testo2); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.mn-knob:hover, .mn-knob:focus-visible, .mn-knob.attiva { color: var(--arancio); }
+.mn-knob.attiva .mn-pointer::before { background: currentColor; }
+.mn-knob.attiva .mn-value { color: var(--crema); }
+.mn-knob:is(:hover, :focus-visible, .attiva)::after {
+  content: attr(data-info); position: absolute; bottom: 100%; right: 0; z-index: 1;
+  background: var(--nero); font-size: 10px; white-space: nowrap; color: var(--crema);
+  pointer-events: none; padding: 5px 7px;
+}
+
+.voice-monitor { width:clamp(150px,21vw,360px); height:44px; margin-right:12px; }
+.presa-voce .voice-monitor { order:-1; }
+@media (max-width:1050px) {
+  .hud-manopole { position:absolute; right:var(--bordo); bottom:100%; height:54px; }
+  .voice-monitor { width:min(55vw,300px); }
+  .presa-voce .voice-monitor { width:min(22vw,180px); }
+}
+@media (max-width:620px) {
+  .presa-voce .voice-monitor { position:absolute; bottom:100%; right:8px; width:45vw; background:black; }
+}
+@media (min-width:540px) and (max-width:1050px) and (max-height:450px) {
+  #basso:not(.in-posa):has(.hud-manopole:not([hidden])) {
+    flex-wrap:wrap; align-content:center; height:76px; gap:0 8px;
+  }
+  #basso:has(.hud-manopole:not([hidden])) .hud-viste { width:auto; }
+  #basso:has(.hud-manopole:not([hidden])) .hud-spazio { flex:0 0 100%; height:0; }
+  #basso:has(.hud-manopole:not([hidden])) .hud-trasporto { gap:7px; }
+  .hud-manopole { position:static; height:48px; margin-left:auto; }
+  .voice-monitor { width:22vw; }
+}

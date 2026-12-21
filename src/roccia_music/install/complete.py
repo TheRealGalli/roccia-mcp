@@ -1,6 +1,6 @@
 """The complete installation, in one step.
 
-Roccia Music MCP is one package and nothing in it is optional. `pip install` brings the code and every library (the
+Roccia MCP is one package and nothing in it is optional. `pip install` brings the code and every library (the
 CLAP "artificial ear", Demucs stem separation, the Signalsmith time-stretch and an ffmpeg program included);
 `install_all()` then downloads everything else, for this computer, with no installer to click through: the five free
 plugins (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with Surge's patches and Dexed's cartridges;

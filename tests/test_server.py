@@ -17,7 +17,7 @@ EXPECTED_TOOLS = {
     "instruments_list", "instrument_render", "sample_chop", "sample_resample",
     "synth_recipes", "synth_render", "synth_voice", "synth_recipe_save",
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
-    "project_new", "arrangement_validate", "render", "measure_mix", "measure_compare", "export_track", "export_midi",
+    "project_new", "arrangement_validate", "vocal_finish", "render", "measure_mix", "measure_compare", "export_track", "export_midi",
     "job_start", "job_status", "jobs_list",
 }
 
@@ -121,7 +121,7 @@ def test_register_dry_run_then_apply(fake_home, client):
     from roccia_music.install import clients
     r = clients.register(client)
     path = Path(r["config_file"])
-    assert r["dry_run"] and "roccia-music" in r["diff"] and not path.exists()
+    assert r["dry_run"] and "roccia-mcp" in r["diff"] and not path.exists()
     if client != "codex":
         path.parent.mkdir(parents=True, exist_ok=True)
         key = "servers" if client == "vscode" else "mcpServers"
@@ -129,14 +129,14 @@ def test_register_dry_run_then_apply(fake_home, client):
     clients.register(client, dry_run=False)
     text = path.read_text()
     if client == "codex":
-        assert "[mcp_servers.roccia-music]" in text and json.dumps(sys.executable) in text
+        assert "[mcp_servers.roccia-mcp]" in text and json.dumps(sys.executable) in text
         clients.register(client, dry_run=False)   # idempotent: still one block
-        assert path.read_text().count("[mcp_servers.roccia-music]") == 1
+        assert path.read_text().count("[mcp_servers.roccia-mcp]") == 1
     else:
         data = json.loads(text)
         key = "servers" if client == "vscode" else "mcpServers"
         assert data[key]["other"] == {"command": "x"} and data["keep"] == 1
-        assert data[key]["roccia-music"]["args"] == ["-m", "roccia_music"]
+        assert data[key]["roccia-mcp"]["args"] == ["-m", "roccia_music"]
         assert Path(str(path) + ".bak").exists()
         assert clients.register(client)["diff"].startswith("(no change")
 
@@ -144,7 +144,7 @@ def test_register_dry_run_then_apply(fake_home, client):
 def test_register_claude_code_dry_run(fake_home):
     from roccia_music.install import clients
     r = clients.register("claude-code")
-    assert r["command"][:6] == ["claude", "mcp", "add", "--scope", "user", "roccia-music"]
+    assert r["command"][:6] == ["claude", "mcp", "add", "--scope", "user", "roccia-mcp"]
     assert r["skill"]["to"].startswith(str(fake_home))
     assert clients.command_line("uvx")[:2] == ["uvx", "--from"]
 
@@ -190,4 +190,4 @@ def test_cli_setup_dry_run(fake_home, capsys):
     from roccia_music.server import main
     main(["setup", "cursor"])
     out = capsys.readouterr().out
-    assert "roccia-music" in out and not (fake_home / ".cursor/mcp.json").exists()
+    assert "roccia-mcp" in out and not (fake_home / ".cursor/mcp.json").exists()

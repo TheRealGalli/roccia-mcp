@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.6.0 · V6
+
+- Open Vibe Producer with `roccia-mcp studio`. Share local projects and versioned arrangements with a connected assistant.
+- Use the `roccia-mcp` command and server name in client settings. Replace the previous registration when upgrading.
+- Audition replacements in context, edit sound envelopes, record takes and inspect the active processing chain.
+
+### Find and play a preset
+
+- Search the installed Surge XT and Dexed catalog by name, author, role or ID. Use the engine filter and
+  `next_offset` in `synth_recipes` to browse the results. The bundled plugin collection has 4,021 preset IDs.
+- [Build a local preview index](docs/presets.md) from the Git checkout. Indexing can resume after an interruption.
+  The generated audio and SQLite database stay on the user's machine.
+- `sounds_search(kind="preset")` returns indexed audio previews. Use `describe` for text search by sound or
+  `similar_to` with a preset ID or preview reference to compare timbres. A preview is a single note. To play
+  your own phrase, pass the preset ID and MIDI or notes to `synth_render`.
+- Reading a Surge XT patch's knobs now reflects the loaded patch before applying recipe overrides.
+
+### Work with vocals and arrangements
+
+- `reference_analyze(melody=true)` estimates pitch and timing for a single unaccompanied voice or instrument.
+  Supply a tempo, key or timing grid, and set `out_dir` for MIDI output.
+- `vocal_finish` reads vocal activity from a saved project and proposes volume automation on overlapping
+  backing tracks. It leaves recordings and arrangements unchanged. To analyse only, pass `backing_ids=[]`.
+- Sound and stem tracks accept EQ bands in the form `[Hz, gain_dB, Q]`. Repeated renders in the same MCP
+  process can reuse unchanged tracks. The render report includes `track_cache` statistics.
+- `export_track(daw_pack=true)` adds a portable REAPER project. Render with stems enabled for separate
+  audio buses. Keep the numbered WAV files alongside the project. Embedded MIDI starts muted.
+
+### Upgrading from 0.5.0
+
+Follow the [installation guide](docs/install.md) with the environment used by your MCP client, then restart
+the client. Check the version with `python -m roccia_music --version`. Existing projects keep the
+`roccia.arrangement/1` schema. Low-pass and high-pass filters now hold the first and last values
+outside the specified points. To reproduce a V5 filter window, set `"v5_window": true` on that individual
+`lp` or `hp` automation. See the [track example](docs/arrangement-format.md#3-tracks).
+Compare the new render with your original before replacing a finished mix.

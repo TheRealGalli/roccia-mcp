@@ -1,4 +1,4 @@
-Roccia Music MCP
+Roccia MCP
 Copyright 2026 Roccia Industries
 
 This product includes software developed by Roccia Industries, built in collaboration with Claude (Anthropic).
@@ -45,3 +45,5 @@ file that contains the port):
   Emilie Gillet, MIT licence; no code, table or constant is copied, the notice is kept as a design reference.
 - synth/voices/padsynth.py: own implementation of the PADsynth algorithm as published by Paul Nasca (public domain
   description); no ZynAddSubFX code. synth/voices/logdrum.py and fx/multiband.py: our own code, no external code.
+
+Vibe Producer includes Anton, JetBrains Mono and Manrope under the SIL Open Font License 1.1. See src/roccia_music/studio/web/fonts/OFL.md.

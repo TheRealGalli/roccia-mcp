@@ -1,4 +1,4 @@
-# Roccia Music MCP: build plan
+# Roccia MCP: build plan
 
 Status: skeleton in place (server starts, 28 tools registered and listed over stdio, core implemented, all other
 functions are stubs that raise `NotImplementedYet`). This document is the contract between the builders. If a
@@ -135,7 +135,7 @@ Possible later tools (not in v0.1): `jobs` (background renders with status polli
 - Multisampled instruments are SFZ files inside the pack (generated for name-mapped libraries); `instruments/catalog.json`
   points to them.
 - Release manifest asset `roccia-sounds.json`: packs with parts (url, sha256, size). Default URL in `sounds/pack.py`
-  (`https://github.com/TheRealGalli/rocciamusic-mcp/releases/download/sounds-v<N>/roccia-sounds.json`).
+  (`https://github.com/TheRealGalli/roccia-mcp/releases/download/sounds-v<N>/roccia-sounds.json`).
 - Cache: `platformdirs.user_data_dir("roccia-music")/packs/<name>-v<N>/`, downloads in `.../downloads/` (resumable,
   sha256-verified, zip-slip-safe extraction, disk check: needs ~2.2x the pack size free).
 - Starter set in git: `src/roccia_music/sounds/starter/` (<= 50 MB, CC0/ours only) with its own `index.sqlite`, so the
@@ -145,7 +145,7 @@ Possible later tools (not in v0.1): `jobs` (background renders with status polli
 ## 6. First-run install flow (what the AI does when the user says "download this and make me a beat")
 
 1. Clone or download the repo into the current folder (or a new one the user names).
-2. `python -m venv .venv && .venv/bin/pip install -e .` (or `uvx --from <repo-or-git-url> roccia-music-mcp`).
+2. `python -m venv .venv && .venv/bin/pip install -e .` (or `uvx --from <repo-or-git-url> roccia-mcp`).
    Since v0.3.0 nothing is optional: CLAP and Demucs are ordinary dependencies and `python -m roccia_music install --apply`
    downloads the whole sound library and the listening models (one package, one question to the user).
 3. Register the MCP server with the AI's own client (Claude Code: `claude mcp add roccia-music -- <venv python> -m roccia_music`;
@@ -287,7 +287,7 @@ or earlier on `install/` + README draft only.
 - **Acceptance tests:** `pytest -m "not heavy"` green on a fresh venv with only `pip install -e .`; `tests/test_server.py`
   green; e2e "make a hardtekk beat at 130 BPM" (see `tests/e2e/README.md`) through a stdio client produces a mastered MP3
   at -9 ± 0.5 LUFS, true peak <= -1 dBTP, a slowed version, CREDITS.txt and MIDI, using only the starter set and
-  built-in effects; `uvx --from . roccia-music-mcp` starts; repo-wide grep for private paths/words is empty;
+  built-in effects; `uvx --from . roccia-mcp` starts; repo-wide grep for private paths/words is empty;
   `pip wheel .` contains `roccia_music/_skill/SKILL.md`.
 
 ## 8. Working in parallel without touching each other
@@ -302,7 +302,7 @@ or earlier on `install/` + README draft only.
 
 ## 9. Open points / risks
 
-- GitHub address: https://github.com/TheRealGalli/rocciamusic-mcp (set in `pyproject.toml`, `server.py`, `sounds/pack.py`).
+- GitHub address: https://github.com/TheRealGalli/roccia-mcp (set in `pyproject.toml`, `server.py`, `sounds/pack.py`).
 - Sounds we made ourselves: CC0 proposed, to be confirmed by the owner before the first pack release.
 - Dexed: which cartridges ship with the official installer must be verified; otherwise DX recipes use voices we author.
 - Free IRs: synthetic IRs first; OpenAIR-style CC BY IRs only after per-file licence check.

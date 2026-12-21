@@ -1,8 +1,8 @@
-# Installing Roccia Music MCP
+# Installing Roccia MCP
 
 The short version for AIs is [AGENTS.md](../AGENTS.md). This page has the details for every client and OS.
 
-Roccia Music MCP is one package and nothing in it is optional. A complete installation is about 8 GB:
+Roccia MCP is one package and nothing in it is optional. A complete installation is about 8 GB:
 
 | part | size | how it arrives |
 |---|---|---|
@@ -20,8 +20,8 @@ processors (Windows or Linux on ARM) everything else works and the synth recipes
 ### pip + venv (tested path)
 
 ```bash
-git clone https://github.com/TheRealGalli/rocciamusic-mcp
-cd rocciamusic-mcp
+git clone https://github.com/TheRealGalli/roccia-mcp
+cd roccia-mcp
 python3 -m venv .venv
 .venv/bin/pip install -e .            # Windows: .venv\Scripts\pip install -e .
 .venv/bin/python -m roccia_music install            # what is missing and how big it is
@@ -35,11 +35,11 @@ The names `.[analysis]`, `.[separation]` and `.[dsp]` from older versions still 
 ### uv / uvx (no clone)
 
 ```bash
-uvx --from git+https://github.com/TheRealGalli/rocciamusic-mcp roccia-music-mcp      # starts the server over stdio
-uvx --from git+https://github.com/TheRealGalli/rocciamusic-mcp roccia-music-mcp doctor
+uvx --from git+https://github.com/TheRealGalli/roccia-mcp roccia-mcp      # starts the server over stdio
+uvx --from git+https://github.com/TheRealGalli/roccia-mcp roccia-mcp doctor
 ```
 
-From a local checkout: `uvx --from . roccia-music-mcp`. The `setup` command below accepts `--uvx` to register this
+From a local checkout: `uvx --from . roccia-mcp`. The `setup` command below accepts `--uvx` to register this
 form instead of the venv's Python.
 
 ## 2. Register the server with your AI client
@@ -55,14 +55,14 @@ helper shows the exact change first (dry run) and writes it only with `--apply`;
 
 | client | what `setup` does | config file (user scope) |
 |---|---|---|
-| `claude-code` | runs `claude mcp add --scope user roccia-music -- <cmd>` and copies the skill to `~/.claude/skills/roccia-music` | managed by the `claude` CLI |
-| `claude-desktop` | adds `mcpServers.roccia-music` | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json` |
-| `cursor` | adds `mcpServers.roccia-music` | `~/.cursor/mcp.json` (`--scope project`: `.cursor/mcp.json`) |
-| `vscode` | adds `servers.roccia-music` (`"type": "stdio"`) | user `Code/User/mcp.json` (`--scope project`: `.vscode/mcp.json`) |
-| `windsurf` | adds `mcpServers.roccia-music` | `~/.codeium/windsurf/mcp_config.json` |
-| `codex` | adds `[mcp_servers.roccia-music]` | `~/.codex/config.toml` |
+| `claude-code` | runs `claude mcp add --scope user roccia-mcp -- <cmd>` and copies the skill to `~/.claude/skills/roccia-music` | managed by the `claude` CLI |
+| `claude-desktop` | adds `mcpServers.roccia-mcp` | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json` |
+| `cursor` | adds `mcpServers.roccia-mcp` | `~/.cursor/mcp.json` (`--scope project`: `.cursor/mcp.json`) |
+| `vscode` | adds `servers.roccia-mcp` (`"type": "stdio"`) | user `Code/User/mcp.json` (`--scope project`: `.vscode/mcp.json`) |
+| `windsurf` | adds `mcpServers.roccia-mcp` | `~/.codeium/windsurf/mcp_config.json` |
+| `codex` | adds `[mcp_servers.roccia-mcp]` | `~/.codex/config.toml` |
 
-Any other MCP client: add a stdio server named `roccia-music` with the command above. Restart the client afterwards.
+Any other MCP client: add a stdio server named `roccia-mcp` with the command above. Restart the client afterwards.
 Once the server runs, the `client_register` tool does the same from inside a conversation (preview, then `apply=true`).
 
 The skill (`skill/roccia-music/`) is also served by the server itself: the `guide` tool, the `roccia://skill` and
@@ -118,7 +118,7 @@ are unpacked), `ROCCIA_MUSIC_VST3` (extra plugin folder, searched first), `ROCCI
 
 ## 6. Uninstall
 
-Remove the client entry (`claude mcp remove roccia-music`, or delete the `roccia-music` entry from the config file),
+Remove the client entry (`claude mcp remove roccia-mcp`, or delete the `roccia-mcp` entry from the config file),
 delete the repository folder, and optionally the data folder shown by `doctor` (`data_dir`: sound packs, indexes).
 
 ## 7. Development

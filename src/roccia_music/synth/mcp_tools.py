@@ -7,7 +7,8 @@ from . import api
 def register(server) -> None:
     @server.tool()
     def synth_recipes(role: str | None = None, genre: str | None = None, presets: str | None = None,
-                      limit: int = 40, knobs: str | None = None) -> dict:
+                      limit: int = 40, knobs: str | None = None, engine: str | None = None,
+                      offset: int = 0, refresh: bool = False) -> dict:
         """List synth recipes (Surge XT / Dexed / Odin2 layered patches with fx): id, role, genres, description,
         available (all synths and their factory content installed), missing, optional_fx_missing (skipped with a warning).
         Also "voices": the built-in numpy voices for synth_voice (no plugins needed) with their presets.
@@ -17,14 +18,19 @@ def register(server) -> None:
         role filters them too (bass, pad, lead, pluck, keys, bell, brass, strings, winds, guitar, arp, perc, fx,
         chords, poly, other). Each preset has an id that synth_render plays directly as recipe (e.g.
         "surge:Basses/Sub 1", "dexed:SynprezFM_03/12") and a `layer` to put it in a saved recipe with fx.
+        Use presets="" to page through every installed patch, or an exact id to look up one.
+        engine="surge" or "dexed" filters the catalogue. Continue with offset=next_offset until null.
+        available checks for the plugin. preview_ref is a separate, optional one-note sample.
+        refresh=true rescans installed patches after a local content change.
         knobs: a recipe or preset id -> the knobs of its synths that synth_render can move (automation): the useful
         ones (filter cutoff and resonance, volume, envelope, unison, LFO rate, sends...) with the current raw value
         and what raw 0 / 0.25 / 0.5 / 0.75 / 1 mean (e.g. cutoff 0.5 = 587 Hz); with presets="words" too, every
         knob whose name has those words (Surge XT has ~775 knobs, Dexed ~184, Odin2 ~259)."""
         if knobs:
             return tool_result(api.knobs, knobs, presets, limit)
-        if presets is not None:
-            return tool_result(api.presets.find, presets, role=role, limit=limit)
+        if presets is not None or engine or offset or refresh:
+            return tool_result(api.presets.find, presets, role=role, engine=engine, limit=limit,
+                               offset=offset, refresh=refresh)
         return tool_result(lambda: {"recipes": api.list_recipes(role, genre), "voices": api.list_voices()})
 
     @server.tool()
@@ -33,7 +39,8 @@ def register(server) -> None:
                      loop_bars: float | None = None, midi: str | dict | None = None,
                      automation: dict | None = None) -> dict:
         """Render notes with a synth recipe or a synth preset to a WAV part (+ .roccia.json manifest with notes, plugins,
-        sources). recipe: a recipe id (synth_recipes) or a preset id (synth_recipes presets=...), e.g. "surge:Leads/Supersaw".
+        sources). recipe: a recipe id, native id from synth_recipes(presets="") such as "surge:Basses/Sub 1",
+        or a pack:presets/... preview ref. Each plays the native synth, even when the preview is a single note.
         notes: [[start, midi, duration, velocity 0..1]] in seconds, or in beats with time_unit="beats" and bpm.
         Output about -16 LUFS, peak <= -1 dBFS (normalize=true). loop_bars + bpm: exact-length seamless loop with tails
         wrapped to the start. bpm also resolves note-value delay times ("1/8d") in recipe fx.

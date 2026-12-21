@@ -14,19 +14,29 @@ Behaviour to preserve from the original (tested by acceptance tests):
 """
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 from ..core import dsp
 from ..core.audio import SR, load
 from . import arrangement as A
+from .track_cache import TrackAudio, TrackCache, fingerprint
 
 _TMP = "__track__"
 
 
+def _source_stamp(path):
+    stat = os.stat(path)
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 class Mixer:
-    def __init__(self, arr: dict, project_dir: str | None = None):
+    def __init__(self, arr: dict, project_dir: str | None = None, *, cache: TrackCache | None = None):
         """arr: a loaded (arrangement.load) arrangement."""
         self.arr = arr
+        self.cache = cache
+        self.stats = {"reused": [], "rendered": []}
         self.project_dir = A.project_dir_of(arr, project_dir)
         self.buses: dict[str, np.ndarray] = {}
         self.hits: dict[str, list[float]] = {}   # track id -> hit times (s), used by sidechain
@@ -36,47 +46,80 @@ class Mixer:
         self.sources: dict[str, str] = {}        # ref -> resolved path (for manifests / licence audit)
 
     # ------------------------------------------------------------------ helpers
-    def _read(self, ref: str) -> np.ndarray:
-        p = A.resolve_ref(ref, self.project_dir)
-        self.sources[ref] = p
-        return load(p)
-
     def buffer(self, name: str) -> np.ndarray:
         if name not in self.buses:
             self.buses[name] = np.zeros((2, self.n))
         return self.buses[name]
 
-    def place(self, bus: str, x: np.ndarray, t: float, g: float, pan: float = 0.0, until: float | None = None) -> None:
+    def place(self, bus: str, x: np.ndarray, t: float, g: float, pan: float = 0.0,
+              until: float | None = None, capture: TrackAudio | None = None) -> None:
         i = int(round(t * SR))
         if i >= self.n:
             return
+        source = id(x)  # all source arrays stay alive in _add until the track is complete
         x = x[:, : self.n - i]
+        cut = False
         if until is not None:
             m = max(0, int(round(until * SR)) - i)
             if m < x.shape[1]:
+                cut = True
                 x = x[:, :m].copy()
                 f = min(m, int(0.004 * SR))
                 if f:
                     x[:, -f:] *= np.linspace(1, 0, f)
         if pan:
             x = dsp.pan(x, pan)
-        self.buffer(bus)[:, i:i + x.shape[1]] += g * x
+        scaled = g * x
+        self.buffer(bus)[:, i:i + x.shape[1]] += scaled
+        if capture is not None:
+            capture.append(i, scaled, (source, x.shape[1], cut, g, pan))
 
     # ------------------------------------------------------------------ tracks
     def add_track(self, track: dict) -> None:
         if track.get("mute"):
             return
-        if track.get("automation"):
+        sound = self.arr["sounds"][track["sound"]] if "sound" in track else None
+        ref = sound["file"] if sound else track["stem"]
+        path = self.sources[ref] = A.resolve_ref(ref, self.project_dir)
+        events = A.track_events(self.arr, track) if sound else None
+        if events is not None:
+            self.hits[track["id"]] = [e["t"] for e in events if not e["align_end"]]
+        stamp = _source_stamp(path) if self.cache else None
+        key = fingerprint(path, track, sound, events, self.bar, self.n) if self.cache else None
+        bus = track["bus"]
+        if key is not None:
+            cached = self.cache.get(key)
+            if cached is not None:
+                cached.mix_into(self.buffer(bus))
+                self.stats["reused"].append(track["id"])
+                return
+        self.stats["rendered"].append(track["id"])
+        capture = TrackAudio() if key is not None else None
+        # Avoid the general audio cache, which keys only on mtime and retains decoded stems.
+        source = load(path, cache=False)
+        if capture is not None and _source_stamp(path) != stamp:
+            capture = None  # the file changed during decoding
+        eq = [band for band in track.get("eq") or [] if band[1]]
+        if eq or track.get("automation"):
             self.buses.pop(_TMP, None)
-            self._add(track, _TMP)
+            self._add(track, _TMP, source, events)
             x = self.buses.pop(_TMP, None)
             if x is None:
                 return
-            for au in track["automation"]:
+            if eq:
+                # The same bells as bus EQ, but only on the current track.
+                # Apply after retuning the samples and before any reverb send.
+                from .buses import process_bus
+                x, _ = process_bus(track["id"], x, {"eq": eq})
+            for au in track.get("automation") or []:
                 x = self._automate(x, au)
-            self.buffer(track["bus"])[:] += x
-            return
-        self._add(track, track["bus"])
+            self.buffer(bus)[:] += x
+            if capture is not None:
+                capture.append(0, x)
+        else:
+            self._add(track, bus, source, events, capture)
+        if capture is not None:
+            self.cache.put(key, capture)
 
     def _curve(self, points: list) -> np.ndarray:
         """[[bar, value], ...] -> one value per sample (straight lines, held before the first and after the last)."""
@@ -87,7 +130,8 @@ class Mixer:
     def _automate(self, x: np.ndarray, au: dict) -> np.ndarray:
         typ = au["type"]
         if typ in ("lp", "hp"):
-            return dsp.svf_automated(x, typ, [(b * self.bar, hz) for b, hz in au["points"]], au.get("q", 0.8))
+            return dsp.svf_automated(x, typ, [(b * self.bar, hz) for b, hz in au["points"]], au.get("q", 0.8),
+                                     v5_window=au.get("v5_window", False))
         c = self._curve(au["points"])
         if typ == "volume":
             return x * 10 ** (c / 20)
@@ -102,18 +146,17 @@ class Mixer:
             return x + (y - s)
         raise ValueError(f"unknown automation type {typ!r}")
 
-    def _add(self, T: dict, bus: str) -> None:
+    def _add(self, T: dict, bus: str, source: np.ndarray, ev: list | None,
+             capture: TrackAudio | None = None) -> None:
         g0 = 10 ** (T.get("gain_db", 0) / 20)
         pan = T.get("pan", 0.0)
         if "stem" in T:
-            x = self._read(T["stem"])
+            x = source
             for lp in A.stem_loops(self.arr, T, x.shape[1] / SR):
-                self.place(bus, x, lp["t"], g0 * lp["gain"], pan, until=lp["cut_at"])
+                self.place(bus, x, lp["t"], g0 * lp["gain"], pan, until=lp["cut_at"], capture=capture)
             return
         S = self.arr["sounds"][T["sound"]]
-        base = self._read(S["file"]) * 10 ** (S.get("gain_db", 0) / 20)
-        ev = A.track_events(self.arr, T)
-        self.hits[T["id"]] = [e["t"] for e in ev if not e["align_end"]]
+        base = source * 10 ** (S.get("gain_db", 0) / 20)
         root = S.get("root_midi")
         cache: dict[float, np.ndarray] = {}
         for j, e in enumerate(ev):
@@ -127,7 +170,7 @@ class Mixer:
             until = ev[j + 1]["t"] if (e["choke"] and j + 1 < len(ev)) else None
             if e["max_s"]:
                 until = min(until, t + e["max_s"]) if until is not None else t + e["max_s"]
-            self.place(bus, x, max(0.0, t), g0 * e["vel"], pan, until=until)
+            self.place(bus, x, max(0.0, t), g0 * e["vel"], pan, until=until, capture=capture)
 
     # ------------------------------------------------------------------ sidechain / tape stop
     def sidechain_curve(self, sc: dict) -> np.ndarray | None:

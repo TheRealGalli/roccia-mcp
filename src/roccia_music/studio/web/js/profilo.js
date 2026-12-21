@@ -1,0 +1,208 @@
+// Fixed time bins. The renderer can change its tessellation without changing
+// the measured shape or the correspondence between a gesture and sample time.
+import { colorTransfer, sporcoBake } from './scolpisci-geo.js';
+
+const N = 128;
+const traces = new WeakMap();
+const resolution = 16;
+
+// Signed extremes of short adjacent windows. Keep the two polarities
+// separate, including anti-phase stereo. No re-read of PCM while dragging.
+export function peakTrace(rings, amount = 0) {
+  const trace = traces.get(rings);
+  if (!trace) return null;
+  const settings = sporcoBake(amount)?.parametri;
+  if (!settings) return trace;
+  const key = settings.drive || -settings.bits;
+  if (trace.key !== key) {
+    const shape = colorTransfer(settings.drive,settings.bits);
+    const positive = trace.positive.map(shape), negative = trace.negative.map(shape);
+    let before=0, after=0;
+    for (let k=0;k<positive.length;k++) {
+      before+=trace.positive[k]**2+trace.negative[k]**2;
+      after+=positive[k]**2+negative[k]**2;
+    }
+    trace.colored = {positive, negative, peak:shape(trace.peak), lift:before ? (after/before)**.16 : 1};
+    trace.key = key;
+  }
+  return trace.colored;
+}
+const WINDOW = 256;
+const cache = new WeakMap();
+const balances = new WeakMap();
+const powers = new WeakMap();
+
+// In sample time, before the channel strip. Keep the 4 × 128 measurements
+// already made by measure(), never a second PCM copy or a new audio graph.
+export function bandPowers(buf) {
+  if (!powers.has(buf)) profileOf(buf);
+  return powers.get(buf);
+}
+
+// Share the same measurement between the sample and mix views. This is
+// the energy distribution of the recording, independent of track gain.
+export function bandBalance(buf) {
+  if (!balances.has(buf)) profileOf(buf);
+  return balances.get(buf);
+}
+
+// Trapezoidal one-pole filters with cutoffs in Hz, independent of sample rate.
+function coefficient(hz, sr) {
+  const g = Math.tan(Math.PI * Math.min(.45, hz / sr));
+  return g / (1 + g);
+}
+
+function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
+  const bins = Array.from({ length: N }, () => ({
+    peak: 0, power: 0, crossings: 0, low: 0, mid: 0, high: 0, air: 0
+  }));
+  if (prior) {
+    for (let i=0;i<N;i++) if (i<lo || i>=hi) bins[i]=prior.bins[i];
+    for (const key of ['positive','negative']) {
+      trace[key].set(prior[key]);
+      trace[key].fill(0,lo*resolution,hi*resolution);
+    }
+  }
+  const a = coefficient(200, sr), b = coefficient(1000, sr), c = coefficient(4000, sr);
+  // Add channel energies so that a wide, phase-inverted sound stays visible.
+  for (let ch = 0; ch < (buf.numberOfChannels ?? 1) && length; ch++) {
+    const data = buf.getChannelData(ch);
+    let s0 = 0, s1 = 0, s2 = 0, prev = 0, next = -1;
+    for (let i = lo; i < hi; i++) {
+      const start = Math.floor(i * length / N);
+      const width = Math.max(1, Math.floor((i + 1) * length / N) - start);
+      // For long stems sample the start, middle and end of each bin.
+      // Keep consecutive frames within each probe to preserve frequencies.
+      // Inspect every frame of editable samples, even a lone impulse.
+      const probes = length > Math.min(15 * sr, 768000) && width > 3 * WINDOW ? 3 : 1;
+      const size = probes === 1 ? width : WINDOW;
+      const bin = bins[i];
+      let peak = 0, power = 0, crossings = 0, low = 0, mid = 0, high = 0, air = 0;
+      for (let p = 0; p < probes; p++) {
+        const first = start + Math.floor(p * (width - size) / 2);
+        if (first !== next) {
+          const initial = data[first];
+          prev = Number.isFinite(initial) ? initial : 0;
+          s0 = s1 = s2 = first ? prev : 0;
+        }
+        next = first + size;
+        const sub = resolution/width;
+        for (let j = first; j < next; j++) {
+          const raw = data[j];
+          const v = Number.isFinite(raw) ? raw : 0;
+          const k = resolution*i + Math.floor((j-start)*sub);
+          if (v>trace.positive[k]) trace.positive[k]=v;
+          if (v<trace.negative[k]) trace.negative[k]=v;
+          peak = Math.max(peak, Math.abs(v));
+          power += v * v;
+          if (v * prev < 0) crossings++;
+          if (v) prev = v;
+          const l = s0 + a * (v - s0), m = s1 + b * (v - s1), h = s2 + c * (v - s2);
+          s0 = 2 * l - s0;
+          s1 = 2 * m - s1;
+          s2 = 2 * h - s2;
+          low += l * l;
+          mid += (m - l) ** 2;
+          high += (h - m) ** 2;
+          air += (v - h) ** 2;
+        }
+      }
+      const n = probes * size;
+      bin.peak = Math.max(bin.peak, peak);
+      bin.power += power / n;
+      bin.crossings += crossings / n * (power / n);
+      bin.low += low / n;
+      bin.mid += mid / n;
+      bin.high += high / n;
+      bin.air += air / n;
+    }
+  }
+  return bins;
+}
+
+export function profileOf(buf) {
+  const saved = cache.get(buf);
+  if (saved) return saved;
+  return analyse(buf);
+}
+
+function analyse(buf, reference, prior, lo, hi) {
+  const sr = buf.sampleRate || 48000;
+  const length = buf.length ?? buf.getChannelData(0).length;
+  const trace = {positive:new Float32Array(resolution*N),negative:new Float32Array(resolution*N)};
+  const bins = trace.bins = measure(buf, sr, length, trace, prior, lo, hi);
+  const names = ['low','mid','high','air'];
+  const channels = buf.numberOfChannels || 1;
+  const energy = names.map(band => bins.reduce((sum, bin) => sum + bin[band], 0));
+  powers.set(buf, names.map(band => Float32Array.from(bins, bin => bin[band] / channels)));
+  const total = energy.reduce((s,v) => s+v,0);
+  balances.set(buf, energy.map(v => total ? v/total : 0));
+  // Smooth short windows over a few milliseconds, stopping at real rests.
+  // Keep the raw peak separate so even a one-frame attack remains visible.
+  const span = Math.min(3, Math.floor(.004 * sr * N / Math.max(1, length)));
+  let maxPeak = 0, maxRms = 0;
+  let previous = null;
+  const rings = bins.map((bin, i) => {
+    let { power, crossings, low, mid, high, air } = bin;
+    let count = 1;
+    if (power) {
+      for (let side = -1; side <= 1; side += 2) {
+        for (let k = 1; k <= span; k++) {
+          const other = bins[i + side * k];
+          if (!other?.power) break;
+          power += other.power;
+          crossings += other.crossings;
+          low += other.low;
+          mid += other.mid;
+          high += other.high;
+          air += other.air;
+          count++;
+        }
+      }
+    }
+    const rms = Math.min(Math.sqrt(power / count), bin.peak * Math.sqrt(buf.numberOfChannels ?? 1));
+    maxPeak = Math.max(maxPeak, bin.peak);
+    maxRms = Math.max(maxRms, rms);
+    const zcr = power ? Math.min(1, crossings / power * sr / 48000) : 0;
+    // Band proportions isolate changes in spectral shape from volume.
+    const total = low + mid + high + air;
+    const bands = power && total ? [low / total, mid / total, high / total, air / total] : null;
+    const light = bands ? .32 * bands[1] + .66 * bands[2] + bands[3] : 0;
+    let flux = 0;
+    if (bands && previous) {
+      for (let j = 0; j < bands.length; j++) flux += .5 * Math.abs(bands[j] - previous[j]);
+    }
+    previous = bands;
+    return { u: 0, radius: 0, strength: rms, zcr, timbre: 0, light, flux: Math.min(1, flux) };
+  });
+  trace.rms=maxRms;
+  if (reference) {
+    maxPeak=traces.get(reference).peak;
+    maxRms=traces.get(reference).rms;
+  }
+  let distance = 0, timbre = 0;
+  for (let i = 0; i < N; i++) {
+    const ring = rings[i];
+    ring.strength = .45 * (bins[i].peak / (maxPeak || 1)) + .55 * (ring.strength / (maxRms || 1));
+    ring.radius = Math.sqrt(ring.strength);
+    // Same time warp and accumulated twist as nuvola.surface.
+    const step = .22 + ring.radius;
+    ring.u = distance + step / 2;
+    distance += step;
+    timbre += Math.min(1, ring.zcr * 5) * ring.strength / N;
+    ring.timbre = timbre;
+  }
+  for (let i=0;i<N;i++) rings[i].u=reference ? reference[i].u : rings[i].u/distance;
+  trace.peak = maxPeak;
+  traces.set(rings,trace);
+  cache.set(buf, rings);
+  return rings;
+}
+
+// A drag rewrites a private preview buffer. Keep the time axis and level
+// reference of the original recording until the gesture is committed.
+export function previewProfile(buffer,original,previous,{at,radius}) {
+  const lo=Math.max(0,Math.floor((at-radius)*N)-1);
+  const hi=Math.min(N,Math.ceil((at+radius)*N)+1);
+  return analyse(buffer,original,traces.get(previous || original),lo,hi);
+}

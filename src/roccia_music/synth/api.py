@@ -36,13 +36,16 @@ def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | No
             pk = float(np.max(np.abs(x)))
             if normalize and pk > 10 ** (-1 / 20):
                 x = x * (10 ** (-1 / 20) / pk)
-    sources = [_io.OURS | {"note": "rendered with free synths from a Roccia Music recipe; plugins' factory content "
-                                   "is used in place, not redistributed"}]
-    out = _io.write_part(x, out_path, "synth_render", {"recipe": r["id"], "bpm": bpm, "time_unit": time_unit,
+    native = r.get("preset") if r.get("_origin") == "preset" else None
+    sources = [{"id": native or "roccia:synthesis", "licence": "plugin-render", "music_use": "free",
+                "redistributable": False, "note": "Local synth render. No patches or cartridges are included."}]
+    out = _io.write_part(x, out_path, "synth_render", {"recipe": native or r["id"], "bpm": bpm, "time_unit": time_unit,
                                                        "tail_s": tail_s, "normalize": normalize, "loop_bars": loop_bars,
                                                        "automation": automation},
                          sources, notes=ns, bpm=bpm, recipe=recipes.validate(r), plugins=info["plugins"])
     out.update({"plugins": info["plugins"], "warnings": info["warnings"]})
+    if native:
+        out["preset"] = native
     if curves:
         out["automated"] = info["automated"]
     if mi:

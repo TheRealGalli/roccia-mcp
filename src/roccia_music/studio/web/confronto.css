@@ -1,0 +1,11 @@
+.confronto { display: flex; align-items: center; gap: 3px; }
+.confronto button {
+  max-width: 13vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 5px 8px; letter-spacing: .05em; color: var(--testo2);
+}
+.confronto button[aria-pressed=true] { color: var(--nero); background: var(--crema); border-color: var(--crema); }
+.confronto button:last-child { padding-inline: 5px; border: 0; font-size: 15px; }
+.confronto ~ .hud-modo { display: none; }
+@media (max-width: 830px) {
+  .confronto button { font-size: 10px; padding: 3px; letter-spacing: 0; }
+}

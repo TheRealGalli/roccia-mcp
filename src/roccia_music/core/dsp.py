@@ -74,9 +74,76 @@ def pan(x: np.ndarray, p: float) -> np.ndarray:
     return x * np.array([[min(1, 1 - p)], [min(1, 1 + p)]])
 
 
-def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q: float = 0.8) -> np.ndarray:
-    """State-variable (TPT) low/high-pass with automated cutoff. points = [(t_s, hz), ...], log-interpolated.
-    Outside the points the audio is untouched (plus a 0.3 s settle after the last point). mode: "lp" | "hp"."""
+def _svf_states(a, b, c, d, u, v):
+    """Inclusive scan of s[i] = [[a,b],[c,d]][i] @ s[i-1] + [u,v][i], starting at zero.
+
+    Compose adjacent pairs to solve the odd indices, then fill the even ones
+    from their predecessors. O(n) operations, shared coefficients across channels.
+    """
+    if len(a) < 2:
+        return
+    left, right = slice(0, len(a) - 1, 2), slice(1, None, 2)
+    x = a[right] * u[:, left] + b[right] * v[:, left] + u[:, right]
+    y = c[right] * u[:, left] + d[right] * v[:, left] + v[:, right]
+    _svf_states(a[right] * a[left] + b[right] * c[left], a[right] * b[left] + b[right] * d[left],
+                c[right] * a[left] + d[right] * c[left], c[right] * b[left] + d[right] * d[left], x, y)
+    u[:, right], v[:, right] = x, y
+    even = slice(2, None, 2)
+    x, y = x[:, :len(a[even])], y[:, :len(a[even])]
+    u[:, even] += a[even] * x + b[even] * y
+    v[:, even] += c[even] * x + d[even] * y
+
+
+def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q: float = 0.8, *,
+                  v5_window: bool = False) -> np.ndarray:
+    """TPT low/high-pass with log-linear cutoff in Hz, held outside its control points.
+
+    Run one continuous filter, carrying both integrator states across bounded blocks.
+    v5_window reproduces the old partial-track processing for an approved mix.
+    """
+    if not points:
+        return x
+    if v5_window:
+        return _svf_v5(x, mode, points, q)
+    pts = sorted(points, key=lambda p: p[0])
+    times = [p[0] for p in pts]
+    logs = [math.log(p[1]) for p in pts]
+    k = 1 / q
+    y = np.empty_like(x)
+    s1 = s2 = np.zeros(x.shape[0])
+    block = 32768
+    for start in range(0, x.shape[1], block):
+        end = min(start + block, x.shape[1])
+        inp = x[:, start:end]
+        if not (s1.any() or s2.any() or inp.any()):
+            y[:, start:end] = 0
+            continue
+        f = np.exp(np.interp(np.arange(start, end) / SR, times, logs))
+        g = np.tan(np.pi * np.clip(f, 20, 0.45 * SR) / SR)
+        # TPT integrators updated by reflection. Apply the incoming state once.
+        alpha = 2 / (1 + g * (g + k))
+        a, c = alpha - 1, g * alpha
+        b, d = -c, 1 - g * c
+        u, v = c * inp, (g * c) * inp
+        u[:, 0] += a[0] * s1 + b[0] * s2
+        v[:, 0] += c[0] * s1 + d[0] * s2
+        _svf_states(a, b, c, d, u, v)
+        # The band- and low-pass outputs are the midpoints of successive states.
+        next1, next2 = u[:, -1].copy(), v[:, -1].copy()
+        v[:, 1:] += v[:, :-1]
+        v[:, 0] += s2
+        if mode == "lp":
+            y[:, start:end] = v * 0.5
+        else:
+            u[:, 1:] += u[:, :-1]
+            u[:, 0] += s1
+            y[:, start:end] = inp - (k * u + v) * 0.5
+        s1, s2 = next1, next2
+    return y
+
+
+def _svf_v5(x: np.ndarray, mode: str, points: list[tuple[float, float]], q: float) -> np.ndarray:
+    """V5 only, including its 300 ms settle and original sample-by-sample arithmetic."""
     t0, t1 = points[0][0], points[-1][0]
     i0, i1 = int(t0 * SR), min(x.shape[1], int(t1 * SR) + int(0.3 * SR))
     if i1 <= i0:
@@ -92,7 +159,7 @@ def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q
         v = x[c, i0:i1]
         out = np.empty_like(v)
         ic1 = ic2 = 0.0
-        for n in range(len(v)):  # TODO(A): vectorise or numba-free block processing if this is a bottleneck
+        for n in range(len(v)):
             v3 = v[n] - ic2
             v1 = a1[n] * ic1 + a2[n] * v3
             v2 = ic2 + a2[n] * ic1 + a3[n] * v3

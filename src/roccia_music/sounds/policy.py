@@ -42,7 +42,9 @@ def normalize_licence(text: str | None) -> str:
     if not text:
         return "unknown"
     t = str(text).strip()
-    if t.startswith("user-declared:"):
+    # Local synth renders carry their own provenance. This identifier is
+    # deliberately outside PACK_ALLOWED and never matches licence="free".
+    if t == "plugin-render" or t.startswith("user-declared:"):
         return t
     s = t.lower().replace("_", "-")
     s1 = re.sub(r"[\s\-]+", "-", s)
@@ -91,6 +93,8 @@ def has_doubt(text: str | None) -> bool:
 
 
 def music_use_for(licence: str) -> str:
+    if licence in {"plugin-render", "user-declared:own-recording", "user-declared:ours"}:
+        return "free"
     lic = licence[len("user-declared:"):] if licence.startswith("user-declared:") else licence
     lic = normalize_licence(lic) if lic not in PACK_ALLOWED else lic
     if lic in FREE_LICENCES or lic in ("own-recording", "ours"):

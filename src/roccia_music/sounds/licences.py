@@ -249,5 +249,5 @@ def credits_text(audit_result: dict, language: str = "en") -> str:
     if audit_result.get("blocked"):
         lines += ["", "WARNING: some sounds have an unknown or personal-only licence; this file is not valid for a release:"]
         lines += [f"- {s.get('ref') or s.get('file')} ({s.get('licence')})" for s in audit_result["blocked"]]
-    lines += ["", "Made with Roccia Music MCP, built in collaboration with Claude (Anthropic)."]
+    lines += ["", "Made with Roccia MCP, built in collaboration with Claude (Anthropic)."]
     return "\n".join(lines) + "\n"

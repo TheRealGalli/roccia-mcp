@@ -38,7 +38,7 @@ Give every agent the same **common brief** plus its **own part**. Write it in En
 back to you, and you talk to the user in the user's language.
 
 ```
-ROLE: you make ONE finished track with the Roccia Music MCP. Deliver the track, not candidates.
+ROLE: you make ONE finished track with the Roccia MCP. Deliver the track, not candidates.
 
 READ FIRST: guide(topic='method'), guide(topic='quality'), guide(topic='genre:<id>').
 

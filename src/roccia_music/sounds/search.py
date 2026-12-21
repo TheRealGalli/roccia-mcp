@@ -57,13 +57,13 @@ def _compact(ix: dict, r: dict) -> dict:
             "root_note": midi_name(r.get("root_midi")), "root_midi": r.get("root_midi"), "key": r.get("key"),
             "bpm": r.get("bpm"), "duration_s": r.get("duration_s"), "licence": r["licence"], "music_use": r["music_use"],
             "credit": r.get("credit") or None, "genre_tags": gt, "star": bool(r.get("star")),
-            "description": r.get("description"), "path": p}
+            "description": r.get("description"), "path": p, **index.preset_fields(ix, r)}
 
 
 def search_ex(query: str | None = None, category: str | None = None, role: str | None = None, genre: str | None = None,
               key: str | None = None, root_midi_near: float | None = None, bpm: float | None = None,
               licence: str | None = None, music_use: str | None = None, kind: str | None = None,
-              similar_to: str | None = None, text_clap: str | None = None, limit: int = 20) -> dict:
+              similar_to: str | None = None, text_clap: str | None = None, limit: int = 20, *, available_only: bool = False) -> dict:
     """Like search() but returns {"results": [...], "warnings": [...], "searched": [index names]}."""
     warnings: list[str] = []
     where, params = [], []
@@ -86,26 +86,38 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
         where.append("bpm IS NOT NULL AND (abs(bpm - ?) <= ? OR abs(bpm * 2 - ?) <= ? OR abs(bpm / 2 - ?) <= ?)")
         tol = max(1.0, 0.02 * bpm)
         params += [bpm, tol, bpm, tol, bpm, tol]
-    if licence:
-        if licence.lower() == "free":
+    lic = licence.lower() if licence else None
+    if lic:
+        if lic == "free":
             where.append(_free_clause())
+        elif lic == "plugin-render":
+            # Match the effective licence exposed by index.preset_fields,
+            # including genuine pre-migration previews but never unknowns.
+            where.append("(source GLOB 'surge:*' OR source GLOB 'dexed:*') AND licence IN ('plugin-render', 'CC0-1.0')")
         else:
             where.append("(lower(licence) = ? OR lower(licence) = ?)")
-            params += [licence.lower(), "user-declared:" + licence.lower()]
+            params += [lic, "user-declared:" + lic]
     if music_use:
         where.append("music_use = ?")
         params.append(music_use)
-    if kind:
+    presets_only = kind == "preset"
+    if kind and not presets_only:
         where.append("kind = ?")
         params.append(kind)
     if root_midi_near is not None:
         where.append("root_midi IS NOT NULL")
 
     rows: list[tuple[dict, dict, float]] = []
+    fallback = []
     searched = []
     seen = set()
     want = max(limit * 10, 200) if (similar_to or text_clap) else max(limit * 5, 100)
     for ix in index.installed_indexes():
+        preset_bank = ix["kind"] == "pack" and ix["name"] == "presets"
+        if presets_only and not preset_bank:
+            continue
+        if (lic == "plugin-render" and not preset_bank) or (preset_bank and lic in ("free", "cc0-1.0")):
+            continue  # Old local preview banks used to inherit CC0 incorrectly.
         searched.append(f"{ix['kind']}:{ix['name']}")
         try:
             con = index.connect(ix["db"], readonly=True)
@@ -114,9 +126,16 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             continue
         try:
             got = []
-            for mode in ("AND", "OR") if query else ("",):
+            exact = query and query.strip().lower().startswith(("surge:", "dexed:"))
+            if exact and not preset_bank:
+                continue
+            modes = ("AND", "OR") if query and not exact and len(re.findall(r"[\w#]+", query)) > 1 else ("AND",)
+            for mode in modes:
                 w, p = list(where), list(params)
-                if query:
+                if exact:
+                    w.append("lower(source) = lower(?)")
+                    p.append(query.strip())
+                if query and not exact:
                     fq = _fts_query(query, mode)
                     if not fq:
                         break
@@ -133,9 +152,29 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                     sql += " ORDER BY score, star DESC"
                 else:
                     sql += " ORDER BY star DESC, category, id"
-                sql += " LIMIT ?"
-                p.append(want)
-                got = [dict(r) for r in con.execute(sql, p)]
+                # Every preset with a precomputed vector must be considered,
+                # including names beyond the first alphabetic page.
+                full_rank = preset_bank and (similar_to or text_clap)
+                if not full_rank and not available_only:
+                    sql += " LIMIT ?"
+                    p.append(want)
+                # A partially populated bank can have hundreds of missing
+                # files before the first playable result. Stream until full.
+                for row in con.execute(sql, p):
+                    if available_only:
+                        if ix["kind"] == "user":
+                            path = _compact(ix, dict(row)).get("path")
+                        else:
+                            path = os.path.join(ix["files_dir"], row["path"])
+                        if not path or not os.path.isfile(path):
+                            continue
+                        # Legacy ids retain the wrong drum prefix for these vowels.
+                        if (row["source"] == "epic-choir" and row["category"] == "choir"
+                                and query and re.search(r"\b(hats?|drums?)\b", query, re.I)):
+                            continue
+                    got.append(dict(row))
+                    if not full_rank and len(got) >= want:
+                        break
                 if got:
                     break
         except sqlite3.Error as e:
@@ -147,7 +186,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             if (ix["kind"], r["id"]) in seen or (ix["kind"] == "starter" and ("pack", r["id"]) in seen):
                 continue   # the starter set repeats pack ids: keep the pack copy
             seen.add((ix["kind"] if ix["kind"] != "pack" else "pack", r["id"]))
-            rows.append((ix, r, float(r.get("score") or 0.0)))
+            # A broad OR hit in a large bank must not displace a complete
+            # match in a smaller one. BM25 is relative to each index.
+            group = fallback if available_only and mode == "OR" else rows
+            group.append((ix, r, float(r.get("score") or 0.0)))
+    if not rows:
+        rows = fallback
 
     # global ordering
     if root_midi_near is not None:
@@ -160,14 +204,75 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
     if similar_to or text_clap:
         rows = _clap_rank(rows, similar_to, text_clap, warnings)
     out = [_compact(ix, r) for ix, r, _ in rows[:limit]]
-    if not searched:
+    if presets_only and lic in ("free", "cc0-1.0"):
+        warnings.append("Local preset previews are plugin-render audio, excluded by this licence filter.")
+    elif presets_only and not searched:
+        warnings.append("no preset previews indexed yet: run scripts/index_presets.py or use synth_recipes(presets=...)")
+    elif not searched:
         warnings.append("no sound index installed: the starter set is missing and no pack is installed (sounds_install)")
     return {"results": out, "warnings": warnings, "searched": searched}
 
 
+def _preset_target(ref):
+    """Reuse the stored embedding, even if the source is excluded by search filters."""
+    if not ref:
+        return None, None, None
+    if ref.startswith("pack:presets/"):
+        key, value = "id", ref.split("/", 1)[1]
+    elif ref.startswith(("surge:", "dexed:")):
+        key, value = "source", ref
+    else:
+        return None, None, None
+    for ix in index.installed_indexes():
+        if ix["kind"] == "pack" and ix["name"] == "presets":
+            con = index.connect(ix["db"], readonly=True)
+            try:
+                row = con.execute(f"SELECT clap, id, bands, duration_s FROM sounds WHERE {key} = ?", (value,)).fetchone()
+            finally:
+                con.close()
+            if row:
+                vector = index.clap_vector(row["clap"])
+                return vector, index.ref_for(ix, row["id"]), _profile(row)
+    return None, None, None
+
+
+def _profile(row):
+    """Seven relative band levels plus a small duration term for local banks without CLAP."""
+    try:
+        bands = json.loads(row["bands"]) if isinstance(row["bands"], str) else row["bands"]
+        if not bands or len(bands) != 7:
+            return None
+        levels = [max(-50., min(0., float(v))) for v in bands]
+        duration = float(row["duration_s"])
+        if duration > 0:
+            return [*levels, 6 * np.log2(duration)]
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
 def _clap_rank(rows, similar_to, text_clap, warnings):
     from . import ear
-    if not ear.available():
+    try:
+        stored, source, profile = _preset_target(similar_to)
+    except (sqlite3.Error, ValueError) as exc:
+        warnings.append(f"preset reference lookup failed: {exc}")
+        return rows
+    if similar_to and similar_to.startswith(("surge:", "dexed:")) and not source:
+        warnings.append(f"preset {similar_to!r} has no indexed preview")
+        return rows
+    if source:
+        rows = [item for item in rows if index.ref_for(item[0], item[1]["id"]) != source]
+        if not text_clap and profile and (stored is None or not any(r.get("clap") for _, r, _ in rows)):
+            # Compare the entire preview bank, not only the first 60 names
+            # that an on-demand model could afford to embed.
+            matches = [(p, item) for item in rows if (p := _profile(item[1])) is not None]
+            if matches:
+                delta = np.asarray([p for p, _ in matches]) - profile
+                order = np.argsort(np.sum(delta ** 2, axis=1), kind="stable")
+                warnings.append("CLAP vectors unavailable. Ranked by seven measured frequency bands and duration.")
+                return [matches[i][1] for i in order]
+    if (stored is None or text_clap) and not ear.available():
         warnings.append("CLAP ranking skipped: torch/transformers failed to import (reinstall the package: pip install -e .)")
         return rows
     try:
@@ -175,21 +280,22 @@ def _clap_rank(rows, similar_to, text_clap, warnings):
         if text_clap:
             targets.append(ear.embed_text([text_clap])[0])
         if similar_to:
-            targets.append(ear.embed_audio(index.resolve(similar_to) if ":" in similar_to[:8] else similar_to))
+            targets.append(stored if stored is not None else ear.embed_audio(index.resolve(source or similar_to)))
         t = np.mean(targets, axis=0)
         t /= np.linalg.norm(t) + 1e-12
         scored = []
-        budget = 60   # embeddings computed on the fly (cached afterwards); stored ones are free
+        # A preset-to-preset match needs neither torch nor any model download.
+        budget = 0 if stored is not None else 60
         for ix, r, s in rows:
             e = None
             if r.get("clap"):
-                e = np.frombuffer(r["clap"], dtype=np.float32)
+                e = index.clap_vector(r["clap"])
             elif budget > 0 and r["kind"] in ("oneshot", "loop", "ambience", "ir"):
                 budget -= 1
                 p = os.path.join(ix["files_dir"], *r["path"].split("/")) if ix["kind"] != "user" else index.resolve(
                     index.ref_for(ix, r["id"]))
                 e = ear.embed_audio(p)
-            if e is None:
+            if e is None or e.shape != t.shape or not np.isfinite(e).all():
                 continue
             e = e / (np.linalg.norm(e) + 1e-12)
             scored.append((float(e @ t), (ix, r, s)))

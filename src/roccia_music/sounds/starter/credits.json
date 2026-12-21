@@ -58,11 +58,11 @@
   },
   {
    "key": "roccia-original",
-   "name": "Roccia Music MCP original sounds",
+   "name": "Roccia MCP original sounds",
    "licence": "CC0-1.0",
    "author": "Roccia Industries (made with Claude)",
-   "url": "https://github.com/TheRealGalli/rocciamusic-mcp",
-   "credit": "Roccia Music MCP original sounds (CC0)",
+   "url": "https://github.com/TheRealGalli/roccia-mcp",
+   "credit": "Roccia MCP original sounds (CC0)",
    "music_use": "free"
   },
   {

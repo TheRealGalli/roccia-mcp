@@ -58,7 +58,7 @@ from roccia_music.sounds import index as IDX  # noqa: E402
 from roccia_music.sounds.policy import FREE_LICENCES, PACK_ALLOWED, SHARE_ALIKE_LICENCES, has_doubt, music_use_for, normalize_licence  # noqa: E402
 from roccia_music.sounds.user import AUDIO_EXT, guess_category, quick_analysis  # noqa: E402
 
-GITHUB_REPO = "TheRealGalli/rocciamusic-mcp"
+GITHUB_REPO = "TheRealGalli/roccia-mcp"
 DEFAULT_BASE_URL = f"https://github.com/{GITHUB_REPO}/releases/download/sounds-v{{version}}/"
 STARTER_DIR = os.path.join(REPO, "src", "roccia_music", "sounds", "starter")
 LOSSLESS_CONVERT = {".wav", ".aif", ".aiff"}
@@ -82,7 +82,7 @@ THANKS = """## Thanks
 - The free tools some of our own sounds were made with (none are bundled): Surge XT (Surge Synth Team), Odin2,
   CHOW Tape Model, OTT, TDR Nova, Airwindows, Valhalla DSP.
 - The Discord producer community, for inspiration: none of their sounds are included.
-- Roccia Music MCP was built in collaboration with Claude by Anthropic.
+- Roccia MCP was built in collaboration with Claude by Anthropic.
 """
 
 

@@ -22,17 +22,17 @@ from pathlib import Path
 from ..core import paths
 from ..core.errors import RocciaError
 
-SERVER_NAME = "roccia-music"
-REPO_URL = "https://github.com/TheRealGalli/rocciamusic-mcp"
+SERVER_NAME = "roccia-mcp"
+REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 CLIENTS = ("claude-code", "claude-desktop", "cursor", "vscode", "windsurf", "codex")
 
 
 def command_line(mode: str = "venv") -> list[str]:
     """The exact command a client should run to start this server.
     mode "venv": this interpreter (`<venv python> -m roccia_music`, absolute path: works without activating the venv);
-    mode "uvx":  `uvx --from git+<repo> roccia-music-mcp` (no clone needed; uv caches the environment)."""
+    mode "uvx":  `uvx --from git+<repo> roccia-mcp` (no clone needed; uv caches the environment)."""
     if mode == "uvx":
-        return ["uvx", "--from", f"git+{REPO_URL}", "roccia-music-mcp"]
+        return ["uvx", "--from", f"git+{REPO_URL}", "roccia-mcp"]
     if mode != "venv":
         raise RocciaError(f"unknown mode {mode!r}", hint="use 'venv' or 'uvx'")
     return [str(Path(sys.executable).absolute()), "-m", "roccia_music"]

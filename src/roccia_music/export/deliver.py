@@ -8,7 +8,7 @@ import shutil
 from ..core import audio
 from ..core.errors import LicenceError, NotImplementedYet, NotInstalled, RocciaError
 
-FOOTER = "Made with Roccia Music MCP, built in collaboration with Claude."
+FOOTER = "Made with Roccia MCP, built in collaboration with Claude."
 
 
 def fmt_bpm(bpm: float) -> str:
@@ -92,47 +92,70 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
               project_dir: str | None, warnings: list) -> list[str]:
     """<export>/DAW: numbered stems that all start at bar 1 and have the same length (so they fall in time when dragged
     to the start of a playlist), one MIDI file with a track per arrangement track and the tempo, the mastered mix as a
-    reference, and HOW TO OPEN.txt. FL Studio's own project format is closed, so no .flp is written."""
+    reference, a REAPER project and HOW TO OPEN.txt. FL Studio's own project format is closed, so no .flp is written."""
     d = os.path.join(out, "DAW")
     os.makedirs(d, exist_ok=True)
     files: list[str] = []
     sd = os.path.join(os.path.dirname(mix), "stems")
-    stems = sorted(f for f in os.listdir(sd) if f.endswith(".wav") and not f.endswith("-slowed.wav")) \
+    slowed = os.path.basename(mix) == "mix-slowed.wav"
+    stems = sorted(f for f in os.listdir(sd) if f.endswith(".wav") and f.endswith("-slowed.wav") == slowed) \
         if os.path.isdir(sd) else []
+    # Ignore stale buses when an old render directory is reused, still supporting moved projects.
+    if isinstance(report.get("stems"), dict):
+        expected = {re.split(r"[\\/]", path)[-1] for path in report["stems"].values() if isinstance(path, str)}
+        stems = [name for name in stems if name in expected]
+        if stems and len(stems) != len(expected):
+            warnings.append("one or more rendered stems are missing from the DAW folder")
+    bpm = float(report.get("bpm_out") if slowed and report.get("bpm_out") else report.get("bpm") or bpm)
     if not stems:
-        warnings.append("DAW folder without stems: render with stems=true")
+        warnings.append("DAW folder without stems: REAPER plays the reference mix. Render with stems=true for separate tracks.")
     import soundfile as sf
     lengths = set()
     for i, f in enumerate(stems, 1):
-        dst = os.path.join(d, f"{i:02d} {f}")
+        dst = os.path.join(d, f"{i:02d} {safe_name(f[:-4])}.wav")
         files.append(shutil.copy2(os.path.join(sd, f), dst))
         lengths.add(sf.info(dst).frames)
     if len(lengths) > 1:
         warnings.append("the stems do not all have the same length: align them at bar 1 by hand")
-    files.append(shutil.copy2(mix, os.path.join(d, f"00 {safe_name(title)} (mastered mix, reference).wav")))
-    key, notes = None, 0
+    audio_tracks = files.copy()
+    reference = shutil.copy2(mix, os.path.join(d, f"00 {safe_name(title)} (mastered mix, reference).wav"))
+    files.append(reference)
+    key, notes, midi_path, sections = None, 0, None, None
     if arrangement and os.path.exists(arrangement):
         from .midi import arrangement_to_midi
         r = arrangement_to_midi(arrangement, os.path.join(d, safe_name(title) + ".mid"), project_dir=project_dir)
-        files.append(r["midi"])
+        midi_path = r["midi"]
+        files.append(midi_path)
         notes = r.get("notes", 0)
         try:
             with open(arrangement, encoding="utf-8") as f:
-                key = json.load(f).get("key")
+                arr = json.load(f)
+                key, sections = arr.get("key"), arr.get("sections")
         except (OSError, ValueError):
             key = None
     else:
         warnings.append("DAW folder without MIDI: no arrangement file")
+    from .reaper import write_project
+    project = os.path.join(d, f"{safe_name(title)}.rpp")
+    files.append(write_project(project, bpm, audio_tracks, reference, midi_path, sections))
     lines = [f"{title}: {fmt_bpm(bpm)} BPM" + (f", key {key}" if key else "") + ", 4/4", "",
-             "FL Studio (or any DAW):",
-             f"1. Set the project tempo to {fmt_bpm(bpm)} BPM.",
-             "2. Drag every numbered WAV into the Playlist (or the arrangement) at the very start, bar 1.",
-             "   They all start at bar 1 and have the same length, so they fall in time with each other.",
-             f"3. Drag {safe_name(title)}.mid in as well: one track per part of the beat ({notes} notes), tempo included.",
-             "   In FL Studio pick 'Import MIDI' and give each part the instrument you like.",
-             "4. The stems are the buses before the master (drums, bass, music...): together they make the mix",
-             "   before mastering. Put a limiter on your master, or compare with the 00 mastered mix.",
-             "", FOOTER]
+             f"REAPER: open {os.path.basename(project)} and keep the WAV files beside it."]
+    if stems:
+        lines.append("The Stems folder plays the pre-master mix. Mute it before unmuting the mastered reference.")
+    else:
+        lines.append("Only the mastered reference is available. Render with stems=true for separate tracks.")
+    if notes:
+        lines.append("The embedded MIDI tracks are muted. Assign an instrument and unmute a track to hear it.")
+    lines += ["", "FL Studio (or any DAW):", f"1. Set the project tempo to {fmt_bpm(bpm)} BPM."]
+    if stems:
+        lines += ["2. Drag the numbered WAVs starting with 01 into the Playlist at the very start, bar 1.",
+                  "   These are the buses before mastering. Keep 00 muted as a reference."]
+    else:
+        lines.append("2. Drag the 00 mix into the Playlist at the very start, bar 1.")
+    if midi_path:
+        lines += [f"3. Drag {os.path.basename(midi_path)} in as well: one track per part ({notes} notes), tempo included.",
+                  "   In FL Studio pick 'Import MIDI' and give each part the instrument you like."]
+    lines += ["", FOOTER]
     rp = os.path.join(d, "HOW TO OPEN.txt")
     with open(rp, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -202,7 +225,7 @@ def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: 
         if not audit.get("available", True):
             body = "Licence audit not run: check the licences of the sounds used before publishing."
         # credits_text() already ends with the "Made with" footer: write it only once
-        text = f"{head}{body.rstrip()}\n" if "Made with Roccia Music MCP" in body else f"{head}{body}\n\n{FOOTER}\n"
+        text = f"{head}{body.rstrip()}\n" if "Made with Roccia MCP" in body else f"{head}{body}\n\n{FOOTER}\n"
         cp = os.path.join(out, "CREDITS.txt")
         with open(cp, "w", encoding="utf-8") as f:
             f.write(text)

@@ -1,0 +1,57 @@
+dialog.piano {
+  width: min(620px, 96vw);
+  padding: clamp(12px, 3vw, 26px);
+  color: var(--testo);
+  background: #100f0e;
+  border: 1px solid var(--grigio3);
+}
+.piano::backdrop { background: rgb(0 0 0 / 76%); }
+.piano :is(header, section, footer) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.piano h2 { font: 32px var(--title); text-transform: uppercase; margin: 0 10px 0 0; }
+.piano [data-position], .piano [data-sound] {
+  margin-right: auto;
+  color: var(--crema);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
+.piano [data-midi] { margin-left: auto; }
+.piano footer { justify-content: flex-end; }
+.piano [role=status] { color: var(--crema); min-height: 1.4em; font-size: 13px; }
+.piano-keys { position: relative; display: flex; margin-top: 16px; height: clamp(112px, 25vh, 185px); }
+.piano-keys button {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 0 12px;
+  letter-spacing: 0;
+  touch-action: manipulation;
+  border-radius: 0 0 5px 5px;
+  border: 1px solid #100f0e;
+  font-size: clamp(9px, 2.4vw, 13px);
+}
+.piano-keys .white { width: 12.5%; background: var(--testo); color: var(--nero); box-shadow: inset 0 -5px #bdb5a9; }
+.piano-keys .black {
+  position: absolute;
+  transform: translateX(-50%);
+  height: 61%;
+  width: 8%;
+  color: var(--testo);
+  background: #171513;
+  box-shadow: inset 0 -5px var(--nero), 1px 3px 4px #0005;
+}
+.piano-keys button:is(:hover, :focus-visible) { background: var(--crema); color: var(--nero); }
+.piano-keys button:active { background: var(--arancio); }
+.piano-line {
+  font: 13px var(--mono);
+  white-space: pre;
+  overflow-x: auto;
+  margin: 12px 0;
+  padding: 12px;
+  color: var(--crema);
+  background: var(--nero);
+}

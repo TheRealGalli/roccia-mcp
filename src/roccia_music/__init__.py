@@ -1,4 +1,4 @@
-"""Roccia Music MCP: make real music with an AI through code.
+"""Roccia MCP: make real music with an AI through code.
 
 Package layout (each folder is owned by one work package, see docs/BUILD-PLAN.md):
   core/        shared primitives (audio I/O, paths, notes, plugin lookup). FROZEN: change only via the architect.
@@ -16,4 +16,4 @@ Package layout (each folder is owned by one work package, see docs/BUILD-PLAN.md
   server.py    tool registration only                                                      [E]
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"

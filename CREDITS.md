@@ -5,7 +5,7 @@
 
 ## Code
 
-Roccia Music MCP, Apache 2.0, Roccia Industries, built in collaboration with Claude.
+Roccia MCP, Apache 2.0, Roccia Industries, built in collaboration with Claude.
 
 Third-party Python libraries are installed from PyPI under their own licences (numpy, pedalboard, soundfile, soxr,
 mido, platformdirs, mcp, torch, transformers, demucs, python-stretch, imageio-ffmpeg). The five free plugins that come
@@ -28,7 +28,7 @@ CC0 / public domain (no credit required, gladly given):
 - Basel (public domain), PD, https://commons.wikimedia.org/wiki/File%3APeitschen.ogg (1 entries)
 - NPS (Natural Sounds and Night Skies Division) (public domain), PD, https://www.nps.gov/subjects/sound/sounds-thunder.htm (1 entries)
 - Renoise community instruments (CC0 selection) by per kit, see each subfolder, CC0-1.0, https://files.renoise.com/forum/downloads/Instruments/ (5 entries)
-- Roccia Music MCP original sounds (CC0), CC0-1.0, https://github.com/TheRealGalli/rocciamusic-mcp (33 entries)
+- Roccia MCP original sounds (CC0), CC0-1.0, https://github.com/TheRealGalli/roccia-mcp (33 entries)
 - VCSL by Versilian Studios (CC0), CC0-1.0, https://github.com/sgossner/VCSL (4 entries)
 - VSCO 2 CE by Versilian Studios (CC0), CC0-1.0, https://github.com/sgossner/VSCO-2-CE (1 entries)
 
@@ -127,9 +127,9 @@ CC0 / public domain (no credit required, gladly given):
 - U.S. Geological Survey (public domain), PD, https://www.usgs.gov/media/audio/lava-lake-activity-inside-halemaumau-crater (1 entries)
 - U.S. National Park Service (Glacier Bay) (public domain), PD, https://commons.wikimedia.org/wiki/File:Humpback_whale_wheezeblow.ogg (8 entries)
 - Renoise community instruments (CC0 selection) by per kit, see each subfolder, CC0-1.0, https://files.renoise.com/forum/downloads/Instruments/ (155 entries)
-- Roccia Music (own renders) by Roccia Music MCP project, CC0-1.0 (21 entries)
-- Roccia Music MCP original sounds (CC0), CC0-1.0, https://github.com/TheRealGalli/rocciamusic-mcp (171 entries)
-- Sounds: Roccia Music (CC0), CC0-1.0, https://github.com/TheRealGalli/rocciamusic-mcp (259 entries)
+- Roccia Music (own renders) by Roccia MCP project, CC0-1.0 (21 entries)
+- Roccia MCP original sounds (CC0), CC0-1.0, https://github.com/TheRealGalli/roccia-mcp (171 entries)
+- Sounds: Roccia Music (CC0), CC0-1.0, https://github.com/TheRealGalli/roccia-mcp (259 entries)
 - Erhu: aliexpress-erhu, sfzinstruments (CC0), CC0-1.0, https://github.com/sfzinstruments/aliexpress-erhu/releases/tag/v1.000 (8 entries)
 - Sonic Pi bundled samples (drum subset) by Freesound uploaders credited per file in etc/samples/README.md; arovane_* by Uwe Zahn (Arovane); tbd_* by The Black Dog, CC0-1.0, https://github.com/sonic-pi-net/sonic-pi/blob/dev/LICENSE.md (132 entries)
 - Swirly Drums by Karoryfer Samples, CC0-1.0, https://shop.karoryfer.com/pages/free-swirly-drums (380 entries)
@@ -233,7 +233,7 @@ Per-sound credit lines (these sounds carry their own line in the index; credit t
 
 CC0 / public domain (no credit required, gladly given):
 
-- Roccia Music MCP (rendered with Airwindows plugins, MIT), CC0-1.0, https://github.com/airwindows/airwindows (10 entries)
+- Roccia MCP (rendered with Airwindows plugins, MIT), CC0-1.0, https://github.com/airwindows/airwindows (10 entries)
 - Sonic Pi bundled samples (Freesound contributors via Sonic Pi), CC0; tbd_* donated by The Black Dog, CC0; Sonic Pi bundled samples (Freesound contributors via Sonic Pi), CC0, CC0-1.0, https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples (30 entries)
 
 #### Part `winds-orch` (93 entries, 0.59 GB)
@@ -277,4 +277,4 @@ CC0 / public domain (no credit required, gladly given):
 - The free tools some of our own sounds were made with: Surge XT (Surge Synth Team), Odin2, CHOW Tape Model,
   Airwindows (these four come with the package as plugins), OTT, TDR Nova, Valhalla DSP (not included).
 - The Discord producer community, for inspiration: none of their sounds are included.
-- Roccia Music MCP was built in collaboration with Claude by Anthropic.
+- Roccia MCP was built in collaboration with Claude by Anthropic.

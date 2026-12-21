@@ -44,11 +44,11 @@ from . import index
 
 log = logging.getLogger("roccia_music.sounds")
 
-REPO = "TheRealGalli/rocciamusic-mcp"
+REPO = "TheRealGalli/roccia-mcp"
 DEFAULT_MANIFEST_URL = f"https://github.com/{REPO}/releases/latest/download/roccia-sounds.json"
 DISK_FACTOR = 2.2          # parts + joined zip + unpacked files must fit at the same time (we delete as we go)
 CHUNK = 1 << 20
-USER_AGENT = "roccia-music-mcp"
+USER_AGENT = "roccia-mcp"
 
 
 def manifest_url() -> str:

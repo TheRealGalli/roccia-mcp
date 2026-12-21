@@ -103,6 +103,12 @@ def list_recipes(role: str | None = None, genre: str | None = None) -> list[dict
 def get(recipe_id: str) -> dict:
     """A recipe by id, or a synth preset id ("surge:Basses/Sub 1", "dexed:SynprezFM_03/12") as a one-layer recipe."""
     from . import presets
+    if recipe_id.startswith("pack:presets/"):
+        from ..sounds.index import info
+        preset_id = info(recipe_id).get("preset")
+        if not presets.is_preset_id(preset_id):
+            raise MissingSound(f"No native preset for {recipe_id!r}", hint='Call synth_recipes(presets="").')
+        recipe_id = preset_id
     if presets.is_preset_id(recipe_id):
         return presets.recipe_for(recipe_id)
     a = _all()
@@ -227,7 +233,7 @@ def knobs(recipe: str | dict, words: str | None = None, limit: int = 60) -> dict
     out = []
     with host.quiet_stdout():
         for i, L in enumerate(r["layers"]):
-            p = host.load_layer(L, key=f"knobs{i}")
+            p = host.load_layer(L, key=f"knobs{i}", sync_controller=True)
             out.append({"layer": i, "engine": L["engine"], **host.knobs(p, L["engine"], ws, limit)})
     return {"recipe": r["id"], "layers": out,
             "how": "automation={knob: [[time, raw 0..1], ...]} in synth_render; 'scale' shows what a raw value means"}

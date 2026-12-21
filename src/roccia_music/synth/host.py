@@ -195,7 +195,7 @@ def _quiet_process(p, x, sr):
         return np.asarray(p(np.ascontiguousarray(x, dtype=np.float32), sr, reset=True), dtype=np.float64)
 
 
-def load_layer(layer: dict, key: str = ""):
+def load_layer(layer: dict, key: str = "", *, sync_controller: bool = False):
     """Prepared plugin instance for one recipe layer (patch/voice/params applied). NotInstalled if the synth is missing."""
     eng = layer.get("engine")
     if eng not in ENGINES:
@@ -207,6 +207,12 @@ def load_layer(layer: dict, key: str = ""):
             raise RocciaError(f"not a Surge .fxp patch: {layer['patch']}")
         set_state(p, d[60:60 + struct.unpack(">I", d[56:60])[0]])
         p([], duration=0.3, sample_rate=SR, num_channels=2, buffer_size=512, reset=True)   # the patch applies on the first block
+        if sync_controller:
+            # Surge applies a patch asynchronously. After the first block the
+            # processor owns the new patch but JUCE still reports the previous
+            # controller values. Restore this *applied* state to sync both
+            # before applying the recipe overrides. Leave render paths alone.
+            p.raw_state = p.raw_state
     elif eng == "dexed":
         if layer.get("voice"):
             syx, prog = cartridge_from_voice(bytes.fromhex(layer["voice"])), 0

@@ -57,6 +57,7 @@ Every track has an `id` (unique), a `bus` and exactly one of `sound` or `stem`.
 |---|---|---|
 | `gain_db` | 0 | track gain |
 | `pan` | 0 | -1 left .. +1 right (balance law: the opposite side is turned down) |
+| `eq` | `[]` | Bell filters for this sound or stem, applied before automation. Each band is `[Hz, dB, Q]` with 20–22000 Hz, −24 to +24 dB and Q from 0.1 to 30. A zero-dB band has no effect. |
 | `note` | – | default MIDI note for the hits (sound tracks) |
 | `choke` | false | a new hit cuts the previous one (4 ms fade): monophonic 808s, bass |
 | `max_s` | – | maximum length of each hit in seconds |
@@ -66,6 +67,22 @@ Every track has an `id` (unique), a `bus` and exactly one of `sound` or `stem`.
 | `mute` | false | skip the track |
 
 `choke`, `max_s` and `align_end` can also be set per part.
+
+**Compatibility with 0.5.0.** Version 0.6.0 holds filter values before the first point and after the last.
+To reproduce the earlier partial-track filter behaviour on a particular move, set `"v5_window": true`
+on its `lp` or `hp` automation. These optional 0.6.0 keys keep the `roccia.arrangement/1` schema.
+Older validators reject them. A track can combine static EQ with an individual legacy filter.
+
+```json
+{
+  "id": "pad",
+  "bus": "music",
+  "stem": "parts/pad.wav",
+  "parts": [{"from": 0, "to": 8}],
+  "eq": [[320, -2, 0.9]],
+  "automation": [{"type": "lp", "points": [[2, 600], [6, 8000]], "v5_window": true}]
+}
+```
 
 ### 3.1 Sound tracks: parts
 

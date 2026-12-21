@@ -51,7 +51,7 @@ def guide_text(topic: str = "start") -> dict:
     t = (topic or "start").strip().lower()
     topics = loader.method_topics()
     if t in ("start", "skill", "help", ""):
-        return {"topic": "start", "text": loader.read("SKILL.md"), "topics": ["start", *topics, "genres", "genre:<id>"]}
+        return {"topic": "start", "text": loader.read("SKILL.md"), "topics": ["start", *topics, "genres", "genre:<id>", "studio"]}
     if t == "genres":
         return {"topic": t, "text": genres_index(), "genres": genres.list_genres()}
     if t.startswith("genre:") or t.startswith("genre "):
@@ -59,6 +59,9 @@ def guide_text(topic: str = "start") -> dict:
         return {"topic": f"genre:{genres.get(name)['id']}", "text": genre_text(name), "template": genres.get(name)}
     if t == "arrangement-format":
         return {"topic": t, "text": arrangement_doc()}
+    if t == "studio":   # starts Roccia Studio (the browser interface) if it is not running; never raises
+        from ..studio.guide import guide_studio
+        return guide_studio()
     if t in topics:
         return {"topic": t, "text": loader.read(f"references/{t}.md")}
     try:   # a bare genre name ("hardtekk") works too
@@ -67,7 +70,7 @@ def guide_text(topic: str = "start") -> dict:
     except RocciaError:
         pass
     raise RocciaError(f"unknown guide topic {topic!r}",
-                      hint="topics: start, " + ", ".join(topics) + ", genres, genre:<id>")
+                      hint="topics: start, " + ", ".join(topics) + ", genres, genre:<id>, studio")
 
 
 def _text_resource(server, uri: str, name: str, description: str, fn) -> None:
@@ -79,15 +82,16 @@ def _text_resource(server, uri: str, name: str, description: str, fn) -> None:
 def register(server) -> None:
     @server.tool()
     def guide(topic: str = "start") -> dict:
-        """READ THIS FIRST. The Roccia Music method: how to work (research -> sound design -> arrangement ->
+        """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement ->
         render -> measure -> fix -> deliver normal + slowed), where the user decides, quality rules with numbers,
         subagents, genre templates.
         topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx |
-        synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk).
+        synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk) | studio (starts Roccia Studio, the
+        browser interface, and returns its link, folder, what the user has open and their open requests).
         Answer the user in THEIR language."""
         return tool_result(guide_text, topic)
 
-    _text_resource(server, "roccia://skill", "skill", "The Roccia Music skill (SKILL.md): start here", lambda: loader.read("SKILL.md"))
+    _text_resource(server, "roccia://skill", "skill", "The Roccia MCP skill (SKILL.md): start here", lambda: loader.read("SKILL.md"))
     for t in loader.method_topics():
         _text_resource(server, f"roccia://method/{t}", f"method-{t}", f"Roccia method: {t}",
                        lambda t=t: loader.read(f"references/{t}.md"))
@@ -102,9 +106,9 @@ def register(server) -> None:
     _text_resource(server, "roccia://docs/synth-recipes", "synth-recipes", "Synth recipes and synthesis lessons",
                    lambda: loader.read("references/synth-recipes.md"))
 
-    @server.prompt(name="start", description="Introduce Roccia Music to the user in their language and ask what to make")
+    @server.prompt(name="start", description="Introduce Roccia MCP to the user in their language and ask what to make")
     def start_prompt(language: str = "auto") -> str:
-        return ("You are using the Roccia Music MCP. Call `guide` (topic 'start') and `doctor` first. Then introduce "
+        return ("You are using the Roccia MCP. Call `guide` (topic 'start') and `doctor` first. Then introduce "
                 "yourself in a few lines: what you can make (beats, songs, film and game music, sound design, effects), "
                 "how you work (research, sound design, arrangement, render, objective measurements, fixes, a finished "
                 "track plus a slowed version), and where the user decides (genre, theme, main sound, taste, the final "
@@ -113,7 +117,7 @@ def register(server) -> None:
 
     @server.prompt(name="make_track", description="Make a track end to end with the Roccia method")
     def make_track_prompt(idea: str, genre: str = "", language: str = "auto") -> str:
-        return (f"Make this track with Roccia Music: {idea}\n"
+        return (f"Make this track with Roccia MCP: {idea}\n"
                 f"Genre: {genre or 'propose one (call guide topic genres) and confirm it with the user in one line'}.\n"
                 "Follow guide(topic='method') step by step and the rules of guide(topic='quality'). Read the genre "
                 "template (guide topic 'genre:<id>'). Choose the sounds yourself (measure them, judge them with "

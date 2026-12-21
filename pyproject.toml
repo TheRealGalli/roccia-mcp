@@ -3,14 +3,14 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "roccia-music-mcp"
-version = "0.5.0"
+name = "roccia-mcp"
+version = "0.6.0"
 description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
-authors = [{ name = "Roccia Music MCP contributors" }]
+authors = [{ name = "Roccia MCP contributors" }]
 keywords = ["mcp", "mcp-server", "model-context-protocol", "ai-music", "music", "beats", "beat-maker", "music-production", "claude", "sound-design", "film-music", "game-audio", "samples", "audio", "sfz", "vst3", "pedalboard", "mixing", "mastering"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -49,13 +49,13 @@ dsp = []
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
-roccia-music-mcp = "roccia_music.server:main"
+roccia-mcp = "roccia_music.server:main"
 
 [project.urls]
-Homepage = "https://github.com/TheRealGalli/rocciamusic-mcp"
-Documentation = "https://github.com/TheRealGalli/rocciamusic-mcp#readme"
-Issues = "https://github.com/TheRealGalli/rocciamusic-mcp/issues"
-Credits = "https://github.com/TheRealGalli/rocciamusic-mcp/blob/main/CREDITS.md"
+Homepage = "https://github.com/TheRealGalli/roccia-mcp"
+Documentation = "https://github.com/TheRealGalli/roccia-mcp#readme"
+Issues = "https://github.com/TheRealGalli/roccia-mcp/issues"
+Credits = "https://github.com/TheRealGalli/roccia-mcp/blob/main/CREDITS.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/roccia_music"]

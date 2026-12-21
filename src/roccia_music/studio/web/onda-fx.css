@@ -1,0 +1,49 @@
+/* Right panel in SUONO, scoped to stem selections. */
+.onda-fx {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 485px;
+  padding: 3px 1px 5px;
+  color: var(--testo2);
+  background: var(--nero);
+}
+.onda-fx > * { flex-shrink: 0; }
+.onda-fx h2, .onda-fx h3, .onda-fx p { margin: 0; }
+.onda-fx h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 30px/1.2 var(--title);
+  text-transform: uppercase;
+  color: var(--testo);
+}
+.onda-fx h3, .onda-fx strong { font: 12px/1.4 var(--mono); letter-spacing: .1em; }
+.onda-fx h3 { margin-top: 5px; color: var(--crema); text-transform: uppercase; }
+.onda-fx p { font: 13px/1.45 var(--sans); overflow-wrap: anywhere; }
+.onda-fx .avviso { color: var(--arancio); }
+.onda-fx button { padding: 7px 3px; letter-spacing: .05em; }
+.onda-fx button:disabled { opacity: .42; cursor: default; }
+.onda-fx .ritorno { align-self: flex-start; border: 0; padding: 4px 0; color: var(--crema); }
+.onda-fx .ritorno:hover { color: var(--arancio); }
+.onda-fx .effetti { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.onda-fx ol {
+  margin: 0;
+  padding: 0 3px 0 0;
+  flex: 1 1 auto;
+  min-height: 95px;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--grigio3) var(--nero);
+}
+.onda-fx ol:empty { min-height: 0; }
+.onda-fx li { border-top: 1px solid var(--grigio3); padding: 9px 0 13px; }
+.onda-fx .passo { display: flex; gap: 6px; align-items: center; }
+.onda-fx strong { flex: 1; color: var(--testo); }
+.onda-fx .passo button { padding: 0; font-size: 15px; height: 28px; width: 28px; }
+.onda-fx input[type=range] { width: 97%; cursor: pointer; margin: 8px 2px 3px; accent-color: var(--crema); }
+.onda-fx output { display: block; font: 11px/1.4 var(--mono); color: var(--testo2); }
+.onda-fx footer { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.onda-fx footer button { padding: 11px 6px; }

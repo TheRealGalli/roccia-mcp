@@ -1,0 +1,216 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMixLive } from '../../../src/roccia_music/studio/web/js/mix-live.js';
+import { buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
+import { store } from '../../../src/roccia_music/studio/web/js/store.js';
+import { installDom } from './dom-stub.mjs';
+
+function setup(t, count=46, targets=null, panel=null, spectral=true) {
+  store._reset();
+  const live = [], undo = [], modes = [], loc = {};
+  const arr = {
+    bpm:120,bars:8,
+    sounds:{a:{file:'pack:core/drums/kick/k1'},b:{file:'pack:core/drums/snare/s1'}},
+    tracks:Array.from({length:count}, (_,i) => ({
+      id:'track'+i, bus:'drums', sound:i%2 ? 'b':'a', pan:i===1 ? 1:0,
+      eq:i===0 ? [[137,-2,1.3]] : [], gain_db:-i,
+      parts:[{from:0,to:8,hits:[[0,0,1]]}],
+    })),
+  };
+  store.set({model:buildModel(arr),playing:true,mode:'render'});
+  store.services.audio = {
+    setMode(mode) { modes.push(mode); store.set({mode}); },
+    setLive(id,patch,replace) { live.push({id,patch,replace}); },
+  };
+  store.services.actions = {
+    apply(label,fn) {
+      undo.push(store.state.model.arr);
+      store.set({model:buildModel(fn(structuredClone(store.state.model.arr))),dirty:true});
+    },
+  };
+  const G = {
+    w:1400,h:900,clear() {},line() {},rect() {},ring() {},
+    text(x,y,text) {
+      if (text==='BASSI') loc.band = {x,y};
+      if (text.includes('VOLUME')) loc.fader = {x:x-12,y};
+    },
+    glyph(x,y,mark) { if (mark === '●') loc.vertex ??= {x,y}; },
+  };
+  const mix = createMixLive({G,store,panel,opts:{spectral}},targets);
+  mix.frame(.25);
+  t.after(() => { mix.unmount(); store._reset(); });
+  const point = (type,p,x=0,y=0) => mix.pointer({type,x:p.x+x,y:p.y+y});
+  return {arr,live,undo,modes,loc,mix,point};
+}
+
+test('46 tracks: EQ and fader bursts coalesce, stale frames and unchanged snapshots cost no writes', t => {
+  const {live,undo,modes,loc,mix,point} = setup(t);
+  const {band,fader} = loc;
+  point('down',band);
+  for (let i=1;i<=64;i++) point('move',band,0,i);
+  assert.equal(live.length,0);
+  mix.frame(.25);
+  assert.deepEqual(modes,[]); // setLive owns the temporary switch
+  assert.equal(live.length,46);
+  assert.ok(live.every(({patch,replace}) => replace && patch.eq.at(-1)[1]===-5.5));
+  assert.deepEqual(live[0].patch.eq,[[137,-2,1.3],[85,-5.5,.73]]);
+  point('move',band,0,32);
+  point('move',band,0,64);
+  mix.frame(.25);
+  point('up',band,0,64);
+  assert.equal(live.length,46);
+  point('down',fader);
+  for (let i=1;i<=50;i++) point('move',fader,i,-i);
+  assert.equal(live.length,46);
+  mix.frame(.25);
+  assert.equal(live.length,92);
+  for (let i=0;i<46;i++) {
+    assert.equal(live[i+46].patch.eq,live[i].patch.eq);
+    assert.equal(live[i+46].patch.gain_db,5-i);
+    assert.ok(!('gain_db' in live[i].patch));
+  }
+  point('up',fader,50,-50);
+  assert.equal(undo.length,0);
+  assert.ok(mix.key({key:'Escape'}));
+  assert.equal(live.length,138);
+  assert.ok(live.slice(-46).every(v=>v.patch===null));
+  assert.deepEqual(modes,[]);
+  assert.equal(mix.pending,false);
+});
+
+test('group: pan clamping avoids a repeat write and cancellation restores the previous EQ', t => {
+  const {live,undo,loc,mix,point} = setup(t,5,['track1','track3']);
+  const {band,fader} = loc;
+  point('down',band);
+  point('move',band,0,26);
+  point('up',band,0,26);
+  assert.deepEqual(live.map(v=>v.id),['track1','track3']);
+  point('down',fader);
+  point('move',fader,30);
+  mix.frame(.25);
+  assert.equal(live.length,4);
+  point('move',fader,60);
+  mix.frame(.25);
+  assert.equal(live.length,5);
+  assert.equal(live.at(-1).id,'track3');
+  point('move',fader,120);
+  point('cancel',fader);
+  assert.equal(live.length,7);
+  for (const {patch} of live.slice(-2)) assert.deepEqual(patch,{eq:[[85,-2,.73]]});
+  assert.equal(mix.key({key:'Tab'}),true);
+  assert.equal(undo.length,1);
+  assert.equal(store.state.model.tracks[1].pan,1);
+  assert.equal(store.state.model.tracks[3].pan,0);
+  assert.deepEqual(store.state.model.tracks[2].eq,[]);
+});
+
+test('single: Tab before the next frame keeps the latest wide edit and existing vertex filters exactly once', t => {
+  const {live,undo,loc,mix,point} = setup(t,4,['track0']);
+  const {vertex,band} = loc;
+  point('down',vertex);
+  point('move',vertex,8,-20);
+  point('up',vertex,8,-20);
+  assert.equal(live.length,1);
+  const filters = live[0].patch.eq.slice(1);
+  assert.equal(filters.length,2);
+  point('down',band);
+  point('move',band,0,26);
+  mix.frame(.25);
+  assert.deepEqual(live.at(-1).patch.eq,[[137,-2,1.3],[85,-2,.73],...filters]);
+  point('move',band,0,37);
+  assert.equal(mix.key({key:'Tab'}),true);
+  assert.equal(undo.length,1);
+  const kept = store.state.model.arr;
+  assert.deepEqual(kept.tracks[0].eq,[[137,-2,1.3],[85,-3,.73],...filters]);
+  assert.deepEqual(kept.meta.roccia_vertices.track0.filters,filters);
+  assert.deepEqual(kept.tracks.slice(1),undo[0].tracks.slice(1));
+  assert.equal(live.at(-1).patch,null);
+  mix.frame(.25);
+  point('down',band);
+  point('move',band,0,-15);
+  point('up',band,0,-15);
+  assert.deepEqual(live.at(-1).patch.eq,[[137,-2,1.3],[85,-2,.73],...filters]);
+  assert.ok(mix.key({key:'Escape'}));
+  assert.equal(undo.length,1);
+});
+
+test('neutral before first frame, cancellation and unmount do not leak a queued edit', t => {
+  const {live,modes,undo,loc,mix,point} = setup(t,3);
+  const {fader} = loc;
+  point('down',fader);
+  point('move',fader,0,36);
+  point('move',fader);
+  mix.frame(.25);
+  point('up',fader);
+  assert.equal(mix.pending,false);
+  point('down',fader);
+  point('move',fader,0,36);
+  point('cancel',fader);
+  point('down',fader);
+  point('move',fader,0,36);
+  mix.unmount();
+  assert.deepEqual(live,[]);
+  assert.deepEqual(modes,[]);
+  assert.deepEqual(undo,[]);
+});
+
+test('meter changes touch only crossed thresholds, then clear when paused', t => {
+  const dom = installDom();
+  t.after(() => dom.stop());
+  dom.El.prototype.append = function(...children) {
+    for (const child of children) { child.remove(); this.appendChild(child); }
+  };
+  dom.El.prototype.setAttribute = function(k,v) { this[k] = v; };
+  const panel = dom.els.pannello;
+  panel.replaceChildren = () => { panel.innerHTML = ''; };
+  panel.querySelector = s => panel.children[0].children[s.endsWith('strong') ? 1:0];
+  const {mix} = setup(t,1,null,panel);
+  const lights = panel.children[1].children[2].children;
+  let writes = 0, closed = 0;
+  for (const light of lights) for (const key of ['add','remove']) {
+    const change = light.classList[key];
+    light.classList[key] = cls => { writes++; change(cls); };
+  }
+  const meter = { close() { closed++; } };
+  store.services.audio.meterTracks = () => meter;
+  store.set({mode:'anteprima'});
+  function update(level) {
+    meter.values = [level];
+    mix.resize();
+    mix.frame(1);
+    return lights.filter(light => light.classList.contains('on')).length;
+  }
+  assert.equal(update(-21),6);
+  assert.equal(writes,6);
+  assert.equal(update(-20),6);
+  assert.equal(writes,6);
+  assert.equal(update(-28),4);
+  assert.equal(writes,8);
+  store.set({playing:false});
+  assert.equal(update(-15),0);
+  assert.equal(writes,12);
+  assert.equal(closed,1);
+});
+
+test('Forma mirrors the stroke, applies instrument-specific effects and persists them together', t=>{
+  const {mix,point,live,undo,loc}=setup(t,5,['track0','track1'],null,false);
+  assert.ok(loc.band);
+  const p={x:850,y:325};
+  point('down',p);
+  point('move',p,105,-62);
+  point('up',p);
+  assert.equal(live.length,2);
+  assert.ok(live.every(({patch})=>patch.eq.length>=2 && patch.reverb>0 && patch.gain_db<0));
+  assert.ok(live[0].patch.reverb<live[1].patch.reverb);
+  point('down',p);
+  point('move',p,0,45);
+  point('cancel',p);
+  assert.deepEqual(live.at(-1).patch,live[1].patch);
+  assert.ok(mix.key({key:'Tab'}));
+  assert.equal(undo.length,1);
+  const next=store.state.model.arr;
+  assert.deepEqual(next.tracks[0].eq,live[0].patch.eq);
+  assert.equal(next.tracks[1].automation.find(a=>a.type==='reverb').points[0][1],live[1].patch.reverb);
+  assert.deepEqual(next.tracks.slice(2),undo[0].tracks.slice(2));
+  assert.deepEqual(Object.keys(next.meta.roccia_vertices),['track0','track1']);
+});
