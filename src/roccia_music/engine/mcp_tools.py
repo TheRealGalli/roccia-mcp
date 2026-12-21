@@ -28,3 +28,18 @@ def register(server) -> None:
         variant: "normal" or "slowed" (separate render with longer tails, then slowed by slowed.factor).
         Heavy: waits for the machine-wide heavy-job lock. Returns paths, bus levels and measurements."""
         return tool_result(_render.render, arrangement_path, out_dir, variant=variant, project_dir=project_dir, stems=stems)
+
+    @server.tool()
+    def vocal_finish(arrangement_path: str, style: str = "auto", lyrics: str | None = None,
+                     voice_ids: list[str] | None = None, backing_ids: list[str] | None = None,
+                     bars: list[float] | None = None) -> dict:
+        """Read only. Analyse recorded vocal phrases in a saved V5 project (arrangements/vN.json), in seconds
+        and bars. Optional style auto/pop/rap/reggaeton/intimate, bars [start, end), voice_ids and backing_ids.
+        The default targets at most three overlapping musical tracks. Pass backing_ids=[] for analysis only.
+        Activity is estimated from audio energy or written backing rhythms. Lyrics are supplied data only,
+        never transcribed or aligned. Audition suggestions with the user. Only after approval, append each
+        append_automation object once to the target track's automation in a fresh copy of the exact source.
+        Keep existing automation and recordings. Validate with arrangement_validate, save as a NEW version
+        in arrangements/, and use render for A/B listening. Never overwrite the original."""
+        from .vocal_finish import vocal_finish as analyze
+        return tool_result(analyze, arrangement_path, style, lyrics, voice_ids, backing_ids, bars)

@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="#start-in-one-sentence"><b>Start</b></a> ·
+  <a href="#find-a-synth-by-sound"><b>Preset search</b></a> ·
   <a href="#what-your-ai-gets"><b>What your AI gets</b></a> ·
   <a href="#how-it-thinks"><b>How it thinks</b></a> ·
   <a href="#example"><b>Example</b></a> ·
@@ -48,7 +49,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>4,147</h3>free sounds</td>
     <td align="center"><h3>204</h3>real instruments</td>
     <td align="center"><h3>24</h3>genre guides</td>
-    <td align="center"><h3>35</h3>MCP tools</td>
+    <td align="center"><h3>36</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
@@ -68,6 +69,38 @@ asks once and installs everything, with nothing to choose and no installer to cl
 - *"A 30-second boss-fight loop for my game, orchestral and heavy."*
 - *"Sound effects for a sci-fi door: opening, closing, locked."*
 - *"Here is a song I love: study it and make something with the same energy."*
+
+## Find a synth by sound
+
+**[V6 · 0.6.0](CHANGELOG.md)** adds a local preview index for the 4,021 preset IDs in the bundled
+Surge XT and Dexed collections. The number of playable previews depends on the local installation.
+Ask your AI to try this with your own melody.
+
+> Find three warm pads. Play the same four bars with each one. Keep the notes and timing identical.
+
+The name search works as soon as the bundled synths and their patches are installed.
+`synth_recipes(presets="")` reports the actual count on your machine, grouped by engine and musical role.
+For a shortlist by *sound*, [install the package](docs/install.md), then run these commands from the Git checkout
+with the same Python environment as your MCP client. On Windows use `.venv\Scripts\python.exe`.
+
+```sh
+.venv/bin/python -I scripts/index_presets.py --check
+.venv/bin/python -I scripts/index_presets.py --demo
+.venv/bin/python -I scripts/index_presets.py
+```
+
+The first command checks the local files. The second tries eight presets. The last continues through the
+collection, rendering single notes and computing CLAP vectors on your computer. You can interrupt it and
+run it again. See [preset indexing](docs/presets.md) for batch sizes, audio-only indexing and completion checks.
+
+| What you want | MCP call |
+|---|---|
+| Search installed preset names | `synth_recipes(presets="warm pad", limit=3)` |
+| Search indexed previews by description | `sounds_search(kind="preset", describe="soft warm pad", limit=3)` |
+| Find neighbours of an indexed preset | `sounds_search(kind="preset", similar_to="surge:Basses/Sub 1", limit=3)` |
+
+Each item in the preview `results` has a **`ref`** for the recorded single note and a **`preset`** for the original instrument.
+Pass the latter to `synth_render` as `recipe` to play a melody from MIDI or a list of notes.
 
 ## What your AI gets
 
@@ -104,16 +137,17 @@ an engine and a sound library, so the AI works like a producer and every decisio
   underwater and radio effects, synthetic and recorded reverbs. A drum factory layers, tunes and shapes kicks, snares
   and 808s into a coherent kit.
 - **Your notes in.** A MIDI file from FL Studio or any DAW plays through any instrument, synth or preset, with its
-  tempo, sustain pedal and mod wheel.
+  tempo, sustain pedal and mod wheel. For an unaccompanied vocal or instrument, `reference_analyze` with
+  `melody=true` estimates one note at a time and can save the result as MIDI.
 - **An engine that mixes and masters.** One JSON arrangement describes the whole track: patterns, hits, stems, buses,
   sidechain, automation of filter, volume, pan and reverb sends, tape stops, a hard ending. The engine renders it, mixes the buses and masters to a loudness
-  target with a true-peak limiter.
+  target with a true-peak limiter. `vocal_finish` finds vocal phrases and suggests where to lower the backing.
+  You can review the suggested volume curves before applying them to a new version.
 - **Ears made of numbers.** Integrated LUFS, true peak, band balance, per-section energy and bounce, per-bar loudness,
   stereo correlation, lows in mono, comparison with a reference. A CLAP "artificial ear" that compares
   sounds with descriptions and references, and Demucs stem separation to study a reference track: both built in.
-- **Finished deliverables.** MP3 (and WAV), stems, a MIDI file and a DAW folder ready to drag into FL Studio (stems
-  from bar 1, MIDI with tempo), a credits file, and a
-  **slowed version** rendered separately with longer tails.
+- **Finished deliverables.** MP3 and WAV, stems, MIDI, credits and a **slowed version** rendered separately with
+  longer tails. The DAW folder includes aligned stems for FL Studio and a portable REAPER project.
 
 ## How it thinks
 

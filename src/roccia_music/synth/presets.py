@@ -17,7 +17,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from ..core import paths
+from ..core import paths, plugins
 from ..core.errors import MissingSound, RocciaError
 
 # Surge categories that are not playable sounds on their own (audio input, init templates, lessons)
@@ -118,17 +118,47 @@ def clear_cache() -> None:
     _catalog.cache_clear()
 
 
-def find(query: str | None = None, role: str | None = None, engine: str | None = None, limit: int = 40) -> dict:
+def _describe(entries: list[dict]) -> list[dict]:
+    from ..sounds.index import info
+    from .host import ENGINES
+    present = {name: plugins.find(ENGINES[name]) is not None for name in {e["engine"] for e in entries}}
+    audio = info([e["id"] for e in entries])["previews"]
+    return [{**e, "name": e["name"].translate({0: None, 127: None}),
+             "available": present[e["engine"]], "preview_ref": audio.get(e["id"])} for e in entries]
+
+
+def describe(preset_id: str) -> dict:
+    """A native recipe can render many notes even if no preview sample exists."""
+    return {**_describe([get(preset_id)])[0], "kind": "preset",
+            "hint": "Use id as synth_render recipe. Only preview_ref, when present, is a sample reference."}
+
+
+def find(query: str | None = None, role: str | None = None, engine: str | None = None,
+         limit: int = 40, offset: int = 0, refresh: bool = False) -> dict:
     """Search the presets: every word of `query` must appear in the engine, author, category or name (case ignored).
     -> {"total", "shown", "presets": [...], "by_role": {role: n}, "by_engine": {engine: n}}."""
-    words = [w for w in re.split(r"[\s/]+", (query or "").lower()) if w]
+    if refresh:
+        clear_cache()
+    if engine:
+        engine = engine.strip().lower()
+        if engine not in ("surge", "dexed"):
+            raise RocciaError("Unknown preset engine", hint="Use surge or dexed.")
+    if offset < 0:
+        raise RocciaError("offset must be non-negative")
+    text = (query or "").strip().casefold()
+    exact = is_preset_id(text)
+    words = [w for w in re.split(r"[\s/]+", text) if w]
     rows = []
     for e in catalog():
-        if role and e["role"] != role:
+        if role and e["role"] != role.lower():
             continue
         if engine and e["engine"] != engine:
             continue
-        hay = f"{e['engine']} {e['author']} {e['category']} {e['name']} {e['role']}".lower()
+        if exact:
+            if e["id"].casefold() == text:
+                rows.append(e)
+            continue
+        hay = f"{e['id']} {e['author']} {e['category']} {e['name']} {e['role']}".casefold()
         if all(w in hay for w in words):
             rows.append(e)
     by_role, by_engine = {}, {}
@@ -136,7 +166,9 @@ def find(query: str | None = None, role: str | None = None, engine: str | None =
         by_role[e["role"]] = by_role.get(e["role"], 0) + 1
         by_engine[e["engine"]] = by_engine.get(e["engine"], 0) + 1
     limit = max(1, min(int(limit or 40), 500))
-    return {"total": len(rows), "shown": min(limit, len(rows)), "presets": rows[:limit],
+    page = rows[offset:offset + limit]
+    return {"total": len(rows), "shown": len(page), "presets": _describe(page), "offset": offset,
+            "next_offset": offset + limit if offset + limit < len(rows) else None,
             "by_role": dict(sorted(by_role.items(), key=lambda kv: -kv[1])), "by_engine": by_engine}
 
 

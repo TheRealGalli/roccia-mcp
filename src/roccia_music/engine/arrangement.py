@@ -17,6 +17,7 @@ Full reference with examples: docs/arrangement-format.md.
      "choke": true,                             # a new hit cuts the previous one (4 ms fade)
      "max_s": null,                             # max length of each hit
      "align_end": false,                        # true: the sound ENDS at the hit time (risers, reverses)
+     "eq": [[90, 2, 0.8]],                      # optional track bells [Hz, dB, Q] for both sounds and stems
      "parts": [
        {"from": 8, "to": 24, "pattern16": "x...x...x...x...",   # or a list of patterns cycled bar by bar
         "last": "x.o.x.o.x.o.xooo",             # pattern of the last bar of the part (fills), optional
@@ -50,6 +51,9 @@ Full reference with examples: docs/arrangement-format.md.
   "slowed": {"factor": 0.89, "buses": {...per-bus overrides, e.g. longer reverbs...}, "tail_s": 4.0}
 }
 
+Filter automations hold their first and last values across the track. Use "v5_window": true on an individual
+lp/hp automation only to reproduce the legacy filter window of an approved V5 render.
+
 Optional extras: "sections": {"drop1": [16, 32], ...} and "intro": [0, 8] (bars; used by the measurements of a render),
 "main": "<track id>" or a track with "main": true (the main sound, checked for spam), "mute": true on a track,
 free-text "notes"/"description" and a free "meta" dict.
@@ -66,6 +70,8 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
+from pathlib import Path
 from typing import Any
 
 from ..core.errors import MissingSound, NotImplementedYet, RocciaError
@@ -84,9 +90,9 @@ TOP_KEYS = {"schema", "title", "bpm", "bars", "key", "genre", "sounds", "tracks"
             "_loaded"}
 SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
 TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
-              "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
+              "eq", "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
 PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars"}
-AUTOMATION_KEYS = {"type", "points", "q", "reverb"}
+AUTOMATION_KEYS = {"type", "points", "q", "reverb", "v5_window"}
 AUTOMATION_TYPES = {"lp": (20, 22000, "hz"), "hp": (20, 22000, "hz"), "volume": (-80, 12, "dB"), "pan": (-1, 1, "-1..1"),
                     "reverb": (0, 1, "send 0..1")}
 BUS_KEYS = {"hp", "lp", "eq", "saturate", "wide", "mono_below", "density", "ott", "reverb"}
@@ -237,11 +243,32 @@ def project_dir_of(arr: dict, project_dir: str | None = None) -> str | None:
     return project_dir or (arr.get("_loaded") or {}).get("project_dir")
 
 
+LOOP_REF = re.compile(r"\.\./\.\./suoni-miei/loops/([a-z0-9][a-z0-9_-]*\.wav)")
+
+
+def resolve_loop(ref: str, project_dir: str | None) -> str:
+    """A global one-shot has one portable spelling relative to progetti/<name>."""
+    match = LOOP_REF.fullmatch(ref)
+    project = Path(os.path.abspath(project_dir or "."))
+    if not match or not project_dir or project.parent.name != "progetti":
+        raise MissingSound("invalid Roccia Loops sound reference")
+    root = project.parent.parent
+    library = root / "suoni-miei" / "loops"
+    path = library / match[1]
+    if any(p.is_symlink() for p in (project.parent, project, library.parent, library, path, path.with_suffix(".roccia.json"))):
+        raise MissingSound("Roccia Loops library paths cannot be symbolic links")
+    if not path.is_file():
+        raise MissingSound(f"Roccia Loops sound missing: {ref}")
+    return str(path)
+
+
 def resolve_ref(ref: str, project_dir: str | None = None) -> str:
     """Sound/stem reference -> absolute file path. Uses sounds.index.resolve() for "pack:" and "starter:" refs
     (contract owned by package C). Raises core.MissingSound with a hint (e.g. "run sounds_install")."""
     if not isinstance(ref, str) or not ref:
         raise MissingSound(f"bad sound reference {ref!r}", hint="use pack:<pack>/<id>, starter:<id> or a file path")
+    if ref.startswith("../../suoni-miei/loops/"):
+        return resolve_loop(ref, project_dir)
     if ref.startswith(("pack:", "starter:", "user:")):
         from ..sounds import index
         try:
@@ -448,6 +475,16 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             E.append(f"{where}: sound {t['sound']!r} is not defined in 'sounds'")
         if "stem" in t:
             check_file(t["stem"], where)
+        if "eq" in t:
+            bands = t["eq"]
+            if not isinstance(bands, (list, tuple)):
+                E.append(f"{where}.eq: expected a list of [hz, db, q] bands")
+            else:
+                for k, band in enumerate(bands):
+                    if not (isinstance(band, (list, tuple)) and len(band) == 3
+                            and all(type(v) in (int, float) for v in band)
+                            and 20 <= band[0] <= 22000 and -24 <= band[1] <= 24 and 0.1 <= band[2] <= 30):
+                        E.append(f"{where}.eq[{k}]: expected [hz 20..22000, db -24..24, q 0.1..30]")
         for k, au in enumerate(t.get("automation") or []):
             _unknown(au, AUTOMATION_KEYS, f"{where}.automation[{k}]", E)
             if isinstance(au, dict):
@@ -465,6 +502,8 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
                             E.append(f"{where}.automation[{k}]: {typ} values must be {lo}..{hi} ({unit}), got {bad[:3]}")
                     except (TypeError, ValueError):
                         E.append(f"{where}.automation[{k}]: points must be [[bar, value], ...]")
+                if "v5_window" in au and (typ not in ("lp", "hp") or not isinstance(au["v5_window"], bool)):
+                    E.append(f"{where}.automation[{k}]: v5_window is a boolean for lp/hp only")
                 if au.get("reverb") is not None and typ != "reverb":
                     E.append(f"{where}.automation[{k}]: 'reverb' settings only go with type 'reverb'")
         if not t.get("parts"):

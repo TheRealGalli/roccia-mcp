@@ -13,19 +13,33 @@ def register(server) -> None:
                       bpm: float | None = None, licence: str | None = None, kind: str | None = None,
                       similar_to: str | None = None, describe: str | None = None, limit: int = 20) -> dict:
         """Search the sound library (installed pack + starter set + the user's registered folders) by text, category,
-        role, genre, key, nearest note, bpm, licence ("free" = CC0/PD only), kind (oneshot|loop|multisample|ir).
+        role, genre, key, nearest note, bpm, licence ("free" = CC0/PD only), kind (oneshot|loop|multisample|ir|preset).
+        kind="preset" searches installed Surge XT and Dexed previews. Their ref plays the rendered note,
+        and their preset id is the recipe for synth_render to play any melody. Similarity accepts either id.
+        With only query/role/limit, kind="preset" also returns catalog.presets from native synths, including
+        patches without audio previews. Use synth_recipes(presets=..., offset=...) for subsequent pages.
         similar_to (a ref or file) / describe (free text) rank the results by how they sound, with the CLAP ear.
+        Without stored vectors, preset-to-preset similarity uses measured frequency bands and duration offline.
         Returns refs usable in arrangements ("pack:...")."""
         def run():
             from ..core.notes import note_to_midi
-            return _s.search_ex(query, category=category, role=role, genre=genre, key=key,
-                                root_midi_near=note_to_midi(near_note) if near_note else None, bpm=bpm,
-                                licence=licence, kind=kind, similar_to=similar_to, text_clap=describe, limit=limit)
+            result = _s.search_ex(query, category=category, role=role, genre=genre, key=key,
+                                  root_midi_near=note_to_midi(near_note) if near_note else None, bpm=bpm,
+                                  licence=licence, kind=kind, similar_to=similar_to, text_clap=describe, limit=limit,
+                                  available_only=True)
+            if kind == "preset" and not any((category, genre, key, near_note, bpm, licence, similar_to, describe)):
+                from ..synth import presets
+                result["catalog"] = presets.find(query, role=role, limit=limit)
+            return result
         return tool_result(run)
 
     @server.tool()
     def sound_info(ref: str) -> dict:
-        """Everything known about one sound (path, licence, credit, pitch, loudness, description)."""
+        """Everything known about one sample (path, licence, credit, pitch, loudness, description).
+        A surge:... or dexed:... native id returns the synth layer, availability and optional preview_ref."""
+        from ..synth import presets
+        if presets.is_preset_id(ref):
+            return tool_result(presets.describe, ref)
         return tool_result(index.info, ref)
 
     @server.tool()

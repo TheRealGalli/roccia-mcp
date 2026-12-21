@@ -306,6 +306,15 @@ def resolve(ref: str) -> str:
     return os.path.abspath(p)
 
 
+def clap_vector(blob):
+    """Decode a stored CLAP vector. Missing or damaged entries can be regenerated."""
+    if not isinstance(blob, bytes) or len(blob) != 512 * 4:
+        return None
+    import numpy as np
+    values = np.frombuffer(blob, dtype=np.float32)
+    return values if np.isfinite(values).all() and np.any(values) else None
+
+
 def decode_row(row: dict) -> dict:
     out = dict(row)
     for c in JSON_COLUMNS:
@@ -315,7 +324,7 @@ def decode_row(row: dict) -> dict:
             except ValueError:
                 pass
     clap = out.pop("clap", None)
-    out["has_clap"] = clap is not None
+    out["has_clap"] = clap_vector(clap) is not None
     out["redistributable"] = bool(out.get("redistributable"))
     out["star"] = bool(out.get("star"))
     return out
@@ -329,8 +338,46 @@ def ref_for(ix: dict, sid: str) -> str:
     return f"user:{sid}"
 
 
-def info(ref: str) -> dict:
-    """Full row (+ "path" absolute, "ref", "rel_path", "exists") for a sound reference."""
+def preset_previews(ids: set[str]) -> dict[str, str]:
+    """Only playable previews for this page of native presets. No audio or vectors loaded."""
+    if not ids:
+        return {}
+    found = {}
+    for ix in installed_indexes():
+        if ix["kind"] != "pack" or ix["name"] != "presets":
+            continue
+        try:
+            con = connect(ix["db"], readonly=True)
+            try:
+                placeholders = ",".join("?" for _ in ids)
+                sql = f"SELECT source, id, path FROM sounds WHERE source IN ({placeholders}) ORDER BY id"
+                for source, sid, rel in con.execute(sql, tuple(ids)):
+                    if source not in found and os.path.isfile(os.path.join(ix["files_dir"], rel)):
+                        found[source] = ref_for(ix, sid)
+            finally:
+                con.close()
+        except sqlite3.Error:
+            continue  # An optional preview index must never disable the native synth.
+    return found
+
+
+def preset_fields(ix: dict, row: dict) -> dict:
+    """Early local preview packs inherited the CC0 label of oscillator-only synthesis."""
+    if ix["kind"] != "pack" or ix["name"] != "presets" or not (row.get("source") or "").startswith(("surge:", "dexed:")):
+        return {}
+    extra = {"preset": row["source"], "redistributable": False}
+    if row["licence"] == "CC0-1.0":
+        extra["licence"] = "plugin-render"
+    return extra
+
+
+def info(ref: str | list[str]) -> dict:
+    """Full row for one sound reference, or a preview map for a page of native preset IDs."""
+    if isinstance(ref, list):
+        # Resolve one catalogue page in a single query without exposing DB access to synth.
+        if len(ref) > 500 or not all(isinstance(s, str) and s.startswith(("surge:", "dexed:")) for s in ref):
+            raise ValueError("Expected up to 500 native preset IDs")
+        return {"previews": preset_previews(set(ref))}
     if not isinstance(ref, str) or not ref.startswith(("pack:", "starter:", "user:")):
         p = resolve(ref)
         found = find_by_path(p)
@@ -340,6 +387,7 @@ def info(ref: str) -> dict:
                 "note": "plain file, not in any index: its licence is unknown"}
     row, p, ix = _lookup(ref)
     out = decode_row(row)
+    out.update(preset_fields(ix, row))
     out.update({"ref": ref, "rel_path": row["path"], "path": os.path.abspath(p), "exists": os.path.exists(p),
                 "index": ix.get("kind")})
     if out.get("root_midi") is not None:

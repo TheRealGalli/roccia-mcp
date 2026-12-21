@@ -30,6 +30,7 @@ from . import arrangement as A
 from .buses import process_bus
 from .master import master as do_master
 from .mixer import Mixer
+from .track_cache import render_cache
 
 log = logging.getLogger(__name__)
 VARIANTS = ("normal", "slowed")
@@ -116,7 +117,7 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
     warnings = list(v["warnings"])
     t0 = time.time()
     with heavy_job("render"):
-        M = Mixer(a, project_dir)
+        M = Mixer(a, project_dir, cache=render_cache)
         buses = M.run()
         end_s = A.bars_to_seconds(a, a["end"]["bar"])
         tail_s = float(a["end"]["tail_s"])
@@ -159,7 +160,7 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
               "arrangement": src_path and os.path.abspath(src_path), "project_dir": A.project_dir_of(a, project_dir),
               "mix": mix_path, "mp3": mp3_path, "stems": stem_paths, "buses": bus_levels, "pre_master": pre,
               "master": minfo, "duration_s": round(mix.shape[1] / SR, 3), "render_s": round(time.time() - t0, 1),
-              "warnings": warnings, "measurements": meas}
+              "warnings": warnings, "measurements": meas, "track_cache": M.stats}
     report_path = os.path.join(out_dir, f"report{suffix}.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, ensure_ascii=False)

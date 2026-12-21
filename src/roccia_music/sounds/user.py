@@ -30,6 +30,8 @@ count INTEGER DEFAULT 0)"""
 
 # (regex on the lower-case relative path, category, subcategory, role). First match wins.
 _RULES = [
+    # SFZ vowel regions such as S_oh_mf_C4 are not open hi-hats.
+    (r"(^|/)[satb]_(ah|eh|ee|oh|oo)_(p|mf|f)_[a-g][sb#]?\d[.]", "choir", "sustain", "choir"),
     (r"808", "bass", "808", "808"),
     (r"(^|[^a-z])(kick|kik|bd|bassdrum|bass drum|cassa)([^a-z]|$)", "drums", "kick", "kick"),
     (r"(snare|rullante|(^|[^a-z])sd([^a-z]|$)|rimshot|rim)", "drums", "snare", "snare"),
