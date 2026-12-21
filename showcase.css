@@ -94,3 +94,14 @@ body.showcase > :not(#presentazione) {display:none!important}
 .sc-prompt textarea {display:block;width:100%;min-height:112px;user-select:text;-webkit-user-select:text;background:#121110;padding:9px}
 @media (max-height:540px) and (orientation:landscape) {.sc-steps {display:none}}
 @media (hover:hover) {#presentazione .sc-options button:hover {border-color:var(--ink)}}
+.sc-intro .sc-copy strong {display:block;color:var(--crema);margin-bottom:.35em}
+.sc-intro .sc-art {margin:1svh calc(-.6 * var(--gutter));height:min(25svh,56vw)}
+.sc-intro .sc-cover {padding:2svh 0}
+.sc-intro .sc-heading .sc-label {font-size:clamp(9px,2.4vw,12px);letter-spacing:.11em}
+@media(min-width:800px),(min-aspect-ratio:6/5) {
+  .sc-intro .sc-art {height:min(36vw,58svh);margin:0}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .sc-transport button,.sc-options button {transition:background-color .28s,border-color .28s}
+  .sc-transport strong,.sc-label,.sc-song em {transition:color .26s}
+}

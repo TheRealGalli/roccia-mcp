@@ -825,3 +825,7 @@ body dialog.vinile[open] {
   .hud-versione { gap:3px; }
   .hud-brand span { display:none; }
 }
+.king-demo [data-az=esempio] {display:block;width:100%;margin-top:7px;min-height:4.65em}
+.king-guide {max-height:90svh;overflow:auto;overscroll-behavior:contain}
+.king-guide p {font-size:15px;margin:16px 0}
+.king-guide h2 {margin-top:18px}
