@@ -260,7 +260,6 @@ export function initKnobs(store) {
     const backingOnly=model?.tracks?.length && !model.tracks.some(isVoice);
     strip.hidden=view!=='tela' || !!voiceRec || !(recorded || voiceDrafts?.length || backingOnly);
     monitor.hidden=!recorded && !backingOnly;
-    if (strip.hidden && !voiceRec) store.services.audio?.releaseMixTaps?.();
   }
   const off = [
     store.on('firstMix',use),

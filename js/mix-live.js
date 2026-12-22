@@ -148,30 +148,45 @@ export function createMixLive(ctx, targets = null) {
   }
   let db = 0, pan = 0, controls, redraw = 0, wasPlaying;
   const { audio, actions } = store.services;
-  let meter, lastValues, mode, lastEstimate;
+  let meter, lastValues, mode, lastEstimate, estimated, retryAt = 0;
   function detach() {
     meter?.close();
-    meter = lastValues = mode = lastEstimate = undefined;
+    meter = lastValues = mode = lastEstimate = estimated = undefined;
+    retryAt = 0;
   }
-  function updateMeters(st, now) {
+  function updateMeters(st, now, time) {
     if (!rows.length) return;
     if (mode !== st.mode) {
       detach();
       mode = st.mode;
-      const unit = panel.querySelector('header strong');
-      unit.textContent = mode === 'render' ? 'LUFS-M · STIMA' : 'LUFS-M';
-      unit.title = mode === 'render'
-        ? 'Ultimi 400 ms · stima dai campioni e dalle note prima degli effetti. In Anteprima trovi la misura per traccia.'
-        : 'Ultimi 400 ms · livello misurato dopo il volume della traccia, prima del master';
     }
-    if (st.playing && mode === 'anteprima') {
-      meter ??= audio?.meterTracks?.(records.map(r => r.id));
-    } else if (meter) {
-      meter.close();
+    if (!st.playing) {
+      meter?.close();
       meter = null;
+      retryAt = 0;
+    } else if (mode === 'anteprima') {
+      if (meter?.stale) {
+        meter.close();
+        meter = null;
+      }
+      if (!meter && time >= retryAt) {
+        meter = audio?.meterTracks?.(records.map(r => r.id));
+        retryAt = time + 1500;
+      }
     }
     let values = meter?.values ?? null;
-    if (mode === 'render' && st.playing) {
+    // Keep the mixer responsive even when the browser can't start the
+    // observer. Never show reconstructed levels as post-fader measurements.
+    const estimate = mode === 'render' || (st.playing && !values);
+    if (estimated !== estimate) {
+      estimated = estimate;
+      const unit = panel.querySelector('header strong');
+      unit.textContent = estimate ? 'LUFS-M · STIMA' : 'LUFS-M';
+      unit.title = estimate
+        ? 'Ultimi 400 ms · stima dai campioni e dalle note prima degli effetti'
+        : 'Ultimi 400 ms · livello misurato dopo il volume della traccia, prima del master';
+    }
+    if (estimate && st.playing) {
       const step = Math.floor(now*10);
       if (lastEstimate === step) return;
       lastEstimate = step;
@@ -372,7 +387,7 @@ export function createMixLive(ctx, targets = null) {
     const x = aside?.offsetWidth && G.w > 960 ? aside.getBoundingClientRect().right + 38 : G.w < 700 ? 16 : 46;
     const w = Math.max(94, (panel?.offsetWidth ? panel.getBoundingClientRect().left - (G.w < 700 ? 8 : 40) : G.w - 32) - x);
     if (queued) preview();
-    updateMeters(st,now || 0);
+    updateMeters(st,now || 0,time);
     if (refreshEnvelopes(grid, store.services.audio, time)) density = activity(grid,scope);
     const bar = Math.max(0, (now || 0) / model.barS);
     shownTime = bar * model.barS;

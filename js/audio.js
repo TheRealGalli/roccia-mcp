@@ -192,7 +192,7 @@ export function hitsInSpan(hits, s0, s1, chase = null) {
   const out = [];
   const i0 = lowerBound(hits, s0);
   if (chase) {
-    for (let i = 0; i < i0; i++) {
+    for (let i = chase.from == null ? 0 : lowerBound(hits, chase.from); i < i0; i++) {
       const h = hits[i];
       const rest = h.start + h.dur - s0;
       if (rest > (chase.minRest ?? 0.1) && (h.stem || h.dur >= (chase.minLen ?? 1))) out.push({ hit: h, offset: s0 - h.start });
@@ -1067,40 +1067,65 @@ export function createAudio(store) {
     }
     taps=null;
   }
-  function mixPeaks() {
-    if (!S.ctx || !S.model || S.engine!=='anteprima') return null;
+  // Tela and Suono share the same passive readers. A view change must
+  // never reconnect an output, including the wet returns of Auto.
+  function mixTaps() {
     if (!taps) {
-      const groups=[[],[],[]];
+      const groups=Array.from({length:3},()=>({sources:[],ids:[]}));
       for (const t of S.model.tracks) {
         const n=S.tracks.get(t.id);
         if (!n) continue;
-        const sources=groups[voiceSlot(t)];
+        const {sources,ids}=groups[voiceSlot(t)];
+        ids.push(t.id);
         if (n.out) sources.push(n.out);
         if (n.vocalRack?.returns) sources.push(n.vocalRack.returns);
       }
-      taps=groups.map(sources=>{
+      taps=groups.map(({sources,ids})=>{
         if (!sources.length) return null;
         const split=S.ctx.createChannelSplitter(2);
         for (const out of sources) out.connect(split);
         const meters=[0,1].map(ch=>{
           const m=S.ctx.createAnalyser();
-          m.fftSize=1024;
+          m.fftSize=S.g.aL.fftSize;
+          m.smoothingTimeConstant=.65;
           split.connect(m,ch);
           return m;
         });
-        return {sources,split,meters,buffer:new Float32Array(1024)};
+        return {sources,split,ids,meters,aL:meters[0],aR:meters[1],buffer:new Float32Array(meters[0].fftSize)};
       });
     }
-    return taps.map(tap=>{
+    return taps;
+  }
+  function mixPeaks() {
+    if (!S.ctx || !S.model || S.engine!=='anteprima') return null;
+    return mixTaps().map(tap=>{
       if (!tap) return 0;
       const {meters,buffer}=tap;
       let p=0;
       for (const m of meters) {
         m.getFloatTimeDomainData(buffer);
-        for (let i=0;i<buffer.length;i++) p=Math.max(p,Math.abs(buffer[i]));
+        for (let i=Math.max(0,buffer.length-1024);i<buffer.length;i++) p=Math.max(p,Math.abs(buffer[i]));
       }
       return Math.min(1,p);
     });
+  }
+
+  // Instrument LUFS are a zero-output sink. Wire it once for this set of
+  // outputs and pause its calculations when the instrument list is hidden.
+  let levels = null;
+  function detachLevels() {
+    levels?.reader.close();
+    levels = null;
+  }
+  function prepareLevels() {
+    if (!S.ctx?.audioWorklet || !S.model) return;
+    const ids = S.model.tracks.filter(t=>t.ref && !voiceSlot(t)).map(t=>t.id);
+    const outputs = ids.map(id=>S.tracks.get(id)?.out);
+    if (levels && !levels.reader.stale && levels.outputs.length===outputs.length &&
+        outputs.every((out,i)=>out===levels.outputs[i])) return;
+    detachLevels();
+    const reader = monitor(S.ctx, outputs, false);
+    if (reader) levels = {reader,outputs};
   }
 
   let spectrumTap = null;
@@ -1149,6 +1174,7 @@ export function createAudio(store) {
       setSculpt(n);
       applyTrackParams(n, bar, now);
     }
+    if (S.playing || levels) prepareLevels();
   }
 
   function updateAutomation(now) {
@@ -1587,7 +1613,8 @@ export function createAudio(store) {
     let prev = onlyIds ? null : S.lastS1;
     for (let k = 0; k < spans.length; k++) {
       const sp = spans[k];
-      const jump = onlyIds ? k > 0 : prev == null || Math.abs(sp.s0 - prev) > 1e-6;
+      const recovery = k === 0 && firstChase.from != null;
+      const jump = onlyIds ? k > 0 : !recovery && (prev == null || Math.abs(sp.s0 - prev) > 1e-6);
       for (const t of m.tracks) {
         if (!onlyIds && t.id===S.layer?.id) {
           const rack=S.tracks.get(t.id)?.vocalRack;
@@ -1600,7 +1627,14 @@ export function createAudio(store) {
         if (!plan || !plan.hits || !plan.hits.length) continue;
         const n = S.tracks.get(t.id);
         if (!n) continue;
-        const chase = jump || (k === 0 && chaseIds && chaseIds.has(t.id));
+        // An explicit loop can be enabled while a long take is playing.
+        // End the previous pass at the seam, even when the clock tick was late.
+        if (S.tr.loop && !onlyIds && jump && (prev != null || firstChase.wrapped)) {
+          for (const v of n.voices) {
+            if (v.stem && !v.stopping && v.when < sp.c0 && v.end > sp.c0) cutVoice(v, sp.c0);
+          }
+        }
+        const chase = jump || recovery || (k === 0 && chaseIds && chaseIds.has(t.id));
         for (const { hit, offset } of hitsInSpan(plan.hits, sp.s0, sp.s1, chase ? (k ? CHASE : firstChase) : null)) {
           startHit(n, plan.buffer, hit, sp.c0 + (hit.start + offset - sp.s0), offset);
         }
@@ -1695,8 +1729,16 @@ export function createAudio(store) {
     }
     if (S.engine !== 'anteprima') return;
     if (S.cursor < now - 0.05) {
+      // A slow frame (e.g. opening Suono) is not a seek. Web Audio has
+      // continued playing every source scheduled up to the old cursor.
+      // Recover only missed starts unless the clock crossed a loop seam.
+      const from = S.lastS1;
+      if (from != null) {
+        const wrapped = Math.abs(songAt(now, S.tr) - from - (now - S.cursor)) > 1e-6;
+        firstChase = wrapped ? {...firstChase, wrapped:true} : {...firstChase, from};
+        if (wrapped) S.lastS1 = null;
+      }
       S.cursor = now;
-      S.lastS1 = null;
     }
     const until = now + HORIZON;
     if (until > S.cursor) {
@@ -2024,6 +2066,7 @@ export function createAudio(store) {
         return;
       }
     }
+    prepareLevels();
     S.cursor = at;
     S.lastS1 = jump ? null : s;
     // Keep even short notes that were already sounding in the render.
@@ -2269,6 +2312,7 @@ export function createAudio(store) {
 
   // ---------------------------------------------------------------- project change
   function onProjectChange(p) {
+    detachLevels();
     detachMixTaps();
     detachLevel();
     ++S.switchToken;
@@ -3052,7 +3096,8 @@ export function createAudio(store) {
       let g = S.g;
       if (ids?.length) {
         if (S.engine !== 'anteprima' || !g?.aL.getFloatFrequencyData) return null;
-        if (spectrumTap?.ids !== ids) {
+        const group = mixTaps().find(t=>t && t.ids.length===ids.length && t.ids.every((id,i)=>id===ids[i]));
+        if (!group && spectrumTap?.ids !== ids) {
           detachSpectrum();
           const outputs = ids.flatMap(id=>{
             const n=S.tracks.get(id);
@@ -3068,7 +3113,7 @@ export function createAudio(store) {
           for (const out of outputs) out.connect(split);
           spectrumTap = {outputs,split,ids,aL,aR};
         }
-        g = spectrumTap;
+        g = group || spectrumTap;
       }
       if (!g?.aL.getFloatFrequencyData) return null;
       const data = g.spectrum ??= {
@@ -3081,8 +3126,18 @@ export function createAudio(store) {
     },
 
     meterTracks(ids) {
-      return S.engine === 'anteprima' && S.playing
-        ? monitor(S.ctx, ids.map(id => S.tracks.get(id)?.out)) : null;
+      if (S.engine !== 'anteprima' || !S.playing) return null;
+      if (!levels || levels.reader.stale) prepareLevels();
+      const outputs = ids.map(id=>S.tracks.get(id)?.out);
+      if (!levels || outputs.length!==levels.outputs.length ||
+          outputs.some((out,i)=>out!==levels.outputs[i])) return monitor(S.ctx, outputs);
+      const {reader} = levels;
+      reader.setActive(true);
+      return {
+        get values() { return reader.values; },
+        get stale() { return reader.stale; },
+        close() { reader.setActive(false); },
+      };
     },
 
     meter() {

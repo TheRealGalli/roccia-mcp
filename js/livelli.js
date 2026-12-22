@@ -62,49 +62,80 @@ export class Momentary {
   }
 }
 
+// Use this module unchanged in the audio thread. Its own URL is same-origin
+// on the portal and already embedded in the offline HTML import map.
+if (typeof registerProcessor === 'function') {
+  registerProcessor('roccia-lufs', class extends AudioWorkletProcessor {
+    constructor(options) {
+      super();
+      const activate = active => {
+        this.meter = active ? new Momentary(sampleRate, options.numberOfInputs) : null;
+      };
+      activate(options.processorOptions.active);
+      this.port.onmessage = ({data}) => {
+        if (data === 'stop') this.stopped = true;
+        else activate(data);
+      };
+    }
+    process(inputs) {
+      if (this.stopped) return false;
+      if (!this.meter) return true;
+      let frames=128;
+      for (let i=0;i<inputs.length;i++) {
+        if (inputs[i].length) { frames=inputs[i][0].length; break; }
+      }
+      const values = this.meter.push(inputs, frames);
+      if (values) this.port.postMessage(values);
+      return true;
+    }
+  });
+}
+
 // One observer for the entire panel. No routing changes to the audible signal.
 const modules = new WeakMap();
-export function monitor(ctx, outputs) {
+export function monitor(ctx, outputs, active = true) {
   if (!ctx?.audioWorklet || !outputs.length || !outputs.some(Boolean)) return null;
   if (!modules.has(ctx)) {
-    const src = `${Momentary.toString()}
-      registerProcessor('roccia-lufs', class extends AudioWorkletProcessor {
-        constructor(options) {
-          super();
-          this.meter = new Momentary(sampleRate, options.numberOfInputs);
-          this.port.onmessage = () => { this.stopped = true; };
-        }
-        process(inputs) {
-          if (this.stopped) return false;
-          let frames=128;
-          for (let i=0;i<inputs.length;i++) {
-            if (inputs[i].length) { frames=inputs[i][0].length; break; }
-          }
-          const values = this.meter.push(inputs, frames);
-          if (values) this.port.postMessage(values);
-          return true;
-        }
-      });`;
-    modules.set(ctx, ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,'+encodeURIComponent(src)));
+    const loading = Promise.resolve().then(() => ctx.audioWorklet.addModule(import.meta.url));
+    modules.set(ctx, loading);
+    // A transient load failure must not poison this AudioContext until reload.
+    loading.catch(() => modules.delete(ctx));
   }
   let node, closed = false;
-  const tap = { values: null, close() {
-    closed = true;
-    if (!node) return;
-    for (const out of outputs) {
-      try { out?.disconnect(node); } catch { /* track already detached */ }
+  let lastReport = ctx.currentTime;
+  const tap = { values: null,
+    // At 10 reports/s a whole second without a message is a stalled observer.
+    // Use audio time so suspending the context doesn't trigger retries.
+    get stale() { return closed || (active && ctx.currentTime - lastReport > 1); },
+    setActive(enabled) {
+      if (closed || active === enabled) return;
+      active = enabled;
+      lastReport = ctx.currentTime;
+      tap.values = null;
+      node?.port.postMessage(active);
+    },
+    close() {
+      closed = true;
+      if (!node) return;
+      for (const out of outputs) {
+        try { out?.disconnect(node); } catch { /* track already detached */ }
+      }
+      node.onprocessorerror = node.port.onmessage = null;
+      node.port.postMessage('stop');
+      node.disconnect();
+      node = null;
     }
-    node.port.onmessage = null;
-    node.port.postMessage('stop');
-    node.disconnect();
-    node = null;
-  }};
+  };
   modules.get(ctx).then(() => {
     if (closed) return;
     node = new AudioWorkletNode(ctx, 'roccia-lufs', {
-      numberOfInputs: outputs.length, numberOfOutputs:0, channelCountMode:'max',
+      processorOptions:{active}, numberOfInputs: outputs.length, numberOfOutputs:0, channelCountMode:'max',
     });
-    node.port.onmessage = e => { tap.values = e.data; };
+    node.port.onmessage = e => {
+      if (!active) return;
+      lastReport = ctx.currentTime;
+      tap.values = e.data;
+    };
     node.onprocessorerror = () => { tap.values = null; tap.close(); };
     outputs.forEach((out,i) => out?.connect(node,0,i));
     // This sink has no outputs. It can only read samples.
