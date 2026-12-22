@@ -60,7 +60,9 @@ Premi **Auto** durante l’analisi per annullarla. Spegni **Auto** per ascoltare
 
 Tela, Suono e Libreria condividono il motore dal vivo. Auto mantiene il bilanciamento anche in Costellazione. L’AI trova i livelli salvati in `meta.roccia_monitor` e quelli attuali in `stato.in_ascolto`.
 
-Per il master salva le modifiche e chiedi all’AI il render della versione scelta. Puoi copiare la richiesta dal menu **⌘K**. Ascolta il file con il vinile.
+Per il master salva le modifiche e chiedi all’AI il render della versione scelta. Puoi copiare la richiesta dal menu **⌘K**. A livelli di riferimento, Tela e Suono fanno ascoltare il master della versione aperta. Il vinile resta disponibile per il confronto.
+
+Muovendo un controllo, provando una Costellazione, isolando uno strumento o disattivando Auto, l’ascolto passa alle tracce sincronizzate. Se esiste uno stem separato della voce principale compatibile con la take, Auto mantiene il trattamento e le automazioni già applicate dal motore. Cambiando take, tagli, posizione o catena originale si torna alle sorgenti. In modifica il browser può approssimare i plugin nativi e la dinamica del master. Chiedi un nuovo render per sentire il risultato definitivo delle modifiche.
 
 Nella **Tela** trascina la clip colorata per spostarla. Trascina le lineette al centro dei bordi sinistro e destro per accorciarla o recuperare una frase. Tieni premuto **Maiusc** per regolare un millisecondo per pixel. Con **Esc** annulli il gesto in corso. Trascina l’altoparlante in verticale per regolare il volume della linea.
 

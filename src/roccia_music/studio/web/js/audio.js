@@ -8,7 +8,8 @@
 // The pure functions at the top (transport math, plans, envelopes) are exported for node tests.
 // Nothing runs at import time: createAudio(store) does the work, and the AudioContext is created on first need.
 
-import { matchingPrint, manualOnly } from './mix-auto.js';
+import { currentMaster, unchanged, referenceMonitor } from './riferimento.js';
+import { matchingPrint, manualOnly, versionPrint } from './mix-auto.js';
 import { vocalRack } from './auto-voce.js';
 import { backingTap } from './primo-mix.js';
 import { voiceSlot } from './vista-geo.js';
@@ -500,7 +501,7 @@ export function waveEnvelope({ durata_s: dur, hop_s: hop, db }, stepS) {
 
 export function createAudio(store) {
   const hasWindow = typeof window !== 'undefined';
-  // The editor plays source tracks even if a finished file exists.
+  // Live strips and meters stay active under the clean reference.
   // Limit concurrent long WAV decodes while leaving room for hover.
   const liveOnly=!!store.state.liveOnly;
   const pool = createPool(liveOnly ? 3 : 6, 2);
@@ -549,7 +550,10 @@ export function createAudio(store) {
     const renderIn = ctx.createGain();
     const liveOut = ctx.createGain();
     liveOut.connect(out);
-    master.connect(limiter);
+    const gate=liveOnly ? ctx.createGain() : limiter;
+    master.connect(gate);
+    if (liveOnly) gate.connect(limiter);
+    if (liveOnly) S.reference=referenceMonitor(ctx,gate,renderIn,LIMITER_DELAY);
     // Fast transients can overshoot the compressor. Keep the live path
     // linear through -0.92 dBFS, then roll off smoothly before full scale.
     // The existing render bypasses both processors.
@@ -579,7 +583,7 @@ export function createAudio(store) {
     const preview = ctx.createGain();
     preview.gain.value = 0.8;
     preview.connect(limiter);
-    S.g = { out, limiter, master, renderIn, liveOut, aL, aR, preview, buses: new Map(), reverbIn: null,
+    S.g = { out, limiter:gate, input:limiter, master, renderIn, liveOut, aL, aR, preview, buses: new Map(), reverbIn: null,
       bufL: new Float32Array(aL.fftSize), bufR: new Float32Array(aR.fftSize) };
     try {
       const saved = hasWindow && window.localStorage && localStorage.getItem('roccia.audio.uscita');
@@ -685,7 +689,7 @@ export function createAudio(store) {
   // or auditioning another chain must leave the monitor processors intact.
   function firstInsert(n,track) {
     const mix=S.layer ? (S.engine==='anteprima' && S.autoOn ? S.layer.preview : null) : S.firstMix;
-    const cfg=mix && track?.id===mix.id && track.ref===mix.stem && voiceSlot(track)===1 &&
+    const cfg=mix && !(liveOnly && S.printed?.id===n.id) && track?.id===mix.id && track.ref===mix.stem && voiceSlot(track)===1 &&
       (S.printed?.id!==track.id || mix.settings?.master) ? mix.settings : null;
     const printed=!!cfg && S.printed?.id===n.id;
     if ((n.firstCfg || null)===cfg && !!n.printed===printed) return;
@@ -1003,7 +1007,8 @@ export function createAudio(store) {
     if (lv.reverb != null) send = Math.max(0, Math.min(1, lv.reverb));
     const correction=S.model?.arr?.meta?.constellation_mix?.[tr.id];
     const undo=!S.autoOn && !S.firstMix && correction?.ref===tr.ref ? correction?.db || 0 : 0;
-    const gdb = (lv.gain_db ?? tr.gain_db ?? 0) - (dryChange(tr.id)?.gain || 0) - undo;
+    const included = S.printed?.id===tr.id ? S.printed.trim : 0;
+    const gdb = (lv.gain_db ?? tr.gain_db ?? 0) - included - (dryChange(tr.id)?.gain || 0) - undo;
     const pb = balance(lv.pan ?? tr.pan ?? 0);
     return { lp, hp, q, qh, send, gdb, pb, vol, pa };
   }
@@ -1784,29 +1789,66 @@ export function createAudio(store) {
   }
 
   function renderInfo() {
-    if (liveOnly) return null;
+    if (liveOnly) return currentMaster(store.state,store.state.model);
     const v = versionEntry();
     return v && v.render && v.render.mix ? v.render : null;
+  }
+
+  // Never reuse a previous version's stereo file. Store the identity of
+  // the source score separately from library trials and pending edits.
+  function prepareReference() {
+    if (!liveOnly || !S.model) return;
+    const info=renderInfo();
+    const rel=renderRel(S.p,info?.mix);
+    const stamp=rel && JSON.stringify([rel,info.modificato,info.report,info.stems]);
+    if (stamp===S.stamp) return;
+    const old=S.referencePath;
+    S.stamp=stamp;
+    S.referencePath=rel;
+    S.ready=null;
+    if (old) {
+      release(keyOf(old,null,true));
+      if (S.printed) release(keyOf(S.printed.rel,null,true));
+      S.pendingPrint=S.printReady=null;
+      S.reports.clear();
+    }
+    setTrim(-2);
+    if (!info) return;
+    loadReport(info);
+    S.ready=need(rel,null,{file:true,label:'CARICO IL MASTER'}).then(()=>{
+      if (stamp===S.stamp) syncReference();
+    });
+  }
+
+  function syncReference(initial=false) {
+    if (!S.reference || !S.playing || !S.model) return;
+    const at=Math.max(S.tr.startCtx,S.ctx.currentTime+.004);
+    const buf=S.referencePath && unchanged(store.state,S) ? cached(S.referencePath) : null;
+    S.reference.sync(buf,at,songAt(at,S.tr),activeLoop(S.tr),initial);
   }
 
   function loadReport(info) {
     const rel = renderRel(S.p, info.report);
     if (!rel || S.reports.has(rel)) {
-      if (rel && S.reports.get(rel) != null) setTrim(S.reports.get(rel));
+      if (rel && Number.isFinite(S.reports.get(rel))) setTrim(S.reports.get(rel));
       return;
     }
-    S.reports.set(rel, null);
+    const pending={};
+    S.reports.set(rel, pending);
     const api = store.services.api;
     if (!api) return;
     const read = api.readJSON ? api.readJSON(rel)
       : api.readFile(rel).then((ab) => JSON.parse(new TextDecoder().decode(ab)));
     Promise.resolve(read).then((r) => {
+      if (S.reports.get(rel)!==pending) return;
       const a = r && r.master && r.master.lufs;
       const b = r && r.pre_master && r.pre_master.lufs;
       if (Number.isFinite(a) && Number.isFinite(b)) {
         const trim = Math.max(-12, Math.min(6, a - b));
         if (S.reports.has(rel)) S.reports.set(rel, trim);
-        if (rel === renderRel(S.p, renderInfo()?.report)) setTrim(trim);
+        const origin=renderInfo() || (liveOnly && store.state.project?.versioni?.find(
+          v=>v.nome===S.layer?.print?.version)?.render);
+        if (rel === renderRel(S.p,origin?.report)) setTrim(trim);
       }
     }).catch(() => {});
   }
@@ -1843,19 +1885,22 @@ export function createAudio(store) {
   // Reuse the one vocal print across beat previews, including timed
   // throws. Never replace an edited take or sum it with its own print.
   function selectPrint() {
-    const row=!liveOnly && S.autoOn && matchingPrint(S.model,S.layer);
+    const layer=S.autoOn && S.layer;
+    const print=layer && (S.sourcePrint || layer.print);
+    const row=print && matchingPrint(S.model,{...layer,print});
     S.printed=null;
     if (!row) return;
-    const v=store.state.project?.versioni?.find(v=>v.nome===S.layer.print.version);
+    const v=store.state.project?.versioni?.find(v=>v.nome===print.version);
     const path=v?.render?.stems?.[row.bus];
     if (!path) return;
     const rel=renderRel(S.p,path);
+    if (liveOnly && !renderInfo() && v.render.report) loadReport(v.render);
     const buffer=cached(rel);
-    if (buffer) S.printed={id:row.id,buffer,rel};
+    if (buffer) S.printed={id:row.id,buffer,rel,trim:print.track.gain_db || 0};
     else if (S.pendingPrint!==rel && inListeningGroup(row.id)) {
       S.pendingPrint=rel;
-      need(rel,null,{file:true,prio:1}).then(buf=>{
-        if (S.pendingPrint!==rel) return;
+      S.printReady=need(rel,null,{file:true,prio:1}).then(buf=>{
+        if (S.pendingPrint!==rel || (buf && cached(rel)!==buf)) return;
         S.pendingPrint=null;
         if (buf && S.model && S.autoOn && !S.printed) refreshMonitor();
       });
@@ -2067,6 +2112,7 @@ export function createAudio(store) {
       }
     }
     prepareLevels();
+    syncReference(true);
     S.cursor = at;
     S.lastS1 = jump ? null : s;
     // Keep even short notes that were already sounding in the render.
@@ -2075,6 +2121,7 @@ export function createAudio(store) {
   }
 
   function stopEngine(t) {
+    S.reference?.clear(t);
     for (const n of S.tracks.values()) n.vocalRack?.cancel?.(t);
     stopRenderSources(t);
     stopAnteprima(t);
@@ -2108,6 +2155,7 @@ export function createAudio(store) {
     }
     for (const n of S.tracks.values()) fadeVoices(n, at, false);
     S.tr = anchor(at, s);
+    syncReference(true);
     S.cursor = at;
     S.lastS1 = s;
     tick();
@@ -2120,7 +2168,11 @@ export function createAudio(store) {
     // mode explicitly chosen in the transport survives Esc, Keep and Undo.
     S.busTrims=busTrims();
     // Live transport never changes source when a master arrives or a view opens.
-    if (liveOnly) { S.wantMode='anteprima'; return; }
+    if (liveOnly) {
+      S.wantMode='anteprima';
+      syncReference();
+      return;
+    }
     const forced = S.libraryGroup || (S.layer && !S.autoOn) || (S.monitorMix && !S.busTrims) || S.phraseTrial || S.isolation || S.live.size || S.overrides.size || mutedVoice(S.model, S.mute) ? 'anteprima' : S.forced;
     const want = wantedMode({ hasRender: !!renderInfo(), dirty: !!store.state.dirty, forced });
     if (want === S.wantMode && want === S.engine) return;
@@ -2320,6 +2372,7 @@ export function createAudio(store) {
     clearTimeout(S.envTimer);
     clearTimeout(S.stemFreeTimer);
     clearTimeout(S.modeFreeTimer);
+    S.referencePath=S.sourcePrint=S.ready=S.stamp=S.score=S.printReady=null;
     S.printed=S.pendingPrint=S.layer=S.busTrims=S.libraryGroup=null;
     S.autoOn=false;
     S.wantMode = S.forced = S.renderEnd = S.comparisonBuffer = S.monitorMix = S.firstMix = null;
@@ -2350,9 +2403,12 @@ export function createAudio(store) {
 
   // ================================================================ public API
   const A = {
+    // A working copy may reference an unchanged isolated lead, never
+    // the previous stereo master. Revalidate it against the child score.
+    vocalPrint() { return S.sourcePrint; },
     get ctx() { return ensureCtx(); },
     get engine() { return S.engine; },
-    get masterIn() { return ensureCtx() ? S.g.limiter : null; },
+    get masterIn() { return ensureCtx() ? S.g.input : null; },
     /** The transport anchor: song second `startSong` plays (in the graph) at context time `startCtx`. */
     get transport() { return { ...S.tr, playing: S.playing }; },
 
@@ -2394,7 +2450,7 @@ export function createAudio(store) {
         onProjectChange(null);
         return;
       }
-      if (model === S.model) return;
+      if (model === S.model) { if (liveOnly) evaluateMode(); return; }
       A.compareBuffer(null);
       ensureCtx();
       const p = projectOf(model) ?? store.state.project?.p ?? null;
@@ -2407,7 +2463,16 @@ export function createAudio(store) {
       const previousStems = (S.model?.tracks || []).filter(t => t.kind === 'stem').map(t => soundOf(t).ref);
       const replaceMix = changedVersion && S.playing && S.engine === 'render';
       S.model = model;
-      if (changedVersion) {
+      if (newProject || (changedVersion && model===store.state.model)) {
+        S.sourcePrint=S.score=null;
+        S.pendingPrint=S.printReady=null;
+      }
+      prepareReference();
+      if (liveOnly && model===store.state.model && !store.state.dirty) {
+        S.score=model.arr;
+        S.sourcePrint=versionPrint(model,renderInfo());
+      }
+      if (changedVersion && (!liveOnly || model===store.state.model)) {
         S.forced = null;
         S.renderEnd = null;
         clearTimeout(S.stemFreeTimer);
@@ -2423,7 +2488,7 @@ export function createAudio(store) {
       }
       for (const id of [...S.live.keys()]) if (!trackOf(model, id)) S.live.delete(id);
       if (newProject && model===store.state.model) store.services.syncMonitorMix?.();
-      if (S.layer) selectPrint();
+      if (S.layer || S.printed) selectPrint();
       syncTrackNodes();
       if (S.layer) setTrim(S.trimDb);
       const ch = rebuildPlans();
@@ -2465,7 +2530,7 @@ export function createAudio(store) {
       S.libraryGroup=ids;
       if (!S.model || !S.ctx) return;
       const runningLive=S.engine==='anteprima' && S.wantMode==='anteprima';
-      if (S.autoOn && !S.printed && S.layer.print && inListeningGroup(S.layer.id)) refreshMonitor();
+      if (S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       evaluateMode();
       applyAudibility();
       if (runningLive && S.wantMode==='anteprima') {
@@ -2487,6 +2552,7 @@ export function createAudio(store) {
     librarySolo(id) {
       if (S.libraryOnly === id) return;
       S.libraryOnly = id;
+      if (liveOnly) evaluateMode();
       if (!S.ctx) return;
       const bar = currentBar();
       for (const n of S.tracks.values()) applyTrackParams(n, bar, S.ctx.currentTime);
@@ -2494,7 +2560,7 @@ export function createAudio(store) {
 
     setIsolation(range, transport) {
       S.isolation = range;
-      if (S.autoOn && !S.printed && S.layer.print && inListeningGroup(S.layer.id)) refreshMonitor();
+      if (S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       // Publish all three transport settings together. Changing them one by
       // one would restart the rendered stems and re-anchor the loop twice.
       if (transport) {
@@ -2560,7 +2626,7 @@ export function createAudio(store) {
       const resumed = A.unlock();
       if (liveOnly && !S.isolation && !opts.excerpt && opts.at==null) {
         // Start on a common downbeat, once the selected source audio is ready.
-        return Promise.all([resumed,loadAnteprima()]).then(([,buffers])=>{
+        return Promise.all([resumed,loadAnteprima(),S.ready,S.printReady]).then(([,buffers])=>{
           if (token!==S.playToken) return;
           if (buffers?.some(b=>!b)) store.emit('toast',{testo:'Alcune sorgenti audio non sono disponibili.',tipo:'errore'});
           go();
@@ -2705,7 +2771,7 @@ export function createAudio(store) {
       const changed = active !== !!S.monitorMix;
       S.monitorMix = active ? gains : null;
       if (transition && S.model) refreshMonitor();
-      if (changed || transition || layer) evaluateMode();
+      if (liveOnly || changed || transition || layer) evaluateMode();
       if (layer && S.engine==='render' && S.wantMode==='render' && S.playing) applyRenderAudibility();
       if (S.ctx) for (const n of S.tracks.values()) {
         applyMonitor(n,trackOf(S.model,n.id),S.ctx.currentTime);
@@ -2722,6 +2788,7 @@ export function createAudio(store) {
     setSolo(ids) {
       S.solo = [...(ids || [])];
       if (!sameList(store.state.solo, S.solo)) store.set({ solo: S.solo });
+      if (liveOnly) evaluateMode();
       applyAudibility();
     },
 
@@ -3179,8 +3246,20 @@ export function createAudio(store) {
 
   store.on('model', (m) => A.update(m));
   store.on('dirty', () => evaluateMode());
+  store.on('voiceRec',()=>{ if (liveOnly) evaluateMode(); });
   store.on('project', (pr) => {
-    if (liveOnly) return;
+    if (liveOnly) {
+      if (!S.model || pr?.p!==S.p) return;
+      const before=S.stamp;
+      prepareReference();
+      if (before!==S.stamp) {
+        if (S.model===store.state.model && (!store.state.dirty || S.score===S.model.arr)) S.sourcePrint=versionPrint(S.model,renderInfo());
+        else S.sourcePrint=null;
+        refreshMonitor();
+        evaluateMode();
+      }
+      return;
+    }
     if (!S.model || (pr?.p ?? null) !== S.p) return;   // another project is opening: wait for its model
     S.wantMode = null;
     evaluateMode();
@@ -3200,6 +3279,12 @@ export function createAudio(store) {
       }
     }
     if (hit) {
+      if (liveOnly) {
+        S.stamp=S.pendingPrint=null;
+        S.reports.clear();
+        prepareReference();
+        refreshMonitor();
+      }
       S.wantMode = null;
       evaluateMode();
     }

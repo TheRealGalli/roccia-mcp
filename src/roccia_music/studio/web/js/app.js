@@ -674,6 +674,12 @@ function workingCopy(arr,modifiche) {
   const monitor=S.services.monitorState?.();
   const meta={...copy.meta};
   if (monitor) meta.roccia_monitor=monitor;
+  const print=S.services.audio?.vocalPrint?.();
+  const spec=bakedMix(arr);
+  if (print && spec) {
+    const key=spec===arr.meta.production ? 'production' : 'auto_master';
+    meta[key]={...spec,print};
+  }
   return {da:S.state.version,arrangement:{...copy,meta},modifiche,lavoro:false};
 }
 

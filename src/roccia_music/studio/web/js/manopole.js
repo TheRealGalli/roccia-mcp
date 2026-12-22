@@ -222,7 +222,7 @@ export function initKnobs(store) {
     const {model,folder,project}=store.state;
     const tracks=model?.tracks || [];
     const spec=bakedMix(model?.arr);
-    const key=JSON.stringify([folder,project?.p,spec?.from,spec?.voice,spec?.stem,spec?.monitor_reference_db,spec?.gain_db,spec?.first_mix,spec && model?.bpm,spec && tracks.find(t=>t.ref===(spec.voice || spec.stem))?.inserts?.filter(s=>s.effect==='edit_audio')]);
+    const key=JSON.stringify([folder,project?.p,spec?.from,spec?.print?.version,spec?.voice,spec?.stem,spec?.monitor_reference_db,spec?.gain_db,spec?.first_mix,spec && model?.bpm,spec && tracks.find(t=>t.ref===(spec.voice || spec.stem))?.inserts?.filter(s=>s.effect==='edit_audio')]);
     const groups=[[],[],[]];
     for (const t of tracks) if (isVoice(t)) groups[voiceSlot(t)].push([t.id,t.ref]);
     const next=[key,...groups.slice(1).map(group=>JSON.stringify(group))];

@@ -115,8 +115,8 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "`render(arrangement_path=\".../arrangements/v14"
           ".json\", out_dir=\".../renders/v14\", project_dir=...)`) so the studio pairs the render with its version. "
           "Render the exact selected file. If you also change the music, save a new version first. Never overwrite an "
-          "occupied destination. Finish mix.wav and mix.mp3 before publishing report.json. Studio plays source parts. Only "
-          "the vinyl player opens the finished mix. Never clean history as part of export.",
+          "occupied destination. Finish mix.wav, mix.mp3 and stems before publishing report.json. Studio monitors the exact master until an edit. "
+          "Keep the processed lead alone on its own bus so edits retain timed vocal effects. Preserve automation and use the vinyl for comparison. Never clean history as part of export.",
           "- **Parts** go in the project's `parts/` with their `.roccia.json` manifest (the tools write it). Point a "
           "track's `stem` at them. Recordings made in the studio arrive there as `parts/<name>.wav` with an "
           "own-recording manifest.",
