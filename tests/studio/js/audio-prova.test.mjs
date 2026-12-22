@@ -418,3 +418,54 @@ test('muting one lane on a shared vocal render borrows preview until unmuted', a
   audio.setMute([]);
   assert.equal(audio.engine,'anteprima');
 });
+
+function delayedFrames(t) {
+  let worker;
+  const previous = globalThis.Worker;
+  globalThis.Worker = class {
+    postMessage() { worker = this; }
+    terminate() {}
+  };
+  t.after(() => { if (previous) globalThis.Worker = previous; else delete globalThis.Worker; });
+  return () => worker.onmessage();
+}
+
+test('a late UI frame recovers missed attacks without doubling a running vocal or pad', async t => {
+  const tick = delayedFrames(t);
+  const {audio, model, starts} = fixture(t, {max_s:2});
+  model.tracks.push({id:'lead', kind:'stem', ref:'lead.wav', bus:'voce', loops:[{bar:0,toBar:1}]});
+  model.tracks[0].events.push({...model.tracks[0].events[0],t:.25});
+  await audio.load(model);
+  await audio.play(0);
+  assert.equal(starts.length,2);
+  const at = audio.transport.startCtx;
+  audio.ctx.currentTime = at + .45;
+  tick();
+  assert.equal(starts.length,3);
+  assert.ok(Math.abs(starts[2].offset-.2)<1e-6);
+  audio.ctx.currentTime = at + .9;
+  tick();
+  assert.equal(starts.length,3);
+  assert.equal(starts[1].stopAt,undefined);
+  audio.stop();
+});
+
+test('a stalled frame across a loop seam replaces the previous vocal pass once', async t => {
+  const tick = delayedFrames(t);
+  const {audio, model, starts} = fixture(t, {});
+  model.tracks = [{id:'lead',kind:'stem',ref:'lead.wav',bus:'voce',loops:[{bar:0,toBar:1}]}];
+  await audio.load(model);
+  audio.setLoop([.1,.5]);
+  await audio.play(.2);
+  const at = audio.transport.startCtx;
+  assert.equal(starts.length,1);
+  audio.ctx.currentTime = at + .9;
+  tick();
+  assert.equal(starts.length,2);
+  assert.ok(starts[0].stopAt<=starts[1].time+.006);
+  assert.ok(Math.abs(starts[1].offset-.3)<1e-6);
+  audio.ctx.currentTime = at + 1.2;
+  tick();
+  assert.equal(starts.length,2);
+  audio.stop();
+});

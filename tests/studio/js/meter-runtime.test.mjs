@@ -39,9 +39,9 @@ test('meter batches identical coloured dots, including release and a mid-release
 
 test('one stereo analyser pair per populated channel group with no extra nodes on later frames', async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  let meters=0;
+  let meters=0, rewires=0;
   const param=()=>({setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){}});
-  const node=()=>({gain:param(),playbackRate:param(),connect(){},disconnect(){},stop(){}});
+  const node=()=>({gain:param(),playbackRate:param(),connect(){rewires++;},disconnect(){rewires++;},stop(){}});
   class Context {
     currentTime=0;
     state='running';
@@ -51,7 +51,7 @@ test('one stereo analyser pair per populated channel group with no extra nodes o
     createChannelMerger=node;
     createAnalyser(){
       const n=meters++;
-      return {...node(),getFloatTimeDomainData(b){b.fill(n%2 ? -.6 : .1);}};
+      return {...node(),frequencyBinCount:2048,getFloatFrequencyData(b){b.fill(n);},getFloatTimeDomainData(b){b.fill(n%2 ? -.6 : .1);}};
     }
     createBiquadFilter=()=>({...node(),Q:{},frequency:param()});
     createConvolver=node;
@@ -76,4 +76,16 @@ test('one stereo analyser pair per populated channel group with no extra nodes o
   audio.releaseMixTaps();
   assert.deepEqual(audio.mixPeaks(),[Math.fround(.6),0,0]);
   assert.equal(meters-start,4);
+  const lanes = tracks.concat(['voce','voce-2'].map(id=>({...tracks[0],id,bus:'voce'})));
+  audio.update({...model,tracks:lanes});
+  audio.mixPeaks();
+  const baseline=rewires;
+  const channels=new Set();
+  for (const ids of [['one','two'],['voce'],['voce-2'],['one','two']]) {
+    channels.add(audio.spectrum(ids).left[0]);
+    audio.releaseSpectrum();
+    audio.mixPeaks();
+  }
+  assert.equal(channels.size,3);
+  assert.equal(rewires,baseline);
 });

@@ -154,7 +154,7 @@ test('neutral before first frame, cancellation and unmount do not leak a queued 
   assert.deepEqual(undo,[]);
 });
 
-test('meter changes touch only crossed thresholds, then clear when paused', t => {
+function meterPanel(t) {
   const dom = installDom();
   t.after(() => dom.stop());
   dom.El.prototype.append = function(...children) {
@@ -164,6 +164,41 @@ test('meter changes touch only crossed thresholds, then clear when paused', t =>
   const panel = dom.els.pannello;
   panel.replaceChildren = () => { panel.innerHTML = ''; };
   panel.querySelector = s => panel.children[0].children[s.endsWith('strong') ? 1:0];
+  return panel;
+}
+
+test('estimated LUFS are labelled when the live observer stalls and replaced on recovery', t=>{
+  const panel=meterPanel(t);
+  const {mix}=setup(t,1,null,panel);
+  const unit=panel.querySelector('header strong');
+  const reading=panel.children[1].children[3];
+  const pcm=Float32Array.from({length:48000},(_,i)=>.25*Math.sin(i*Math.PI/24));
+  const observer={values:[-14.2],close() {}};
+  store.services.audio.meterTracks=()=>observer;
+  store.services.audio.sampleCached=()=>({numberOfChannels:1,duration:1,length:pcm.length,
+    sampleRate:48000,getChannelData:()=>pcm});
+  store.set({mode:'anteprima'});
+  function frame() { mix.resize(); mix.frame(.25); }
+  frame();
+  assert.equal(unit.textContent,'LUFS-M');
+  assert.equal(reading.textContent,'−14,2');
+  observer.stale=true;
+  frame();
+  assert.equal(unit.textContent,'LUFS-M · STIMA');
+  assert.match(reading.textContent,/^−[0-9]+,[0-9]$/);
+  assert.notEqual(reading.textContent,'−14,2');
+  store.set({playing:false});
+  frame();
+  observer.stale=false;
+  observer.values=[-32.5];
+  store.set({playing:true});
+  frame();
+  assert.equal(unit.textContent,'LUFS-M');
+  assert.equal(reading.textContent,'−32,5');
+});
+
+test('meter changes touch only crossed thresholds, then clear when paused', t => {
+  const panel=meterPanel(t);
   const {mix} = setup(t,1,null,panel);
   const lights = panel.children[1].children[2].children;
   let writes = 0, closed = 0;
