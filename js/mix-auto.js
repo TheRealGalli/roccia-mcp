@@ -88,7 +88,7 @@ function previewPlan(t,model,levels) {
 // Routing edits, new doubles, trimming and comping always use the source.
 export function matchingPrint(model,layer) {
   const ref=layer?.print?.track;
-  if (!ref || model.bpm!==layer.print.bpm || ref.gain_db || ref.pan || ref.eq?.length) return null;
+  if (!ref || model.bpm!==layer.print.bpm || ref.pan || ref.eq?.length) return null;
   const rows=model.arr.tracks.filter(t=>t.bus===layer.print.track.bus);
   if (rows.length!==1 || rows[0].id!==layer.id) return null;
   const row=rows[0];
@@ -99,4 +99,15 @@ export function matchingPrint(model,layer) {
   const n=savedSculpt(model.arr,row.id)?.length || 0;
   const chain=row.inserts || [];
   return same(chain.slice(0,chain.length-n),ref.inserts || []) ? row : null;
+}
+
+// Only a complete, isolated lead bus can stand in for its source. Capture
+// the original score once, before a gesture or a take edit can change it.
+export function versionPrint(model,render) {
+  const arr=model?.arr, spec=bakedMix(arr);
+  if (!spec || !render?.stems || !model.version) return null;
+  const track=arr.tracks.find(t=>t.stem===(spec.voice || spec.stem) && voiceSlot(t)===1 && (!spec.id || t.id===spec.id));
+  if (!track || track.mute || !render.stems[track.bus] || savedSculpt(arr,track.id)) return null;
+  const print={track,bpm:model.bpm,version:model.version};
+  return matchingPrint(model,{id:track.id,print}) ? print : null;
 }
