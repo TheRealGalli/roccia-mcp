@@ -33,6 +33,19 @@
 
 # Roccia MCP · V6
 
+**Your AI plays the instruments. You can change every note.**
+
+Text-to-music generators turn a prompt into finished audio. Roccia MCP works the other way round: your AI writes the
+score, and an engine on your computer plays it with recorded instruments and synths, then mixes and masters it.
+
+The song is a file you can read:
+
+```json
+{"id": "clap", "bus": "drums", "sound": "clap", "parts": [{"hits": [[2, 4, 1.0], [2, 12, 1.0]]}]}
+```
+
+Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
+
 **[Vibe Producer](docs/studio.md)** is the browser DAW for your local studio. Ask your connected assistant to
 compose a first draft. Open it from the project list, audition sounds on the actual melody, shape the waveform
 and record vocals. Keep the changes yourself or ask the assistant to revise them in a new version.
