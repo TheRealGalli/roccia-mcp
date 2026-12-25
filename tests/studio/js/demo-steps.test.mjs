@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actions, masterRecord, shutdown } from '../../../src/roccia_music/studio/web/js/app.js';
+import { createAscolta } from '../../../src/roccia_music/studio/web/js/ascolta.js';
 import { createDemoAPI } from '../../../src/roccia_music/studio/web/js/demo-project.js';
 import { showStep, disposeSteps } from '../../../src/roccia_music/studio/web/js/demo-steps.js';
+import { gutterRowAt, telaLayout } from '../../../src/roccia_music/studio/web/js/vista-geo.js';
 import { store } from '../../../src/roccia_music/studio/web/js/store.js';
 
 test('the guide requires an isolated API before touching the transport or project', async () => {
@@ -25,27 +27,48 @@ test('the guide follows live revisions, saves, rewinds and recovers after manual
     store._reset();
     delete globalThis.requestAnimationFrame;
     delete globalThis.document;
+    delete globalThis.DOMRect;
   });
-  const api = createDemoAPI();
-  const home = { hidden:true };
+  const home = { hidden:false };
   const button = { click() { home.hidden = false; } };
-  globalThis.document = { querySelector: s => s==='#avvio' ? home : s==='.hud-numero' ? button : null };
-  globalThis.requestAnimationFrame = fn => setImmediate(fn);
-  let starts = 0, records = 0;
-  store.services.api = api;
-  store.services.actions = {
-    ...actions,
-    async openView(view) { store.set({ view }); return true; },
-    async vinyl() {
-      assert.equal(masterRecord(store.state.project,store.state.version).nome,'v2');
-      ++records;
+  const viewport = { left:0,top:0,width:1280,height:800 };
+  globalThis.DOMRect = class {
+    constructor(x,y,width,height) { Object.assign(this,{x,y,width,height}); }
+  };
+  globalThis.document = {
+    body:{append(){}},
+    createElement() { return {setAttribute(){},querySelector(){return {};},showModal(){}}; },
+    querySelector(s) {
+      if (s==='#avvio') return home;
+      if (s==='.hud-numero') return button;
+      if (s==='#tela') return { getBoundingClientRect:()=>viewport };
+      return null;
     },
   };
-  store.services.audio = {
-    load() {}, unlock() {}, setLoop() {},
-    play() { ++starts; store.set({playing:true}); },
-    stop() { store.set({playing:false}); },
-  };
+  globalThis.requestAnimationFrame = fn => setImmediate(fn);
+  let starts = 0, records = 0;
+  function freshStudio() {
+    store._reset();
+    home.hidden = false;
+    store.services.api = createDemoAPI();
+    store.services.ascolta = createAscolta(store);
+    store.services.actions = {
+      ...actions,
+      async openProject(...args) { home.hidden=true; await actions.openProject(...args); },
+      async openView(view) { store.set({ view }); return true; },
+      async vinyl() {
+        assert.equal(masterRecord(store.state.project,store.state.version).nome,'v5');
+        ++records;
+      },
+      palette(search) { assert.equal(search,'REAPER'); },
+    };
+    store.services.audio = {
+      ctx:{state:'running'}, load() {}, unlock() {}, setLoop() {}, setIsolation(){}, preview(){},
+      async play() { ++starts; store.set({playing:true}); },
+      stop() { store.set({playing:false}); },
+    };
+  }
+  freshStudio();
   await showStep('project');
   for (const [i,name] of ['kick','bass','music','full'].entries()) {
     await showStep(name);
@@ -53,7 +76,10 @@ test('the guide follows live revisions, saves, rewinds and recovers after manual
     assert.equal(store.state.version, i<3 ? 'live' : 'v1');
     assert.equal(starts,1);
   }
+  await showStep('solo');
+  assert.deepEqual(store.state.solo,['bass']);
   await showStep('library');
+  assert.deepEqual(store.state.solo,[]);
   assert.equal(store.state.view,'costellazione');
   await showStep('constellation');
   assert.equal(store.state.version,'v2');
@@ -72,6 +98,12 @@ test('the guide follows live revisions, saves, rewinds and recovers after manual
   await showStep('voice');
   assert.deepEqual(store.state.voiceDrafts,[{slot:1,from:0}]);
   assert.equal(store.state.voiceRec,null);
+  await showStep('takes');
+  assert.equal(store.state.version,'v3');
+  await showStep('doubles');
+  assert.equal(store.state.version,'v4');
+  await showStep('comp');
+  assert.equal(store.state.version,'v5');
   await showStep('mix');
   assert.equal(store.state.voiceDrafts.length,0);
   assert.equal(store.state.view,'scolpisci');
@@ -82,4 +114,44 @@ test('the guide follows live revisions, saves, rewinds and recovers after manual
   assert.equal(store.state.playing,false);
   await showStep('finale');
   assert.equal(store.state.playing,true);
+
+  // A take switch saves automatically. A rapid Next must not reuse its
+  // version number, nor lose the choice when adding the second vocal lane.
+  freshStudio();
+  await showStep('takes');
+  assert.equal(actions.chooseVoiceTake('voce',1),true);
+  await showStep('doubles');
+  assert.equal(store.state.version,'v5');
+  assert.equal(actions.chooseVoiceTake('voce-2',1),true);
+  await showStep('comp');
+  assert.equal(store.state.version,'v7');
+  assert.equal(store.state.project.versioni.length,7);
+
+  // Every screen can be a chapter's entry point. Go straight there, then
+  // immediately go back even when the previous score has never been opened.
+  const names = store.services.api.demo.stageNames;
+  assert.equal(names.length,26);
+  for (const [i,name] of names.entries()) {
+    freshStudio();
+    const step = await showStep(name);
+    assert.equal(store.services.api.demo.current(),name);
+    assert.equal(store.state.voiceRec,null);
+    if (['lines','chat','solo','comp','vocalchat','stems'].includes(name)) {
+      const rect = step.target();
+      assert.ok(rect.width > 0 && rect.height > 0 && rect.y + rect.height <= viewport.height,name);
+    }
+    if (name==='chat' || name==='vocalchat') {
+      for (const height of [550,810]) {
+        viewport.height=height;
+        const {x,y,width,height:h}=step.target();
+        const layout=telaLayout(store.state.model,viewport.width,height);
+        const row=gutterRowAt(layout,x+width/2,y+h/2);
+        assert.equal(row+1,name==='chat'?4:8);
+      }
+    }
+    if (i) {
+      await showStep(names[i-1]);
+      assert.equal(store.services.api.demo.current(),names[i-1]);
+    }
+  }
 });

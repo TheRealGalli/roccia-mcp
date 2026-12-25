@@ -5,7 +5,7 @@ import {galaxy} from './galaxy.js';
 import {planet} from './planet.js';
 
 import { archive, github, installation, showGuide } from '../../src/roccia_music/studio/web/js/portal.js';
-import { siteHeader } from '../../src/roccia_music/studio/web/js/intro.js';
+import { mobileHeader } from '../../src/roccia_music/studio/web/js/intro.js';
 
 const styles=[
   ['Supercastle','Dub techno','#ff8b38'],
@@ -206,8 +206,8 @@ function App({root,desktop}) {
     <div className="sc-head" ref={header} onClick={e=>{
       if (e.target.closest('[data-az="come"]')) {
         showGuide(root,goInstall);
-      } else if (e.target.closest('[data-az="demo"]')) listen();
-    }} dangerouslySetInnerHTML={{__html:siteHeader}}/>
+      }
+    }} dangerouslySetInnerHTML={{__html:mobileHeader}}/>
     <section className="sc-intro sc-wrap">
       <div className="sc-cover">
         <div className="sc-heading">

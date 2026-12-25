@@ -14,6 +14,7 @@ log = logging.getLogger("roccia_music.studio")
 
 STUDIO_INSTRUCTIONS = (
     "Use the song title for project_new and arrangement.title. Check for an existing version before writing. "
+    "Resolve Tela row numbers with studio_rows for the specified version. Check IDs before editing. "
     "Call studio_live after each coherent change so the user sees the work as it happens. "
     "Start with expected_revision=0 (and base='vN' when revising a saved version). Pass the returned revision "
     "as expected_revision on each subsequent call. Use patch for tempo, sections, sounds and mix, tracks for "

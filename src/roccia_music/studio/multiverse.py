@@ -51,6 +51,28 @@ def _bridge(op, **payload):
     return json.loads(run.stdout)
 
 
+def studio_rows(project_dir: str, version: str, number: int | None = None) -> dict:
+    """Read the exact visual order in one snapshot, including grouped voice lanes."""
+    root = _project(project_dir)
+    _require(number is None or (type(number) is int and number > 0), "Use a positive Tela row number")
+    info = {}
+    if version == "live":
+        draft = root / "arrangements" / "live.json"
+        _require(draft.is_file() and not draft.is_symlink(), "Missing local live draft")
+        arr = json.loads(draft.read_text(encoding="utf-8"))
+        live = (arr.get("meta") or {}).get("roccia_live") or {}
+        revision = live.get("revision")
+        _require(arr.get("schema") == arrangement.SCHEMA and isinstance(arr.get("tracks"), list)
+                 and type(revision) is int and revision > 0, "Unrecognized live draft")
+        info["revision"] = revision
+    else:
+        arr = _read(root, version)
+    rows = _bridge("rows", arr=arr) if arr["tracks"] else []
+    _require(number is None or number <= len(rows), f"No row {number} in {version}. Read the current rows first.")
+    return dict(project=root.name, version=version, total=len(rows),
+                rows=rows if number is None else [rows[number - 1]], **info)
+
+
 def _buffers(root, refs):
     import numpy as np
     import soundfile as sf

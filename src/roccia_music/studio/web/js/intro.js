@@ -1,12 +1,11 @@
 // The same local entrance works in the standalone file and in Studio.
 import { instagram } from './portal.js';
 
-export const siteHeader=`<header class="king-head">
+const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
   <nav aria-label="Guida">
     <button data-az="come" aria-haspopup="dialog">Come funziona</button>
-    <span aria-hidden="true">–</span>
-    <button data-az="demo">Demo</button>
+    ${withDemo ? '<span aria-hidden="true">–</span><button data-az="demo">Demo</button>' : ''}
   </nav>
   <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
@@ -14,6 +13,9 @@ export const siteHeader=`<header class="king-head">
     </svg>
   </a>
 </header>`;
+
+export const siteHeader = headerMarkup(true);
+export const mobileHeader = headerMarkup(false);
 
 export const ideas = [
   { genre:'Rap', bpm:92, text:'Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.' },

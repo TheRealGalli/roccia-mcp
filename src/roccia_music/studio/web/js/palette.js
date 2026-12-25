@@ -110,6 +110,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       L.push({ label: 'RIFAI', hint: '⇧⌘Z', keys: 'rifai avanti redo', run: run(() => actions.redo()) });
     }
     if (has) {
+      if (actions.copyStudioRows && st.model.tracks?.length) {
+        L.push({label:'COPIA RIGHE PER L’AI',keys:'numeri tracce linee ID prompt chat',run:run(()=>actions.copyStudioRows())});
+      }
       if (sel.scope && st.view === 'tela') L.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
       L.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
       if (editable) L.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});

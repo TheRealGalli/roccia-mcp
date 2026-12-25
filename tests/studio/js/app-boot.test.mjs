@@ -12,7 +12,7 @@ import { installDom } from './dom-stub.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const WEB_JS = join(here, '../../../src/roccia_music/studio/web/js');
-const BACKBONE = ['store.js', 'glyph.js', 'model.js', 'api.js', 'app.js', 'palette.js', 'claude.js', 'folder.js', 'intro.js', 'portal.js', 'dock.js', 'nota.js', 'ascolta.js', 'mixer.js', 'linee-voce.js', 'manopole.js', 'mix-auto.js', 'auto-voce.js', 'gesto.js', 'take-edit.js', 'ingressi.js', 'libreria-locale.js', 'import-files.js', 'vista-geo.js', 'mini-ruota.js'];
+const BACKBONE = ['store.js', 'glyph.js', 'model.js', 'api.js', 'app.js', 'palette.js', 'claude.js', 'folder.js', 'intro.js', 'portal.js', 'dock.js', 'nota.js', 'ascolta.js', 'mixer.js', 'linee-voce.js', 'manopole.js', 'mix-auto.js', 'auto-voce.js', 'gesto.js', 'take-edit.js', 'ingressi.js', 'libreria-locale.js', 'import-files.js', 'vista-geo.js', 'mini-ruota.js', 'row-refs.js', 'demo-host.js'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('boot without views, audio or midi: folder screen, silent audio stub, quiet notes', async () => {

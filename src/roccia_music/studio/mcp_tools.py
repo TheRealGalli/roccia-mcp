@@ -7,6 +7,14 @@ from . import multiverse
 
 def register(server):
     @server.tool()
+    def studio_rows(project_dir: str, version: str, number: int | None = None) -> dict:
+        """Read Tela row numbers, track IDs, sounds and active vocal takes in a saved version (v2) or live draft.
+        Omit number for all rows. Resolve a displayed #04 with number=4, never an arrangement array index.
+        Check the copied project, version, revision and IDs before editing. Ask if they differ or a grouped voice
+        row has several possible targets. Recheck after changes to track order. Requires Node.js 22.12+."""
+        return tool_result(multiverse.studio_rows, project_dir, version, number)
+
+    @server.tool()
     def studio_live(project_dir: str, action: str = "update", base: str | None = None,
                     expected_revision: int = 0, patch: dict | None = None, tracks: list[dict] | None = None,
                     remove: list[str] | None = None, hits: dict[str, list[list]] | None = None, message: str = "") -> dict:

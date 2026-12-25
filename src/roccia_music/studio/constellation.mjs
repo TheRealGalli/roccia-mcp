@@ -1,6 +1,7 @@
 // Local, stateless bridge to the actual Studio planner. No web server or DOM.
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { studioRows } from './web/js/row-refs.js';
 import { buildModel, edit, partToHits } from './web/js/model.js';
 import { splitTrackId, volumeDip } from './web/js/model-split.js';
 import { melodicParts } from './web/js/affinita.js';
@@ -196,6 +197,7 @@ function montage(arr, donors, regions) {
 }
 
 function run(q) {
+  if (q.op==='rows') return studioRows(buildModel(q.arr));
   if (q.op==='plan') return planning(q);
   if (q.op==='montage') return montage(q.arr,q.donors,q.regions);
   const donor=balance(q.arr,q.choices,q.buffers,q.trims);

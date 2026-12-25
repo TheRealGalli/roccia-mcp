@@ -19,7 +19,7 @@ EXPECTED_TOOLS = {
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
     "project_new", "arrangement_validate", "song_context", "vocal_finish", "vocal_produce", "vocal_plugins", "vocal_meter",
     "render", "measure_mix", "measure_compare", "export_track", "export_midi",
-    "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_live", "cinematic_sound",
+    "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_rows", "studio_live", "cinematic_sound",
 }
 
 

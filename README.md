@@ -47,6 +47,8 @@ The song is a file you can read:
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
 **[New in V7](docs/v7.md)** · Follow notes and tracks as your assistant builds a song with `studio_live`.
+Right-click a row number in Tela to copy its version and track IDs into chat. The assistant can
+resolve them in display order with `studio_rows`. Open **Demo** for a hands-on tour with a temporary project.
 Design cinematic sounds with `cinematic_sound` and play them from your own library or Constellation.
 After updating the engine, restart your MCP client and reload the editor.
 

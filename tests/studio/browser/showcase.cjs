@@ -38,6 +38,20 @@ async function test(page) {
     holder.scrollTop=el.offsetTop+(i+.5)*span/4;
   },index);
 
+  // A phone keeps only the help entry, even when rotated past the desktop breakpoint.
+  await page.goto(site);
+  const help=page.locator('.sc-head [data-az=come]');
+  for (const [width,height] of [[390,844],[844,390],[1080,490],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await help.waitFor();
+    assert.equal(await page.locator('.sc-head nav').innerText().then(s=>s.trim().toLowerCase()),'come funziona');
+    assert.equal(await page.locator('.sc-head [data-az=demo],.sc-head nav span,#avvio [data-az=demo]:visible').count(),0);
+  }
+  await help.tap();
+  await page.locator('dialog.king-guide[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.king-guide').waitFor({state:'detached'});
+
   // The actual browser path for an allowed autoplay, including a direct Reel link.
   await page.goto(site+'?demo=1&t=105.882#ferro');
   await active(2);
@@ -100,7 +114,7 @@ async function test(page) {
   await until(()=>Number(document.querySelector('.sc-stage').dataset.position)>.35);
   await orbit.press('Escape');
   await state('paused');
-  await page.locator('.sc-head [data-az=demo]').tap();
+  await page.locator('.sc-intro .sc-cta').tap();
   await state('playing');
   await page.evaluate(()=>location.hash='cenere');
   await active(0);

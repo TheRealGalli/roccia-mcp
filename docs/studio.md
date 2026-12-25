@@ -14,7 +14,25 @@ Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registraz
 
 Quando hai scelto la versione definitiva, con il motore collegato apri **⌘K → Conferma finale e pulisci**. La pulizia conserva anche le versioni necessarie al confronto con Auto spento e alla voce elaborata. Controlla la base, la versione finale, l’elenco delle vecchie versioni e lo spazio recuperabile. Solo la conferma elimina definitivamente gli arrangiamenti e i render generati elencati. Il comando conserva base, finale, eventuali versioni successive, registrazioni, MIDI ed esportazioni. Anche l’AI può mostrarti l’anteprima tramite `project_finalize`.
 
+## Prova guidata
+
+Su computer, scegli **Demo** accanto a **Come funziona**. Avanza a mano o scegli uno dei nove capitoli.
+Puoi ascoltare le take, confrontare le doppie e provare i controlli in un progetto temporaneo.
+Gli interventi dell’AI e il montaggio sono preparati. Le voci sintetiche permettono di provare senza microfono.
+I comandi per registrare ed esportare si eseguono sul proprio progetto. Le richieste si copiano in chat solo se lo decidi tu.
+
 ## 1 · Tela
+
+Un clic sul numero a sinistra isola la riga. Un clic destro copia il riferimento per la chat.
+Per tutte le righe usa **Menu → Copia righe per l’AI**. Salva prima le modifiche locali.
+Incolla il testo nella chat collegata e aggiungi, per esempio, «Accorcia il basso nelle ultime due battute.
+Lascia intatte cassa e voce. Salva una nuova versione».
+
+I numeri seguono l’ordine visibile e possono cambiare. L’AI verifica la versione e gli ID con
+`studio_rows(project_dir, version="v2", number=4)` o legge tutte le righe omettendo `number`.
+Con `version="live"` riceve anche la revisione della bozza. Una riga vocale può riunire più tracce.
+Per ciascuna trovi l’ID e la take attiva. Specifica quale vuoi modificare o se intendi l’intero gruppo.
+Come per Costellazione, serve Node.js 22.12 o successivo sul computer dello Studio.
 
 L’AI sceglie titoli e colori delle sezioni per ogni brano. Le scritte sullo sfondo seguono le battute dell’arrangiamento. Puoi cercare una sezione per titolo o per identificativo con **⌘K**.
 

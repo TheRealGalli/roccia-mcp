@@ -5,6 +5,7 @@ import {store} from '../../../src/roccia_music/studio/web/js/store.js';
 import {buildModel} from '../../../src/roccia_music/studio/web/js/model.js';
 import {parseWav} from '../../../src/roccia_music/studio/web/js/wav.js';
 import {actions, masterRecord, shutdown, versionToOpen} from '../../../src/roccia_music/studio/web/js/app.js';
+import {voiceGroups, voiceTakes} from '../../../src/roccia_music/studio/web/js/linee-voce.js';
 import {palette} from '../../../src/roccia_music/studio/web/js/orchestra.js';
 
 const model = stage=>buildModel(demoArrangement(stage));
@@ -35,7 +36,8 @@ test('each tour step is playable, all instruments change together on the same ti
   const first = model('full'), second = model('constellation');
   for (const stage of createDemoAPI().demo.stageNames) assert.equal(model(stage).durationS,first.durationS);
   assert.deepEqual(model('library'),first);
-  assert.deepEqual(model('finale'),second);
+  assert.deepEqual(model('start'),second);
+  assert.deepEqual(model('finale').tracks.slice(0,6),second.tracks);
   for (const track of first.tracks) {
     const other = second.byId.get(track.id);
     assert.deepEqual(other.events,track.events);
@@ -147,7 +149,8 @@ test('only the final version exposes a playable stereo vinyl master, with repeat
   assert.equal(masterRecord(await api.getProject(p),v),null);
   api.demo.stage('master');
   const proj=await api.getProject(p);
-  assert.equal(masterRecord(proj,'v1'),null);
+  assert.equal(proj.finale,'v5');
+  for (const n of ['v1','v2','v3','v4']) assert.equal(masterRecord(proj,n),null);
   const rec=masterRecord(proj,v);
   const bytes=await api.readFile(rec.render.mix,p);
   const wav=parseWav(bytes);
@@ -190,4 +193,73 @@ test('the actual Studio opens the project, follows live note changes and edits a
   await actions.addVoice();
   assert.equal(store.state.voiceDrafts.length,1);
   assert.equal(store.state.voiceRec,null);
+});
+
+test('all 26 manual chapters select the intended project snapshot forwards and backwards',async()=>{
+  const api=createDemoAPI();
+  const names=api.demo.stageNames;
+  const expected=['live','live','live','live','live','v1','v1','v1','v1','v1',
+    'v2','v2','v2','v2','v2','v3','v4','v5','v5','v5','v5','v5','v5','v5','v5','v5'];
+  assert.equal(names.length,26);
+  for (const i of [...names.keys(), ...Array.from(names.keys()).reverse()]) {
+    const version=api.demo.stage(names[i],false);
+    assert.equal(version,expected[i]);
+    const project=await api.getProject(api.demo.project);
+    assert.equal(versionToOpen(project,version),version);
+    assert.equal(!!masterRecord(project,version),i>=names.indexOf('master'));
+    if (i===names.indexOf('versions')) assert.equal(project.versioni.length,5);
+  }
+});
+
+test('both voice lanes have independent takes and T3 splices the two actual source WAVs',async()=>{
+  const api=createDemoAPI(),p=api.demo.project;
+  api.demo.stage('comp');
+  const get=n=>api.readJSON('arrangements/v'+n+'.json',p);
+  const a=await get(3), b=await get(4), c=await get(5);
+  assert.deepEqual(voiceGroups(buildModel(a)).map(rows=>rows.length),[1,0]);
+  assert.deepEqual(voiceGroups(buildModel(b)).map(rows=>rows.length),[1,1]);
+  assert.equal(voiceTakes(b,'voce').length,2);
+  assert.equal(voiceTakes(b,'voce-2').length,2);
+  const takes=voiceTakes(c,'voce'), doubles=voiceTakes(c,'voce-2');
+  const m=buildModel(c);
+  assert.equal(m.byId.get('voce').ref,takes[2].stem);
+  assert.equal(m.byId.get('voce-2').ref,doubles[0].stem);
+  assert.deepEqual(c.meta.voice_edits[takes[2].stem].steps[0].source,takes[1]);
+  const files=[];
+  for (const t of [...takes,...doubles]) {
+    const wav=parseWav(await api.readSound(t.stem,p));
+    const pcm=wav.channels[0];
+    assert.equal(pcm.length,Math.round(m.durationS*wav.sampleRate));
+    assert.ok(pcm.some(x=>Math.abs(x)>.35));
+    assert.ok(pcm.every(x=>Number.isFinite(x) && Math.abs(x)<1));
+    files.push(pcm);
+  }
+  const [first,second,comp,one,two]=files;
+  assert.notDeepEqual(first,second);
+  assert.notDeepEqual(one,two);
+  const mid=Math.round(comp.length/2);
+  for (let i=0;i<comp.length;i++) {
+    if (i>=mid && i<mid+300) continue; // the standard six-millisecond crossfade
+    const source=i<mid?first:second;
+    if (Math.abs(source[i]-comp[i])>1/32767) assert.fail('Unexpected spliced sample at '+i);
+  }
+});
+
+test('Studio take switching changes just the selected lane and leaves the reference version intact',async t=>{
+  store._reset();
+  t.after(()=>{shutdown();store._reset();});
+  const api=createDemoAPI(),p=api.demo.project;
+  store.services.api=api;
+  store.services.audio={stop(){},load(){}};
+  await actions.openProject(p,api.demo.stage('comp',false));
+  const arr=store.state.model.arr;
+  assert.ok(actions.chooseVoiceTake('voce',1));
+  await actions.voiceSaved();
+  assert.ok(actions.chooseVoiceTake('voce-2',1));
+  await actions.voiceSaved();
+  for (const id of ['voce','voce-2']) {
+    assert.equal(store.state.model.byId.get(id).ref,voiceTakes(arr,id)[1].stem);
+  }
+  assert.equal(store.state.voiceRec,null);
+  assert.deepEqual(await api.readJSON('arrangements/v5.json',p),arr);
 });
