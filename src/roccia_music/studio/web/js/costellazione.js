@@ -13,7 +13,7 @@ import { busAudibility, trackAudible } from './audio.js';
 import { selRows } from './vista-geo.js';
 import { selectionLabel } from './dock.js';
 import { soundPlan, previewTargets, restorePreview, applySound } from './selezione-suono.js';
-import { store, TOKENS } from './store.js';
+import { store, TOKENS, onProjectChange } from './store.js';
 import * as geo from './costellazione-geo.js';
 import { mountImport, MINT } from './import-panel.js';
 import { CATEGORIES } from './import-audio.js';
@@ -98,18 +98,18 @@ const S = {
   ctx: null, G: null, panel: null, offs: [], panelOff: null, uploads: null,
   trackId: null, track: null, entry: null, role: { categoria: null, ruolo: null }, noteNum: null,
   mode: 'traccia',             // 'traccia' | 'libreria' (no track, or a stem track)
-  filtro: null, preset: '', engines: new Map(), mine: false, all: false, search: '', lens: false,
+  filtro: null, preset: '', mine: false, all: false, search: '', lens: false,
   catalog: new Map(), pool: [], pinned: false, layer: null,
   status: 'carico',            // 'carico' | 'ok' | 'vuoto' | 'nolib' | 'errore'
   by: 'role', sounds: [], bozze: [], byRef: new Map(), scr: [], cam:home, pointers:new Map(), area: null, insetsAt: 0, ins: null,
   overTrack: null, pressed: null, candidate: null, destination: null,
   cur: -1, curPos: null, curEstimated: false,
   routing:null, excerpt:null, recent: [], probe: null, reading: false, hover: -1, focus: -1, reduce:null,
-  similars: [], categories: null, found: null,
+  similars: [], available:null, library:null, failed:new Set(), found: null,
   monitor:'music', orch:null, planner:null,
   get ensemble() { return this.monitor === 'constellation'; },
   get only() { return this.monitor === 'solo'; },
-  timer: null, loadToken: 0, previewing: false, auditioned: false,
+  timer: null, loadToken: 0, catalogToken: 0, previewing: false, auditioned: false,
 };
 
 // Per-origin labels follow the library across projects. The sample file and
@@ -150,8 +150,8 @@ function saveName() {
   renderPanel();
 }
 
-function resetData() {
-  S.renaming = null;
+function resetData(keepName = false) {
+  if (!keepName) S.renaming = null;
   S.keptRef = null;
   S.sounds = [];
   S.byRef = new Map();
@@ -212,68 +212,108 @@ async function bank(api, mine, token) {
   if (mapCache.has(mine)) return mapCache.get(mine);
   const query = mine ? { personali: true, limite: 400 } : { limite: 10000 };
   let result = await api.soundMap(query);
-  if (result?.totale > query.limite && token === S.loadToken) {
+  if (result?.totale > query.limite && token === S.catalogToken) {
     result = await api.soundMap({ ...query, limite: result.totale });
   }
   const points = (result?.punti || result?.risultati || (Array.isArray(result) ? result : []))
     .filter(p => p?.ref && (!mine || geo.personal(p.ref)));
-  if (token === S.loadToken) {
+  if (token === S.catalogToken) {
     mapCache.set(mine, points);
     if (!mine) S.total = result?.totale || points.length;
   }
   return points;
 }
 
-async function loadMap() {
-  restoreAudition();
-  const token = ++S.loadToken;
-  resetData();
-  S.catalog = new Map();
-  S.sky = S.index = null;
-  S.engines.clear();
-  S.pool = [];
+function scoreKey() {
+  const {project, model} = store.state;
+  return JSON.stringify([project?.p, model?.arr?.meta?.roccia_score?.file]);
+}
+
+async function loadMap(refresh = false) {
+  const token = ++S.catalogToken;
+  S.scoreKey = scoreKey();
+  if (!refresh) {
+    ++S.loadToken;
+    restoreAudition();
+    resetData();
+    S.catalog = new Map();
+    S.sky = S.index = S.score = null;
+    S.planner=S.routing=S.available=null;
+    S.pool = [];
+  }
   const api = svc().api;
   if (store.state.caps?.libreria === false || !api?.soundMap) {
     S.status = 'nolib';
     renderPanel();
     return;
   }
-  S.status = 'carico';
-  renderPanel();
+  if (!refresh) {
+    S.status = 'carico';
+    renderPanel();
+  }
+  let keepTrial = false;
   try {
     const [normal, mine, score] = await Promise.all([bank(api, false, token), bank(api, true, token).catch(() => []),
-      projectScore(api,store.state.project?.p)]);
-    if (token !== S.loadToken) return;
+      refresh ? S.score : projectScore(api,store.state.project?.p,store.state.model)]);
+    if (token !== S.catalogToken) return;
+    const catalog = new Map([...normal, ...mine].map(p => [p.ref,p]));
+    // An external publication may arrive during a pinned audition. Keep the
+    // exact heard arrangement unless a participating sound actually changed.
+    const unchanged = ref => {
+      const before = S.catalog.get(ref), after = catalog.get(ref);
+      return before && after && ['root_midi','role','category','licence','music_use','duration_s']
+        .every(k => before[k] === after[k]);
+    };
+    keepTrial = refresh && S.pinned && S.candidate && unchanged(S.candidate.ref) &&
+      (!S.orch || [...S.orch.choices.values()].every(choice => unchanged(choice.ref)));
+    S.catalog = catalog;
+    S.failed.clear();
+    S.sky=S.planner=S.routing=null;
     S.score=score;
     S.notes=melodicParts(score,store.state.model);
     readTrack();
-    if (token !== S.loadToken) return;
-    for (const p of [...normal, ...mine]) S.catalog.set(p.ref, p);
+    if (token !== S.catalogToken) return;
     S.recent = S.recent.filter(ref=>S.catalog.has(ref));
     S.index = indexCatalog(readNames());
     S.names = S.index.names;
   } catch (err) {
-    if (token !== S.loadToken) return;
+    if (token !== S.catalogToken) return;
     console.warn('[costellazione] mappa', err);
+    if (refresh) return;
     S.status = 'errore';
     renderPanel();
     return;
   }
-  // The merged map includes personal imports. Count those too, even when
-  // an older engine reports only its bundled categories.
-  const counts = new Map();
-  for (const { category, ref } of S.catalog.values()) {
+  S.library = availability();
+  filterMap(keepTrial,refresh);
+}
+
+// Map, hit testing, search and facet counts share the same playable references.
+// Only inspect metadata here. Decoding the whole bank would block each visit.
+function availability(accepts) {
+  const refs=new Set(),counts=new Map(),engines=new Map();
+  for (const item of S.catalog.values()) {
+    if (S.failed.has(item.ref) || accepts && !accepts(item)) continue;
+    const {ref,category}=item;
+    refs.add(ref);
+    if (category) counts.set(category,(counts.get(category)||0)+1);
     if (ref.startsWith('pack:presets/')) {
-      const key = ref.split('/')[1];
-      S.engines.set(key, 1 + (S.engines.get(key) || 0));
+      const key=ref.split('/')[1];
+      engines.set(key,(engines.get(key)||0)+1);
     }
-    if (category) counts.set(category, (counts.get(category) || 0) + 1);
   }
-  S.categories = [...counts].map(([categoria, n]) => ({ categoria, n }))
-    .sort((a, b) => b.n - a.n);
-  if (!S.engines.size || (S.preset !== '*' && !S.engines.has(S.preset))) S.preset = '';
-  if (!counts.has(S.filtro)) S.filtro = null;
-  filterMap();
+  const categories=[...counts].map(([categoria,n])=>({categoria,n})).sort((a,b)=>b.n-a.n);
+  return {refs,categories,engines};
+}
+
+// Drop only files that failed a real request, never a seed whose companion
+// failed. A fresh visit or a library refresh retries the original catalog.
+function hideFailed(refs) {
+  for (const ref of refs) S.failed.add(ref);
+  S.planner=S.routing=null;
+  S.library=availability();
+  filterMap(false,true);
+  toast('Campione non disponibile. Riapri la Libreria per riprovare.','errore');
 }
 
 // An orange row selection is a set of possible destinations. Audition and
@@ -290,40 +330,40 @@ function routes() {
   const restrict=allowed.some(t=>ids && !ids.has(t.id) || solo?.length && !solo.includes(t.id));
   const matcher=matchRows(model,{ids,solo,mute,loop,restrict,inContext:true,notes:S.notes,
     catalog:S.catalog,soundInfo:ref=>svc().api?.soundInfo?.(ref)});
-  const refs=new Set(S.index.rows.filter(matcher.accepts).map(p=>p.ref));
-  return {model,ids,solo,mute,loop,catalog:S.catalog,refs,choose:matcher.choose};
+  return {model,ids,solo,mute,loop,catalog:S.catalog,...availability(matcher.accepts),choose:matcher.choose};
 }
 
 // Build the catalog index once per visit. Only score the active rows and
 // reuse their shortlists across pointer moves, searches and variations.
 function planScope() {
-  const {model}=store.state;
-  if (!model) return null;
+  const {model,loop}=store.state;
+  if (!model || !svc().audio?.update) return null;
   const source=model.tracks ? model : buildModel(model.arr);
   const ids=orchestraScope(store.state,source);
-  const key=ids ? JSON.stringify([...ids]) : null;
+  const key=JSON.stringify([ids && [...ids],loop]);
   const old=S.planner;
   if (old?.model===model && old.catalog===S.catalog && old.notes===S.notes && old.key===key) return old;
-  const bank=old?.catalog===S.catalog ? old.bank : palette(S.catalog.values(),ref=>svc().api?.soundInfo?.(ref));
-  const engine=orchestra(source,bank,S.notes,ids);
-  const pool=ids ? S.index.rows.filter(engine.accepts) : S.index.rows;
-  const refs=ids && new Set(pool.map(s=>s.ref));
-  const counts=new Map(), presets=new Map();
-  if (ids) for (const item of pool) {
-    if (item.category) counts.set(item.category,(counts.get(item.category)||0)+1);
-    if (item.ref.startsWith('pack:presets/')) {
-      const key=item.ref.split('/')[1];
-      presets.set(key,(presets.get(key)||0)+1);
-    }
-  }
-  const categories=ids ? [...counts].map(([categoria,n])=>({categoria,n})).sort((a,b)=>b.n-a.n) : S.categories;
-  return S.planner={model,catalog:S.catalog,notes:S.notes,key,ids,refs,categories,engines:ids ? presets : S.engines,bank,engine,barS:source.barS};
+  const bank=old?.catalog===S.catalog ? old.bank : palette(S.index.rows.filter(p=>!S.failed.has(p.ref)),ref=>svc().api?.soundInfo?.(ref));
+  const engine=orchestra(source,bank,S.notes,ids,loop);
+  return S.planner={model,catalog:S.catalog,notes:S.notes,key,ids,...availability(engine.accepts),bank,engine,barS:source.barS};
+}
+
+// A catalogue query only changes the map. A clicked audition belongs to
+// the user until they replace, keep or cancel it, even outside the results.
+function filterCatalog() {
+  filterMap(!!(S.pinned && S.candidate));
 }
 
 function filterMap(keepTrial = false, preserveZoom = false) {
   if (S.status === 'nolib' || S.status === 'errore') return;
   if (!S.index) return;
   const { rows, own, others, find } = S.index;
+  const group=S.ensemble ? planScope() : null;
+  S.routing=S.ensemble ? null : routes();
+  S.available=S.ensemble ? group ?? availability(()=>false) : S.routing ?? S.library;
+  const {refs,categories,engines}=S.available;
+  if (S.filtro && !categories.some(c=>c.categoria===S.filtro)) S.filtro=null;
+  if (!engines.size || (S.preset!=='*' && !engines.has(S.preset))) S.preset='';
   if (S.mode === 'traccia') S.role = geo.guessRole(S.track.ref, S.entry,
     S.catalog.get(S.track.ref) || svc().api?.soundInfo?.(S.track.ref));
   const { categoria, ruolo } = S.role;
@@ -344,17 +384,15 @@ function filterMap(keepTrial = false, preserveZoom = false) {
     S.pool = find(S.search).filter(s=>allowed.has(s));
   }
   if (!keepTrial) restoreAudition();
-  const group=S.ensemble ? planScope() : null;
   svc().audio?.libraryGroup?.(group?.ids ?? null);
-  if (group?.refs) S.pool=S.pool.filter(s=>group.refs.has(s.ref));
-  S.routing=S.ensemble ? null : routes();
-  if (S.routing) S.pool=S.pool.filter(s=>S.routing.refs.has(s.ref));
+  if (S.available!==S.library || S.failed.size) S.pool=S.pool.filter(s=>refs.has(s.ref));
   const token = ++S.loadToken;
-  resetData();
+  resetData(keepTrial);
   S.sounds = S.pool;
   S.active = new Set(S.pool.map(p=>p.ref));
   if (!keepTrial && !preserveZoom) changeCamera(home);
   S.byRef = new Map(S.sounds.map((p, i) => [p.ref, i]));
+  if (keepTrial && S.candidate) S.focus=S.byRef.get(S.candidate.ref) ?? -1;
   S.status = S.sounds.length ? 'ok' : 'vuoto';
   layout(true);
   renderPanel();
@@ -379,7 +417,7 @@ async function placeCurrent(token) {
       const ans = await api.similar(ref, 12);
       if (token !== S.loadToken) return;
       S.similars = ((ans && (ans.simili || ans.risultati)) || [])
-        .filter(s => s?.ref && s.ref !== ref).map(catalogSound);
+        .filter(s => s?.ref && s.ref !== ref && !S.failed.has(s.ref)).map(catalogSound);
     } catch (err) {
       if (token === S.loadToken) S.similars = [];
     }
@@ -699,7 +737,10 @@ async function hearStar() {
         await tryOrchestra(probe.sound,false,probe);
       return;
     }
-    if (audio?.prepareHover && !await audio.prepareHover(probe.sound.ref,store.state.project?.p)) return;
+    if (audio?.prepareHover && !await audio.prepareHover(probe.sound.ref,store.state.project?.p)) {
+      if (S.probe===probe && !S.pinned && !store.state.voiceRec) hideFailed([probe.sound.ref]);
+      return;
+    }
     if (S.probe!==probe || S.pinned || S.pointers.size || S.hover!==probe.i || store.state.voiceRec) return;
     prepare(probe.sound);
     S.focus=probe.i;
@@ -778,7 +819,7 @@ function audibleOnset(buf) {
     const pcm=buf.getChannelData(c);
     for (let i=0;i<first;i++) if (Math.abs(pcm[i])>.0005) { first=i; break; }
   }
-  const time=first===buf.length ? 0 : first/buf.sampleRate;
+  const time=first===buf.length ? Infinity : first/buf.sampleRate;
   onsets.set(buf,time);
   return time;
 }
@@ -919,9 +960,9 @@ function currentOrchestra(trial) {
 }
 
 async function tryOrchestra(sound, again=false, probe=null) {
-  const {model,project,voiceRec,solo,mute,playing,loop}=store.state;
+  const {model,project,voiceRec,playing,loop}=store.state;
   const {audio}=svc();
-  if (!model || !sound || !S.ensemble || !audio?.update || !S.byRef.has(sound.ref)) return;
+  if (!model || !sound || !S.ensemble || !audio?.update || (!again && !S.byRef.has(sound.ref))) return;
   if (voiceRec) return toast('Termina prima la registrazione.');
   const previous=S.orch;
   if (again && !previous?.ready) return;
@@ -930,12 +971,13 @@ async function tryOrchestra(sound, again=false, probe=null) {
   let trial=previous;
   try {
     const planner=planScope();
-    if (!planner || planner.refs && !planner.refs.has(sound.ref)) return;
+    if (!planner?.refs.has(sound.ref)) return;
     const bar=again ? previous.bar : at/planner.barS;
     let variation=again ? previous.variation+1 : 0;
     let plan;
     for (let k=0;k<12;k++,variation++) {
-      plan=planner.engine.plan(sound,{selected:S.trackId,solo,mute,variation,bar});
+      // orchestraScope has already reconciled pinned rows, solos and mutes.
+      plan=planner.engine.plan(sound,{selected:S.trackId,variation,bar});
       if (!plan || !again || plan.choices.size!==previous.choices.size ||
           [...plan.choices].some(([id,c])=>previous.choices.get(id)?.ref!==c.ref)) break;
       plan=null;
@@ -956,32 +998,46 @@ async function tryOrchestra(sound, again=false, probe=null) {
     S.candidate=sound;
     if (!probe?.panel) S.more=S.importing=false;
     renderPanel();
+    const failed=[];
     let next=0;
     const load=async()=>{
       while (currentOrchestra(trial) && next<refs.length) {
         const ref=refs[next++];
-        if (!audio.sampleCached?.(ref,trial.project) && !await audio.prepareHover(ref,trial.project))
-          throw new Error('Campione non disponibile.');
+        if (!audio.sampleCached?.(ref,trial.project) && !await audio.prepareHover(ref,trial.project)) failed.push(ref);
       }
     };
     if (audio.prepareHover) await Promise.all(Array.from({length:Math.min(4,refs.length)},load));
     if (!currentOrchestra(trial)) return;
+    if (failed.length) return hideFailed(failed);
     if (svc().monitorState?.().auto && audio.sampleCached) {
       balanceOrchestra(plan,ref=>audio.sampleCached(ref,trial.project));
       trial.auto=true;
     }
     const draft=buildModel(plan.arr,model);
+    const target=draft.byId.get(plan.id);
+    const excerpt=(!playing || borrowed) && !store.state.playing && (!store.state.ascolta || store.state.pinnedRows?.length) && audio.play && audio.stop && audio.seek;
+    let passage;
+    if (excerpt) {
+      const buffer=audio.sampleCached?.(target.ref,trial.project);
+      const onset=audibleOnset(buffer);
+      if (!Number.isFinite(onset)) return hideFailed([target.ref]);
+      passage=bestExcerpt(target,draft,sound,loop,at,buffer?.duration,onset);
+      // A late attack can land after the gate. This is specific to these
+      // rows and this loop, so don't blacklist the file in other modes.
+      if (!passage) {
+        planner.refs.delete(sound.ref);
+        Object.assign(planner,availability(item=>planner.refs.has(item.ref)));
+        filterMap(false,true);
+        return toast('Il suono non entra nella parte selezionata.');
+      }
+    }
     S.draftModel=model;
     audio.update(draft,null,true);
-    if ((!playing || borrowed) && !store.state.playing && (!store.state.ascolta || store.state.pinnedRows?.length) && audio.play && audio.stop && audio.seek) {
-      const target=draft.byId.get(plan.id);
-      const passage=bestExcerpt(target,draft,sound,loop,at,audio.sampleCached?.(target.ref,trial.project)?.duration);
-      if (passage) {
-        const clip=S.excerpt={at};
-        await audio.play(passage.start,{excerpt:target.ref});
-        if (!currentOrchestra(trial)) return;
-        if (S.excerpt===clip) clip.timer=setTimeout(()=>{ if (S.excerpt===clip) endExcerpt(); },30+1000*(passage.end-passage.start));
-      }
+    if (passage) {
+      const clip=S.excerpt={at};
+      await audio.play(passage.start,{excerpt:target.ref});
+      if (!currentOrchestra(trial)) return;
+      if (S.excerpt===clip) clip.timer=setTimeout(()=>{ if (S.excerpt===clip) endExcerpt(); },30+1000*(passage.end-passage.start));
     }
     trial.ready=true;
     if (probe && S.probe===probe) probe.live=true;
@@ -1264,7 +1320,7 @@ function layers() {
 // ------------------------------------------------------------------ ⌘K
 
 async function runQuery(text, parsed) {
-  if (S.ensemble) { S.search=text; S.lens=true; return filterMap(); }
+  if (S.ensemble) { S.search=text; S.lens=true; return filterCatalog(); }
   const token = S.loadToken;
   const api = svc().api;
   const from = S.focus >= 0 ? S.sounds[S.focus] : S.curPos;
@@ -1288,7 +1344,8 @@ async function runQuery(text, parsed) {
       console.warn('[costellazione] cerca', err);
     }
     if (token !== S.loadToken) return;
-    const local = S.index?.find(q) ?? [];
+    const local = (S.index?.find(q) ?? []).filter(s=>!S.failed.has(s.ref));
+    if (S.failed.size) res=res.filter(s=>!S.failed.has(s.ref));
     if (S.routing) {
       res=res.filter(s=>S.routing.refs.has(s.ref));
     }
@@ -1354,7 +1411,7 @@ function rowHtml(s, cls = '') {
   const lic = geo.licenceInfo(s);
   return `<div class="cs-r ${cls}" data-ref="${esc(s.ref)}">` +
     `<button data-act="play" title="ascolta">▶</button>` +
-    `<span class="cs-s" style="color:${s.upload ? MINT : 'inherit'}">${s.upload ? '●' : s.star ? '★' : '&nbsp;'}</span>` +
+    `<span class="cs-s" style="color:${s.upload ? MINT : 'inherit'}">${s.star ? '★' : s.upload ? '●' : '&nbsp;'}</span>` +
     (S.ensemble ? '' : `<button data-act="layer" title="Prova sopra le stesse note" aria-label="Prova come strato">+</button>`) +
     `<button class="cs-n" data-act="focus" title="${esc(nameOf(s))} · ${esc(s.ref)}">${esc(geo.trunc(nameOf(s), 30))}</button>` +
     (s.upload ? `<button class="cs-upload" data-act="details" title="Categoria, nota di base e adattamento">${esc(CATEGORIES[s.category] || s.category)} ⌄</button>` : '') +
@@ -1457,15 +1514,15 @@ function renderPanel() {
     lens+'</div>');
   h.push(`<div class="cs-search" ${S.lens?'':'hidden'}>`);
   const byTrack = S.mode === 'traccia' && !S.mixed && !S.mine && !S.all && !S.search.trim();
-  const available=S.ensemble && S.planner ? S.planner.engines : S.engines;
-  const engines = S.preset ? [...available].map(([key, count]) =>
+  const available=S.available?.engines;
+  const engines = S.preset && available ? [...available].map(([key, count]) =>
     `<button data-act="engine" data-engine="${esc(key)}" aria-pressed="${S.preset === key}">${esc(geo.packName('pack:presets/'+key+'/'))} · ${geo.fmtCount(count)}</button>`
   ).join('') : '';
   h.push(`<div class="cs-tools">` +
     (S.mode === 'traccia' && !S.mixed ? `<button data-act="scope" data-filter="track" aria-pressed="${byTrack}">Affini</button>` : '') +
     `<button data-act="scope" data-filter="all" aria-pressed="${!S.mine && !byTrack && !S.filtro && !S.preset}">Tutti</button>` +
     `<button data-act="scope" data-filter="mine" aria-pressed="${S.mine}">I miei</button>` +
-    (S.engines.size ? `<button data-act="scope" data-filter="preset" aria-pressed="${!!S.preset}" title="Anteprime locali dei sintetizzatori">Preset</button>` : '') +
+    (available?.size ? `<button data-act="scope" data-filter="preset" aria-pressed="${!!S.preset}" title="Anteprime locali dei sintetizzatori">Preset</button>` : '') +
     engines +
     (S.filtro ? `<button data-act="cat" data-cat="" aria-pressed="true" title="Togli il filtro">${esc(geo.roleWord(S.filtro))} ×</button>` : '') +
     (S.uploads ? `<button data-act="import" style="color:${MINT}" aria-expanded="${S.importing}">↑ Carica</button>` : '') +
@@ -1534,6 +1591,9 @@ function renderPanel() {
       if (S.candidate || S.renaming) h.push(placementTools());
     }
   }
+  if (S.pinned && S.candidate?.generated && S.uploads && (scoped || S.ensemble)) {
+    h.push(`<button data-ref="${esc(S.candidate.ref)}" data-act="details" class="cs-upload">★ Parametri</button>`);
+  }
   h.push('</div>');
   h.push(`<div class="cs-details" ${S.lens && S.more ? '' : 'hidden'}>`,...details);
   if (!S.ensemble && !S.renaming && (!S.candidate || scoped)) h.push(placementTools());
@@ -1549,7 +1609,7 @@ function renderPanel() {
     h.push(`<div class="cs-h">«${esc(S.found.text)}»</div>`);
     for (const s of S.found.list.slice(0, 8)) h.push(rowHtml(s));
   }
-  const categories=S.ensemble ? S.planner?.categories : S.categories;
+  const categories=S.available?.categories;
   if (!S.preset && !S.mine && !byTrack && !S.search.trim() && categories?.length) {
     h.push('<div class="cs-h">Categorie</div><div class="cs-cats">');
     for (const c of categories) {
@@ -1619,6 +1679,7 @@ function trackWord() {
 
 function soundFromPanel(ref) {
   if (S.byRef.has(ref)) return S.sounds[S.byRef.get(ref)];
+  if (S.catalog.has(ref)) return S.catalog.get(ref);
   return S.similars.find((s) => s.ref === ref) || (S.found && S.found.list.find((s) => s.ref === ref)) || { ref };
 }
 
@@ -1666,7 +1727,7 @@ function onPanel(ev) {
   if (ev.type==='click' && act==='variant') return tryOrchestra(S.orch?.sound,true);
   if (ev.type==='click' && act==='recent') {
     const ref=el.getAttribute('data-ref');
-    if (!S.catalog.has(ref) || S.routing && !S.routing.refs.has(ref)) return;
+    if (!S.available?.refs.has(ref)) return;
     if (!S.byRef.has(ref)) {
       S.search=S.preset='';
       S.filtro=null;
@@ -1696,7 +1757,7 @@ function onPanel(ev) {
   if (act === 'name') {
     if (ev.type === 'input') {
       S.search = el.value;
-      if (S.status !== 'carico') filterMap();
+      if (S.status !== 'carico') filterCatalog();
     } else if (ev.type === 'keydown' && !ev.isComposing && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       if (ev.key === 'Escape' || ev.key === 'Enter' || (ev.key === 'Tab' && S.candidate)) {
         ev.preventDefault();
@@ -1706,6 +1767,9 @@ function onPanel(ev) {
         if (ev.key === 'Escape') {
           if (S.candidate) cancelTrial();
           else if (S.search) { S.search = ''; filterMap(); } else toggleLens(false);
+        } else if (ev.key === 'Enter' && S.candidate && !S.byRef.has(S.candidate.ref)) {
+          // A new query must never commit a previous, now hidden trial.
+          if (S.sounds.length) setFocus(0, { now: true, pin: true });
         } else if (S.candidate) {
           if (!S.layer || ev.key === 'Tab') keep(S.candidate);
         }
@@ -1715,6 +1779,7 @@ function onPanel(ev) {
     return;
   }
   const ref = el.closest('[data-ref]')?.getAttribute('data-ref');
+  if (ref && (S.failed.has(ref) || S.routing && !S.routing.refs.has(ref))) return;
   if (ev.type === 'mouseout') {
     if (!S.pinned && ref && S.candidate?.ref === ref && !el.contains?.(ev.relatedTarget)) cancelTrial();
     return;
@@ -1788,9 +1853,9 @@ function onPanel(ev) {
   } else if (act === 'unlayer') removeLayer(el.getAttribute('data-id'));
   else if (act === 'engine') {
     const key = el.getAttribute('data-engine');
-    if (!S.engines.has(key)) return;
+    if (!S.available?.engines.has(key)) return;
     S.preset = S.preset === key ? '*' : key;
-    filterMap();
+    filterCatalog();
   } else if (act === 'cat' || act === 'scope') {
     const filter = el.getAttribute('data-filter');
     S.mine = filter === 'mine';
@@ -1798,7 +1863,7 @@ function onPanel(ev) {
     S.all = act === 'cat' || filter === 'all' || !!S.preset;
     if (act !== 'cat') S.search = '';
     S.filtro = act === 'cat' ? el.getAttribute('data-cat') || null : null;
-    if (S.status !== 'carico') filterMap();
+    if (S.status !== 'carico') filterCatalog();
   }
 }
 
@@ -1967,7 +2032,11 @@ function draw(G, now) {
     return;
   }
   if (S.status === 'errore' || S.status === 'vuoto') {
-    const msg = S.ensemble && S.planner?.ids && S.status==='vuoto' ? 'NESSUN SUONO COMPATIBILE CON QUESTE TRACCE' : S.status === 'errore' ? 'LA MAPPA NON RISPONDE · RIPROVA TRA POCO' : S.search.trim() ? S.routing ? 'NESSUN RISULTATO PER QUESTE TRACCE' : 'NESSUN RISULTATO' : S.mine ? 'CARICA IL PRIMO SUONO' : S.routing ? 'NESSUN SUONO COMPATIBILE' : 'NESSUN SUONO DA MOSTRARE';
+    const msg = S.status === 'errore' ? 'LA MAPPA NON RISPONDE · RIPROVA TRA POCO' :
+      S.search.trim() ? S.routing || S.ensemble ? 'NESSUN RISULTATO PER QUESTE TRACCE' : 'NESSUN RISULTATO' :
+      S.mine && !S.index?.own.length ? 'CARICA IL PRIMO SUONO' :
+      S.ensemble && st.loop ? 'NESSUN SUONO COMPATIBILE NEL LOOP' :
+      S.ensemble || S.routing ? 'NESSUN SUONO COMPATIBILE CON QUESTE TRACCE' : 'NESSUN SUONO DA MOSTRARE';
     G.text((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, msg, { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
     return;
   }
@@ -1998,7 +2067,7 @@ function draw(G, now) {
       const hot = i === S.hover || i === S.focus;
       const color = p.color;
       G.ring(p.x, p.y, hot ? 13 : 10, color, hot || i === S.cur ? .97 : .55);
-      G.glyph(p.x, p.y, '●', color, hot ? 20 : 16, 1);
+      G.glyph(p.x, p.y, S.sounds[i].generated ? '★' : '●', color, hot ? 20 : 16, 1);
     });
     return;
   }
@@ -2012,7 +2081,7 @@ function draw(G, now) {
   const f = soundAt(S.focus);
   if (f && S.focus !== S.cur && screenPoint(S.focus)) {
     const p = screenPoint(S.focus);
-    G.glyph(p.x, p.y, '●', f.upload ? MINT : TOKENS.testo, 13, 0.95);
+    G.glyph(p.x, p.y, f.generated ? '★' : '●', f.upload ? MINT : TOKENS.testo, 13, 0.95);
     G.ring(p.x, p.y, 10, TOKENS.testo, 0.3);
     if (S.hover<0 && !S.pinned) {
       const lb = soundLabel(f);
@@ -2022,15 +2091,16 @@ function draw(G, now) {
   const hv = soundAt(S.hover);
   if (hv && S.hover !== S.cur && screenPoint(S.hover)) {
     const p = screenPoint(S.hover);
-    G.glyph(p.x, p.y, '•', hv.upload ? MINT : TOKENS.testo, 15, 1);
+    G.glyph(p.x, p.y, hv.generated ? '★' : '•', hv.upload ? MINT : TOKENS.testo, 15, 1);
     const lb = soundLabel(hv);
     const status=S.probe?.live ? (st.playing && S.destination && !previewAlone() ? 'NEL BEAT · ' : 'IN ASCOLTO · ') : '';
     labelAt(G, p, status + lb.text, TOKENS.testo, 1, lb.warn);
   }
   const cp = screenPoint(S.cur);
   if (cp && S.mode === 'traccia') {
-    G.glyph(cp.x, cp.y, '●', S.catalog.get(S.track.ref)?.upload ? MINT : TOKENS.crema, 17, 1);
-    const name = geo.trunc(nameOf(S.catalog.get(S.track.ref) || { ref: S.track.ref }), 28).toUpperCase();
+    const current = S.sounds[S.cur] || S.catalog.get(S.track.ref);
+    G.glyph(cp.x, cp.y, current?.generated ? '★' : '●', current?.upload ? MINT : TOKENS.crema, 17, 1);
+    const name = geo.trunc(nameOf(current || { ref: S.track.ref }), 28).toUpperCase();
     if (S.hover<0 || S.hover===S.cur) labelAt(G, cp, `ATTUALE · ${name}${S.curEstimated ? ' · POSIZIONE STIMATA' : ''}`, TOKENS.crema, 1);
   }
 }
@@ -2049,6 +2119,14 @@ function start(opts) {
 }
 
 const view = {
+  pauseForHome() {
+    clearTimeout(S.timer);
+    forgetProbe();
+    // A loading trial could otherwise start a fresh excerpt behind the home screen.
+    if (!S.pinned || (S.orch && !S.orch.ready)) cancelTrial();
+    else endExcerpt();
+  },
+
   id: 'costellazione',
   get editing() { return !!(S.orch || S.pinned || S.layer); },
   commitForSave() {
@@ -2083,7 +2161,7 @@ const view = {
     S.score=S.swap=null;
     S.offs = [];
     S.auditioned = false;
-    S.categories = null;
+    S.available = S.library = null;
     mapCache.clear();
     S.mine = S.all = S.lens = S.more = S.importing = false;
     S.panel?.classList?.add('cielo');
@@ -2134,6 +2212,7 @@ const view = {
         start({ track: id || null });
       }),
       store.on('model', () => {
+        if (S.scoreKey !== scoreKey()) return loadMap();
         restoreAudition();
         S.notes=melodicParts(S.score,store.state.model);
         const before = S.track ? S.track.ref : null;
@@ -2161,9 +2240,9 @@ const view = {
       }),
       ...['solo','mute','loop','pinnedRows'].map(key=>store.on(key,()=>{
         if (key==='pinnedRows' && !S.ensemble) return;
-        if (S.catalog.size && S.status!=='carico') filterMap(key==='loop' && !!S.pinned && !S.swap?.manual,true);
+        if (S.catalog.size && S.status!=='carico') filterMap(key==='loop' && !S.ensemble && !!S.pinned && !S.swap?.manual,true);
       })),
-      store.on('project',()=>{ if (S.orch || S.probe) cancelTrial(); }),
+      onProjectChange(store,()=>{ if (S.scoreKey !== scoreKey()) loadMap(); }),
       store.on('voiceRec',rec=>{ if (rec && (S.orch || S.probe)) cancelTrial(); }),
       store.on('playing', (on) => {
         if (S.excerpt && on) return renderPanel();
@@ -2186,10 +2265,11 @@ const view = {
         }
         renderPanel();
       }),
-      store.on('soundPublished', () => {
+      store.on('soundPublished', event => {
         mapCache.clear();
-        S.categories = null;
-        loadMap();
+        // Imports originating in the editor intentionally select the new row.
+        // Background publications keep the current search, zoom and trial.
+        loadMap(!event?.ref && !!S.index && (S.status === 'ok' || S.status === 'vuoto'));
       }),
       store.on('library', () => renderPanel()),
       store.on('caps', () => {
@@ -2213,11 +2293,12 @@ const view = {
     S.panelOff = null;
     if (S.panel) S.panel.innerHTML = '';
     S.loadToken++;
+    S.catalogToken++;
     if (S.G.canvas?.style) S.G.canvas.style.cursor='';
     S.panel?.classList?.remove('cielo','importing');
     S.routing = S.panel = S.sky = S.index = S.names = null;
     S.catalog = new Map();
-    S.planner=null;
+    S.planner=S.available=S.library=null;
     S.pool = [];
     S.active = null;
     resetData();

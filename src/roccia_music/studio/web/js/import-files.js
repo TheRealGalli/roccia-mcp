@@ -63,8 +63,8 @@ function checkCategory(value) {
 function tuning(row, category, override) {
   const detected_midi = Object.hasOwn(row,'detected_midi') ? row.detected_midi : row.root_midi ?? null;
   const pitch_choice = override === undefined ? row.pitch_choice ?? 'auto' : override;
-  const valid = n => Number.isInteger(n) && n >= 0 && n <= 127;
-  if ((detected_midi !== null && !valid(detected_midi)) ||
+  const valid = (n, fractional = false) => (fractional ? Number.isFinite(n) : Number.isInteger(n)) && n >= 0 && n <= 127;
+  if ((detected_midi !== null && !valid(detected_midi, row.generated === true)) ||
       (pitch_choice !== 'auto' && pitch_choice !== 'fixed' && !valid(pitch_choice))) {
     throw new Error('Nota di base non valida.');
   }
@@ -140,12 +140,15 @@ async function reclassify(dir, rows, ref, category, rollback, pitch) {
   category ??= row.category;
   checkCategory(category);
   const patch = {category, ...tuning(row,category,pitch)};
+  // Changing the root keeps a designed sound's finer role, e.g. pad / freeze.
+  if (row.generated && category !== row.category) patch.role = patch.subcategory = category;
   Object.assign(doc.params,patch);
   const data = JSON.stringify(doc, null, 1);
   const handle = await dir.getFileHandle(name);
   await write(handle, data, async () => { if (await read(dir, name) !== raw) throw conflict(); });
   rollback.push(async () => { if (await read(dir, name) === data) await write(handle, raw); });
-  Object.assign(row,patch,{role:category});
+  Object.assign(row,patch);
+  if (!row.generated) row.role = category;
   return row;
 }
 

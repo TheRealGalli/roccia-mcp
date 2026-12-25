@@ -72,6 +72,9 @@ def catalog(root):
     out = []
     for r in sorted(rows, key=lambda r: (not r["star"], r["h"])):
         ref = r["sound"]["ref"]
+        # Generated stars are already delivered by the live personal index.
+        if r["sound"].get("generated") and Path(r["file"]).parent == root / "suoni-miei" / "loops":
+            continue
         # Reuse the private path from the one index scan. Resolving each
         # individual ref here reopens every SQLite index for each preset.
         path = Path(r["file"]).resolve()

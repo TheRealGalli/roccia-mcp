@@ -442,6 +442,8 @@ class Studio:
         b = self._obj(b)
         pdir = self._project(b.get("p"))
         arr = b.get("arrangement")
+        if b.get("da") == "live":
+            raise ApiError(409, "Attendi la pubblicazione della versione in lavorazione.")
         if not isinstance(arr, dict):
             raise ApiError(400, "Manca l'arrangiamento")
         errs, warns = self._validate(pdir, arr)
@@ -496,6 +498,8 @@ class Studio:
         pdir = self._project(b.get("p"))
         p = F.rel_of(self.root, pdir)
         arr = b.get("arrangement")
+        if b.get("da") == "live":
+            raise ApiError(409, "Attendi la pubblicazione della versione in lavorazione.")
         if not isinstance(arr, dict) or not isinstance(arr.get("meta", {}), dict):
             raise ApiError(400, "Arrangiamento della proposta non valido")
         out = copy.deepcopy(arr)
@@ -690,7 +694,7 @@ class Studio:
         b = self._obj(b)
         pdir = self._project(b.get("p"))
         v = b.get("versione")
-        if not isinstance(v, str) or v in (".", "..") or not re.fullmatch(r"[\w.\-]+", v):
+        if not isinstance(v, str) or v.lower() in (".", "..", "live") or not re.fullmatch(r"[\w.\-]+", v):
             raise ApiError(400, "Versione non valida")
         arr_path = pdir / "arrangements" / f"{v}.json"
         if not arr_path.is_file():
@@ -770,7 +774,7 @@ class Studio:
         h = hashlib.blake2s(digest_size=9)
         h.update(str(self.root).encode())
         for k in sorted(snap):
-            h.update(f"{k}\0{snap[k][0]}\0{snap[k][1]}\n".encode())
+            h.update(f"{k}\0{snap[k]}\n".encode())
         token = h.hexdigest()
         dopo = q.get("dopo")
         with self._tlock:

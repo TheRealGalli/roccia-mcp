@@ -103,7 +103,8 @@ export function initKnobs(store) {
     store.emit('monitorChanged');
   }
   function markChanged() {
-    if (store.state.model) { store.emit('monitorEdited'); store.set({dirty:true}); }
+    // The AI owns the live file. Faders are listening controls until commit.
+    if (store.state.model && store.state.version!=='live') { store.emit('monitorEdited'); store.set({dirty:true}); }
   }
   store.services.restoreMonitor=saved=>{
     if (!saved?.gain_db || !!layer!==!!saved.incorporato || (layer && layer.from!==saved.sorgente)) return;

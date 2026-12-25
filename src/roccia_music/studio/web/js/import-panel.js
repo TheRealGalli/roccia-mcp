@@ -10,6 +10,21 @@ const stages = {
   lettura: 'Lettura', analisi: 'Riconosco il suono', conversione: 'Converto in WAV',
   salvataggio: 'Salvo in I miei', pronto: 'In libreria',
 };
+
+// Keep the full synthesis recipe available without reloading the WAV or
+// reading a sidecar. Display the original settings separately from any pitch
+// or category adjustments the listener subsequently made in the library.
+export function designDetails(row) {
+  const {recipe} = row;
+  if (!row.generated || !recipe) return '';
+  const units = [['peak_db','Picco','dBFS'], ['loudness_lufs','Volume','LUFS'],
+    ['centroid_hz','Centro spettrale','Hz'], ['width_db','Larghezza stereo','dB']];
+  const lines = units.filter(([key]) => Number.isFinite(row[key]))
+    .map(([key,label,unit]) => label + ' ' + row[key].toLocaleString('it-IT') + ' ' + unit);
+  if (row.credit) lines.push(row.credit);
+  return [...lines, '', JSON.stringify(recipe, null, 2)].join('\n');
+}
+
 export function mountImport(panel, api, { updated, listen, redraw }) {
   const box = document.createElement('section');
   box.className = 'import-sound';
@@ -30,6 +45,10 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
       </div>
       <canvas aria-hidden="true"></canvas>
       <div class="imp-status" role="status"></div>
+      <details class="imp-design" hidden>
+        <summary>★ Parametri di sintesi</summary>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;text-transform:none;user-select:text"></pre>
+      </details>
       <div class="imp-edit" hidden>
         <div class="imp-line">
           <select aria-label="Categoria del suono" title="Cambia la categoria in tutti i progetti"></select>
@@ -47,6 +66,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   const el = selector => box.querySelector(selector);
   const file = el('input'), choose = el('.imp-pick'), source = el('.imp-source');
   const edit = el('.imp-edit'), category = el('.imp-edit select'), status = el('.imp-status');
+  const design = el('.imp-design'), recipe = el('.imp-design pre');
   const result = el('.imp-result'), close = el('.imp-close'), copy = el('.imp-copy');
   for (const [value, label] of Object.entries(CATEGORIES)) category.add(new Option(label, value));
   const tuning = el('.imp-tune'), pitch = el('.imp-note');
@@ -69,9 +89,10 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
       }
     }
     const estimate = Object.hasOwn(row,'detected_midi') ? row.detected_midi : row.root_midi;
-    const hint = row.pitch_hint === 'octave' ? ' · ottava dal nome' : '';
+    const cents = Math.round((estimate-Math.round(estimate))*100);
+    const hint = row.pitch_hint === 'octave' ? ' · ottava dal nome' : cents ? ' ' + (cents>0 ? '+' : '') + cents + ' cent' : '';
     pitch.options[0].textContent = row.pitch_hint === 'conflict' ? 'Auto · verifica la nota'
-      : 'Auto · ' + (estimate == null ? 'incerta' : nomeNota(estimate) + hint);
+      : 'Auto · ' + (estimate == null ? 'incerta' : nomeNota(Math.round(estimate)) + hint);
     pitch.value = String(row.pitch_choice ?? 'auto');
     if (pitch.value === 'auto' && row.pitch_hint === 'conflict') {
       status.textContent = 'Nome e audio indicano note diverse. Scegli la nota per trasporre.';
@@ -95,6 +116,8 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   function open(name) {
     result.hidden = false;
     edit.hidden = true;
+    design.hidden = true;
+    design.open = false;
     el('strong').textContent = name;
     status.classList.remove('error');
     panel.scrollTop = 0;
@@ -106,7 +129,10 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
     open(row.name);
     stage('pronto', row.peaks);
     const note = row.root_midi == null ? '' : ' · ' + noteName(row.root_midi);
-    status.textContent = 'WAV 24 bit · 48 kHz · ' + row.duration_s.toFixed(2).replace('.', ',') + ' s' + note;
+    const rate = ((row.sample_rate || 48000)/1000).toLocaleString('it-IT');
+    status.textContent = 'WAV 24 bit · ' + rate + ' kHz · ' + row.duration_s.toFixed(2).replace('.', ',') + ' s' + note;
+    recipe.textContent = designDetails(row);
+    design.hidden = !recipe.textContent;
     category.value = row.category;
     showPitch(row);
     edit.hidden = false;

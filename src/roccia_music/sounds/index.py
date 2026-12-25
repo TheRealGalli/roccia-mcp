@@ -49,6 +49,8 @@ from ..core import paths
 from ..core.errors import MissingSound
 
 SCHEMA_VERSION = "roccia.index/1"
+GENERATED_SOURCE = "roccia-cinematic"
+GENERATED_FOLDER = "roccia-generated"  # per-file provenance only, no folder-level licence
 
 COLUMNS = ["id", "path", "kind", "category", "subcategory", "role", "genre_tags", "mood_tags", "root_midi", "key", "bpm",
            "duration_s", "sample_rate", "channels", "loudness_lufs", "peak_db", "bands", "licence", "redistributable",
@@ -123,15 +125,20 @@ def _norm_row(r: dict) -> dict:
     return row
 
 
+def insert_rows(con: sqlite3.Connection, rows: list[dict]) -> None:
+    """Add rows to an open index transaction, including searchable metadata."""
+    rows = [_norm_row(r) for r in rows]
+    q = f"INSERT OR REPLACE INTO sounds({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
+    con.executemany(q, [tuple(r[c] for c in COLUMNS) for r in rows])
+    con.execute("INSERT INTO sounds_fts(sounds_fts) VALUES ('rebuild')")
+
+
 def add(db_path: str, rows: list[dict]) -> int:
     """Insert or replace rows (dicts with the COLUMNS keys; lists are JSON-encoded). Rebuilds the FTS table."""
-    rows = [_norm_row(r) for r in rows]
     con = connect(db_path)
     try:
         con.executescript(_DDL)
-        q = f"INSERT OR REPLACE INTO sounds({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
-        con.executemany(q, [tuple(r[c] for c in COLUMNS) for r in rows])
-        con.execute("INSERT INTO sounds_fts(sounds_fts) VALUES ('rebuild')")
+        insert_rows(con, rows)
         con.commit()
     finally:
         con.close()
@@ -277,6 +284,8 @@ def _lookup(ref: str) -> tuple[dict, str, dict]:
         row = _row(str(paths.user_index_path()), f"{alias}/{rel}")
         p = os.path.join(folder["path"], *rel.split("/"))
         if row is None:
+            if folder.get("licence") == GENERATED_FOLDER:
+                raise MissingSound(f"{ref!r} is not a published sound")
             if not os.path.exists(p):
                 raise MissingSound(f"{ref!r} not found in the user folder", hint="rescan the folder or check the name")
             from .policy import music_use_for
@@ -371,6 +380,29 @@ def preset_fields(ix: dict, row: dict) -> dict:
     return extra
 
 
+def generated_fields(ix: dict, row: dict, *, path: str | None = None) -> dict:
+    """Keep searches lightweight. Read the full recipe only when inspecting one generated sound."""
+    if ix["kind"] != "user" or row.get("source") != GENERATED_SOURCE:
+        return {}
+    fields = {"generated": True, "studio_ref": "../../suoni-miei/loops/" + row["path"]}
+    if not path:
+        return fields
+    sidecar = Path(path).with_suffix(".roccia.json")
+    if sidecar.is_symlink():
+        return fields
+    try:
+        part = json.loads(sidecar.read_bytes())
+    except (OSError, ValueError):
+        return fields
+    if isinstance(part, dict) and part.get("generator") == GENERATED_SOURCE and isinstance(part.get("params"), dict):
+        params = part["params"]
+        for key in ("name", "recipe", "width_db", "centroid_hz", "x", "y", "category", "role", "subcategory", "root_midi"):
+            if key in params:
+                fields[key] = params[key]
+        fields["sources"] = part.get("sources", [])
+    return fields
+
+
 def info(ref: str | list[str]) -> dict:
     """Full row for one sound reference, or a preview map for a page of native preset IDs."""
     if isinstance(ref, list):
@@ -388,6 +420,7 @@ def info(ref: str | list[str]) -> dict:
     row, p, ix = _lookup(ref)
     out = decode_row(row)
     out.update(preset_fields(ix, row))
+    out.update(generated_fields(ix, row, path=p))
     out.update({"ref": ref, "rel_path": row["path"], "path": os.path.abspath(p), "exists": os.path.exists(p),
                 "index": ix.get("kind")})
     if out.get("root_midi") is not None:
@@ -417,7 +450,7 @@ def find_by_path(path: str) -> dict | None:
                     try:
                         return info(f"user:{f['alias']}/{rel}")
                     except MissingSound:
-                        return None
+                        continue
             continue
         base = os.path.normcase(os.path.abspath(ix["files_dir"]))
         if not ap.startswith(base + os.sep):

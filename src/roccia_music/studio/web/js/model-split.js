@@ -13,7 +13,7 @@
 //
 // How the engine places a stem (engine.arrangement.stem_loops): every part plays the WHOLE file from its start at
 // `from`, again every `length_bars` (default: the file length in bars, Python-rounded), and the last placement is cut
-// at `to`. There is no "start inside the file" key: a part can only begin at the top of the file.
+// at `to` for a partial loop. Explicit offset_s trims the source and enforces the end even for a whole loop.
 
 import { clone, partToHits, barSeconds, cellOf } from './model.js';
 
@@ -249,7 +249,7 @@ export function stemBakePlan(arr, id, from, to, stemS = null) {
   const whole = r.every((p, i) => p.da === p.inizioLoop && (i === r.length - 1 || p.a - p.da === p.loop));
   if (oneLoop && contiguous && whole) {
     const fine = Math.max(...r.map((p) => p.fine_s));
-    return { taglio: { inizio_s: 0, fine_s: fine }, da: p0.da, a: r[r.length - 1].a, lengthBars: p0.loop, modo: 'loop' };
+    return { taglio: { inizio_s: p0.inizio_s, fine_s: fine }, da: p0.da, a: r[r.length - 1].a, lengthBars: p0.loop, modo: 'loop' };
   }
   return { taglio: { inizio_s: p0.inizio_s, fine_s: p0.fine_s }, da: p0.da, a: p0.a, lengthBars: p0.a - p0.da, modo: 'ridotto' };
 }

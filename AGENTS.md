@@ -43,7 +43,7 @@ with ffmpeg, plugins 0.6 GB, sounds 5.6 GB, models 0.7 GB) and ask once **(ask)*
 With uv and no clone: `uvx --from git+https://github.com/TheRealGalli/roccia-mcp roccia-mcp` starts the
 server and `... roccia-mcp install --apply` downloads the rest.
 
-## Vibe Producer V6
+## Vibe Producer V7
 
 For sound versions, search the Studio library with `studio_constellation`. Use single or ensemble,
 optional tracks, ranges and precise overrides. Preview first. Save complete variations with unique titles
@@ -59,10 +59,14 @@ Design the static canvas in the arrangement. Map the real form in sections and g
 localised title and a coordinated #RRGGBB color in meta.roccia_scene. Follow studio_instructions from
 project_new. Keep this map in sync on revisions and check arrangement_validate.
 Save editable tracks, compose/notes.mid and a playable arrangements/v1.json before announcing the project.
-The home page lists it by title once v1 exists. If the user is revising a song, use its existing folder.
+Studio lists it by title as soon as project_new writes project.json. Use studio_live immediately as you compose,
+one update per meaningful change. Start with expected_revision=0, then pass the last revision. Use tracks for
+rows, hits to append notes and patch for sounds and form. Finish with action="commit". For an existing song
+start with the user's selected base vN. Never edit live.json by hand. See docs/v7.md.
+Use cinematic_sound to create original sounds and add them to Studio and MCP. Reuse its sound field in patch.sounds. If the user is revising a song, use its existing folder.
 The user may revise it in chat or in the DAW. Preserve recorded takes, timing, manual edits and older versions.
 Write a new editable arrangement for each AI revision. Keep playback live in Studio.
-Only render when the user explicitly requests the final file. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master. Export stems with the final mix. Keep the processed lead on its own bus, preserve timed AI edits and automation, and publish report.json last. The editor uses the matching master at unity and the isolated processed lead for compatible live edits.
+Only render when the user explicitly requests the final file. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master. Export stems with the final mix. Keep the processed lead on its own bus, preserve timed AI edits and automation, and publish report.json last. The editor plays the tracks and can use the isolated processed lead for compatible edits. Use the vinyl to hear the matching master.
 Keep the source and AI proposals during production. Only on a separate cleanup request preview `project_finalize` with the
 approved instrumental and final versions. Show the planned removals and space. Apply only after explicit
 approval of cleanup with the returned preview_id. Keep originals, exports, parts and MIDI. Keep the score in `compose/notes.mid` with stable track IDs.

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import threading
 import time
 from pathlib import Path
@@ -193,16 +194,24 @@ def scan_projects(root: Path, max_depth: int = MAX_DEPTH) -> list[Path]:
 class ProjectCache:
     """The project list, rescanned at most every `ttl` seconds (or when invalidated after the studio writes)."""
 
-    def __init__(self, ttl: float = 3.0):
+    def __init__(self, ttl: float = 0.25):
         self.ttl = ttl
         self._root: Path | None = None
         self._at = 0.0
         self._dirs: list[Path] = []
+        self._parent_stamp = None
         self._lock = threading.Lock()
 
     def get(self, root: Path) -> list[Path]:
         with self._lock:
-            if self._root != root or time.monotonic() - self._at >= self.ttl:
+            # project_new runs in another process. A new song must appear even
+            # if the request immediately follows the last full scan.
+            try:
+                stamp = (root / "progetti").stat().st_mtime_ns
+            except OSError:
+                stamp = None
+            if self._root != root or stamp != self._parent_stamp or time.monotonic() - self._at >= self.ttl:
+                self._parent_stamp = stamp
                 self._dirs = scan_projects(root)
                 self._root, self._at = root, time.monotonic()
             return list(self._dirs)
@@ -227,10 +236,30 @@ def _mtime(p: str | os.PathLike) -> float:
         return 0.0
 
 
+def _stamp(st: os.stat_result) -> tuple[int, ...]:
+    # Atomic replacement can preserve size and mtime. The inode and change
+    # time distinguish successive publications without parsing any JSON.
+    return st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns
+
+
+def live_info(pdir: Path) -> dict | None:
+    """An ephemeral score, outside the immutable version list and render mapping."""
+    path = pdir / "arrangements" / "live.json"
+    try:
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or path.parent.is_symlink():
+            return None
+    except OSError:
+        return None
+    return {"nome": "live", "file": "arrangements/live.json", "modificato": st.st_mtime,
+            "rev": "-".join(map(str, _stamp(st))), "studio": None, "render": None}
+
+
 def _arrangement_files(pdir: Path) -> list[os.DirEntry]:
     try:
         with os.scandir(pdir / "arrangements") as it:
-            return [e for e in it if e.name.endswith(".json") and not e.name.startswith(".") and e.is_file()]
+            return [e for e in it if e.name.endswith(".json") and not e.name.startswith(".")
+                    and e.name.lower() != "live.json" and e.is_file()]
     except OSError:
         return []
 
@@ -366,9 +395,12 @@ def project_summary(root: Path, pdir: Path) -> dict:
     meta = meta if isinstance(meta, dict) else {}
     files = _arrangement_files(pdir)
     names = sorted(((e.name[:-5], e.stat().st_mtime) for e in files), key=lambda t: _version_sort_key(*t))
-    mod = max([_mtime(pdir / "project.json"), _mtime(pdir / "arrangements")] + [t for _, t in names])
+    live = live_info(pdir)
+    mod = max([_mtime(pdir / "project.json"), _mtime(pdir / "arrangements"),
+               live["modificato"] if live else 0] + [t for _, t in names])
     return {"p": rel_of(root, pdir), "titolo": meta.get("title") or pdir.name, "bpm": meta.get("bpm"),
             "tonalita": meta.get("key"), "genere": meta.get("genre"), "creato": meta.get("created"),
+            "schema": meta.get("schema"), "live": live,
             "versioni": len(names), "ultima": names[-1][0] if names else None, "modificato": mod}
 
 
@@ -388,6 +420,7 @@ def project_info(root: Path, pdir: Path) -> dict:
         pass
     confirmed = read_json(pdir / ".studio-final.json", {})
     return {"p": rel_of(root, pdir), "progetto": meta if isinstance(meta, dict) else {}, "versioni": versions,
+            "live": live_info(pdir),
             "cestino": trashed_versions(pdir), "base": confirmed.get("base") if isinstance(confirmed, dict) else None,
             "finale": confirmed.get("final") if isinstance(confirmed, dict) else None,
             "ultima": versions[-1]["nome"] if versions else None, "parti": _parts(pdir), "note": notes}
@@ -434,7 +467,9 @@ def save_working(pdir: Path, arr: dict, source: str, modified: float) -> tuple[s
 
 
 def write_new_version(pdir: Path, arr: dict) -> tuple[str, Path]:
-    """Write arr as arrangements/v<max+1>.json (indent 1, UTF-8). Exclusive create: never overwrites."""
+    """Publish a complete arrangements/v<max+1>.json without replacing another writer."""
+    from ..engine.project import publish_json
+
     adir = pdir / "arrangements"
     adir.mkdir(parents=True, exist_ok=True)
     with _io_lock:
@@ -442,9 +477,7 @@ def write_new_version(pdir: Path, arr: dict) -> tuple[str, Path]:
             name = next_version_name(pdir)
             path = adir / f"{name}.json"
             try:
-                with open(path, "x", encoding="utf-8") as f:
-                    json.dump(arr, f, indent=1, ensure_ascii=False)
-                    f.write("\n")
+                publish_json(path, arr)
                 return name, path
             except FileExistsError:
                 continue
@@ -563,26 +596,25 @@ def _add_entries(snap: dict, root: Path, d: Path, keep) -> None:
                     continue
                 if not e.is_file():
                     continue
-                snap[rel_of(root, e.path)] = (st.st_mtime_ns, st.st_size)
+                snap[rel_of(root, e.path)] = _stamp(st)
     except OSError:
         pass
 
 
-def snapshot(root: Path, project_dirs: list[Path]) -> dict[str, tuple[int, int]]:
+def snapshot(root: Path, project_dirs: list[Path]) -> dict[str, tuple[int, ...]]:
     """Stat only, interesting files only: project.json, arrangements/*.json, renders/*/mix.*, renders/*/report.json,
-    parts/*.wav|flac of every project; .studio/*.json|jsonl and LEGGIMI.md of the folder."""
-    snap: dict[str, tuple[int, int]] = {}
-    for f in (root / "LEGGIMI.md",):
+    parts/*.wav|flac of every project, .studio/*.json|jsonl, both sound indexes and LEGGIMI.md."""
+    snap: dict[str, tuple[int, ...]] = {}
+    for rel in ("LEGGIMI.md", "suoni-miei/loops/indice.json", "motore/libreria.json"):
         try:
-            st = f.stat()
-            snap["LEGGIMI.md"] = (st.st_mtime_ns, st.st_size)
+            snap[rel] = _stamp((root / rel).stat())
         except OSError:
             pass
     _add_entries(snap, root, studio_dir(root), lambda n: n.endswith((".json", ".jsonl")))
     for pdir in project_dirs:
         try:
             st = (pdir / "project.json").stat()
-            snap[rel_of(root, pdir / "project.json")] = (st.st_mtime_ns, st.st_size)
+            snap[rel_of(root, pdir / "project.json")] = _stamp(st)
         except OSError:
             continue
         _add_entries(snap, root, pdir / "arrangements", lambda n: n.endswith(".json"))

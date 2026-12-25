@@ -7,6 +7,22 @@ from . import multiverse
 
 def register(server):
     @server.tool()
+    def studio_live(project_dir: str, action: str = "update", base: str | None = None,
+                    expected_revision: int = 0, patch: dict | None = None, tracks: list[dict] | None = None,
+                    remove: list[str] | None = None, hits: dict[str, list[list]] | None = None, message: str = "") -> dict:
+        """Publish each composition step to Studio immediately after project_new. One live draft per project.
+        action=update: pass expected_revision=0 to start, then the returned revision on each write.
+        For an existing piece start from the user's selected numbered base, e.g. v3. status reads the current revision.
+        patch sets arrangement fields (bars, bpm, sounds, sections, meta, etc.). Merge maps, replace sections and
+        meta.roccia_scene together. tracks upserts rows by id, preserving omitted fields. parts replaces a row's notes.
+        hits={"bass":[[0,4,0.9,36,2]]} APPENDS [bar,step16,velocity,midi,durationSteps] to a sound track.
+        remove deletes named track IDs from the draft. message briefly describes this step in the user's language.
+        commit validates and publishes the draft as a new numbered version, without rendering. discard abandons only
+        the draft. For commit/discard pass the last expected_revision and no edits. Never edit live.json by hand."""
+        from .live import studio_live as run
+        return tool_result(run, project_dir, action, base, expected_revision, patch, tracks, remove, hits, message)
+
+    @server.tool()
     def studio_constellation(project_dir: str, base: str, mode: str = "search", query: str = "",
                              tracks: list[str] | None = None, seed: str = "", variation: int = 0,
                              overrides: dict[str, str] | None = None, ranges: list[list[float]] | None = None,

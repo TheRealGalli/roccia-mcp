@@ -71,14 +71,22 @@ function busFirst(model) {
   return first;
 }
 
+export function printedVoice(track) {
+  return !!(track?.kind==='stem' || track?.stem) && /^vocal_(double|fx)$/i.test(track.role);
+}
+
 export function isVoice(track) {
-  return track.kind === 'stem' && (track.bus === 'voce' || track.bus === 'vocals');
+  return voiceSlot(track) !== 0;
 }
 
 // Keep the recorder's historical ids. Explicit roles override the name.
 // Accept either a SongModel track or its source arrangement record.
 export function voiceSlot(track) {
-  if (!track || !(track.kind==='stem' || track.stem) || !['voce','vocals'].includes(track.bus)) return 0;
+  if (!track || !(track.kind==='stem' || track.stem)) return 0;
+  // A parallel print can share the FX bus with instruments. Group it for
+  // editing without re-routing audio or adding a second playback source.
+  if (printedVoice(track)) return 2;
+  if (!/^(voce|voice|vocals?)$/i.test(track.bus)) return 0;
   const backing=/(?:^|[^a-z])(?:double[sd]?|doppi[aeo]?|ad[ _-]?libs?|back(?:ing)?|bgv|harmon(?:y|ies)|armoni[ae]|cori)(?:$|[^a-z])/i;
   if (backing.test(track.role)) return 2;
   if (/^(lead|main|principal[e]?)(?:$|[^a-z])/i.test(track.role)) return 1;

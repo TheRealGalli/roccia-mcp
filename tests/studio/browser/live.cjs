@@ -1,0 +1,144 @@
+// Driver for live.py. stdout transports MCP calls, diagnostics go to stderr.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const readline = require('node:readline');
+const {chromium} = require('playwright');
+const lines = readline.createInterface({input: process.stdin})[Symbol.asyncIterator]();
+const receive = async () => JSON.parse((await lines.next()).value);
+async function invoke(name, args) {
+  console.log(JSON.stringify([name,args]));
+  const result = await receive();
+  assert.ok(result.ok, JSON.stringify(result));
+  return result;
+}
+
+// Mirror actual MCP outputs into a private, disposable browser directory.
+// Chrome supplies its File System Access implementation. Only its picker is replaced.
+async function mirror(page, root, paths, remove) {
+  const files = paths.map(p => [p,fs.readFileSync(path.join(root,p)).toString('base64')]);
+  await page.evaluate(async ({files,remove}) => {
+    const dir = await navigator.storage.getDirectory();
+    window.showDirectoryPicker = async () => dir;
+    async function apply(p, contents) {
+      let parent = dir;
+      const parts = p.split('/'), name = parts.pop();
+      for (const part of parts) parent = await parent.getDirectoryHandle(part,{create:true});
+      if (contents === undefined) return parent.removeEntry(name);
+      const file = await parent.getFileHandle(name,{create:true});
+      const stream = await file.createWritable();
+      await stream.write(Uint8Array.from(atob(contents),c => c.charCodeAt(0)));
+      await stream.close();
+    }
+    for (const [file,contents] of files) await apply(file,contents);
+    if (remove) await apply(remove);
+  },{files,remove});
+}
+
+async function main() {
+  const {url,root,folder,fixtures} = await receive();
+  const chrome = await chromium.launch({channel:'chrome', args:['--mute-audio']});
+  const page = await chrome.newPage({viewport:{width:1440,height:900}});
+  page.setDefaultTimeout(7500);
+  const errors = [];
+  page.on('pageerror', e => { console.error(e); errors.push(e.message); });
+  page.on('response', r => {
+    const url = new URL(r.url());
+    if (r.status() >= 400) errors.push([r.status(),url.pathname,url.searchParams.get('p')]);
+  });
+  let loads = 0;
+  page.on('load', () => loads++);
+  let stage;
+  const observe = async (label, check) => {
+    stage = label;
+    const start = Date.now();
+    await check();
+    console.error(label, Date.now()-start, 'ms');
+  };
+  try {
+    const personal = 'suoni-miei/loops/indice.json';
+    const relative = p => path.relative(root,p).split(path.sep).join('/');
+    const call = async (name,args) => {
+      const result = await invoke(name,args);
+      if (folder && name==='project_new') await mirror(page,root,[relative(result.paths.project_json)]);
+      if (folder && name==='studio_live') await mirror(page,root,[relative(result.path)],
+        args.action==='commit' ? relative(args.project_dir)+'/arrangements/live.json' : undefined);
+      if (folder && name==='cinematic_sound') await mirror(page,root,[relative(result.file),personal]);
+      return result;
+    };
+    console.error(folder ? 'File System Access' : 'HTTP');
+    await page.goto(folder ? new URL(url).origin : url);
+    if (folder) {
+      await mirror(page,root,['motore/libreria.json',personal,...fixtures]);
+      await page.locator('[data-az=usa]').click();
+    }
+    await page.locator('#avvio.av-brani .av-vuoto').waitFor();
+    const {project_dir} = await call('project_new', {name:'Prova Vega',bpm:112,language:'it',parent_dir:path.join(root,'progetti')});
+    const card = page.locator('.av-brano[data-az=segui]',{hasText:'PROVA VEGA'});
+    await observe('empty project', () => card.waitFor());
+    await card.click();
+    await page.locator('#avvio').waitFor({state:'hidden'});
+    const draft = args => call('studio_live',{project_dir,...args});
+    const step = async (revision,message) => {
+      await observe(message, () => page.locator('.hud-numero',{hasText:'LIVE '+revision}).waitFor());
+      assert.equal(await page.locator('.hud-salva').isVisible(),false);
+      assert.ok((await page.locator('.hud-titolo').getAttribute('title')).includes(message));
+    };
+    const events = () => page.evaluate(async () => {
+      const {store} = await import('./js/store.js');
+      return store.state.model.tracks.map(t=>[t.id,t.events.map(e=>[e.bar,e.step,e.note])]);
+    });
+    const kick = 'Cassa sul primo movimento', bass = 'Aggiunto il basso';
+    const a = await draft({expected_revision:0,patch:{bars:4,sections:{loop:[0,4]},
+      meta:{roccia_scene:{loop:{title:'Giro',color:'#fca544'}}},
+      sounds:{kick:{file:'starter:drums/kick/roccia-hardtekk-kick-hard-g1',root_midi:31}}},
+      tracks:[{id:'kick',sound:'kick',bus:'drums'}],hits:{kick:[[0,0,.8,31,2]]},message:kick});
+    await step(a.revision,kick);
+    assert.deepEqual(await events(),[['kick',[[0,0,31]]]]);
+    await page.locator('.hud-play').click();
+    await page.waitForFunction(async () => (await import('./js/store.js')).store.state.playing);
+    const b = await draft({expected_revision:a.revision,
+      patch:{sounds:{bass:{file:'starter:bass/misc/roccia-hardtekk-bass-808-g1',root_midi:31}}},
+      tracks:[{id:'bass',sound:'bass',bus:'bass'}],hits:{kick:[[0,8,.7,31,2]],bass:[[1,4,.9,36,3]]},message:bass});
+    await step(b.revision,bass);
+    const score = [['kick',[[0,0,31],[0,8,31]]],['bass',[[1,4,36]]]];
+    assert.deepEqual(await events(),score);
+    assert.equal(await page.evaluate(async ()=>(await import('./js/store.js')).store.state.playing),true);
+    await page.locator('.hud-play').click();
+    const commit = await draft({expected_revision:b.revision,action:'commit'});
+    assert.equal(commit.version,'v1');
+    await observe('commit', () => page.locator('.hud-numero',{hasText:/^V1$/}).waitFor());
+    assert.deepEqual(await events(),score);
+    assert.ok(await page.locator('.hud-salva').isVisible());
+    await page.locator('[data-v=costellazione]').click();
+    await page.locator('[data-act=lens]').click();
+    await page.locator('[data-act=scope][data-filter=mine]').click();
+    await page.locator('[data-act=more][aria-expanded=false]').click();
+    const star = await call('cinematic_sound',{name:'Vega Growl',kind:'growl',duration_s:1,seed:77,root_midi:36});
+    const row = page.locator('.cs-details .cs-r[data-ref="'+star.ref+'"]');
+    await observe('star in open library', () => row.waitFor());
+    await row.locator('[data-act=details]').click();
+    await page.locator('.imp-design summary').click();
+    const info = page.locator('.imp-design pre');
+    await info.waitFor();
+    assert.match(await info.innerText(), /"seed": 77/);
+    const decoded = await page.evaluate(async ref => {
+      const {store} = await import('./js/store.js');
+      const data = await store.services.api.readSound(ref);
+      const audio = await new OfflineAudioContext(2,48000,48000).decodeAudioData(data);
+      return [audio.numberOfChannels,audio.length,audio.getChannelData(0).some(v => Math.abs(v) > 0.01)];
+    },star.ref);
+    assert.deepEqual(decoded,[2,48000,true]);
+    const preview = await call('studio_constellation',{project_dir,base:'v1',mode:'single',tracks:['bass'],seed:star.ref});
+    assert.equal(preview.saved,false);
+    assert.equal(preview.changes[0].id,'bass');
+    console.error('Recipe, stereo PCM and MCP bass replacement validated');
+    assert.equal(loads,1);
+    assert.deepEqual(errors,[]);
+  } catch(e) {
+    console.error('stage',stage,(await page.locator('body').innerText()).slice(0,1700));
+    throw e;
+  } finally { await chrome.close(); }
+}
+
+main().then(()=>process.exit(0),e=>{ console.error(e); process.exit(1); });

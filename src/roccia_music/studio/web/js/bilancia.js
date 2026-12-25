@@ -1,7 +1,7 @@
 // Rebuild the dry instrumental under the takes, never use a render which may
 // already contain vocals. All time arguments are absolute song seconds.
 import { planStem, planSound, stemPlacements, eventRules, dbToLin, balance, automationAt } from './audio.js';
-import { isVoice } from './vista-geo.js';
+import { isVoice, printedVoice } from './vista-geo.js';
 import { vocalPlan } from './auto-voce.js';
 import { measureExisting } from './primo-mix.js';
 import { voiceSpectrum } from './spettro-voce.js';
@@ -186,12 +186,16 @@ export async function sampleBacking(model,tracks,audio,project,from,to,signal,pr
   return {length,sampleRate:hz,numberOfChannels:2,duration:to-from,getChannelData:i=>i ? right : left};
 }
 
+// Printed returns contribute to the bed under the singer. Do not treat
+// a quiet echo as a dry take to expand or boost to the level of the lead.
+const performanceTrack = t => isVoice(t) && !printedVoice(t);
+
 export async function analyzeSong(model, audio, project, signal, progress, leadId=null) {
-  const tracks = leadId ? model.tracks.filter(t=>!t.mute && (!isVoice(t) || t.id===leadId)) : reference(model);
+  const tracks = leadId ? model.tracks.filter(t=>!t.mute && (!performanceTrack(t) || t.id===leadId)) : reference(model);
   const voices = [];
   let from = Infinity, to = 0;
   let frames = 0;
-  for (const t of tracks.filter(isVoice)) {
+  for (const t of tracks.filter(performanceTrack)) {
     const buffer = await audio.sample(t.ref, project);
     signal.throwIfAborted();
     const clips = placements(t,model,buffer).map(h => {
@@ -206,7 +210,7 @@ export async function analyzeSong(model, audio, project, signal, progress, leadI
   }
   if (!voices.length) throw new Error('Registra prima una frase nella Tela.');
   if (voices.length > 2) throw new Error('Sono supportate due linee vocali.');
-  const base = tracks.filter(t=>!isVoice(t) && mayOverlap(t,model,from,to));
+  const base = tracks.filter(t=>!performanceTrack(t) && mayOverlap(t,model,from,to));
   if (leadId) {
     const beat=await sampleBacking(model,base,audio,project,from,to,signal,progress);
     return vocalPlan(await measureExisting(voices[0],beat,from,signal,voiceSpectrum),model);

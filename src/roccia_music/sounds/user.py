@@ -187,7 +187,9 @@ def add_folder(path: str, alias: str | None = None, licence: str = "unknown", mu
     db = _db()
     con = index.connect(db)
     try:
-        old = con.execute("SELECT path FROM folders WHERE alias = ?", (alias,)).fetchone()
+        old = con.execute("SELECT path, licence FROM folders WHERE alias = ?", (alias,)).fetchone()
+        if old and old["licence"] == index.GENERATED_FOLDER:
+            raise RocciaError("Generated sounds have individual licences. Choose a different alias.")
         if old and os.path.normcase(old["path"]) != os.path.normcase(root):
             raise RocciaError(f"alias {alias!r} is already used for another folder", hint="pass a different alias")
     finally:

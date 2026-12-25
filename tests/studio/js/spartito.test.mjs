@@ -70,3 +70,34 @@ test('missing, corrupt, duplicate, different or inactive score parts fall back t
     assert.equal(p.score,undefined);
   }
 });
+
+test('a live commit uses its own score by stable stem ID, with a manual fallback for other stems', async () => {
+  const calls = [];
+  const model = song('parts/random.wav');
+  model.arr.meta = {roccia_score:{file:'compose/notes-v3.mid',stems:{one:'parts/random.wav'}}};
+  const api = {readFile:async rel => {
+    calls.push(rel);
+    return rel === 'compose/notes-v3.mid' ? midi('one') : midi('Lead');
+  }};
+  const score = await projectScore(api, 'test', model);
+  assert.deepEqual(calls, ['compose/notes.mid', 'compose/notes-v3.mid']);
+  assert.equal(proposePhrase(model,instrument,'one',1,{score}).score,'note MIDI');
+  assert.equal(proposePhrase(song(),instrument,'one',1,{score}).score,'note MIDI');
+  model.arr.meta.roccia_score.stems.one = 'parts/replaced.wav';
+  assert.equal(proposePhrase(model,instrument,'one',1,{score}).score,undefined);
+  model.arr.meta.roccia_score.file = '../../other.mid';
+  calls.length = 0;
+  await projectScore(api, 'test', model);
+  assert.deepEqual(calls, ['compose/notes.mid']);
+});
+
+test('live manifest notes use exact song seconds, taking precedence over the saved MIDI', async () => {
+  const {scoreEvents} = await import('../../../src/roccia_music/studio/web/js/spartito.js');
+  const model = song();
+  model.arr.meta = {roccia_live:{stem_notes:{one:[[2.65, 66, 0.3, 0.7]]}}};
+  const notes = scoreEvents(null,model.byId.get('one'),model,1,2);
+  assert.equal(notes.length,1);
+  assert.equal(notes[0].note,66);
+  assert.equal(notes[0].t,2.65);
+  assert.equal(notes[0].max_s,0.3);
+});

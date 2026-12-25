@@ -33,6 +33,7 @@ function initialState() {
     projects: [],
     project: null,
     version: null,
+    followLive: true,
     model: null,
     base: null,
     diff: null,

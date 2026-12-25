@@ -32,9 +32,30 @@ def register(server) -> None:
 
     @server.tool()
     def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | None = None,
-                     source: str | None = None, params: dict | None = None) -> dict:
+                     source: str | None = None, params: dict | None = None, library: bool | None = None) -> dict:
         """Create transition/impact sounds in time with the track: riser, downlifter, impact, sub_drop, drone
         (exact length in bars at bpm; risers peak on the last sample, so place them ending on the downbeat).
         note = the key note (e.g. "G1" for sub_drop/impact, "G2" for drone). `source` (sound ref or file) builds them
-        from a given sound (e.g. a riser made from the main sound). Any fx_apply effect name also works with a source."""
-        return tool_result(api.sound_design, kind, out_path, bpm, bars=bars, note=note, source=source, params=params)
+        from a given sound (e.g. a riser made from the main sound). Any fx_apply effect name also works with a source.
+        Studio project generators automatically publish a star. library=False skips it. library=True also
+        publishes other traced effects and paths. Use cinematic_sound for layered synthesis and resynthesis."""
+        from ..studio.design import design_star
+        return tool_result(design_star, kind, out_path, bpm, bars, note, source, params, library)
+
+    @server.tool()
+    def cinematic_sound(kind: str, name: str, duration_s: float = 4., seed: int | None = None,
+                        root_midi: float | None = None, motion: float = .62, grit: float = .58, color: float = .55,
+                        space: float = .48, width: float = .68, sub: float = .5, source: str | None = None,
+                        pitch: float = 0., offset_s: float = 0., role: str | None = None,
+                        layers: list[dict] | None = None) -> dict:
+        """Design a 48 kHz cinematic star. Automatically add it to the active Studio and MCP library.
+        Synthesis: braam, impact, growl, choir, texture, signal. Resynthesis: freeze, swarm, fracture
+        require a licensed source ref or traced WAV, optional pitch in semitones (-24..24) and offset_s.
+        Duration .4–20 s, root_midi 16–55, 0..1 motion, grit, color, space, width, sub (.5 neutral).
+        New seed by default, pass a returned seed to repeat. Role fx, bass, choir, pad, brass or synth.
+        Up to four extra layers: [{kind, start_s, duration_s, gain_db, pan, reverse, root_midi, motion,
+        grit, color, source, pitch, offset_s}]. Use returned sound directly in studio_live patch.sounds.
+        For grain instruments supply the actual root_midi of the output if known. Use mcp_ref for further DSP."""
+        from ..studio.design import create
+        return tool_result(create, kind, name, duration_s, seed, root_midi, motion, grit, color, space, width, sub,
+                           source, pitch, offset_s, role, layers)

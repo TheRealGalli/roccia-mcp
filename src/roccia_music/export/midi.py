@@ -136,7 +136,7 @@ def _bend_events(rows: list[tuple], pool: list[int]) -> tuple[list[tuple], int, 
     return evs, max(1, len(state)), warns
 
 
-def arrangement_to_midi(arr_path: str, out_path: str, project_dir: str | None = None) -> dict:
+def arrangement_to_midi(arr_path: str | dict, out_path: str, project_dir: str | None = None) -> dict:
     """Standard MIDI file (type 1) from an arrangement, for finishing in FL Studio / Ableton / any DAW:
       * one MIDI track per arrangement track; "sound" tracks -> note = track/part note (or 36+index for unpitched drums,
         GM drum map when the sound role is kick/snare/hat/clap/perc);
@@ -154,7 +154,7 @@ def arrangement_to_midi(arr_path: str, out_path: str, project_dir: str | None = 
     pdir = A.project_dir_of(arr, project_dir)
     bpm = float(arr["bpm"])
     sec_per_tick = 60.0 / bpm / TPB
-    mf = mido.MidiFile(type=1, ticks_per_beat=TPB)
+    mf = mido.MidiFile(type=1, ticks_per_beat=TPB, charset="utf-8")  # Studio reads UTF-8 titles and stable track IDs
     meta = mido.MidiTrack()
     meta.append(mido.MetaMessage("track_name", name=str(arr.get("title") or "roccia"), time=0))
     meta.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(bpm), time=0))

@@ -1,5 +1,5 @@
 // Match a library sound to one playable line without decoding the entire bank.
-import { trackAudible, planSound, eventRules, automationAt } from './audio.js';
+import { trackAudible, planSound, eventRules, automationAt, songEndOf, hitsInSpan, CHASE } from './audio.js';
 import { guessRole } from './costellazione-geo.js';
 import { layerTonic } from './frase.js';
 import { scoreEvents } from './spartito.js';
@@ -17,7 +17,7 @@ export function profile(item, track) {
     const path = guessRole(ref);
     raw = item.subcategory || hint.ruolo || path.ruolo || raw;
   }
-  const role = raw.toLowerCase().replaceAll('-', '_');
+  const role = raw.toLowerCase().replaceAll('-', '_').replace(/^(piatt[io]|cymbals?)(?=_|$)/, 'cymbal');
   const name = [role, item.subcategory, item.name, item.description, ref?.split('/').pop()].join(' ')
     .toLowerCase().replaceAll('_', ' ');
   let family;
@@ -30,8 +30,8 @@ export function profile(item, track) {
   else if (/^(kick|snare|clap|hat|hihat|hi_hat|shaker|rim|tom|cymbal|crash|ride|perc|drums)(_|$)/.test(role) ||
       category === 'drums' || category === 'perc') family = 'drums';
   else if (['fx','ambience','foley'].includes(category) || track?.bus === 'fx') family = 'fx';
-  else if (/^(808|bass|sub)(_|$)/.test(role) || category === 'bass' || track?.bus === 'bass') family = 'bass';
-  else if (category || Number.isFinite(item.root_midi) || track?.bus === 'music') family = 'music';
+  else if (/^(808|bass|sub)(_|$)/.test(role) || category === 'bass' || ['bass','basso'].includes(track?.bus)) family = 'bass';
+  else if (category || Number.isFinite(item.root_midi) || ['music','musica'].includes(track?.bus)) family = 'music';
   else if (track?.bus === 'drums') family = 'drums';
   const group = role.replace(/^(hi_?hat|hat)(_|$).*/, 'hat').replace(/^hit$/, 'impact').split('_')[0];
   return { family, category, role, group, rooted:Number.isFinite(item.root_midi) };
@@ -85,7 +85,7 @@ function compatibility(a, b, r, distance) {
   if (a.family === 'accent') {
     if (r.busy > 3 || r.density > 2 || r.written) return 0;
     if (b.family === 'accent') return 85;
-    if (['clap','impact'].includes(b.group)) return 65;
+    if (['clap','impact','cymbal','crash','ride'].includes(b.group)) return 65;
     if (b.family === 'fx' || ['snare','rim','perc'].includes(b.group)) return 45;
     return 0;
   }
@@ -116,20 +116,34 @@ function scoreRole(a,b,r,distance,opts) {
   return fit;
 }
 
+function playbackBars(model,loop) {
+  const end=songEndOf(model)/model?.barS;
+  return loop ? [loop[0],Math.min(loop[1],end)] : [0,end];
+}
+
+// Piecewise linear volume can peak only on a breakpoint or a window edge.
+function silentWindow(track,from,to) {
+  const lanes=(track.automation || []).filter(a=>a.type==='volume' && a.points?.length);
+  if (!lanes.length) return false;
+  const muted=bar=>lanes.reduce((db,a)=>db+automationAt(a.points,bar),0)<=-60;
+  return muted(from) && muted(to) && lanes.every(a=>a.points.every(([bar])=>
+    bar<=from || bar>=to || muted(bar)));
+}
+
 // Build once for a whole cloud. The bank filter only needs an eligible
 // destination, not a complete distance ranking for every sound at each key.
 export function matchRows(model, opts={}) {
-  const [from,to] = opts.loop || [0,model?.end?.bar ?? model?.bars];
+  const [from,to] = playbackBars(model,opts.loop);
   const info = ref => ({ ...opts.catalog?.get(ref), ...opts.soundInfo?.(ref) });
   const rows=[];
   if (to>from) for (const t of model?.tracks || []) {
     if (!t.ref || (opts.ids && !opts.ids.has(t.id)) ||
-        !trackAudible(t,opts.mute,opts.solo)) continue;
+        !trackAudible(t,opts.mute,opts.solo) || silentWindow(t,from,to)) continue;
     if (t.kind==='stem') {
       const events=opts.notes?.get(t.id);
       if (!events?.length) continue;
       const r=rhythm(events,from,to);
-      if (r.count) rows.push({t,r,events,other:{},b:{family:t.bus==='bass'?'bass':'music',scored:true}});
+      if (r.count) rows.push({t,r,events,other:{},b:{family:['bass','basso'].includes(t.bus)?'bass':'music',scored:true}});
       continue;
     }
     if (t.kind!=='sound') continue;
@@ -139,11 +153,15 @@ export function matchRows(model, opts={}) {
     const other={role:t.role,root_midi:t.root_midi,...entry,...info(t.ref),ref:t.ref};
     rows.push({t,r,other,b:profile(other,t)});
   }
-  const eligible = a => a.family && a.category!=='loop';
   const accepts = item => {
     if (!item?.ref) return false;
-    const a=profile(item);
-    return eligible(a) && rows.some(({b,r})=>scoreRole(a,b,r,Infinity,opts)>0);
+    // Outside automatic routing an ambiguous tie requires an explicit choice.
+    // Search results can also carry less metadata than their catalog entry.
+    if (!opts.inContext) return !!choose(item);
+    const sample={...info(item.ref),...item};
+    const a=profile(sample);
+    return a.category!=='loop' && rows.some(({b,r,other})=>
+      scoreRole(a,b,r,a.family ? Infinity : geometry(sample,other),opts)>0);
   };
   function choose(item,time=opts.time) {
     if (!item?.ref) return null;
@@ -237,7 +255,7 @@ export function adaptReplacement(arr, id, item) {
 export function melodicParts(score,model) {
   const notes=new Map();
   if (score) for (const t of model?.tracks || []) {
-    if (t.kind!=='stem' || !['music','bass'].includes(t.bus)) continue;
+    if (t.kind!=='stem' || !['music','bass','musica','basso'].includes(t.bus)) continue;
     const events=scoreEvents(score,t,model,0,model.bars);
     if (events.length) notes.set(t.id,events);
   }
@@ -269,8 +287,8 @@ export function contextualSwap(model,id,item,options,notes,time,loop) {
     return {arr:next,id,events};
   }
   if (profile(item).family!=='accent') return null;
-  const [from,to]=loop || [0,model.bars];
-  const attacks=track.events.filter(e=>e.vel>0 && !e.align_end && e.bar>=from && e.bar<to);
+  const [from,to]=playbackBars(model,loop);
+  const attacks=track.events.filter(e=>e.vel>0 && !e.align_end && e.t>=from*model.barS && e.t<to*model.barS);
   if (!attacks.length) return null;
   const anchor=attacks.find(e=>e.t>=(time || 0)+.08) || attacks[0];
   const spacing=item.kind==='loop' ? Math.max(2,Math.ceil((item.duration_s||0)/model.barS)) : 2;
@@ -330,23 +348,29 @@ export function scopedSound(model,trial,bars=null) {
 export function bestExcerpt(track,model,sound,loop,at=0,duration,onset=0) {
   const B=model.barS;
   if (!track?.events?.length || !(B>0)) return null;
-  const [lo,hi]=loop || [0,model.bars];
+  const startS=loop ? loop[0]*B : 0, songEnd=songEndOf(model);
+  const endS=loop ? Math.min(loop[1]*B,songEnd) : songEnd;
+  if (!(endS>startS)) return null;
   const family=profile(sound,track).family;
   const melodic=['music','bass'].includes(family) && track.events.some(e=>e.note!=null);
   const hits=planSound(track.events,{bufDur:duration || sound.duration_s || .5,
-    root_midi:track.root_midi ?? sound.root_midi, endS:hi*B,
+    root_midi:track.root_midi ?? sound.root_midi, endS:songEnd,
     rules:e=>eventRules(track,e,model.arr?.tracks?.[track.index],model.stepS)});
   const volume=(track.automation || []).filter(a=>a.type==='volume' && a.points?.length);
   const bars=new Map();
-  for (const h of hits) {
-    if (h.start<lo*B || h.gain<=0 || h.dur*h.rate<=onset) continue;
-    const pos=h.start/B, bar=Math.floor(pos);
+  // The transport can resume a long swell already under way at the loop
+  // boundary. A short tail that the scheduler drops is not a playable cue.
+  for (const {hit:h,offset} of hitsInSpan(hits,startS,endS,CHASE)) {
+    const stop=Math.min(endS,h.start+h.dur);
+    if (h.gain<=0 || (stop-h.start)*h.rate<=onset) continue;
+    const start=h.start+offset, bar=Math.floor(start/B);
+    const pos=(h.start+Math.max(offset,onset/h.rate))/B;
     const db=volume.reduce((db,a)=>db+automationAt(a.points,pos),0);
     if (db<=-60) continue;
-    if (!bars.has(bar)) bars.set(bar,{start:h.start,end:0,weight:0,notes:new Set()});
+    if (!bars.has(bar)) bars.set(bar,{start,end:0,weight:0,notes:new Set()});
     const bucket=bars.get(bar);
     bucket.weight+=h.gain*Math.min(1,10**(db/20));
-    bucket.end=Math.max(bucket.end,h.start+h.dur);
+    bucket.end=Math.max(bucket.end,stop);
     bucket.notes.add(track.events[h.i].note);
   }
   const span=melodic ? 8 : family==='drums' ? 2 : 4;
@@ -365,7 +389,7 @@ export function bestExcerpt(track,model,sound,loop,at=0,duration,onset=0) {
     score-=Math.min(1,Math.abs(at-first.start)/(B*model.bars))*.1;
     if (score<=max) continue;
     max=score;
-    best={start:Math.max(lo*B,first.start-.10),end:Math.min(hi*B,Math.max(first.end,(bar+span)*B),end+.25)};
+    best={start:Math.max(startS,first.start-.10),end:Math.min(endS,Math.max(first.end,(bar+span)*B),end+.25)};
   }
   return best;
 }

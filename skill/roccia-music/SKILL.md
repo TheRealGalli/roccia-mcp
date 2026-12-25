@@ -7,8 +7,10 @@ description: Make real music through code with the Roccia MCP - beats, songs, fi
 
 Compose with the user in chat or through Vibe Producer. For a shared project call `guide(topic="studio")`.
 For a new song choose a title when none was given. Use project_new in the shared progetti folder,
-compose the loop, save compose/notes.mid and arrangements/v1.json, then render. The project appears by title
-once the first version exists. For revisions read the current version and the request, keep the individual tracks and score editable,
+immediately, before composing. The user can open it as soon as project.json exists. Call studio_live after each
+track or group of notes, with a short message. Begin with expected_revision=0 and pass the returned revision on
+each subsequent call. Use patch.sounds, tracks and hits. Use cinematic_sound for original cinematic stars.
+Commit once the loop is ready. Keep compose/notes.mid and arrangements/v1.json. Render only on explicit export. For revisions read the current version and the request, keep the individual tracks and score editable,
 and give the user a version to audition. They can record, swap sounds and reshape the audio in the DAW.
 Follow studio_instructions from project_new. Give each musical section a short localised title and a
 coordinated color in meta.roccia_scene. Match the actual bars in sections, including after edits.

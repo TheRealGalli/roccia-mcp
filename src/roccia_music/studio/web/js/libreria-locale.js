@@ -33,6 +33,12 @@ export function localLibrary(data) {
       if (!byRef.has(starter)) byRef.set(starter, point);
     }
   }
+  // The engine also accepts indexed user refs. Both spellings refer to the
+  // same star and tuning, whichever spelling a score was saved with.
+  for (const point of sounds) {
+    const alias = generatedAlias(point);
+    if (alias && !byRef.has(alias)) byRef.set(alias, point);
+  }
   const lookup = ref => byRef.get(ref) || byRef.get(ref.replace(/^pack:(?:roccia-sounds-|roccia-)?([^/]+?)(?:-v\d+)?\//, 'pack:$1/'));
   // The bank is replaced on a catalog change. Keep read-only projections
   // per bank, so revisiting the library never recopies the entire catalog.
@@ -52,7 +58,8 @@ export function localLibrary(data) {
       if ((q.categoria && q.categoria !== s.category) || (q.ruolo && q.ruolo !== s.role && q.ruolo !== s.subcategory)
           || (q.tipo && q.tipo !== s.kind) || (q.genere && !s.genre_tags?.includes(q.genere))) return false;
       if (!words.length) return true;
-      const desc = [s.ref, s.aliases, s.category, s.role, s.subcategory, s.description, s.genre_tags, s.preset].join(' ').toLowerCase();
+      const desc = [s.ref, s.aliases, s.name, s.category, s.role, s.subcategory, s.description,
+        s.genre_tags, s.preset, generatedTerms(s)].join(' ').toLowerCase();
       return words.every(w => desc.includes(w));
     });
   }
@@ -112,8 +119,30 @@ export function melodicCategory(category) {
 export const personalIndex = 'suoni-miei/loops/indice.json';
 export const personalRef = /^\.\.\/\.\.\/suoni-miei\/loops\/[a-z0-9][a-z0-9_-]*\.wav$/;
 
+export function generatedAlias(sound) {
+  if (sound.generated !== true || !personalRef.test(sound.ref)) return null;
+  const ref = sound.mcp_ref;
+  return typeof ref === 'string' && /^user:cinema-[0-9a-f]{16}\//.test(ref) &&
+    ref.slice(ref.indexOf('/')+1) === sound.ref.split('/').pop() ? ref : null;
+}
+
+export function generatedTerms(sound) {
+  if (sound.generated !== true) return '';
+  const recipe = sound.recipe;
+  return ['generated', 'generato', recipe?.kind, recipe?.seed, generatedAlias(sound),
+    recipe?.schema === 'roccia.cinematic/1' ? 'cinematic V7' : ''].join(' ');
+}
+
 export function mergeLibrary(base, extra) {
-  const personal = extra?.schema === 'roccia.library/1' ? extra.suoni.filter(s =>
-    personalRef.test(s.ref) && s.file === s.ref.slice(6) && s.category && s.licence) : [];
-  return localLibrary({ schema: 'roccia.library/1', suoni: [...personal, ...(base?.suoni || [])] });
+  const personal = new Map();
+  if (extra?.schema === 'roccia.library/1' && Array.isArray(extra.suoni)) {
+    for (const s of extra.suoni) {
+      if (personalRef.test(s?.ref) && s.file === s.ref.slice(6) && s.category && s.licence && !personal.has(s.file))
+        personal.set(s.file, s);
+    }
+  }
+  // A regenerated bundled index may already include generated sounds.
+  // The personal index owns the latest role, pitch, recipe and measurements.
+  const bundled = (base?.suoni || []).filter(s => !personal.has(s.file));
+  return localLibrary({ schema: 'roccia.library/1', suoni: [...personal.values(), ...bundled] });
 }

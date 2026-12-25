@@ -20,7 +20,8 @@ def register(server) -> None:
         patches without audio previews. Use synth_recipes(presets=..., offset=...) for subsequent pages.
         similar_to (a ref or file) / describe (free text) rank the results by how they sound, with the CLAP ear.
         Without stored vectors, preset-to-preset similarity uses measured frequency bands and duration offline.
-        Returns refs usable in arrangements ("pack:...")."""
+        Returns refs usable in arrangements ("pack:..."). For generated sounds use studio_ref in the same Studio's
+        arrangements, and ref with sound_info or as a source for another design."""
         def run():
             from ..core.notes import note_to_midi
             result = _s.search_ex(query, category=category, role=role, genre=genre, key=key,
@@ -36,7 +37,8 @@ def register(server) -> None:
     @server.tool()
     def sound_info(ref: str) -> dict:
         """Everything known about one sample (path, licence, credit, pitch, loudness, description).
-        A surge:... or dexed:... native id returns the synth layer, availability and optional preview_ref."""
+        Generated sounds include their reusable recipe and sources. A surge:... or dexed:... native id returns
+        the synth layer, availability and optional preview_ref."""
         from ..synth import presets
         if presets.is_preset_id(ref):
             return tool_result(presets.describe, ref)

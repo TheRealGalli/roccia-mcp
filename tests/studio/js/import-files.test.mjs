@@ -166,3 +166,21 @@ test('standalone Studio keeps the capture position beside each WAV independently
   assert.deepEqual(await timing(a.file),capture);
   assert.equal((await timing(b.file)).start_s,6);
 });
+
+test('a V7 design keeps its original fractional root and role when retuned',async()=>{
+  const {root,files}=memoryFolder();
+  const api=folderApi(root);
+  const ref='../../suoni-miei/loops/nube.wav',file=ref.slice(6);
+  const params={ref,file,name:'Nube',generated:true,upload:true,category:'pad',role:'freeze',subcategory:'freeze',
+    root_midi:60.12,detected_midi:60.12,pitch_choice:'auto',recipe:{kind:'freeze',seed:333},licence:'user-declared:ours'};
+  const manifest=file.replace('.wav','.roccia.json');
+  files.set(personalIndex,new Blob([JSON.stringify({schema:'roccia.library/1',suoni:[params]})]));
+  files.set(manifest,new Blob([JSON.stringify({schema:'roccia.part/1',params,sources:[{id:'synthesis'}]})]));
+  assert.equal((await api.tuneSound(ref,55)).role,'freeze');
+  assert.equal((await api.tuneSound(ref,'auto')).root_midi,60.12);
+  await assert.rejects(api.tuneSound(ref,58.2),/Nota/);
+  assert.equal((await api.recategorizeSound(ref,'bass')).role,'bass');
+  const doc=await api.readJSON(manifest);
+  assert.equal(doc.params.role,'bass');
+  assert.deepEqual(doc.params.recipe,params.recipe);
+});

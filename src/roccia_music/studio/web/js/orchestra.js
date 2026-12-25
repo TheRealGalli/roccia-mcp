@@ -1,6 +1,9 @@
 // Plan with indexed measurements only. Never fetch the whole bank to try a sound.
 import { personal } from './costellazione-geo.js';
+import { generatedAlias } from './libreria-locale.js';
 import { profile } from './affinita.js';
+import { automationAt, songEndOf } from './audio.js';
+import { layerTonic } from './frase.js';
 import { edit } from './model.js';
 import { clamp } from './vista-geo.js';
 
@@ -26,58 +29,113 @@ function describe(item,track) {
   return {item,family,group,role,color,bright,key:hash(item.ref || ''),len:item.duration_s || 0};
 }
 
+// A V7 design is stored beside recordings for portability. Only a published,
+// licensed instrument may participate in automatic neighbour selection.
+function privateSample(item) {
+  return (item.upload || personal(item.ref)) && !(item.generated === true &&
+    ['free','attribution','share-alike'].includes(item.music_use));
+}
+
 export function palette(items,info) {
-  const pools=new Map(), byRef=new Map();
+  const pools=new Map(), byRef=new Map(), seeds=[];
   for (const row of items) {
     const detail=info?.(row.ref);
     const item=detail && detail!==row ? {...row,...detail,ref:row.ref} : row;
     if (!item.ref || item.category==='ir' || item.kind==='ir' || item.kind==='loop') continue;
     const d=describe(item);
     byRef.set(item.ref,d);
-    for (const ref of item.aliases || []) byRef.set(ref,d);
-    if (!d.family || ['unknown','personal-only'].includes(item.music_use) || item.upload || personal(item.ref) || item.category==='vocal') continue;
+    const alias=generatedAlias(item);
+    if (alias && !byRef.has(alias)) byRef.set(alias,d);
+    if (!personal(item.ref)) for (const ref of item.aliases || []) byRef.set(ref,d);
+    if (!d.family || ['unknown','personal-only'].includes(item.music_use)) continue;
+    seeds.push(d);
+    // A vocal chop or a private sound must be an explicit artistic choice.
+    if (privateSample(item) || item.category==='vocal' || d.family==='accent') continue;
     if (!pools.has(d.family)) pools.set(d.family,[]);
     pools.get(d.family).push(d);
   }
-  return {pools,byRef};
+  return {pools,byRef,seeds};
 }
 
-function line(t,notes,bank,model,scoped) {
+function line(t,notes,bank,model,scoped,loop) {
   const scored=t.kind==='stem', events=scored ? notes?.get(t.id) : t.events;
-  if (!t.ref || !events?.length || personal(t.ref) || model.arr.meta?.voice_takes?.[t.id] ||
+  if (!t.ref || !events?.length || model.arr.meta?.voice_takes?.[t.id] ||
       [t.bus,t.id,t.role,t.ref].some(x=>/(?:^|[\/_ .-])(?:voce|voci|voice|vocals?|vox|takes?|registrazioni)(?:$|[\/_ .-]|\d)/i.test(x)) ||
-      scored && !['music','bass'].includes(t.bus)) return;
+      scored && !['music','bass','musica','basso'].includes(t.bus)) return;
   const old=bank.byRef.get(t.ref);
-  if (old?.item.category==='vocal' || old?.item.upload || /^(vocal|vox|voce)/i.test(t.role || '')) return;
+  if (old?.item.category==='vocal' || (old ? privateSample(old.item) : personal(t.ref)) ||
+      /^(vocal|vox|voce)/i.test(t.role || '')) return;
   const source=old ? {...old} : describe({ref:t.ref,role:t.role || t.id,root_midi:t.root_midi},t);
-  if (scored) source.family=t.bus==='bass'?'bass':'music';
+  const bass=t.bus==='bass' || t.bus==='basso';
+  const drums=t.bus==='drums' || t.bus==='batteria';
+  if (scored) source.family=bass?'bass':'music';
+  // Imported arrangements predate the use of standard English bus names.
+  if (!source.family) {
+    if (bass) source.family='bass';
+    else if (drums || t.bus==='taiko') { source.family='drums'; source.group='perc'; }
+    else if (['sd','texture','acqua','forgia','ferro'].includes(t.bus)) source.family='fx';
+    else if (['musica','chitarre','ottoni','campana','screech','shamisen','fischio'].includes(t.bus)) source.family='music';
+  }
   if (!source.family || source.family==='accent') return;
   // A sub-drop filed under FX can play the bass line, or a noise burst
   // can serve as percussion. Don't open the whole FX bank for either.
-  if (scoped && t.bus==='bass') source.family='bass';
-  if (scoped && t.bus==='drums' && source.family==='fx') {
+  if (scoped && bass) source.family='bass';
+  if (scoped && drums && source.family==='fx') {
     source.family='drums';
     source.group='perc';
   }
   const sections=model.sections.length ? model.sections : [{from:0,to:model.bars}];
   const weights=sections.map(()=>0);
   let length=0,n=0,reverse=false;
-  const pitches=[];
+  const pitches=[], attacks=[];
+  const volume=t.automation.filter(a=>a.type==='volume' && a.points?.length);
+  const end=songEndOf(model)/model.barS;
+  const from=loop?.[0] ?? 0, to=Math.min(loop?.[1] ?? end,end);
+  let gap=Infinity,last=-Infinity;
   for (const e of events) if (e.vel>0) {
+    const at=e.bar+(e.step ?? 0)/16;
+    gap=Math.min(gap,at-last);
+    last=at;
     if (Number.isFinite(e.note)) pitches.push(e.note);
     reverse ||= !!e.align_end;
+    if (e.align_end ? at>from && at<=to : at>=from && at<to) {
+      const gain=volume.reduce((db,a)=>db+automationAt(a.points,at),t.gain_db);
+      if (gain>-60) attacks.push(at);
+    }
     const gate=e.max_s || t.max_s || source.len || model.barS/4;
     length+=Math.min(gate,model.barS);
     n++;
     const i=Math.max(0,sections.findIndex(s=>e.bar>=s.from && e.bar<s.to));
     weights[i]+=e.vel**2*Math.min(gate,model.barS);
   }
-  if (!n) return;
+  if (!attacks.length) return;
+  // The committed sound plays on the whole row. Check spacing outside
+  // the audition loop too, so a quiet intro never disguises a later roll.
+  if (loop) gap=Math.min(gap,to-attacks.at(-1)+attacks[0]-from);
+  const accent=!scored && !reverse && !pitches.length && gap>=.5 && n<=model.bars &&
+    ((source.family==='fx' && source.group!=='sweep') ||
+      source.family==='drums' && !['kick','snare','hat','shaker'].includes(source.group));
   const gain=10**(clamp(t.gain_db+t.sound_gain_db,-36,6)/20);
   for (let i=0;i<weights.length;i++) weights[i]=gain*Math.sqrt(weights[i]/Math.max(1,sections[i].to-sections[i].from));
   return {t,source,events:scored?events:null,weights,priority:sum(weights),reverse,
+    attacks,accent,spacing:gap*model.barS,key:model.key,
     pitch:pitches.length ? sum(pitches)/pitches.length : t.note,
     duration:length/n,density:n/model.bars};
+}
+
+// Only the chosen star can borrow an accent. Automatic neighbours always
+// come from their own family, regardless of how many synth presets exist.
+function seedFit(r,d) {
+  if (r.source.item.ref===d.item.ref) return -Infinity;
+  const direct=fit(r,d);
+  if (Number.isFinite(direct)) return direct;
+  if (!r.accent || d.group==='kick' || d.group==='sweep') return -Infinity;
+  if (d.family==='accent' && r.spacing<Math.max(1.2,d.len)) return -Infinity;
+  // An unpitched glissando can fill an isolated transition, never a melody.
+  if (['music','bass'].includes(d.family) && !Number.isFinite(d.item.root_midi) &&
+      (!d.len || r.spacing<d.len)) return -Infinity;
+  const impact=['crash','cymbal','piatto','impact'].includes(r.source.group);
+  return -5+(impact ? 1 : 0)-r.density-Math.max(0,d.len-r.spacing);
 }
 
 function fit(r,d) {
@@ -103,7 +161,8 @@ export function assignment(r,d) {
   const {ref,role,category,licence,root_midi,description,preset}=d.item;
   // Hold back hot source trims when a replacement is already normalised.
   const trim=r.events ? Math.min(-3,-8-r.t.gain_db) : Math.min(0,r.t.sound_gain_db,-r.t.gain_db);
-  return {id:r.t.id,ref,events:r.events,preset,options:{role:role || category,root_midi:root_midi ?? null,
+  const tonic=r.pitch==null && ['music','bass'].includes(d.family) ? layerTonic(r.key,root_midi,category) : null;
+  return {id:r.t.id,ref,events:r.events,preset,tonic,options:{role:role || category,root_midi:root_midi ?? null,
     licence,description,gain_db:trim}};
 }
 
@@ -119,8 +178,23 @@ export function orchestraScope({pinnedRows,solo,selection,mute},model) {
   return new Set(model.tracks.filter(t=>(!ids || ids.has(t.id)) && !t.mute && !mute?.includes(t.id)).map(t=>t.id));
 }
 
-export function orchestra(model,bank,notes,scope=null) {
-  const rows=model.tracks.filter(t=>!t.mute && (!scope || scope.has(t.id))).map(t=>line(t,notes,bank,model,!!scope)).filter(Boolean).sort((a,b)=>b.priority-a.priority);
+// A full family may contain thousands of presets. Maintain the best 80 in
+// score order without allocating or sorting the discarded candidates. Insert
+// after ties to preserve catalog order and deterministic seeded choices.
+function shortlist(pool,d,score) {
+  if (pool.length===80 && score<=pool[79].score) return;
+  let lo=0, hi=pool.length;
+  while (lo<hi) {
+    const mid=(lo+hi)>>1;
+    if (score>pool[mid].score) hi=mid;
+    else lo=mid+1;
+  }
+  if (pool.length===80) pool.pop();
+  pool.splice(lo,0,{d,score});
+}
+
+export function orchestra(model,bank,notes,scope=null,loop=null) {
+  const rows=model.tracks.filter(t=>!t.mute && (!scope || scope.has(t.id))).map(t=>line(t,notes,bank,model,!!scope,loop)).filter(Boolean).sort((a,b)=>b.priority-a.priority);
   const originals=new Set(rows.map(r=>r.source.item.ref));
   const total=rows[0]?.weights.map((_,i)=>sum(rows.map(r=>r.weights[i]))) || [];
   const compatible=new Set();
@@ -130,30 +204,34 @@ export function orchestra(model,bank,notes,scope=null) {
     for (const d of bank.pools.get(r.source.family) || []) {
       const score=fit(r,d);
       if (!Number.isFinite(score)) continue;
-      if (rows.length>1 || r.source.item.ref!==d.item.ref) compatible.add(d.item.ref);
-      if (!originals.has(d.item.ref)) candidates.push({d,score});
+      if (r.source.item.ref!==d.item.ref) compatible.add(d);
+      if (!originals.has(d.item.ref)) shortlist(candidates,d,score);
     }
-    r.pool=candidates.sort((a,b)=>b.score-a.score).slice(0,80);
+    r.pool=candidates;
   }
-  // Personal instruments can be a deliberate seed but never an automatic
-  // replacement. Use the same fit and licensing constraints as plan().
+  for (const d of bank.seeds) {
+    if (!compatible.has(d) && rows.some(r=>Number.isFinite(seedFit(r,d)))) compatible.add(d);
+  }
   function accepts(item) {
-    const d=bank.byRef.get(item.ref);
-    if (!d || d.item.category==='vocal' || ['unknown','personal-only'].includes(d.item.music_use)) return false;
-    return compatible.has(d.item.ref) || (d.item.upload || personal(d.item.ref)) &&
-      rows.some(r=>r.source.item.ref!==d.item.ref && Number.isFinite(fit(r,d)));
+    return compatible.has(bank.byRef.get(item?.ref));
   }
   function plan(item,{selected,solo=[],mute=[],variation=0,bar}={}) {
-    if (!item?.ref || item.kind==='loop' || item.kind==='ir' || item.category==='ir') return null;
-    const seed=bank.byRef.get(item.ref) || describe(item);
-    if (seed.item.category==='vocal' || ['unknown','personal-only'].includes(seed.item.music_use)) return null;
+    if (!accepts(item)) return null;
+    const seed=bank.byRef.get(item.ref);
     let anchor, best=-Infinity;
     for (const r of rows) {
       const t=r.t;
       if (t.mute || mute.includes(t.id) || solo.length && !solo.includes(t.id)) continue;
-      const soon=bar!=null && (r.events || t.events).some(e=>e.bar>=bar && e.bar<bar+2);
-      const score=fit(r,seed)+(selected===t.id ? 4 : 0)+(soon ? 1 : 0)+Math.min(.6,r.priority)
-        -(r.source.item.ref===seed.item.ref ? 3 : 0);
+      const fitScore=seedFit(r,seed);
+      if (!Number.isFinite(fitScore)) continue;
+      // Favour a trigger arriving during playback, including the loop seam.
+      let wait=Infinity;
+      if (bar!=null) for (const at of r.attacks) {
+        const delay=at-bar;
+        if (delay>=0) wait=Math.min(wait,delay);
+        else if (loop) wait=Math.min(wait,delay+loop[1]-loop[0]);
+      }
+      const score=fitScore+(selected===t.id ? 4 : 0)+3/(1+Math.max(0,wait)) + Math.min(.6,r.priority);
       if (score>best) { anchor=r; best=score; }
     }
     if (!anchor) return null;

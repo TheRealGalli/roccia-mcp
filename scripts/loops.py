@@ -227,7 +227,7 @@ def metadata(name, category, midi):
         raise ValueError("Nome richiesto, massimo 160 caratteri.")
     if not isinstance(category, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", category):
         raise ValueError("Usa una categoria breve, per esempio kick, bass, synth o fx.")
-    if midi is not None and (type(midi) is not int or not 0 <= midi <= 127):
+    if midi is not None and (type(midi) not in (int, float) or not 0 <= midi <= 127):
         raise ValueError("La nota di base deve essere un numero MIDI da 0 a 127.")
     return {"name": name.strip(), "category": category, "root_midi": midi}
 
@@ -281,7 +281,17 @@ def library_row(wav, previous):
         raise ValueError("Manifest non riconosciuto.")
     params = man["params"]
     meta = metadata(params.get("name"), params.get("category"), params.get("root_midi"))
-    use = provenance(man.get("sources"))
+    if man.get("generator") == "roccia-cinematic":
+        from roccia_music.core.errors import LicenceError
+        from roccia_music.sounds.generated import _rights
+        try:
+            rights = _rights(man.get("sources"))
+        except LicenceError as exc:
+            raise ValueError(str(exc)) from exc
+    else:
+        rights = {"music_use": provenance(man.get("sources")),
+                  "licence": " · ".join(dict.fromkeys(r["licence"] for r in man["sources"])),
+                  "credit": " · ".join(dict.fromkeys(str(r["credit"]) for r in man["sources"] if r.get("credit")))}
     duration, centroid = features(wav)
     # Match the dark/bright and short/long axes of the local constellation.
     x = .1 + .8 * min(1., math.log1p(centroid / 50) / math.log(201))
@@ -289,16 +299,14 @@ def library_row(wav, previous):
     # Preserve browser labels, tags and synthesis controls across a CLI reindex.
     ref = "../../" + rel
     extra = {}
-    if man.get("generator") == "loops-browser":
+    if man.get("generator") in ("loops-browser", "roccia-cinematic"):
         extra = {**previous.get(ref, {}), **params}
         for key in ("x", "y"):
             if type(extra.get(key)) not in (int, float) or not .1 <= extra[key] <= .9:
                 extra.pop(key, None)
         x, y = extra.get("x", x), extra.get("y", y)
-    return {**extra, **meta, "ref": ref, "file": rel, "role": meta["category"], "kind": "oneshot",
-            "description": meta["name"], "duration_s": round(duration, 6), "music_use": use,
-            "licence": " · ".join(dict.fromkeys(r["licence"] for r in man["sources"])),
-            "credit": " · ".join(dict.fromkeys(str(r["credit"]) for r in man["sources"] if r.get("credit"))),
+    return {**extra, **meta, "ref": ref, "file": rel, "role": extra.get("role") or meta["category"], "kind": "oneshot",
+            "description": extra.get("description") or meta["name"], "duration_s": round(duration, 6), **rights,
             "redistributable": False, "x": round(x, 6), "y": round(y, 6)}
 
 

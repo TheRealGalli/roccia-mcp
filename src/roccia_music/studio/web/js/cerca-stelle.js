@@ -1,5 +1,6 @@
 // Local index of the constellation metadata. Nothing here resolves a path or decodes audio.
 import { displayName, noteTerm, packName, personal, roleWord, shortName } from './costellazione-geo.js';
+import { generatedTerms } from './libreria-locale.js';
 
 // Whole words only: "archi" isn't marching, and hats aren't "that".
 const concepts = new Map();
@@ -60,7 +61,10 @@ for (const group of [
   'epic epico epica epici epiche', 'dream dreamy sogno sognante', 'space spaziale spazio',
   'reggaeton reggaetton reggeton regeton regueton', 'hiphop rap', 'boombap', 'lofi', 'dnb drumandbass',
   'rnb', 'afro afrobeats afrobeat africano africana', 'latin latino latina latini latine latinoamericano',
-  'cinematic cinema cinematografico cinematografica film soundtrack', 'orchestral orchestra orchestrale orchestrali',
+  'cinematic cinema cinematografico cinematografici cinematografica cinematografiche film soundtrack',
+  'generated generato generata generati generate generazione', 'fracture frattura fratture', 'growl ringhio',
+  'swarm sciame', 'freeze congelato congelata', 'signal segnale segnali',
+  'orchestral orchestra orchestrale orchestrali',
   'middleeastern arabo araba arabi arabe mediorientale arabic', 'brazilian brasiliano brasiliana brasil',
   'techno tecno', 'house', 'trap', 'drill', 'phonk', 'pop', 'rock', 'jazz', 'funk', 'soul',
   'edm', 'tech', 'hardstyle', 'trance', 'garage', 'dubstep', 'synthwave', 'indie',
@@ -104,7 +108,7 @@ function index(item, names) {
   const path = personal(ref) || (item.category === 'choir' && ref.includes('/epic-choir-s-oh-'))
     ? shortName(ref) : ref;
   const tags = [item.category,item.role,item.subcategory].filter(Boolean);
-  const tagsText = clean([...tags,...tags.map(roleWord),item.kind,item.engine,packName(ref),
+  const tagsText = clean([...tags,...tags.map(roleWord),item.kind,item.engine,packName(ref),generatedTerms(item),
     item.upload || personal(ref) ? 'upload' : '',item.genre_tags,item.genre,item.mood_tags,item.tags,item.keywords].join(' '));
   // The final field on pack descriptions often contains attribution
   // (e.g. "The Black Dog"), not an acoustic property.

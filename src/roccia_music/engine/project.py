@@ -13,10 +13,13 @@
 from __future__ import annotations
 
 import datetime as _dt
+import errno
 import json
 import os
 import re
+import tempfile
 import unicodedata
+from pathlib import Path
 
 from ..core.errors import RocciaError
 
@@ -58,6 +61,34 @@ def _paths(d: str) -> dict:
     return p
 
 
+def publish_file(source: Path, path: Path) -> None:
+    """Exclusive publication. On volumes without hard links, reserve with x and replace with staged bytes."""
+    try:
+        os.link(source, path)
+    except OSError as error:
+        if error.errno not in (errno.ENOTSUP, errno.ENOSYS, errno.EPERM, errno.EOPNOTSUPP):
+            raise
+        with path.open("xb"):
+            pass
+        try:
+            os.replace(source, path)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+
+
+def publish_json(path: Path, data: dict) -> None:
+    """Atomically expose complete JSON without replacing an existing project or version."""
+    fd, temp = tempfile.mkstemp(prefix=".publish-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, ensure_ascii=False, allow_nan=False)
+            f.write("\n")
+        publish_file(Path(temp), path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def new_project(name: str, parent_dir: str, bpm: float | None = None, key: str | None = None,
                 genre: str | None = None, language: str | None = None) -> dict:
     """Create the layout above (idempotent: existing project -> returned unchanged). Returns {"project_dir", "paths": {...}}."""
@@ -72,10 +103,12 @@ def new_project(name: str, parent_dir: str, bpm: float | None = None, key: str |
         os.makedirs(paths[k], exist_ok=True)
     meta = {"schema": SCHEMA, "title": name, "bpm": bpm, "key": key, "genre": genre,
             "created": _dt.datetime.now().isoformat(timespec="seconds"), "language": language or "en"}
-    with open(paths["project_json"], "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=1, ensure_ascii=False)
+    try:
+        publish_json(Path(paths["project_json"]), meta)
+    except FileExistsError:  # Another client started the same project.
+        return {"project_dir": d, "paths": paths, "created": False, "project": open_project(d)["project"]}
     if not os.path.exists(paths["notes"]):
-        with open(paths["notes"], "w", encoding="utf-8") as f:
+        with open(paths["notes"], "x", encoding="utf-8") as f:
             f.write(NOTES_TEMPLATE.format(title=name, language=meta["language"], genre=genre or "?", bpm=bpm or "?", key=key or "?"))
     return {"project_dir": d, "paths": paths, "created": True, "project": meta}
 
@@ -99,8 +132,10 @@ def open_project(project_dir: str) -> dict:
         rd = os.path.join(paths["renders"], r)
         if os.path.isdir(rd):
             renders[r] = _list(rd)
+    files = _list(paths["arrangements"], (".json",))
     return {"project_dir": d, "paths": paths, "project": meta,
-            "arrangements": _list(paths["arrangements"], (".json",)),
+            "arrangements": [f for f in files if f != "live.json"],
+            "live": "arrangements/live.json" if "live.json" in files else None,
             "parts": _list(paths["parts"], (".wav", ".flac", ".mp3", ".ogg")),
             "compose": _list(paths["compose"], (".py",)), "renders": renders,
             "export": _list(paths["export"]), "references": _list(paths["references"])}

@@ -57,7 +57,7 @@ def _compact(ix: dict, r: dict) -> dict:
             "root_note": midi_name(r.get("root_midi")), "root_midi": r.get("root_midi"), "key": r.get("key"),
             "bpm": r.get("bpm"), "duration_s": r.get("duration_s"), "licence": r["licence"], "music_use": r["music_use"],
             "credit": r.get("credit") or None, "genre_tags": gt, "star": bool(r.get("star")),
-            "description": r.get("description"), "path": p, **index.preset_fields(ix, r)}
+            "description": r.get("description"), "path": p, **index.preset_fields(ix, r), **index.generated_fields(ix, r)}
 
 
 def search_ex(query: str | None = None, category: str | None = None, role: str | None = None, genre: str | None = None,
@@ -119,6 +119,13 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
         if (lic == "plugin-render" and not preset_bank) or (preset_bank and lic in ("free", "cc0-1.0")):
             continue  # Old local preview banks used to inherit CC0 incorrectly.
         searched.append(f"{ix['kind']}:{ix['name']}")
+        if ix["kind"] == "user":
+            from ..core.errors import RocciaError
+            from .generated import sync_edits
+            try:
+                sync_edits(ix["db"])
+            except (OSError, sqlite3.Error, RocciaError) as error:
+                warnings.append(f"Using previous local star metadata: {error}")
         try:
             con = index.connect(ix["db"], readonly=True)
         except sqlite3.Error as e:

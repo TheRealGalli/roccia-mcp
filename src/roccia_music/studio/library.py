@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import math
 import os
+import re
 import sqlite3
 import stat
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from .. import __version__
@@ -272,6 +275,43 @@ def sound_map(categoria: str | None, ruolo: str | None, q: str | None, limite: i
              for r, x, y in zip(rows, xs, ys, strict=False)]
     return {"punti": punti, "totale": total,
             "assi": {"x": "più scuro → più brillante", "y": "più corto → più lungo"}}
+
+
+def project_catalog(project: Path) -> list[dict]:
+    """Use the Studio refs and tuning for local stars, including a moved Studio with no SQLite alias."""
+    from ..engine.arrangement import LOOP_REF
+    base = sound_map(None, None, None, 100000, include_bands=True)["punti"]
+    if project.parent.name != "progetti":
+        return base
+    folder = project.parent.parent / "suoni-miei" / "loops"
+    path = folder / "indice.json"
+    if not path.is_file() or any(p.is_symlink() for p in (folder.parent, folder, path)):
+        return base
+    try:
+        doc = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return base
+    if not isinstance(doc, dict) or doc.get("schema") != "roccia.library/1" or not isinstance(doc.get("suoni"), list):
+        return base
+    local, seen = [], set()
+    for sound in doc["suoni"]:
+        if not isinstance(sound, dict) or sound.get("generated") is not True:
+            continue
+        ref = sound.get("ref")
+        match = LOOP_REF.fullmatch(ref) if isinstance(ref, str) else None
+        if not match or ref in seen or sound.get("file") != ref[6:] or sound.get("music_use") not in ("free", "attribution", "share-alike"):
+            continue
+        wav = folder / match[1]
+        if not wav.is_file() or wav.is_symlink() or wav.with_suffix(".roccia.json").is_symlink():
+            continue
+        point = {k: v for k, v in sound.items() if k not in ("file", "aliases", "mcp_ref")}
+        alias = sound.get("mcp_ref")
+        if isinstance(alias, str) and re.fullmatch("user:cinema-[0-9a-f]{16}/" + re.escape(wav.name), alias):
+            point.update(mcp_ref=alias, aliases=[alias])
+            seen.add(alias)
+        local.append(point)
+        seen.add(ref)
+    return local + [s for s in base if s["ref"] not in seen]
 
 
 def _find_row(c: dict, ref: str) -> dict | None:

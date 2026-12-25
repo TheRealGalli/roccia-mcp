@@ -14,6 +14,12 @@ log = logging.getLogger("roccia_music.studio")
 
 STUDIO_INSTRUCTIONS = (
     "Use the song title for project_new and arrangement.title. Check for an existing version before writing. "
+    "Call studio_live after each coherent change so the user sees the work as it happens. "
+    "Start with expected_revision=0 (and base='vN' when revising a saved version). Pass the returned revision "
+    "as expected_revision on each subsequent call. Use patch for tempo, sections, sounds and mix, tracks for "
+    "rows with stable IDs, hits to append notes. Include a short message in the user's language. "
+    "On conflict call action='status' and review the current draft. Never overwrite live.json by hand. "
+    "Use cinematic_sound for custom stars. Its sound field goes directly under patch.sounds.<id>. "
     "Compose a playable first loop with editable tracks and matching track IDs in compose/notes.mid. "
     "Design the static canvas for this song in the arrangement JSON. Map the real musical form in sections "
     "with unique stable IDs, covering bar 0 through end.bar (or bars) exactly once, end exclusive. "
@@ -24,7 +30,7 @@ STUDIO_INSTRUCTIONS = (
     '"verse1":{"title":"Strofa 1","color":"#89C9FF"},"hook1":{"title":"Ritornello 1","color":"#FF9944"}}}}. '
     "Match the actual composition. Use plain data only, no UI code. Keep timing only in sections. "
     "On edits update the ranges and corresponding titles together, keeping other metadata, user edits and takes. "
-    "Check arrangement_validate and fix section warnings before delivering arrangements/v1.json or the next "
+    "Check arrangement_validate and fix section warnings. Use studio_live action='commit' to publish v1.json or the next "
     "unused version. Use live tracks for production. Render into renders/vN only on explicit final file request. Each Save, "
     "including voice edits, "
     "keeps every previous version. Use the highest version number plus one, even when branching from an older title. "
@@ -91,7 +97,7 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           f"- **New pieces**: `project_new(name, parent_dir=\"{c}/progetti\", language=<the user's language>)`. "
           "Choose a musical title unless supplied. Use it as name and as the arrangement title. Compose the "
           "first loop with editable tracks and save compose/notes.mid and arrangements/v1.json. The user starts "
-          "in chat. Their project appears in Studio by title when the first version exists.",
+          "in chat. Studio shows the title as soon as project_new creates project.json. Use studio_live for the first loop.",
           "- **Composition and canvas**. " + STUDIO_INSTRUCTIONS,
           "- **Versions**. Look up the selected project and version in stato, then match the number and title in "
           "versioni. Read its exact file. For a revision preserve the takes, offsets, manual sound edits and Auto "
@@ -99,6 +105,10 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "Check the latest number again, then create arrangements/vN.json with N = max + 1, even on a branch. "
           "Do not copy meta.studio or old print links. Studio opens your new saved version automatically when idle. "
           "Keep all earlier versions. A new version starts with no render.",
+          "- **Cinematic stars**. cinematic_sound creates a permanent reusable sound. Design original braam, "
+          "impact, growl, choir, texture or signal voices. Transform a licensed ref with freeze, swarm or fracture. "
+          "Use layers for timed accents. Change the seed for another take. Use the returned ref for Studio and "
+          "mcp_ref for sound_info and further processing.",
           "- **Constellations and Multiverse**. Use studio_constellation(project_dir, base, mode='search', "
           "query='guitar', tracks=['lead']) to get available rows and compatible sound refs. Omit tracks to discover "
           "all candidates. Use mode='single' with one track or mode='ensemble' for a group or the full arrangement. "
@@ -115,8 +125,9 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "`render(arrangement_path=\".../arrangements/v14"
           ".json\", out_dir=\".../renders/v14\", project_dir=...)`) so the studio pairs the render with its version. "
           "Render the exact selected file. If you also change the music, save a new version first. Never overwrite an "
-          "occupied destination. Finish mix.wav, mix.mp3 and stems before publishing report.json. Studio monitors the exact master until an edit. "
-          "Keep the processed lead alone on its own bus so edits retain timed vocal effects. Preserve automation and use the vinyl for comparison. Never clean history as part of export.",
+          "occupied destination. Finish mix.wav, mix.mp3 and stems before publishing report.json. "
+          "Keep the processed lead alone on its own bus so edits retain timed vocal effects. Preserve automation. "
+          "Use the vinyl to compare the master. Never clean history as part of export.",
           "- **Parts** go in the project's `parts/` with their `.roccia.json` manifest (the tools write it). Point a "
           "track's `stem` at them. Recordings made in the studio arrive there as `parts/<name>.wav` with an "
           "own-recording manifest.",

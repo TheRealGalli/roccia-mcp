@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 · V7
+
+- Publish live arrangements with revision checks, incremental track and note updates, then commit a numbered score.
+- Design cinematic stars with nine local synthesis and resynthesis modes, timed layers and reusable seeds.
+- Follow new projects, draft changes and library stars in the browser. Draw takes from sampler placements and PCM.
+- [Studio workflow and controls](docs/v7.md).
+
 ## 0.6.2
 
 - Ask song_context for local multilingual vocal transcription, project-timed phrase matches and acoustic changes across sections. The assistant can plan effects against saved edits and a matching render.

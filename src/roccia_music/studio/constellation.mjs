@@ -5,16 +5,17 @@ import { buildModel, edit, partToHits } from './web/js/model.js';
 import { splitTrackId, volumeDip } from './web/js/model-split.js';
 import { melodicParts } from './web/js/affinita.js';
 import { makeSearch } from './web/js/cerca-stelle.js';
-import { readScore } from './web/js/spartito.js';
+import { combineScores } from './web/js/spartito.js';
 import { orchestra, palette, balanceOrchestra } from './web/js/orchestra.js';
 
 function check(value, message) {
   if (!value) throw new Error(message);
 }
 
-function planning({arr, score, catalog, query, tracks, limit, mode, seed, variation, overrides}) {
+function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides}) {
   const model = buildModel(arr);
-  const notes = melodicParts(score ? readScore(Buffer.from(score, 'base64')) : null, model);
+  const bytes = data => data ? Buffer.from(data, 'base64') : null;
+  const notes = melodicParts(combineScores(bytes(score), bytes(versionScore)), model);
   const bank = palette(catalog);
   const engine = orchestra(model, bank, notes, tracks ? new Set(tracks) : null);
   const ids = engine.rows.map(r => r.t.id);
@@ -23,8 +24,14 @@ function planning({arr, score, catalog, query, tracks, limit, mode, seed, variat
     const results = makeSearch(catalog)(query).filter(item => engine.accepts(item));
     return {catalog:catalog.length, matches:results.length, rows:engine.rows.map(({t,events}) => ({
       id:t.id, bus:t.bus, ref:t.ref, midi:!!events, attacks:(events || t.events).length
-    })), sounds:results.slice(0,limit).map(({ref,role,category,description,root_midi,duration_s,licence}) =>
-      ({ref,role,category,description,root_midi,duration_s,licence}))};
+    })), sounds:results.slice(0,limit).map(item => {
+      const {ref,role,category,description,root_midi,duration_s,licence}=item;
+      const summary={ref,role,category,description,root_midi,duration_s,licence};
+      if (!item.generated) return summary;
+      const {name,mcp_ref,recipe,genre_tags,bands,star,music_use,credit,peak_db,loudness_lufs,width_db,centroid_hz}=item;
+      return {...summary,generated:true,name,mcp_ref,recipe,genre_tags,bands,star,music_use,credit,
+        peak_db,loudness_lufs,width_db,centroid_hz};
+    })};
   }
   const plan = (planner, ref) => {
     const item = bank.byRef.get(ref)?.item;

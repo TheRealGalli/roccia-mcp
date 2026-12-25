@@ -36,6 +36,8 @@ def _render_files(directory: Path) -> list[Path]:
 def _preview(root: Path, final: str, base: str | None):
     if not (root / "project.json").is_file() or any((root / p).is_symlink() for p in ("project.json","arrangements","renders")):
         raise RocciaError("Scegli una cartella progetto locale valida.")
+    if (root / "arrangements" / "live.json").exists():
+        raise RocciaError("Bozza live attiva. Concludi la composizione prima di riordinare le versioni.")
     versions = {}
     paths = {}
     for name in F.version_names(root):

@@ -80,22 +80,53 @@ export function readScore(buffer) {
   return score;
 }
 
-export async function projectScore(api, project) {
-  if (!api?.readFile || !project) return null;
-  try {
-    return readScore(await api.readFile('compose/notes.mid', project));
-  } catch {
-    // Older projects may have only the arrangement. Use its written notes.
-    return null;
+// A generated score is named by arrangement track ID. Legacy manual scores
+// can have a different naming scheme, so keep both namespaces separate.
+export function combineScores(manual, version) {
+  function parse(bytes) {
+    try { return bytes ? readScore(bytes) : null; } catch { return null; }
   }
+  const project = parse(manual), saved = parse(version);
+  if (!saved) return project;
+  const score = project || new Map();
+  score.version = saved;
+  return score;
+}
+
+export async function projectScore(api, project, model) {
+  if (!api?.readFile || !project) return null;
+  const file = model?.arr?.meta?.roccia_score?.file;
+  const load = async path => {
+    try { return await api.readFile(path, project); } catch { return null; }
+  };
+  const [manual, version] = await Promise.all([
+    load('compose/notes.mid'),
+    typeof file === 'string' && /^compose\/notes-v[1-9]\d*\.mid$/.test(file) ? load(file) : null,
+  ]);
+  return combineScores(manual, version);
 }
 
 export function scoreEvents(score, track, model, from, to) {
-  if (!score || track?.kind !== 'stem' || !track.ref) return [];
+  if (track?.kind !== 'stem' || !track.ref) return [];
+  const live = model?.arr?.meta?.roccia_live?.stem_notes?.[track.id];
+  if (Array.isArray(live)) {
+    const events = [];
+    for (const row of live) {
+      if (!Array.isArray(row) || !row.every(Number.isFinite)) continue;
+      const [t,note,max_s,vel] = row, pos = t / model.barS, bar = Math.floor(pos);
+      if (pos >= from && pos < to && vel > 0 && max_s > 0)
+        events.push({bar, step:(pos - bar) * 16, t, vel:Math.min(1,vel), note, max_s});
+    }
+    return events;
+  }
+  if (!score) return [];
   const stem = key(track.ref.split('/').pop().replace(/\.[^.]+$/, ''));
   // The composer renders e.g. Lead into lead_h1.wav, lead_h2.wav and
   // their distorted doubles. The MIDI covers the whole song, not the clip.
-  const part = score.has(stem) ? score.get(stem) : score.get(stem.replace(/_h\d+d?$/, ''));
+  const exact = model?.arr?.meta?.roccia_score?.stems?.[track.id] === track.ref;
+  const id = key(track.id || '');
+  const part = exact && score.version?.has(id) ? score.version.get(id)
+    : score.has(stem) ? score.get(stem) : score.get(stem.replace(/_h\d+d?$/, ''));
   if (!part) return [];
   const events = [];
   for (const {start, stop, note, velocity} of part.notes) {

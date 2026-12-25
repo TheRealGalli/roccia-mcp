@@ -5,7 +5,7 @@ export const instagram='https://www.instagram.com/therealgallo.recs/';
 export const installation='Per iniziare, prima di scaricare crea o riusa Roccia Studio sulla Scrivania con motore, progetti, suoni-miei e .studio. '+
   'Installa o aggiorna Roccia MCP in motore all’ultima versione pubblicata sul ramo main di '+github+
   ' seguendo AGENTS.md. Conserva progetti, registrazioni, suoni, configurazione e modifiche locali. '+
-  'Configura il client AI che stiamo usando e verifica Node.js 22.12 o successivo, studio_constellation e studio_montage. '+
+  'Configura il client AI che stiamo usando e verifica Node.js 22.12 o successivo, studio_constellation, studio_montage, studio_live e cinematic_sound. '+
   'Usa Roccia MCP e guide(topic="studio").';
 
 export function showGuide(root,goInstall) {
@@ -16,7 +16,7 @@ export function showGuide(root,goInstall) {
     <span class="king-credit">RocciaMCP.com</span>
     <h2 id="guide-heading">DAL BEAT AL MASTER</h2>
     <p><b>01 · Collega la tua AI</b>Dal computer, passa <a href="${github}" target="_blank" rel="noopener noreferrer">il link GitHub</a> a un’AI compatibile con MCP e con accesso ai file. Chiedile di installare Roccia MCP in Roccia Studio sulla Scrivania.</p>
-    <p><b>02 · Crea il primo giro</b>Descrivi il beat in chat o copia un’idea. L’AI dà un titolo al brano e salva il primo arrangiamento.</p>
+    <p><b>02 · Crea il primo giro</b>Descrivi il beat in chat o copia un’idea. Con la V7 puoi aprire subito il progetto e seguire le note in diretta mentre l’AI costruisce il brano con studio_live.</p>
     <p><b>03 · Esplora la galassia</b>Su RocciaMCP.com apri la cartella Roccia Studio e scegli il progetto. In Libreria attiva Costellazione dalla nota. Prova un suono e ascolta come cambiano gli strumenti attivi.</p>
     <p><b>04 · Registra e scolpisci</b>In Tela registra voce e doppie. Attiva Auto per il primo mix. In Suono trascina l’onda per modellare base e voci.</p>
     <p><b>05 · Salva una versione</b>Assegna un titolo e premi il dischetto. Puoi provare un’altra strada e ritrovare entrambe le versioni nel progetto.</p>

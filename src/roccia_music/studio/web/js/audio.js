@@ -8,7 +8,7 @@
 // The pure functions at the top (transport math, plans, envelopes) are exported for node tests.
 // Nothing runs at import time: createAudio(store) does the work, and the AudioContext is created on first need.
 
-import { currentMaster, unchanged, referenceMonitor } from './riferimento.js';
+import { currentMaster } from './riferimento.js';
 import { matchingPrint, manualOnly, versionPrint } from './mix-auto.js';
 import { vocalRack } from './auto-voce.js';
 import { backingTap } from './primo-mix.js';
@@ -18,6 +18,7 @@ import { createSculptLive } from './sculpt-live.js';
 import { savedSculpt } from './gesto.js';
 import { monitor } from './livelli.js';
 import { stepPower, stemPower, powerToLevel } from './wav.js';
+import { pyRound } from './model-split.js';
 
 export const HORIZON = 0.12;          // s scheduled ahead
 export const TICK_MS = 25;
@@ -276,7 +277,7 @@ export function stemPlacements(loops, barS, bufDur) {
   for (const lp of loops || []) {
     const from = Number(lp.bar ?? lp.from ?? 0);
     const to = Number(lp.toBar ?? lp.to ?? from);
-    const L = Number(lp.lengthBars || lp.length_bars) || Math.max(1, Math.round(bufDur / barS));
+    const L = Number(lp.lengthBars || lp.length_bars) || Math.max(1, pyRound(bufDur / barS));
     const gain = lp.gain_db != null ? dbToLin(lp.gain_db) : (lp.gain ?? 1);
     if (!(L > 0)) continue;
     for (let b = from; b < to - 1e-9; b += L) {
@@ -299,6 +300,24 @@ export function planStem(placements, bufDur, endS = Infinity) {
   });
   hits.sort((a, b) => a.start - b.start || a.i - b.i);
   return hits;
+}
+
+// The mixer rounds each absolute edge independently. Rounding just the duration
+// moves fractional cuts by a sample, which matters when comping adjacent pieces.
+export function stemWindow(hit, rate, frames) {
+  const start = pyRound(hit.start * rate);
+  const skip = pyRound((hit.offset_s || 0) * rate);
+  const available = Math.max(0, frames - skip);
+  const length = hit.fade ? Math.max(0, Math.min(available, pyRound((hit.start + hit.dur) * rate) - start)) : available;
+  const attack = skip ? Math.min(length, pyRound(.005 * rate)) : 0;
+  const release = hit.fade && length < frames - skip ? Math.min(length, Math.floor(FADE * rate)) : 0;
+  return { start, skip, length, attack, release };
+}
+
+export function stemFadeAt({ length, attack, release }, i) {
+  const up = i < attack ? i / Math.max(1, attack - 1) : 1;
+  const down = release > 1 && i >= length - release ? (length - 1 - i) / (release - 1) : 1;
+  return up * down;
 }
 
 /** Automation value at `bar`: straight lines between points (lp/hp: log-interpolated Hz), held outside. */
@@ -354,7 +373,7 @@ export function busAudibility(model, mute = [], solo = [], buses = null) {
 export function mutedVoice(model, ids) {
   return ids.some(id => {
     const t = trackOf(model, id);
-    return t?.kind === 'stem' && (t.bus === 'voce' || t.bus === 'vocals');
+    return voiceSlot(t) !== 0;
   });
 }
 
@@ -375,14 +394,21 @@ export function trackAudible(track, mute = [], solo = []) {
 export function envelopeFromFile(filePow, placements, stepS, steps, gain = 1) {
   const acc = new Float64Array(steps);
   for (const p of placements) {
-    const s0 = Math.round(p.t / stepS);
-    const stop = p.cutAt != null ? Math.ceil(p.cutAt / stepS - 1e-9) : Infinity;
+    // A clipped or shifted bucket can straddle two cells. Keep the actual
+    // overlap instead of snapping both song position and source offset.
+    const start = p.t / stepS;
+    const stop = Math.min(steps, p.cutAt == null ? Infinity : p.cutAt / stepS);
+    const skip = (p.offset_s || 0) / stepS;
     const g2 = (p.gain * gain) ** 2;
-    const skip = Math.round((p.offset_s || 0) / stepS);
-    for (let k = skip; k < filePow.length; k++) {
-      const i = s0 + k - skip;
-      if (i >= steps || i >= stop) break;
-      if (i >= 0) acc[i] += filePow[k] * g2;
+    for (let k = Math.floor(skip); k < filePow.length; k++) {
+      const bucket = start + (k - skip);
+      const lo = Math.max(0, start, bucket);
+      const hi = Math.min(stop, bucket + 1);
+      if (lo >= stop) break;
+      for (let i = Math.floor(lo); i < hi; i++) {
+        const weight = Math.min(i + 1, hi) - Math.max(i, lo);
+        if (weight > 1e-9) acc[i] += filePow[k] * g2 * weight;
+      }
     }
   }
   const out = new Float32Array(steps);
@@ -501,7 +527,7 @@ export function waveEnvelope({ durata_s: dur, hop_s: hop, db }, stepS) {
 
 export function createAudio(store) {
   const hasWindow = typeof window !== 'undefined';
-  // Live strips and meters stay active under the clean reference.
+  // Only the dedicated vinyl player can play the stereo master in production.
   // Limit concurrent long WAV decodes while leaving room for hover.
   const liveOnly=!!store.state.liveOnly;
   const pool = createPool(liveOnly ? 3 : 6, 2);
@@ -550,10 +576,7 @@ export function createAudio(store) {
     const renderIn = ctx.createGain();
     const liveOut = ctx.createGain();
     liveOut.connect(out);
-    const gate=liveOnly ? ctx.createGain() : limiter;
-    master.connect(gate);
-    if (liveOnly) gate.connect(limiter);
-    if (liveOnly) S.reference=referenceMonitor(ctx,gate,renderIn,LIMITER_DELAY);
+    master.connect(limiter);
     // Fast transients can overshoot the compressor. Keep the live path
     // linear through -0.92 dBFS, then roll off smoothly before full scale.
     // The existing render bypasses both processors.
@@ -583,7 +606,7 @@ export function createAudio(store) {
     const preview = ctx.createGain();
     preview.gain.value = 0.8;
     preview.connect(limiter);
-    S.g = { out, limiter:gate, input:limiter, master, renderIn, liveOut, aL, aR, preview, buses: new Map(), reverbIn: null,
+    S.g = { out, limiter, master, renderIn, liveOut, aL, aR, preview, buses: new Map(), reverbIn: null,
       bufL: new Float32Array(aL.fftSize), bufR: new Float32Array(aR.fftSize) };
     try {
       const saved = hasWindow && window.localStorage && localStorage.getItem('roccia.audio.uscita');
@@ -1794,7 +1817,7 @@ export function createAudio(store) {
     return v && v.render && v.render.mix ? v.render : null;
   }
 
-  // Never reuse a previous version's stereo file. Store the identity of
+  // Track vocal stem changes separately from the master. Store the identity of
   // the source score separately from library trials and pending edits.
   function prepareReference() {
     if (!liveOnly || !S.model) return;
@@ -1805,7 +1828,6 @@ export function createAudio(store) {
     const old=S.referencePath;
     S.stamp=stamp;
     S.referencePath=rel;
-    S.ready=null;
     if (old) {
       release(keyOf(old,null,true));
       if (S.printed) release(keyOf(S.printed.rel,null,true));
@@ -1814,17 +1836,6 @@ export function createAudio(store) {
     }
     setTrim(-2);
     if (!info) return;
-    loadReport(info);
-    S.ready=need(rel,null,{file:true,label:'CARICO IL MASTER'}).then(()=>{
-      if (stamp===S.stamp) syncReference();
-    });
-  }
-
-  function syncReference(initial=false) {
-    if (!S.reference || !S.playing || !S.model) return;
-    const at=Math.max(S.tr.startCtx,S.ctx.currentTime+.004);
-    const buf=S.referencePath && unchanged(store.state,S) ? cached(S.referencePath) : null;
-    S.reference.sync(buf,at,songAt(at,S.tr),activeLoop(S.tr),initial);
   }
 
   function loadReport(info) {
@@ -2112,7 +2123,6 @@ export function createAudio(store) {
       }
     }
     prepareLevels();
-    syncReference(true);
     S.cursor = at;
     S.lastS1 = jump ? null : s;
     // Keep even short notes that were already sounding in the render.
@@ -2121,7 +2131,6 @@ export function createAudio(store) {
   }
 
   function stopEngine(t) {
-    S.reference?.clear(t);
     for (const n of S.tracks.values()) n.vocalRack?.cancel?.(t);
     stopRenderSources(t);
     stopAnteprima(t);
@@ -2155,7 +2164,6 @@ export function createAudio(store) {
     }
     for (const n of S.tracks.values()) fadeVoices(n, at, false);
     S.tr = anchor(at, s);
-    syncReference(true);
     S.cursor = at;
     S.lastS1 = s;
     tick();
@@ -2170,7 +2178,6 @@ export function createAudio(store) {
     // Live transport never changes source when a master arrives or a view opens.
     if (liveOnly) {
       S.wantMode='anteprima';
-      syncReference();
       return;
     }
     const forced = S.libraryGroup || (S.layer && !S.autoOn) || (S.monitorMix && !S.busTrims) || S.phraseTrial || S.isolation || S.live.size || S.overrides.size || mutedVoice(S.model, S.mute) ? 'anteprima' : S.forced;
@@ -2372,7 +2379,7 @@ export function createAudio(store) {
     clearTimeout(S.envTimer);
     clearTimeout(S.stemFreeTimer);
     clearTimeout(S.modeFreeTimer);
-    S.referencePath=S.sourcePrint=S.ready=S.stamp=S.score=S.printReady=null;
+    S.referencePath=S.sourcePrint=S.stamp=S.score=S.printReady=null;
     S.printed=S.pendingPrint=S.layer=S.busTrims=S.libraryGroup=null;
     S.autoOn=false;
     S.wantMode = S.forced = S.renderEnd = S.comparisonBuffer = S.monitorMix = S.firstMix = null;
@@ -2408,7 +2415,7 @@ export function createAudio(store) {
     vocalPrint() { return S.sourcePrint; },
     get ctx() { return ensureCtx(); },
     get engine() { return S.engine; },
-    get masterIn() { return ensureCtx() ? S.g.input : null; },
+    get masterIn() { return ensureCtx() ? S.g.limiter : null; },
     /** The transport anchor: song second `startSong` plays (in the graph) at context time `startCtx`. */
     get transport() { return { ...S.tr, playing: S.playing }; },
 
@@ -2530,7 +2537,7 @@ export function createAudio(store) {
       S.libraryGroup=ids;
       if (!S.model || !S.ctx) return;
       const runningLive=S.engine==='anteprima' && S.wantMode==='anteprima';
-      if (S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
+      if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       evaluateMode();
       applyAudibility();
       if (runningLive && S.wantMode==='anteprima') {
@@ -2560,7 +2567,7 @@ export function createAudio(store) {
 
     setIsolation(range, transport) {
       S.isolation = range;
-      if (S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
+      if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       // Publish all three transport settings together. Changing them one by
       // one would restart the rendered stems and re-anchor the loop twice.
       if (transport) {
@@ -2626,7 +2633,7 @@ export function createAudio(store) {
       const resumed = A.unlock();
       if (liveOnly && !S.isolation && !opts.excerpt && opts.at==null) {
         // Start on a common downbeat, once the selected source audio is ready.
-        return Promise.all([resumed,loadAnteprima(),S.ready,S.printReady]).then(([,buffers])=>{
+        return Promise.all([resumed,loadAnteprima(),S.printReady]).then(([,buffers])=>{
           if (token!==S.playToken) return;
           if (buffers?.some(b=>!b)) store.emit('toast',{testo:'Alcune sorgenti audio non sono disponibili.',tipo:'errore'});
           go();

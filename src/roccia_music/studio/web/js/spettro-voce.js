@@ -7,7 +7,7 @@ export function voiceSpectrum(peaks, rate, hop) {
   const low = [], wide = [];
   const data = {peaks,bands,hop,head:0};
   data.add = (ch, samples, first, end, k) => {
-    let l=low[ch] || 0, w=wide[ch] || 0, p=peaks[k], lo=0, mid=0, hi=0;
+    let l=low[ch] || 0, w=wide[ch] || 0, p=0, lo=0, mid=0, hi=0;
     for (let i=first;i<end;i++) {
       const v=samples[i];
       p=Math.max(p,Math.abs(v));
@@ -19,11 +19,12 @@ export function voiceSpectrum(peaks, rate, hop) {
     }
     low[ch]=l;
     wide[ch]=w;
-    peaks[k]=Math.min(1,p);
+    peaks[k]=Math.max(peaks[k],Math.min(1,p));
     bands[k*3]+=lo;
     bands[k*3+1]+=mid;
     bands[k*3+2]+=hi;
     data.head=k+1;
+    return p;
   };
   return data;
 }

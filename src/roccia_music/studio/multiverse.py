@@ -133,13 +133,20 @@ def constellation(project_dir, base, mode="search", query="", tracks=None, seed=
         _require(ranges and all(len(r) == 2 for r in ranges), "Supply [from,to] pairs")
         for lo, hi in ranges:
             _span(lo, hi, arr["bars"])
-    midi = root / "compose" / "notes.mid"
-    score = None
-    if midi.is_file() and not midi.is_symlink():
-        _require(midi.stat().st_size <= 2 * 1024 * 1024, "Score too large for Studio")
-        score = base64.b64encode(midi.read_bytes()).decode()
-    catalog = library.sound_map(None, None, None, 100000, include_bands=True)["punti"]
-    plan = _bridge("plan", arr=arr, score=score, catalog=catalog, query=query, tracks=tracks, limit=limit, mode=mode,
+    def read_score(name):
+        midi = root / name
+        if midi.is_file() and not midi.is_symlink() and not midi.parent.is_symlink():
+            _require(midi.stat().st_size <= 2 * 1024 * 1024, "Score too large for Studio")
+            return base64.b64encode(midi.read_bytes()).decode()
+        return None
+
+    score = read_score("compose/notes.mid")
+    record = (arr.get("meta") or {}).get("roccia_score")
+    name = record.get("file") if isinstance(record, dict) else None
+    version_score = read_score(name) if isinstance(name, str) and re.fullmatch(r"compose/notes-v[1-9]\d*\.mid", name) else None
+    catalog = library.project_catalog(root)
+    plan = _bridge("plan", arr=arr, score=score, versionScore=version_score, catalog=catalog, query=query,
+                   tracks=tracks, limit=limit, mode=mode,
                    seed=seed, variation=variation, overrides=overrides or {})
     if mode == "search":
         return {**plan, "versions": folder.version_names(root), "base": base, "title": arr.get("title"),

@@ -1,8 +1,12 @@
-# Vibe Producer · Roccia MCP V6
+# Vibe Producer · Roccia MCP V7
+
+[Produzione in diretta e suoni cinematografici](v7.md). Apri il progetto appena compare il titolo.
+La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della
+versione puoi modificarla, registrare e salvarne una copia. Il master della versione si ascolta dal vinile.
 
 Se parti da zero, apri **Scarica MCP** e passa a Claude il [link di Roccia MCP](https://github.com/TheRealGalli/roccia-mcp). Chiedigli di creare la cartella **Roccia Studio** prima del download e di installarvi il motore. Con **Copia per Claude** puoi partire da un esempio e incollarlo in chat.
 
-Claude sceglie un titolo, crea il progetto e scrive le prime note. Nello Studio apri la stessa cartella. Dopo il primo salvataggio il brano compare in **I tuoi progetti**. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
+Claude sceglie un titolo, crea il progetto e scrive le prime note. Nello Studio apri la stessa cartella. Appena il modello crea il progetto, il brano compare in **I tuoi progetti**. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
 
 Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. Il numero accanto al titolo apre la cronologia. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
 
@@ -60,9 +64,9 @@ Premi **Auto** durante l’analisi per annullarla. Spegni **Auto** per ascoltare
 
 Tela, Suono e Libreria condividono il motore dal vivo. Auto mantiene il bilanciamento anche in Costellazione. L’AI trova i livelli salvati in `meta.roccia_monitor` e quelli attuali in `stato.in_ascolto`.
 
-Per il master salva le modifiche e chiedi all’AI il render della versione scelta. Puoi copiare la richiesta dal menu **⌘K**. A livelli di riferimento, Tela e Suono fanno ascoltare il master della versione aperta. Il vinile resta disponibile per il confronto.
+Per il master salva le modifiche e chiedi all’AI il render della versione scelta. Puoi copiare la richiesta dal menu **⌘K**. In Tela e Suono ascolti le tracce di produzione. Premi il vinile per confrontarle con il master della versione aperta.
 
-Muovendo un controllo, provando una Costellazione, isolando uno strumento o disattivando Auto, l’ascolto passa alle tracce sincronizzate. Se esiste uno stem separato della voce principale compatibile con la take, Auto mantiene il trattamento e le automazioni già applicate dal motore. Cambiando take, tagli, posizione o catena originale si torna alle sorgenti. In modifica il browser può approssimare i plugin nativi e la dinamica del master. Chiedi un nuovo render per sentire il risultato definitivo delle modifiche.
+Se esiste uno stem separato della voce principale compatibile con la take, Auto mantiene il trattamento e le automazioni già applicate dal motore. Cambiando take, tagli, posizione o catena originale si torna alle sorgenti. In modifica il browser può approssimare i plugin nativi e la dinamica del master. Chiedi un nuovo render per sentire il risultato definitivo delle modifiche.
 
 Nella **Tela** trascina la clip colorata per spostarla. Trascina le lineette al centro dei bordi sinistro e destro per accorciarla o recuperare una frase. Tieni premuto **Maiusc** per regolare un millisecondo per pixel. Con **Esc** annulli il gesto in corso. Trascina l’altoparlante in verticale per regolare il volume della linea.
 
@@ -70,7 +74,7 @@ Trascina la singola take sul cestino per toglierla dall’arrangiamento. Il file
 
 ## Lavorare con Claude
 
-Con un client collegato al server locale MCP V6 puoi chiedere a Claude di leggere la versione salvata e proporre interventi sulla base dopo una registrazione. Il comando `vocal_finish` analizza e propone regolazioni. Decidi quali applicare. L’apertura della Libreria e le prove nella base funzionano localmente.
+Con un client collegato al server locale MCP V7 puoi chiedere a Claude di leggere la versione salvata e proporre interventi sulla base dopo una registrazione. Il comando `vocal_finish` analizza e propone regolazioni. Decidi quali applicare. L’apertura della Libreria e le prove nella base funzionano localmente.
 
 ## Your own page
 
@@ -112,7 +116,7 @@ stem takes about 0.2 s the first time and a few milliseconds after.
 
 Run `python scripts/loops_html.py OUTPUT_DIRECTORY --html-only` to build a single HTML file without embedding projects or the sound library.
 
-The controls for percussion draw on the tuning and damping options in [Logic Pro Drum Kit Designer](https://support.apple.com/en-gw/guide/logicpro/lgsi5df170e9/mac) and the drive, filtering and transient controls in [Ableton Drum Buss](https://www.ableton.com/en/live-manual/12/live-audio-effect-reference/#drum-buss). Studio implements the previews with Web Audio and applies the saved effects with the V6 engine.
+The controls for percussion draw on the tuning and damping options in [Logic Pro Drum Kit Designer](https://support.apple.com/en-gw/guide/logicpro/lgsi5df170e9/mac) and the drive, filtering and transient controls in [Ableton Drum Buss](https://www.ableton.com/en/live-manual/12/live-audio-effect-reference/#drum-buss). Studio implements the previews with Web Audio and applies the saved effects with the V7 engine.
 
 ## Produrre voce e base nella stessa versione
 

@@ -11,12 +11,13 @@ def register(server) -> None:
     def project_new(name: str, parent_dir: str, bpm: float | None = None, key: str | None = None,
                     genre: str | None = None, language: str | None = None) -> dict:
         """Create a music project folder (arrangements/, parts/, compose/, renders/, references/, export/, NOTES.md).
-        Call this first for every new piece. Use the user's language for notes. Follow studio_instructions
+        Call this first so the project appears immediately. Use studio_live as you compose. Follow studio_instructions
         for the editable score, sections and static canvas in meta.roccia_scene. Reuse an existing project."""
         from ..studio.guide import STUDIO_INSTRUCTIONS
         result = tool_result(project.new_project, name, parent_dir, bpm=bpm, key=key, genre=genre, language=language)
         if result["ok"]:
             result["studio_instructions"] = STUDIO_INSTRUCTIONS
+            result["live_path"] = result["paths"]["arrangements"] + "/live.json"
         return result
 
     @server.tool()
