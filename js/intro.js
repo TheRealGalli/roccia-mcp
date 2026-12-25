@@ -3,7 +3,11 @@ import { instagram } from './portal.js';
 
 export const siteHeader=`<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
-  <button data-az="come" aria-haspopup="dialog">Come funziona</button>
+  <nav aria-label="Guida">
+    <button data-az="come" aria-haspopup="dialog">Come funziona</button>
+    <span aria-hidden="true">–</span>
+    <button data-az="demo">Demo</button>
+  </nav>
   <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
       <rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
@@ -39,13 +43,14 @@ export const ideas = [
   { genre:'Cinema', bpm:80, text:'Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.' },
 ];
 const tau=Math.PI*2;
-export function intro(actions,folder) {
+export function intro(actions,folder,help='') {
   return `<div class="king-stage">
     <div class="king-copy">
       <div class="king-credit">Il nuovo King del Rap presenta</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
-      <p>Chiedi un beat alla tua AI. In Costellazione, cambia un suono e scopri una galassia di combinazioni. Registra la voce e scegli la tua versione.</p>
+      <p>Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.</p>
       <div class="king-actions">${actions}</div>
+      ${help}
     </div>
     <div class="king-art"><canvas aria-hidden="true"></canvas>
       <div class="king-demo">

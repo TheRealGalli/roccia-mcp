@@ -640,7 +640,10 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
 #avvio>.king-head,.sc-head {position:sticky;top:0;z-index:5}
 .king-head {width:100%;flex-shrink:0;height:var(--site-bar);display:flex;align-items:center;gap:clamp(10px,3vw,28px);padding:0 clamp(16px,4vw,48px);background:#000;color:#f5f1ec;border-bottom:1px solid #ff6a1a38}
 .king-head strong {display:flex;align-items:center;gap:10px;white-space:nowrap;font:900 18px/1.2 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.01em}
-.king-head button {margin-left:auto;border:0;padding:0;min-height:44px;font:500 11px/1.3 var(--mono);letter-spacing:.1em;white-space:nowrap}
+.king-head nav {margin-left:auto;display:flex;align-items:center;gap:12px}
+.king-head nav span {font:13px var(--mono);color:var(--grigio2)}
+.king-head [data-az=demo] {color:var(--crema)}
+.king-head button {border:0;padding:0;min-height:44px;font:500 11px/1.3 var(--mono);letter-spacing:.1em;white-space:nowrap}
 .king-head a {display:grid;place-items:center;flex:none;width:44px;height:44px;margin-right:-11px;color:inherit}
 .king-head :is(button,a):is(:hover,:focus-visible) {color:var(--arancio)}
 .king-location,.king-demo>div,.king-actions {display:flex;align-items:center;gap:18px}
@@ -661,6 +664,35 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
 .king-actions :is(button,a) {padding:16px 21px;font-weight:600;letter-spacing:.12em;font-size:12px}
 .king .pieno,.king-guide .pieno {background:var(--crema);color:var(--nero);border-color:transparent}
 .king .pieno:hover,.king-guide .pieno:hover {background:#fff}
+.king-actions :is(a,button) {display:inline-flex;align-items:center;justify-content:center;min-height:48px;line-height:1.35;white-space:nowrap}
+.king-actions .king-repo {font:500 11px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;padding:10px;color:var(--testo2)}
+.king-actions .king-repo:is(:focus-visible,:hover) {color:var(--arancio)}
+.king-actions .pieno {
+  --halo:#ffd78436;
+  box-shadow:0 0 17px var(--halo);
+}
+.king-actions .av-collega {
+  --halo:#ff781d38;
+  color:var(--crema);
+  border-color:#ff8c43cc;
+  background:linear-gradient(105deg,#ff761027,#ff9b2310);
+  box-shadow:0 0 15px var(--halo);
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes king-halo {from {box-shadow:0 0 10px var(--halo)} to {box-shadow:0 0 27px 2px var(--halo)}}
+  .king-actions :is(.pieno,.av-collega) {animation:king-halo 2.85s ease-in-out infinite alternate}
+  .king-actions .av-collega {animation-delay:-2.85s}
+}
+.av-installazione .king-mcp.pieno {background:transparent;color:var(--testo2);border-color:var(--grigio3);box-shadow:none;animation:none}
+.av-installazione .king-mcp.pieno:hover {background:#271f14;color:var(--crema)}
+.av-installazione .av-collega,.king .av-collega:is(:focus-visible,:hover) {background:var(--crema);color:var(--nero);border-color:transparent}
+.king-copy .king-next {margin-top:16px;max-width:38em;font:500 13px/1.6 var(--sans);color:var(--testo2)}
+.king-next button {display:block;padding:9px 0;border:none;color:var(--arancio);font-size:11px;letter-spacing:.1em}
+@media (min-width:851px) and (max-width:1170px) {
+  .king-actions {gap:8px}
+  .king-actions :is(button,a) {padding:13px 14px;font-size:11px}
+  .king-actions .king-repo {padding:8px 4px}
+}
 .king-art {align-self:stretch;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0}
 .king-art canvas {display:block;width:100%;height:clamp(250px,min(31vw,49vh),510px);animation:kp-rise .9s both}
 .king-demo {width:min(100%,480px);margin-top:4px;text-align:center}
@@ -675,6 +707,7 @@ body:has(.mini-ruota) #pannello.cielo .cs-trial {
 .king .av-nome {text-transform:none;letter-spacing:.05em;color:var(--grigio2);overflow-wrap:anywhere}
 .king h2+.av-nome {margin-left:auto}
 .king h2~button {margin-left:0}
+.king-location .av-entra {padding:11px 14px;margin:0}
 .king .av-riga {margin-left:auto;display:flex}
 .king .av-riga b {display:none}
 .king .av-nota {max-width:none;line-height:1.65}
@@ -809,11 +842,6 @@ body dialog.vinile[open] {
 
 .av-storia small,.av-versione > span:first-child { color:var(--arancio); }
 .av-storia h2 { font:clamp(28px,4vw,48px)/1.2 var(--title); text-transform:uppercase; margin:10px 0; overflow-wrap:anywhere; }
-.king-location button.av-collega:not(:disabled) {
-  background:#4be48b; color:#061b10; padding:13px 19px; min-height:44px;
-  font-weight:700; letter-spacing:.12em; white-space:nowrap;
-}
-.king-location button.av-collega:not(:disabled):is(:hover,:focus-visible) {background:#83f4ae;color:#061b10}
 .av-riga-versione {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:14px;align-items:center;border-bottom:1px solid var(--grigio4)}
 .av-riga-versione .av-versione {border-bottom:0;min-width:0}
 .av-trash {display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;color:var(--grigio2)}
@@ -824,8 +852,6 @@ body dialog.vinile[open] {
 .av-bin button {padding:12px;margin:6px 10px 0 0;min-height:44px}
 @media(max-width:680px) {
   .av-riga-versione {gap:3px}
-  .king-location:has(.av-collega) {flex-wrap:wrap;gap:10px}
-  .king-location .av-collega {margin-left:0}
 }
 .av-versione {
   display:grid; grid-template-columns:52px minmax(0,1fr) 70px 96px 70px; gap:12px;
