@@ -1,4 +1,4 @@
-// Roccia Studio: boot, frame loop, input routing, HUD, toasts and the actions (contract §6.4, §7.1, §7.2).
+// Roccia MCP: boot, frame loop, input routing, HUD, toasts and the actions (contract §6.4, §7.1, §7.2).
 //
 // The views (tela, scolpisci, costellazione), audio.js and midi.js are loaded lazily and guarded:
 // a missing or broken one shows a quiet note and never stops the app. Until audio.js arrives a silent stub with the
@@ -283,7 +283,7 @@ export function finalRequest({project,version,model},monitor) {
   const path=project.p+'/arrangements/'+version+'.json';
   return [
     'Con Roccia MCP leggi guide(topic="studio") e prepara il file finale da '+JSON.stringify(path)+
-      ' nella cartella Roccia Studio. Verifica progetto, versione e take prima di lavorare.',
+      ' nella cartella Roccia MCP. Verifica progetto, versione e take prima di lavorare.',
     'Mantieni note, suoni di Costellazione, tagli, posizioni, automazioni e modifiche manuali di Suono. '+
       'Esporta il brano intero, senza Solo o Muto temporanei. Rispetta Auto e i livelli di ascolto allegati. '+
       'Se incorporato, applica solo le differenze di gain. Con Auto spento escludi il trattamento automatico conservando gli interventi manuali.',
@@ -824,12 +824,16 @@ function localTask(operation) {
   if (dirty) return toast('Salva prima di proseguire.');
   const verb = operation === 'render' ? 'Prepara il render' : 'Esporta il pacchetto con gli stem e il progetto REAPER';
   if (liveClaude && window.confirm(verb + ' con l’AI?')) {
-    return actions.ask(verb + ' di questa versione con motore/loops.py.', { operazione: operation });
+    return actions.ask(verb + ' di questa versione con motore/scripts/loops.py.', { operazione: operation });
   }
   if (!/^progetti\/[a-zA-Z0-9_-]+$/.test(project.p) || !/^v[0-9]+$/.test(version))
     return toast('Chiedi alla tua AI di verificare il percorso del progetto e la versione.');
-  window.prompt('Esegui questo comando dal Terminale nella cartella Roccia Studio.',
-    './motore/venv/bin/python motore/loops.py ' + operation + ' ' + project.p + ' ' + version);
+  const win=/Win/.test(globalThis.navigator?.platform || '');
+  const command=win
+    ? '$py = if (Test-Path motore/.venv/Scripts/python.exe) { "motore/.venv/Scripts/python.exe" } else { "motore/venv/Scripts/python.exe" }; & $py'
+    : 'py=./motore/.venv/bin/python; [ -x "$py" ] || py=./motore/venv/bin/python; "$py"';
+  window.prompt('Esegui dalla cartella Roccia MCP in '+(win?'PowerShell':'Terminale')+'.',
+    command+' motore/scripts/loops.py '+operation+' '+project.p+' '+version);
 }
 
 let placement;
@@ -1196,7 +1200,7 @@ export const actions = {
   },
 
   async ask(testo, contesto) {
-    if (!S.state.liveClaude) { toast('Monitor spento. Chiedi alla tua AI di attivare il monitor di Roccia Studio.'); return null; }
+    if (!S.state.liveClaude) { toast('Monitor spento. Chiedi alla tua AI di attivare il monitor di Roccia MCP.'); return null; }
     const t = String(testo || '').trim();
     if (!t) return null;
     const proj = S.state.project;

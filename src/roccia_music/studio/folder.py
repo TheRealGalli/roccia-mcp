@@ -27,9 +27,9 @@ REQ_SCHEMA = "roccia.studio.requests/1"
 STATE_SCHEMA = "roccia.studio.state/1"
 _VNUM = re.compile(r"^v(\d+)$")
 
-LEGGIMI = """# Roccia Loops
+LEGGIMI = """# Roccia MCP
 
-Apri Roccia Loops nel browser e scegli questa cartella. In Tela puoi ascoltare il brano e selezionare le righe.
+Apri Roccia MCP nel browser e scegli questa cartella. In Tela puoi ascoltare il brano e selezionare le righe.
 In Suono e Libreria prova le modifiche sulla base. Premi Tab per tenerle o Esc per scartarle.
 
 Le nuove versioni appaiono nel browser.
@@ -41,6 +41,8 @@ Quando la sessione è libera, lo Studio apre automaticamente la nuova versione. 
 
 ## Cosa c'è dentro
 
+- **motore/** contiene il codice, le dipendenze e l’indice. Scegli la cartella che lo contiene in Apri cartella.
+- **Roccia MCP.html** apre l’interfaccia locale quando è presente.
 - **progetti/**: un brano per cartella. Dentro ogni brano:
   - `project.json`: titolo, BPM, tonalità e genere del brano.
   - `arrangements/`: le versioni del brano (`v1.json`, `v2.json`, ...). Ogni modifica diventa una versione nuova:

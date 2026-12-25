@@ -1,4 +1,4 @@
-// Roccia Studio: the dock (contract §10.5). A small DOM card in #pannello, shown while selection.scope is set (the
+// Roccia MCP: the dock (contract §10.5). A small DOM card in #pannello, shown while selection.scope is set (the
 // views then leave 328 px free on the right) and the active view (tela) does not use the panel: the track
 // name in Anton, its sound as a line of dots (the wave), what is selected ("1 COLPO", "12 COLPI", "TUTTA LA RIGA", "BATTUTE 16–24"), the letters SUONO · CAMBIA · TOGLI and
 // a one-line "chiedi all’AI…". The dots are drawn on the dock's own small canvas, never on G.

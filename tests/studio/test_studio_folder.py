@@ -1,4 +1,4 @@
-"""Roccia Studio folder logic (contract §3, §4): safe paths, project scan, version order, render pairing, snapshots,
+"""Roccia MCP folder logic (contract §3, §4): safe paths, project scan, version order, render pairing, snapshots,
 the .studio files, the "vuoto" template, Range parsing. Stdlib only, temp folders only."""
 import json
 import os
@@ -133,7 +133,7 @@ def test_snapshot_diff():
 
 
 def test_layout_and_leggimi_once():
-    root = tmpdir() / "Roccia Studio"
+    root = tmpdir() / "Roccia MCP"
     made = F.create_layout(root)
     assert "LEGGIMI.md" in made and (root / "suoni-miei").is_dir() and not (root / "interfaccia").exists()
     (root / "LEGGIMI.md").write_text("cambiato")

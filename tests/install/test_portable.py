@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def test_portable_paths(tmp_path, monkeypatch):
-    root = tmp_path / "Roccia Studio"
+    root = tmp_path / "Roccia MCP"
     engine = root / "motore"
     package = engine / "src/roccia_music"
     package.mkdir(parents=True)

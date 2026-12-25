@@ -22,7 +22,7 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   page.showFolder();
   assert.match(el.innerHTML,/Scarica MCP/);
 
-  store.state.folder={configurata:true,esiste:true,nome:'Roccia Studio'};
+  store.state.folder={configurata:true,esiste:true,nome:'Roccia MCP'};
   page.showProjects();
   assert.doesNotMatch(el.innerHTML,/Scarica MCP|Riprendi/);
   assert.match(el.innerHTML,/Copia la prima idea.*GitHub/);
@@ -31,7 +31,7 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   assert.match(el.innerHTML,/Riprendi.*GitHub/);
   assert.doesNotMatch(el.innerHTML,/Scarica MCP/);
   assert.match(el.innerHTML,/data-az="demo"/);
-  store.state.folder={configurata:true,esiste:false,permesso:'prompt',nome:'Roccia Studio'};
+  store.state.folder={configurata:true,esiste:false,permesso:'prompt',nome:'Roccia MCP'};
   page.showFolder();
-  assert.match(el.innerHTML,/Riapri Studio.*Apri cartella.*GitHub/);
+  assert.match(el.innerHTML,/Riapri Roccia MCP.*Apri cartella.*GitHub/);
 });

@@ -106,8 +106,8 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
     for (const control of box.querySelectorAll('button,select')) control.disabled = value;
     choose.textContent = '↑ Carica';
     el('.imp-detail').textContent = api.canImport() ? 'Audio fino a 60 s · 24 MB · solo locale'
-      : 'Al primo clic scegli la cartella Roccia Studio.';
-    choose.title = api.canImport() ? 'Conferma l’origine indicata e scegli un file audio' : 'Scegli la cartella Roccia Studio per scrivere i tuoi suoni';
+      : 'Al primo clic scegli la cartella Roccia MCP.';
+    choose.title = api.canImport() ? 'Conferma l’origine indicata e scegli un file audio' : 'Scegli la cartella Roccia MCP per scrivere i tuoi suoni';
   }
   function stage(key, peaks) {
     status.textContent = stages[key];
@@ -165,7 +165,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   lock(false);
   choose.onclick = () => {
     if (api.canImport()) file.click();
-    else run('Scegli Roccia Studio', async () => { await api.prepareImport(); });
+    else run('Scegli Roccia MCP', async () => { await api.prepareImport(); });
   };
   file.onchange = () => {
     const input = file.files[0];

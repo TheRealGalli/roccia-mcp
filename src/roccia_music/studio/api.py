@@ -1,4 +1,4 @@
-"""The /api/ routes of Roccia Studio (contract §5), independent of HTTP: `Studio.dispatch(method, path, query, body)`
+"""The /api/ routes of Roccia MCP (contract §5), independent of HTTP: `Studio.dispatch(method, path, query, body)`
 returns (status, JSON-able dict) or a FileReply for raw bytes. Errors are ApiError -> {"errore": <Italian>, ...}.
 
 Paths sent to the browser are relative (to the studio folder; `Version` fields to the project). The only absolute
@@ -613,7 +613,7 @@ class Studio:
                              params,
                              [{"id": f"studio-record:{out.name}", "licence": "user-declared:own-recording",
                                "music_use": "free", "credit": "", "redistributable": True,
-                               "note": "own recording, made by the user in Roccia Studio"}])
+                               "note": "own recording, made by the user in Roccia MCP"}])
         return {"file": f"parts/{out.name}", "durata_s": res["duration_s"]}
 
     # ------------------------------------------------------------------------------------------ library

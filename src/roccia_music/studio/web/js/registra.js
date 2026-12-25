@@ -1,4 +1,4 @@
-// Roccia Studio (D): the REGISTRA view (contract §7.1, §7.6), from Carlo's approved sketch:
+// Roccia MCP (D): the REGISTRA view (contract §7.1, §7.6), from Carlo's approved sketch:
 // "Scegli la scheda audio, il ritardo si misura da solo e registri sopra il beat: la voce compare come una nuova riga
 // di puntini. In loop ogni giro è una presa, e tieni la migliore. Con un controller MIDI suoni gli strumenti dal vivo."
 //

@@ -225,7 +225,7 @@ def build(staging, dest):
         out.parent.mkdir(parents=True, exist_ok=True)
         sf.write(out, pcm, sr, subtype="PCM_16")
         if r["music_use"] == "attribution":
-            r["credit"] += " · Roccia Loops, estratto con livello e dissolvenze adattati · " + LICENCES[r["licence"]]
+            r["credit"] += " · Roccia MCP, estratto con livello e dissolvenze adattati · " + LICENCES[r["licence"]]
         credits.add(f"- {r['credit']} · {r['source_url']} · {r['licence']}")
         rows.append(dict(r, id=sid, kind="oneshot", path=sid + ".flac", clap=None, star=False,
                          sample_rate=sr, channels=x.shape[1], duration_s=round(len(x)/sr, 6),
@@ -242,7 +242,7 @@ def build(staging, dest):
     index.add(db, rows)
     for name, data in [("samples",log), ("pack",meta)]:
         (dest / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2)+"\n")
-    (dest / "CREDITS.md").write_text("# Roccia Loops · Scene\n\n" + "\n".join(sorted(credits)) + "\n")
+    (dest / "CREDITS.md").write_text("# Roccia MCP · Scene\n\n" + "\n".join(sorted(credits)) + "\n")
     if sum(f.stat().st_size for f in dest.rglob("*") if f.is_file()) > BUDGET:
         raise ValueError("Pack too large")
     print(meta, Counter(r["category"] for r in rows))

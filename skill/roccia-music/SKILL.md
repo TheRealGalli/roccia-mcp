@@ -5,6 +5,9 @@ description: Make real music through code with the Roccia MCP - beats, songs, fi
 
 # Roccia MCP
 
+Use the same **Roccia MCP** folder as the browser. The default is `~/Desktop/Roccia MCP`.
+Keep the engine in `motore/`, each song in `progetti/<slug>/`, reusable sounds in `suoni-miei/`
+and session state in `.studio/`. Resolve displayed rows with `studio_rows` before editing. Check version, track IDs and take.
 Compose with the user in chat or through Vibe Producer. For a shared project call `guide(topic="studio")`.
 For a new song choose a title when none was given. Use project_new in the shared progetti folder,
 immediately, before composing. The user can open it as soon as project.json exists. Call studio_live after each

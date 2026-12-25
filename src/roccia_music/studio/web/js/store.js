@@ -1,4 +1,4 @@
-// Roccia Studio: the shared state and event bus (contract §6.1). Frozen: change it only through the architect.
+// Roccia MCP: the shared state and event bus (contract §6.1). Frozen: change it only through the architect.
 
 export const TOKENS = {
   nero: '#000000',

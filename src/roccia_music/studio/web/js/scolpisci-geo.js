@@ -1,4 +1,4 @@
-// Roccia Studio, SCOLPISCI: pure helpers (no DOM, no audio). Number formatting in Italian, the handle mappings,
+// Roccia MCP, SCOLPISCI: pure helpers (no DOM, no audio). Number formatting in Italian, the handle mappings,
 // the envelope → cloud of glyphs, the PRIMA snapshot of a track and the small arrangement transforms the handles
 // need. Everything here is node-testable (tests/studio/js/scolpisci.test.mjs).
 

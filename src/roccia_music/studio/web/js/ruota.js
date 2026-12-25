@@ -1,4 +1,4 @@
-// Roccia Studio: RUOTA (piece C, contract §7.1). The loop window as a turning disc: one ring per track (kick at the
+// Roccia MCP: RUOTA (piece C, contract §7.1). The loop window as a turning disc: one ring per track (kick at the
 // centre), one ray per sixteenth; the playhead is fixed at 12 o'clock and the disc turns under it. The outer ring is
 // the whole piece. Drag across track rings for Solo, along the rim to seek.
 // Everything is drawn through G (glyph.js); G.ctx only for the crema arc of the window on the outer ring.

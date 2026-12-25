@@ -252,14 +252,14 @@ def resolve_loop(ref: str, project_dir: str | None) -> str:
     match = LOOP_REF.fullmatch(ref)
     project = Path(os.path.abspath(project_dir or "."))
     if not match or not project_dir or project.parent.name != "progetti":
-        raise MissingSound("invalid Roccia Loops sound reference")
+        raise MissingSound("invalid Roccia MCP sound reference")
     root = project.parent.parent
     library = root / "suoni-miei" / "loops"
     path = library / match[1]
     if any(p.is_symlink() for p in (project.parent, project, library.parent, library, path, path.with_suffix(".roccia.json"))):
-        raise MissingSound("Roccia Loops library paths cannot be symbolic links")
+        raise MissingSound("Roccia MCP library paths cannot be symbolic links")
     if not path.is_file():
-        raise MissingSound(f"Roccia Loops sound missing: {ref}")
+        raise MissingSound(f"Roccia MCP sound missing: {ref}")
     return str(path)
 
 

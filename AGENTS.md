@@ -3,45 +3,45 @@
 The user gave you this repository so you can make music for them. Do the setup yourself, briefly, in the user's
 language; ask only where marked **(ask)**.
 
-## Install or update from main
+## Identify the shared folder first
 
-Use the current GitHub main branch for Roccia Studio. Check Node.js 22.12+ for the local Studio planner.
-For an existing, clean git installation on main run `git pull --ff-only origin main` from motore.
-If the tree has edits or the install came from a ZIP, preserve it and back up the engine before merging updates.
-Never reset a working folder or delete the user's projects. Reuse the installed environment and library.
-Refresh the editable package, regenerate the Studio index and reload the client. Verify
-`song_context`, `studio_constellation` and `studio_montage` are listed before reporting success.
+The product and the single workspace folder are named **Roccia MCP**. The domain rocciamcp.com is the website.
+Use the workspace the user opened or already configured. On a fresh machine use the actual Desktop location,
+normally `~/Desktop/Roccia MCP`. Check for a downloaded folder or ZIP before fetching anything.
+The parent of `motore/` is the workspace. Never create an extra project root inside it.
 
-## First installation
+- `motore/` contains this repository, its Python environment, packs and library index.
+- `progetti/<slug>/` contains one song. Keep project.json, arrangements, compose, parts, renders and export there.
+- `suoni-miei/` holds personal samples and new library stars. `.studio/` holds shared state and requests.
+- `Roccia MCP.html` opens the local interface. The browser and AI must both use the same parent folder.
+- Keep existing custom paths. Do not start a parallel workspace when an older installation is present.
 
-Roccia MCP is **one package**: the code, every library (the CLAP "ear" and Demucs stem separation included),
-the five free plugins, the whole free sound library and the listening models. **Nothing is optional and there is
-nothing to choose: install all of it.** Before you start, tell the user the size (about 8 GB of disk: libraries 1.2 GB
-with ffmpeg, plugins 0.6 GB, sounds 5.6 GB, models 0.7 GB) and ask once **(ask)**. Nothing has to be clicked.
+## First installation or resume
 
-1. **Before downloading anything**, locate the user's existing Roccia Studio folder or create
-   `~/Desktop/Roccia Studio`. Create the missing children `motore/`, `progetti/`, `suoni-miei/` and `.studio/` first.
-   Reuse an existing installation, its configured paths and projects. Never replace a nonempty engine directory.
-   For a fresh install, create an empty marker `.studio/locale` and clone into the empty `motore` directory.
-   From the Studio folder run `git clone https://github.com/TheRealGalli/roccia-mcp motore` and `cd motore`.
-   Without git, unpack the contents of the main branch archive into that same directory.
-   The marker keeps library downloads, plugins and model caches inside the engine across client restarts.
-2. Create a virtual environment with Python 3.10-3.13 and install (this also downloads PyTorch: a few minutes):
-   - macOS/Linux: `python3 -m venv .venv && .venv/bin/pip install -e .`
-   - Windows: `py -3 -m venv .venv && .venv\Scripts\pip install -e .`
-3. Download everything else: `.venv/bin/python -m roccia_music install` lists what is missing with the exact size;
-   the same command with `--apply` downloads it (the whole sound library, the ear model, the separation model;
-   resumable and verified). Run it in the background if your client limits how long a command may run.
-   Once complete run `.venv/bin/python scripts/loops_html.py ..` from motore to generate the local sound
-   index and browser page. Keep recordings and songs outside motore.
-4. Register the server with YOUR client. Preview first, then apply after the user's yes **(ask)**:
-   `.venv/bin/python -m roccia_music setup <client>` then the same with `--apply`.
-   Clients: `claude-code` (also installs the skill), `claude-desktop`, `cursor`, `vscode`, `windsurf`, `codex`.
-   Claude Code directly: `claude mcp add --scope user roccia-mcp -- <abs path>/.venv/bin/python -m roccia_music`.
-5. Tell the user to restart/reload the client if it needs it, then continue.
+1. Check what is present. The site package includes sources, the offline interface and an indexed starter library.
+   This allows browsing before the client is connected. Full installation requires about 8 GB total, including the
+   plugins, packs and listening models. Explain the missing downloads and ask once **(ask)** if not already authorized.
+2. With the site package, enter the existing `motore/` and verify `pyproject.toml`. Never clone over it.
+   With only a GitHub link, create the workspace and its `progetti/`, `suoni-miei/` and `.studio/` directories first.
+   Clone `https://github.com/TheRealGalli/roccia-mcp` into the empty `motore/` or put the contents of the GitHub
+   source archive there. For new installations ensure `.studio/locale` exists as an empty file in the workspace.
+3. Check Python 3.10–3.13 and Node.js 22.12+. Reuse a working `.venv` or `venv`. Otherwise run
+   `python3 -m venv .venv` (Windows `py -3.12 -m venv .venv`) in motore. Use its Python for all commands below,
+   normally `.venv/bin/python` or `.venv\Scripts\python.exe` on Windows. Run `python -m pip install -e .`.
+4. Run `python -m roccia_music install`, then `python -m roccia_music install --apply` for missing items.
+   Run `python -m roccia_music doctor`, then `python scripts/loops_html.py ..` to refresh the index and offline page.
+5. Check the current client before registering. Preview `python -m roccia_music setup <client>` then use
+   `--apply` after approval **(ask)**. Supported clients include claude-code, claude-desktop, cursor, vscode,
+   windsurf and codex. Reload if necessary. Verify `studio_live`, `studio_rows`, `studio_constellation`,
+   `studio_montage`, `cinematic_sound` and `song_context` in the connected client. Check the workspace reported by
+   `guide(topic="studio")` before composing. Do not report a full installation based only on the browser opening.
 
-With uv and no clone: `uvx --from git+https://github.com/TheRealGalli/roccia-mcp roccia-mcp` starts the
-server and `... roccia-mcp install --apply` downloads the rest.
+## Update an existing installation
+
+When the user requests an update, pull with `git pull --ff-only origin main` from a clean Git clone on main.
+For a packaged or locally edited engine, compare it with current main and back it up before merging changes.
+Never reset the workspace, unpack over user files or replace the environment, projects or library.
+Follow steps 3–5 above to refresh and verify. See [client and operating system instructions](docs/install.md).
 
 ## Vibe Producer V7
 
@@ -52,6 +52,7 @@ Preserve the voice, score and groove. Check changes before saving. For explicit 
 use job_start with render=true and inspect job_status, the master report and stems. See guide(topic="studio").
 The planner runs locally with Node.js 22.12+.
 
+Resolve copied row numbers with studio_rows, verifying the project, version, revision and track IDs before editing.
 When the user works with the portal, call `guide(topic="studio")` for the shared folder and project workflow.
 The user starts a beat in chat. Check for an existing project first. For a new beat choose a musical title
 unless supplied, use it for project_new under progetti and for the arrangement, then compose the first loop.
@@ -79,7 +80,7 @@ moves and master target before saving a proposal. Use Web Audio during revisions
 ## First use
 
 1. Call `guide(topic="start")` and follow it; call `doctor()` and read `installation` and `next_steps`.
-2. If `installation.complete` is false (step 3 above was skipped or interrupted), `sounds_install()` finishes it from
+2. If `installation.complete` is false (step 4 above was skipped or interrupted), `sounds_install()` finishes it from
    inside the conversation: it downloads only what is missing. Tell the user the size first **(ask)**.
 3. The five free plugins (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with Surge's patches
    and Dexed's cartridges) are part of the same installation: `sounds_install()` / `install --apply` downloads the

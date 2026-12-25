@@ -55,7 +55,7 @@ function Art({paint,reactive=false}) {
 
 function Prompt({genre}) {
   const [copied,result]=useState(null);
-  const text=installation+' Componi un beat '+genre+' in Sol minore a 136 BPM. Crea subito il progetto e mostrami le parti in diretta. Crea altre tre costellazioni complete con strumenti diversi e lo stesso arrangiamento. Conserva ogni versione in Studio.';
+  const text=installation+' Componi un beat '+genre+' in Sol minore a 136 BPM. Crea subito il progetto e mostrami le parti in diretta. Crea altre tre costellazioni complete con strumenti diversi e lo stesso arrangiamento. Conserva ogni versione in Roccia MCP.';
   async function copy() {
     try { await navigator.clipboard.writeText(text); result(true); }
     catch { result(false); }
@@ -235,7 +235,7 @@ function App({root,desktop}) {
           onClick={e=>{if (!swiped.current||!e.detail) toggle();swiped.current=false}}>
           <Art paint={orb} reactive/>
         </button>
-        <span id="sc-instructions" hidden>Scorri o usa le frecce destra e sinistra per cambiare costellazione. Premi Esc per proseguire in Studio.</span>
+        <span id="sc-instructions" hidden>Scorri o usa le frecce destra e sinistra per cambiare costellazione. Premi Esc per proseguire.</span>
         <div className="sc-caption" aria-live="polite" aria-atomic="true">
           <span key={which} className="sc-title">{pad(which+1)} / 04　{name}</span>
           <span className="sc-hint">{cue}</span>
@@ -243,19 +243,19 @@ function App({root,desktop}) {
       </div>
     </section>
     <section className="sc-end sc-wrap" id="master" tabIndex="-1">
-      <div className="sc-line"><span className="sc-label">In studio</span>
+      <div className="sc-line"><span className="sc-label">Roccia MCP</span>
         <button onClick={()=>choose(which)}>↑ Supercastle</button></div>
       <div className="sc-cover">
         <h2>CREA IL TUO<br/>BEAT<em>.</em></h2>
         <div className="sc-copy">
-          <p>In Roccia Studio vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.</p>
-          <p>Dal computer, passa <a href={github} style={{textDecoration:'underline'}}>il link GitHub</a> a un’AI compatibile con MCP che possa accedere ai tuoi file locali. Chiedile di installare Roccia MCP.</p>
-          <a className="sc-cta" href={archive}>Scarica MCP　↓</a>
+          <p>In Roccia MCP vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.</p>
+          <p>Sul computer scarica Roccia MCP sulla Scrivania. Copia la richiesta nella chat di un’AI con accesso ai file e al terminale. Apri la stessa cartella in Chrome o Edge.</p>
+          <a className="sc-cta" href={archive} download="Roccia MCP.zip">Scarica ZIP　↓</a>
           <Prompt key={which} genre={genre}/>
         </div>
       </div>
       <div className="sc-line sc-rule"><span>Open source</span>
-        {desktop?<a href={location.pathname}>Apri Studio ↗</a>:<button onClick={()=>root.scrollTop=0}>Inizio ↑</button>}</div>
+        {desktop?<a href={location.pathname}>Apri Roccia MCP ↗</a>:<button onClick={()=>root.scrollTop=0}>Inizio ↑</button>}</div>
     </section>
   </>;
 }

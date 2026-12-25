@@ -1,4 +1,4 @@
-// Roccia Studio: the drawing surface (contract §6.2). One full-window 2D canvas; glyphs are cached sprites, so a
+// Roccia MCP: the drawing surface (contract §6.2). One full-window 2D canvas; glyphs are cached sprites, so a
 // frame of a few thousand lit points stays cheap. Frozen: change it only through the architect.
 
 import { TOKENS } from './store.js';

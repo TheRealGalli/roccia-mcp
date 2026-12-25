@@ -14,7 +14,7 @@ test('Studio starts in chat, only resumes after a first version, always links to
   page.showProjects();
   assert.match(el.innerHTML,/king-mcp pieno.*github.com\/TheRealGalli\/roccia-mcp/);
   assert.match(el.innerHTML,/king-head[\s\S]*RocciaMCP\.com[\s\S]*Come funziona[\s\S]*instagram\.com\/therealgallo\.recs\//);
-  assert.match(el.innerHTML,/roccia-mcp\/archive\/refs\/heads\/main\.zip/);
+  assert.match(el.innerHTML,/rocciamcp\.com\/Roccia%20MCP\.zip/);
   assert.doesNotMatch(el.innerHTML,/\bV[67]\b/i);
   const project={p:'progetti/brano',titolo:'Luce & sale',versioni:0};
   store.state.projects=[project];

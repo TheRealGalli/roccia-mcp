@@ -101,7 +101,7 @@ def main():
         dest.with_suffix(".tmp").write_text(json.dumps(idx, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
         dest.with_suffix(".tmp").replace(dest)
         print(len(idx["suoni"]), "suoni indicizzati")
-    page = root / "Roccia Loops.html"
+    page = root / "Roccia MCP.html"
     page.with_suffix(".tmp").write_text(standalone())
     page.with_suffix(".tmp").replace(page)
     print(page)

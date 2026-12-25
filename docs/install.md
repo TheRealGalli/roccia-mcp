@@ -17,37 +17,44 @@ processors (Windows or Linux on ARM) everything else works and the synth recipes
 
 ## 1. Get the code and install it
 
-### Fresh Studio installation
+### Fresh Roccia MCP installation
 
-Use the same **Roccia Studio** folder for the assistant and the browser. If you have already
-[downloaded the ZIP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip),
-replace the git clone step below by unpacking the **contents** of the archive into the empty
-`motore` directory. Check that `motore/pyproject.toml` exists before continuing.
-After the index is built, open [Vibe Producer](https://rocciamcp.com/) in Chrome
-or Edge on desktop and select the parent **Roccia Studio** folder. Allow read and write access to
-save takes and edits. The browser checks the local installation files, environment and library index.
-You can also open the local HTML file or start the Studio server.
-Reuse an existing Studio installation and its paths
-when present. Run this sequence only for a new installation. The empty `.studio/locale` marker lets the
-editable install find its packs, plugins and model caches inside `motore` when launched from another directory.
-Client configuration and system tool caches are managed by their respective applications.
+**From the website.** In Chrome or Edge on desktop select **Scarica MCP** and authorize the Desktop or an empty
+folder named **Roccia MCP**. If the browser restricts that directory, [download the ZIP](https://rocciamcp.com/Roccia%20MCP.zip)
+and extract it on the Desktop. Open the **Roccia MCP** folder that directly contains `motore/pyproject.toml`.
+The package includes the browser interface, starter index and agent instructions. Do not clone a second copy.
+Open [rocciamcp.com](https://rocciamcp.com/) or `Roccia MCP.html` and choose **Apri cartella**.
+Select **Roccia MCP** itself. Copy the AI instructions into a client with file and terminal access.
+
+**From GitHub only.** If the workspace is missing, use these additional steps first. Substitute the actual Desktop location if redirected.
+The GitHub source archive is a repository snapshot. Place its contents inside `motore/` instead of running the clone command.
 
 ```bash
-studio="$HOME/Desktop/Roccia Studio"
-mkdir -p "$studio/motore" "$studio/progetti" "$studio/suoni-miei" "$studio/.studio"
+studio="$HOME/Desktop/Roccia MCP"
+mkdir -p "$studio/progetti" "$studio/suoni-miei" "$studio/.studio"
 touch "$studio/.studio/locale"
 git clone https://github.com/TheRealGalli/roccia-mcp "$studio/motore"
-cd "$studio/motore"
-python3 -m venv .venv
-.venv/bin/pip install -e .            # Windows: .venv\Scripts\pip install -e .
-.venv/bin/python -m roccia_music install            # what is missing and how big it is
-.venv/bin/python -m roccia_music install --apply    # download everything: plugins + sounds + listening models
-.venv/bin/python -m roccia_music doctor             # "installation": {"complete": true}
-.venv/bin/python scripts/loops_html.py ..          # local index and Roccia Loops.html
 ```
 
-`install --apply` can be run again at any time: it only downloads what is missing (and small fixes to the library).
-The names `.[analysis]`, `.[separation]` and `.[dsp]` from older versions still work and install the same thing.
+**Finish setup.** For an existing installation reuse its paths and Python environment. For a fresh install,
+run these commands from the workspace. On Windows, use `py -3.12 -m venv .venv` and `.venv\Scripts\python.exe`.
+The full sound library and platform-specific dependencies are installed here. A working browser alone cannot confirm
+that the client is connected.
+
+```bash
+cd "$HOME/Desktop/Roccia MCP/motore"
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m roccia_music install
+.venv/bin/python -m roccia_music install --apply
+.venv/bin/python -m roccia_music doctor
+.venv/bin/python scripts/loops_html.py ..
+```
+
+Continue with client registration below. Check `guide(topic="studio")` for the shared folder and `studio_rows` for track references.
+Use `progetti/` for songs, `suoni-miei/` for original sounds and `.studio/` for browser state.
+To update a packaged copy, follow [AGENTS.md](../AGENTS.md#update-an-existing-installation) and preserve local edits.
+The installer resumes missing downloads. Keep existing projects and recordings in place.
 
 ### Separate CLI use with uv / uvx (no clone)
 
@@ -136,7 +143,7 @@ are unpacked), `ROCCIA_MUSIC_VST3` (extra plugin folder, searched first), `ROCCI
 ## 6. Uninstall
 
 Remove the client entry (`claude mcp remove roccia-mcp`, or delete the `roccia-mcp` entry from the config file),
-delete the repository folder, and optionally the data folder shown by `doctor` (`data_dir`: sound packs, indexes).
+then back up your music. The engine lives in `motore/`. Keep the parent **Roccia MCP** folder, `progetti/`, `suoni-miei/` and `.studio/` to preserve your work. Check `doctor` for additional installed data before removing any files.
 
 ## 7. Development
 

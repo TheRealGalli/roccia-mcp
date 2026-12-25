@@ -59,7 +59,7 @@ def guide_text(topic: str = "start") -> dict:
         return {"topic": f"genre:{genres.get(name)['id']}", "text": genre_text(name), "template": genres.get(name)}
     if t == "arrangement-format":
         return {"topic": t, "text": arrangement_doc()}
-    if t == "studio":   # starts Roccia Studio (the browser interface) if it is not running; never raises
+    if t == "studio":   # starts Roccia MCP (the browser interface) if it is not running; never raises
         from ..studio.guide import guide_studio
         return guide_studio()
     if t in topics:
@@ -86,7 +86,7 @@ def register(server) -> None:
         render -> measure -> fix -> deliver normal + slowed), where the user decides, quality rules with numbers,
         subagents, genre templates.
         topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
-        synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk) | studio (starts Roccia Studio, the
+        synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk) | studio (starts Roccia MCP, the
         browser interface, and returns its link, folder, what the user has open and their open requests).
         Answer the user in THEIR language."""
         return tool_result(guide_text, topic)

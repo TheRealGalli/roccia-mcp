@@ -1,4 +1,4 @@
-// Roccia Studio: one interface, two backends (contract §7.4).
+// Roccia MCP: one interface, two backends (contract §7.4).
 //
 // connect() → api. api.mode is 'server' when the page was opened by the studio server with its key (?k=…), else
 // 'cartella' (File System Access: local catalog, effects, and light validation in the browser).
@@ -314,7 +314,7 @@ export function serverApi(key, base = '') {
     const chosen = picked || await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'});
     const status = await api.status();
     const folder = status.cartella;
-    if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error('Scegli la cartella di Roccia Studio aperta.');
+    if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error('Scegli la cartella di Roccia MCP aperta.');
     await chosen.getDirectoryHandle('progetti');
     await chosen.getDirectoryHandle('.studio');
     picked = chosen;
@@ -375,13 +375,14 @@ async function idb(mode, fn) {
   });
 }
 
-const LEGGIMI = `# Roccia Loops
+const LEGGIMI = `# Roccia MCP
 
 Questa è la cartella della tua musica: la vedono il browser (lo studio) e l’AI con accesso alla cartella.
 
 - progetti/    un brano per cartella: versioni (arrangements/vN.json), parti, render, note
 - suoni-miei/  i tuoi suoni: l’AI li registra nella libreria dopo averti chiesto la licenza
-- interfaccia/ (se c'è) la tua copia della pagina dello studio, da modificare come vuoi
+- motore/      codice, ambiente Python e indice della libreria
+- Roccia MCP.html    interfaccia locale
 - .studio/     i file dello studio: cosa stai guardando, le richieste all’AI, il registro
 
 Puoi spostare e rinominare i brani: lo studio li ritrova da solo.
@@ -482,10 +483,18 @@ async function requireStudio(dir) {
     const src = await engine.getDirectoryHandle('src');
     const pkg = await src.getDirectoryHandle('roccia_music');
     await pkg.getFileHandle('server.py');
-    await Promise.any(['.venv', 'venv'].map(async name =>
-      (await engine.getDirectoryHandle(name)).getFileHandle('pyvenv.cfg')));
+    // The distributed starter opens before Python setup. It carries a
+    // separate marker and a playable relative index, never a fake venv.
+    await Promise.any([
+      ...['.venv','venv'].map(async name=>(await engine.getDirectoryHandle(name)).getFileHandle('pyvenv.cfg')),
+      (async()=> {
+        await engine.getFileHandle('pyproject.toml');
+        await dir.getFileHandle('Roccia MCP.html');
+        await (await dir.getDirectoryHandle('.studio')).getFileHandle('locale');
+      })(),
+    ]);
   } catch {
-    throw new ApiError('Installa Roccia MCP e apri la cartella Roccia Studio che contiene motore.', 409, null, 'installazione');
+    throw new ApiError('Installa Roccia MCP e apri la cartella Roccia MCP che contiene motore.', 409, null, 'installazione');
   }
   try {
     const file = await (await (await dir.getDirectoryHandle('motore')).getFileHandle('libreria.json')).getFile();
@@ -760,7 +769,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       };
     },
 
-    /** {azione: 'crea'} picks the parent (Desktop) and makes "Roccia Studio" in it; 'usa' picks the folder itself;
+    /** {azione: 'crea'} picks the parent (Desktop) and makes "Roccia MCP" in it; 'usa' picks the folder itself;
      *  'permesso' asks the browser again for the folder remembered last time. Needs a user gesture. */
     async setupFolder(o = {}) {
       if (o.azione === 'permesso' && root) {
@@ -773,14 +782,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       if (!supported) throw new ApiError('questo browser non apre cartelle: usa Chrome o Edge', 501, null, 'browser');
       let picked;
       try {
-        picked = await window.showDirectoryPicker({ id: 'roccia-studio', mode: 'readwrite', startIn: 'desktop' });
+        picked = o.azione==='pacchetto' && portal ? o.directory : await window.showDirectoryPicker({ id: 'roccia-studio', mode: 'readwrite', startIn: 'desktop' });
       } catch (err) {
         if (err && err.name === 'AbortError') throw new ApiError('nessuna cartella scelta', 400, null, 'annullato');
         throw err;
       }
       if (portal) await requireStudio(picked);
-      const dir = !portal && o.azione === 'crea' && picked.name !== 'Roccia Studio'
-        ? await picked.getDirectoryHandle('Roccia Studio', { create: true })
+      const dir = !portal && o.azione === 'crea' && picked.name !== 'Roccia MCP'
+        ? await picked.getDirectoryHandle('Roccia MCP', { create: true })
         : picked;
       root = dir;
       openedMixes.clear();

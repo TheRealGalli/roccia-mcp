@@ -56,16 +56,20 @@ After updating the engine, restart your MCP client and reload the editor.
 compose a first draft. Open it from the project list, audition sounds on the actual melody, shape the waveform
 and record vocals. Keep the changes yourself or ask the assistant to revise them in a new version.
 
-**[Download Roccia MCP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip)** ·
-**[Install in Roccia Studio](docs/install.md#fresh-studio-installation)** ·
+**[Download Roccia MCP](https://rocciamcp.com/Roccia%20MCP.zip)** ·
+**[Connect your AI](docs/install.md#fresh-roccia-mcp-installation)** ·
 **[Open Vibe Producer](https://rocciamcp.com/)** · [Listen to Supercastle](https://rocciamcp.com/?demo=1#supercastle)
 
 On desktop, select **Demo** to open an eight-bar project in Studio. Move at your own pace with **Avanti** and **Indietro**. You can try the real controls while the guide feeds prearranged AI edits into a temporary project. Closing the tour discards its changes.
 
 On mobile, scroll through four arrangements of Supercastle. The planet responds to the music, which loops in this section and fades when you leave it. Tap the planet to enable audio if your browser requires a gesture, or to pause and resume.
 
-Open the installed **Roccia Studio** folder in desktop Chrome or Edge. GitHub Pages serves the browser
-interface only. The engine, sound index, songs and recordings stay on your machine.
+On desktop, **Scarica MCP** prepares a **Roccia MCP** folder in the location you authorize.
+Choose Desktop, or extract the ZIP there once. Open **Roccia MCP.html** or the website in Chrome or Edge.
+Choose **Apri cartella** and select **Roccia MCP**, the parent of `motore/`.
+The interface and indexed starter sounds are included. Paste **Copia istruzioni per l’AI** into a file-enabled
+MCP client to finish Python setup, install the full library and connect the client. Your songs and takes stay local.
+[Guida rapida in italiano](docs/primi-passi.md)
 You can also run `roccia-mcp studio` after installation or call `guide(topic="studio")` through MCP. Choose the same folder
 in both places. A chat needs explicit access to the project files and an MCP connection to write music.
 Without a running monitor, copy the project prompt from the app into the connected chat.
@@ -95,7 +99,7 @@ The total varies with the installed packs and rendered presets. See [sound credi
 
 Open Claude (or any AI app that supports MCP), paste this link and say what you want:
 
-> **https://github.com/TheRealGalli/roccia-mcp: first create Roccia Studio on my Desktop with motore, progetti, suoni-miei and .studio. Follow AGENTS.md to install inside motore, then title and compose my first beat.**
+> **https://github.com/TheRealGalli/roccia-mcp: reuse my Roccia MCP folder or create it on my Desktop if missing. Follow AGENTS.md to finish setup inside motore, verify the client and compose my first beat in progetti.**
 
 Use an assistant with access to local files and a terminal. The complete setup takes about 8 GB including
 the plugins, sounds and listening models. After installation, try one of these prompts.

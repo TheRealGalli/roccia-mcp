@@ -1,4 +1,4 @@
-"""Roccia Studio job queue (contract §5 Job): one job at a time, states, errors, heavy lock. Fake job functions only:
+"""Roccia MCP job queue (contract §5 Job): one job at a time, states, errors, heavy lock. Fake job functions only:
 nothing renders. The heavy lock is tested on a private lock file, never the machine's shared one."""
 import os
 import sys

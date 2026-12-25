@@ -1,4 +1,4 @@
-"""The local HTTP server of Roccia Studio (contract §2, §5): stdlib ThreadingHTTPServer bound to 127.0.0.1.
+"""The local HTTP server of Roccia MCP (contract §2, §5): stdlib ThreadingHTTPServer bound to 127.0.0.1.
 
 - /api/*: needs header X-Roccia-Key (random per run) and a Host of 127.0.0.1:<port> or localhost:<port>.
 - everything else: static files, <folder>/interfaccia/<path> first, then the package's web/<path>. `?base=1` on any
@@ -67,7 +67,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server: StudioHTTPServer
-    server_version = "RocciaStudio/1"
+    server_version = "RocciaMCP/1"
     protocol_version = "HTTP/1.1"
     timeout = 60                      # idle keep-alive connections close by themselves
 
@@ -364,20 +364,20 @@ def cli_main(folder: str | None = None, port: int = config.DEFAULT_PORT, open_br
     running = find_running()
     if running:
         if folder and os.path.abspath(os.path.expanduser(folder)) != running.get("folder"):
-            say(f"Roccia Studio is already running (pid {running['pid']}) on another folder: {running.get('folder')}. "
+            say(f"Roccia MCP is already running (pid {running['pid']}) on another folder: {running.get('folder')}. "
                 "Stop it (Ctrl-C in its terminal) to open a different folder.")
-        say(f"Roccia Studio is already running: {running['url']}")
+        say(f"Roccia MCP is already running: {running['url']}")
         if open_browser:
             _open(running["url"])
         return 0
     try:
         srv = make_server(folder, port, avviato_da="cli")
     except OSError as e:
-        say(f"Roccia Studio could not start: {e}")
+        say(f"Roccia MCP could not start: {e}")
         return 1
     if port and srv.port != port:
         say(f"port {port} is busy: using {srv.port}")
-    say(f"Roccia Studio: {srv.url}")
+    say(f"Roccia MCP: {srv.url}")
     say(f"folder: {srv.studio.root}" + ("" if srv.studio.root.is_dir() else " (not created yet: the page creates it)"))
     say("Ctrl-C to stop.")
     if open_browser:

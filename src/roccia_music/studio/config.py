@@ -1,10 +1,10 @@
-"""Where Roccia Studio keeps its two small files, and which studio folder it uses (contract §2).
+"""Where Roccia MCP keeps its two small files, and which studio folder it uses (contract §2).
 
     <config_dir>/studio.json       {"folder": "<abs path>"}                 the folder the user chose
     <config_dir>/studio-run.json   {"port", "key", "pid", "folder", "started", "avviato_da"}   the running server
 
 <config_dir> is core.paths.config_dir(), or ROCCIA_STUDIO_CONFIG_DIR (tests use it). The folder is, in order:
-ROCCIA_STUDIO_DIR, the folder saved in studio.json, ~/Desktop/Roccia Studio (not "configured" yet).
+ROCCIA_STUDIO_DIR, the folder saved in studio.json, ~/Desktop/Roccia MCP (not "configured" yet).
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def config_path() -> Path:
 
 
 def default_folder() -> Path:
-    return Path.home() / "Desktop" / "Roccia Studio"
+    return Path.home() / "Desktop" / "Roccia MCP"
 
 
 def default_port() -> int:

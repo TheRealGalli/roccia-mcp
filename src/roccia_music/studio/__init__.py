@@ -1,4 +1,4 @@
-"""Roccia Studio: the browser interface of Roccia MCP (docs/studio-contract.md, docs/studio.md).
+"""Roccia MCP: the browser interface of Roccia MCP (docs/studio-contract.md, docs/studio.md).
 
 A local HTTP server (127.0.0.1 only, a random key per run) serves the page in web/ and a small JSON API over the
 studio folder: projects, versions, renders, the `.studio/` files shared with the AI, the sound library, background

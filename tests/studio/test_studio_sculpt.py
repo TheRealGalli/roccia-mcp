@@ -1,4 +1,4 @@
-"""Roccia Studio effects on the wave (contract §10.7): request parsing, the cut, the chain. Tiny arrays only (no render,
+"""Roccia MCP effects on the wave (contract §10.7): request parsing, the cut, the chain. Tiny arrays only (no render,
 no plugin): `reverse` and `saturate` are a slice and a tanh."""
 import os
 import sys

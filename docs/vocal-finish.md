@@ -63,8 +63,8 @@ Sugli strumenti musicali coincidenti, `append_inserts` propone anche un taglio i
 3. Chiama `arrangement_validate` sulla copia con `project_dir` impostato sulla cartella del brano. Se passa, salva con il comando locale `versione`, poi esegui `render` sul numero di versione appena restituito. Nell’esempio il numero è `v14`.
 
 ```sh
-./motore/venv/bin/python motore/loops.py versione progetti/demo progetti/demo/compose/proposta.json
-./motore/venv/bin/python motore/loops.py render progetti/demo v14
+./motore/.venv/bin/python motore/scripts/loops.py versione progetti/demo progetti/demo/compose/proposta.json
+./motore/.venv/bin/python motore/scripts/loops.py render progetti/demo v14
 ```
 
 Confronta le stesse battute nelle due versioni. Ascolta l’attacco delle parole, le pause e il ritorno della base alla fine della frase. La versione di partenza resta disponibile. Per le richieste dalla pagina vedi [il flusso locale con Claude](loops-claude.md).

@@ -20,7 +20,7 @@ export function promptFor(request, arr) {
     ...(t.parts?.length ? {} : { vuota: true }),
   }));
   return [
-    'Sei il produttore di un brano in Roccia Loops V5. ' + request.testo,
+    'Sei il produttore di un brano in Roccia MCP V7. ' + request.testo,
     JSON.stringify({ bpm: arr.bpm, battute: arr.bars, selezione: request.contesto, tracce: tracks }),
     'Rispondi solo in JSON valido, senza commenti. Usa questo formato con una o più modifiche, una per traccia.',
     JSON.stringify({ id: request.id, risposta: 'Una frase sulle tue scelte', modifiche: [{ traccia: tracks[0]?.id, gain_db: -2 }] }),
@@ -89,7 +89,7 @@ export async function openChat(store, req) {
   el.className = 'scambio';
   el.innerHTML = `<form>
     <h2>Lavora con l’AI</h2>
-    <p>Se la tua AI ha accesso alla cartella, chiedile di leggere le richieste di Roccia Studio. Altrimenti copia il testo qui sotto nella chat. Nessun audio viene inviato.</p>
+    <p>Se la tua AI ha accesso alla cartella, chiedile di leggere le richieste di Roccia MCP. Altrimenti copia il testo qui sotto nella chat. Nessun audio viene inviato.</p>
     <textarea readonly aria-label="Richiesta da copiare" rows="5"></textarea>
     <button type="button" class="copia">Copia richiesta</button>
     <textarea aria-label="Risposta AI" required rows="5" placeholder="Incolla qui la risposta JSON della chat"></textarea>

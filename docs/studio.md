@@ -4,9 +4,9 @@
 La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della
 versione puoi modificarla, registrare e salvarne una copia. Il master della versione si ascolta dal vinile.
 
-Se parti da zero, apri **Scarica MCP** e passa a Claude il [link di Roccia MCP](https://github.com/TheRealGalli/roccia-mcp). Chiedigli di creare la cartella **Roccia Studio** prima del download e di installarvi il motore. Con **Copia per Claude** puoi partire da un esempio e incollarlo in chat.
+Segui i [primi passi](primi-passi.md). Sul computer scegli **Scarica MCP** e autorizza la Scrivania oppure estrai lo ZIP. Apri **Roccia MCP**, la cartella che contiene `motore`. Usa **Copia istruzioni per l’AI** per completare l’installazione e collegare il client. Se hai già una cartella, usa **Apri cartella**.
 
-Claude sceglie un titolo, crea il progetto e scrive le prime note. Nello Studio apri la stessa cartella. Appena il modello crea il progetto, il brano compare in **I tuoi progetti**. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
+Chiedi un beat alla tua AI. Il brano appare in **I tuoi progetti** appena il modello crea `project.json`. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
 
 Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. Il numero accanto al titolo apre la cronologia. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
 

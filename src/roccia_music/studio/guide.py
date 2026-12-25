@@ -1,4 +1,4 @@
-"""guide(topic="studio"): starts Roccia Studio inside the MCP process if none is running, and tells the AI how to work
+"""guide(topic="studio"): starts Roccia MCP inside the MCP process if none is running, and tells the AI how to work
 with it (contract §8). Starting the server must never break the MCP: every error becomes a line in the text."""
 from __future__ import annotations
 
@@ -72,9 +72,9 @@ def stop_here() -> None:
 def _text(url: str | None, cartella: str | None, problem: str | None, exists: bool, stato: dict, n_open: int,
           log_lines: list[dict]) -> str:
     c = cartella or "<the studio folder>"
-    L = ["# Roccia Studio: the browser interface", ""]
+    L = ["# Roccia MCP: the browser interface", ""]
     if url and url.startswith("file:"):
-        L.append(f"Open {url} in Chrome or Edge and select the Roccia Studio folder. No server is needed.")
+        L.append(f"Open {url} in Chrome or Edge and select the Roccia MCP folder. No server is needed.")
     elif url:
         L.append(f"The studio is running. Give the user this link to open it in Chrome or Edge: {url}")
     else:
@@ -82,7 +82,7 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
                  "`roccia-mcp studio` in a terminal (it prints the link).")
     if problem and url:
         L.append(f"Note: {problem}")
-    L += ["", f"Studio folder: `{c}`" + ("" if exists else " (create this folder and its progetti, motore, "
+    L += ["", f"Roccia MCP folder: `{c}`" + ("" if exists else " (create this folder and its progetti, motore, "
                                                           "suoni-miei and .studio subfolders first)"),
           "The user sees this folder live: every file you write there shows up in the browser within about two "
           "seconds, and what they change in the browser is written there for you to read.", "",
@@ -162,11 +162,11 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "track `<id>-fx-N` plays that part over those bars and the original track keeps the rest. Treat these "
           "tracks as the user's choices: keep them when you write the next version, do not merge them back or redo "
           "the effects unless the user asks.",
-          "- Keep projects in progetti/ and recordings under each project's parts/. The optional motore/ directory "
+          "- Keep projects in progetti/ and recordings under each project's parts/. The motore/ directory "
           "contains Studio and the MCP runtime. Keep musical material outside motore/.",
           "- For a group edit such as all shakers, check both sound role and pack path. Preserve hit timing, note, "
           "velocity and unrelated automation. Respect the selected scope (hits, bars, rows or family). "
-          "Roccia Loops records up to two vocal stems in Tela. Its voice mixer links those stems, with a global "
+          "Roccia MCP records up to two vocal stems in Tela. Its voice mixer links those stems, with a global "
           "song master. Keep their volume balance when applying a shared gain change. For voice edits use "
           "gain_db, pan and hp, lp, reverb automation. For a saved performance, read guide(topic='vocals') and "
           "call song_context for timed lyrics and musical contrasts before placing effects. Then preview vocal_produce "
@@ -206,7 +206,7 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
 def guide_studio(port: int | None = None) -> dict:
     url = cartella = problem = None
     try:
-        page = Path(config.folder()[0]) / "Roccia Loops.html"
+        page = Path(config.folder()[0]) / "Roccia MCP.html"
         if page.is_file() and port is None:
             url, cartella = page.resolve().as_uri(), str(page.parent)
         else:

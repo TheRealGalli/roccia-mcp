@@ -28,6 +28,8 @@ REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 INSTRUCTIONS = (
     "Roccia MCP makes music through code: beats, songs, film/game music, sound design and effects. "
     "Start every session with the `guide` tool (topic 'start') and `doctor`. Talk to the user in their language. "
+    "Use the existing Roccia MCP workspace. On first setup use Desktop/Roccia MCP. Keep the engine in motore/, "
+    "songs in progetti/, personal sounds in suoni-miei/ and shared state in .studio/. Never nest workspaces. "
     "For Vibe Producer and shared projects, call guide(topic='studio') first. For a new song choose a title, "
     "call project_new in progetti immediately. Publish every coherent change with studio_live, using the last revision "
     "and stable track IDs. Commit the live draft once ready. Use cinematic_sound for original sound design and "
@@ -230,8 +232,8 @@ def main(argv: list[str] | None = None) -> None:
     pl = sub.add_parser("plugins", help="where each free plugin is (the five of the package; OTT / TDR Nova: the maker's "
                                         "installer plan, never installed from the CLI)")
     pl.add_argument("names", nargs="*")
-    st = sub.add_parser("studio", help="open Roccia Studio, the browser interface (a local server on 127.0.0.1)")
-    st.add_argument("--folder", help="the studio folder (default: the saved one, else ~/Desktop/Roccia Studio)")
+    st = sub.add_parser("studio", help="open Roccia MCP, the browser interface (a local server on 127.0.0.1)")
+    st.add_argument("--folder", help="the studio folder (default: the saved one, else ~/Desktop/Roccia MCP)")
     st.add_argument("--port", type=int, default=8765, help="first port to try (the next free one if busy)")
     st.add_argument("--no-open", action="store_true", help="do not open the browser")
     a = p.parse_args(argv)

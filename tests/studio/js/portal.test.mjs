@@ -45,3 +45,13 @@ test('a portal requires Studio before writing anything, including after a cancel
   files['motore/venv/pyvenv.cfg'] = '';
   assert.equal((await api.setupFolder()).cartella.esiste,true);
 });
+
+test('packaged workspace opens with starter sounds before Python setup', async t=>{
+  const writes=[], files={'LEGGIMI.md':'','motore/src/roccia_music/server.py':'',
+    'motore/pyproject.toml':'','.studio/locale':'','Roccia MCP.html':'','motore/libreria.json':JSON.stringify(library)};
+  globalThis.window={showDirectoryPicker:async()=>directory(files,writes)};
+  t.after(()=>{delete globalThis.window;});
+  const api=folderApi(null,null,true);
+  assert.equal((await api.setupFolder()).cartella.esiste,true);
+  assert.equal(api.caps.libreria,true);
+});

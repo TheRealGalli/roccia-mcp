@@ -1,4 +1,4 @@
-"""Roccia Studio HTTP server and API (contract §2-§5, §8). Plain test functions (no fixtures, stdlib only): pytest can
+"""Roccia MCP HTTP server and API (contract §2-§5, §8). Plain test functions (no fixtures, stdlib only): pytest can
 collect them, and `python tests/studio/test_studio_server.py` runs them all. Every test starts its own server on a free
 port over a temp studio folder; ROCCIA_STUDIO_CONFIG_DIR points at a temp dir, so nothing real is touched. Nothing here
 renders or listens."""
@@ -53,7 +53,7 @@ class Client:
 def start(create=True):
     """(server, client, studio folder, temp parent). The folder holds one project unless create=False."""
     tmp = Path(tempfile.mkdtemp(prefix="roccia-studio-test-"))
-    root = tmp / "Roccia Studio"
+    root = tmp / "Roccia MCP"
     if create:
         F.create_layout(root)
     srv = S.start_in_thread(root, port=0, avviato_da="cli")
@@ -152,7 +152,7 @@ def test_path_traversal_refused():
         st, _ = c.json("GET", "/api/progetto?p=../x")
         assert st == 403
         st, _, data = c.req("GET", "/api/file?p=LEGGIMI.md")                 # a real file inside works
-        assert st == 200 and b"Roccia Loops" in data
+        assert st == 200 and b"Roccia MCP" in data
     finally:
         srv.stop()
 
@@ -164,7 +164,7 @@ def test_folder_creation():
     try:
         st, body = c.json("GET", "/api/stato")
         assert st == 200 and body["cartella"]["esiste"] is False and body["avviato_da"] == "cli"
-        assert body["cartella"]["path"] == str(root) and body["cartella"]["nome"] == "Roccia Studio"
+        assert body["cartella"]["path"] == str(root) and body["cartella"]["nome"] == "Roccia MCP"
         assert set(body["capacita"]) == {"libreria", "render", "valida", "scolpisci", "registra", "interfaccia", "timbro"}
         assert body["mcp"]["versione"] and isinstance(body["mcp"]["pack"], list)
         st, body = c.json("GET", "/api/progetti")
@@ -659,7 +659,7 @@ def test_guide_studio_starts_and_reuses():
     from roccia_music.method.mcp_tools import guide_text
     from roccia_music.studio import config, guide
     tmp = Path(tempfile.mkdtemp(prefix="roccia-studio-guide-"))
-    root = tmp / "Roccia Studio"
+    root = tmp / "Roccia MCP"
     F.create_layout(root)
     song = root / "progetti/x"
     (song / "renders/v1").mkdir(parents=True)

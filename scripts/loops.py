@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Roccia Loops · file bridge. Run from the project's parent, without HTTP or an AI client."""
+"""Roccia MCP · file bridge. Run from the project's parent, without HTTP or an AI client."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +38,7 @@ def inside(root, name):
 def studio():
     area = inside(ROOT, ".studio")
     if not area.is_dir():
-        raise ValueError("Apri prima la cartella di Roccia Loops nel browser.")
+        raise ValueError("Apri prima la cartella di Roccia MCP nel browser.")
     return area
 
 
@@ -135,7 +135,7 @@ def watch(area):
                 for row in pending:
                     rid = row["id"]
                     if rid not in known and rid not in now:
-                        emit({"id": rid, "promemoria": "Roccia Loops · leggi con status e verifica che sia ancora aperta."})
+                        emit({"id": rid, "promemoria": "Roccia MCP · leggi con status e verifica che sia ancora aperta."})
                     now.add(rid)
                 known = now
                 time.sleep(1)
@@ -383,7 +383,7 @@ def library(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Roccia Loops · richieste e produzione locale")
+    parser = argparse.ArgumentParser(description="Roccia MCP · richieste e produzione locale")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("watch", help="Segnala gli ID aperti a Monitor")
     sub.add_parser("status", help="Leggi richieste aperte e selezione").add_argument("id", nargs="?")
@@ -402,7 +402,7 @@ def main():
     voice.add_argument("--bars", type=int, nargs=2, metavar=("DA", "A"))
     voice.add_argument("--voice", action="append", help="ID della voce, ripetibile")
     voice.add_argument("--backing", action="append", help="ID di una traccia di accompagnamento, ripetibile")
-    sub.add_parser("library", help="Aggiorna l’indice dei suoni di Roccia Loops")
+    sub.add_parser("library", help="Aggiorna l’indice dei suoni di Roccia MCP")
     add = sub.add_parser("add", help="Importa una copia WAV con provenienza e licenza")
     add.add_argument("file")
     add.add_argument("--name", required=True)
@@ -430,5 +430,5 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     except Exception as exc:
-        print(f"Roccia Loops · {exc}", file=sys.stderr)
+        print(f"Roccia MCP · {exc}", file=sys.stderr)
         sys.exit(1)

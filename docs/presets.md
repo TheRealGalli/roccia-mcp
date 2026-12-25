@@ -70,7 +70,7 @@ and verification. Keep this folder outside version control. The default pack
 location makes the bank discoverable by MCP's `sounds_search(kind="preset")`.
 Restart an already running MCP client if it cached the previous library.
 
-## Existing standalone Roccia Loops folder
+## Existing standalone Roccia MCP folder
 
 Use the same plugin and pack roots as the standalone app. The following
 example assumes its `motore` environment already exists. Run it from the
@@ -80,7 +80,7 @@ rebuilds the browser catalogue and standalone HTML in place.
 ```sh
 export ROCCIA_MUSIC_HOME="$STUDIO/motore/home"
 export ROCCIA_MUSIC_PACKS="$STUDIO/motore/packs"
-PY="$STUDIO/motore/venv/bin/python"
+PY="$STUDIO/motore/.venv/bin/python"
 "$PY" -I scripts/index_presets.py --check
 "$PY" -I scripts/index_presets.py --render-only
 PYTHONPATH=src "$PY" scripts/loops_html.py "$STUDIO"

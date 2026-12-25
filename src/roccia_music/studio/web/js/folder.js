@@ -1,9 +1,10 @@
+import { canCreate, downloadFolder } from './download.js';
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
 import { archive, github, installation, showGuide } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" data-az="scarica" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
+const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" data-az="scarica" href="'+archive+'" download="Roccia MCP.zip">Scarica MCP &nbsp; ↓</a>';
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>`;
 const linked=c=>!!(c?.configurata && c.esiste);
 export function beatRequest(idea) {
@@ -21,13 +22,13 @@ function when(epoch) {
 }
 
 function folderLabel(c) {
-  if (!c) return 'Roccia Studio · ~/Desktop';
+  if (!c) return 'Roccia MCP · ~/Desktop';
   if (c.path) {
     const path = String(c.path).replace(/^\/Users\/[^/]+/, '~').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~');
     const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     return cut > 0 ? `${path.slice(cut + 1)} · ${path.slice(0, cut)}` : path;
   }
-  return c.nome ? String(c.nome) : 'Roccia Studio · ~/Desktop';
+  return c.nome ? String(c.nome) : 'Roccia MCP · ~/Desktop';
 }
 
 // Old clients also return arbitrary unversioned directories. Only a genuine
@@ -103,21 +104,23 @@ export function initFolder({ store, actions, el }) {
     const disabled=unsupported?'disabled':'';
     const access=`<button data-az="usa" ${disabled}>Apri cartella ↗</button>`;
     const primary=needPermission
-      ? `<button class="pieno" data-az="permesso" title="${esc(c.nome)}">Riapri Studio ↗</button>`
+      ? `<button class="pieno" data-az="permesso" title="${esc(c.nome)}">Riapri Roccia MCP ↗</button>`
       : linked(c) ? '' : download();
     const cta=primary+access+repository;
-    const hint=unsupported ? 'Per aprire Roccia Studio usa Chrome o Edge sul computer.'
-      : linked(c) ? 'Puoi scegliere un’altra cartella Roccia Studio o tornare ai tuoi progetti.'
-      : needPermission ? 'Conferma l’accesso a Roccia Studio per ritrovare i progetti su questo computer.'
-      : 'Fai installare il motore alla tua AI, poi apri la cartella Roccia Studio.';
+    const hint=unsupported ? 'Per aprire Roccia MCP usa Chrome o Edge sul computer.'
+      : linked(c) ? 'Puoi scegliere un’altra cartella Roccia MCP o tornare ai tuoi progetti.'
+      : needPermission ? 'Conferma l’accesso a Roccia MCP per ritrovare i progetti su questo computer.'
+      : !canCreate() ? 'Estrai lo ZIP sulla Scrivania, apri Roccia MCP e copia le istruzioni per la tua AI.'
+      : 'Scegli la Scrivania per creare Roccia MCP. Poi copia le istruzioni nella chat della tua AI.';
     const help=`<div class="king-next"><span role="status">${hint}</span>
-      ${!unsupported && !linked(c) && !needPermission ? '<button data-az="installa">Copia istruzioni per l’AI</button>' : ''}</div>`;
+      ${!linked(c) && !needPermission ? '<button data-az="installa">Copia istruzioni per l’AI</button>' : ''}
+      ${canCreate() && !linked(c) && !needPermission ? '<a href="'+archive+'" download="Roccia MCP.zip">Scarica ZIP</a>' : ''}</div>`;
     el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
-      <span class="av-riga" data-k="browser"><i>●</i><b>STUDIO</b><span role="status"></span></span>
+      <span class="av-riga" data-k="browser"><i>●</i><b>ROCCIA MCP</b><span role="status"></span></span>
       <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>
       ${store.state.project && !linked(c)?'<button data-az="indietro">Progetti</button>':''}`,help)}
       <form class="av-percorso" hidden>
-        <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia Studio" aria-label="Percorso della cartella">
+        <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia MCP" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
       </form>
       <p class="av-nota">I brani e le registrazioni restano sul tuo computer.</p>
@@ -201,7 +204,9 @@ export function initFolder({ store, actions, el }) {
       : resumeButton+download(!recent)+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
-    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading)}
+    const firstUse=linked(c) && !recent && !api()?.demo
+      ? '<div class="king-next">Cartella aperta. Per completare il motore e collegare la chat, usa un’AI con accesso ai file e al terminale. <button data-az="installa">Copia istruzioni per l’AI</button></div>' : '';
+    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading,firstUse)}
       ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
@@ -312,12 +317,32 @@ export function initFolder({ store, actions, el }) {
         break;
       }
       case 'scarica': {
-        // The archive link opens GitHub. Only a verified folder proves installation.
         if (screen!=='cartella') break;
         const help=el.querySelector('.king-next [role="status"]');
-        if (help && !el.querySelector('[data-az="usa"]')?.disabled) {
-          help.textContent='Quando lo ZIP è pronto, passa le istruzioni alla tua AI. Poi apri Roccia Studio.';
-          el.classList.add('av-installazione');
+        if(!help) break;
+        if(!canCreate() || !api()?.portal) {
+          help.textContent='Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP e copia le istruzioni per la tua AI.';
+          break;
+        }
+        e.preventDefault();
+        if(busy) break;
+        busy=true;
+        const update=text=>{help.textContent=text;};
+        const open=el.querySelector('[data-az="usa"]');
+        if(open) open.disabled=true;
+        b.setAttribute('aria-busy','true');
+        try {
+          const directory=await downloadFolder(update);
+          await actions.setupFolder({azione:'pacchetto',directory});
+          await actions.afterFolder();
+        } catch(error) {
+          update(error.name==='AbortError' ? 'Download annullato. Riprova o scegli Scarica ZIP.' :
+            error.name==='Error' ? error.message :
+            'Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.');
+        } finally {
+          if(open) open.disabled=false;
+          b.removeAttribute('aria-busy');
+          busy=false;
         }
         break;
       }
