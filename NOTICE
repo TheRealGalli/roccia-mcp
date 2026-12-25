@@ -47,3 +47,7 @@ file that contains the port):
   description); no ZynAddSubFX code. synth/voices/logdrum.py and fx/multiband.py: our own code, no external code.
 
 Vibe Producer includes Anton, JetBrains Mono and Manrope under the SIL Open Font License 1.1. See src/roccia_music/studio/web/fonts/OFL.md.
+
+The Studio listening demo features four original Supercastle mixes by Roccia Industries
+(Supercastle, Assedio, Ferro and Eclisse), produced with Roccia MCP V7.
+Sample instruments include FreePats, Karoryfer Samples, VSCO 2 and Osiris Piano.

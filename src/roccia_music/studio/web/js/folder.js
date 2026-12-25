@@ -3,7 +3,9 @@ import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
 import { archive, github, installation, showGuide } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
+const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" data-az="scarica" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
+const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>`;
+const linked=c=>!!(c?.configurata && c.esiste);
 export function beatRequest(idea) {
   return idea.text+' Stile '+idea.genre+', '+idea.bpm+' BPM. '+installation+' Scegli un titolo originale, crea subito il progetto nella cartella condivisa con project_new e componi il primo giro. Pubblica ogni nuova parte in studio_live con patch, tracks o hits, usando expected_revision=0 inizialmente e poi la revision restituita. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Usa studio_live con action="commit" per salvare le parti modificabili in arrangements/v1.json, conserva le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
 }
@@ -38,7 +40,7 @@ export function initFolder({ store, actions, el }) {
   if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
   let screen = null, browsing, request=0;
   let poll = null;
-  let busy = false, demo=0, stopArt;
+  let busy = false, demo=0, stopArt, openingTour=false;
   function showIdea() {
     const idea=ideas[demo];
     el.querySelector('.king-count').textContent=String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+idea.genre.toUpperCase()+'  ·  '+idea.bpm+' BPM';
@@ -99,19 +101,26 @@ export function initFolder({ store, actions, el }) {
     const needPermission = !server && c.configurata && !c.esiste && c.permesso === 'prompt';
     const unsupported = a && a.mode === 'cartella' && a.supported === false;
     const disabled=unsupported?'disabled':'';
-    const access=`${needPermission ? `<button class="pieno" data-az="permesso">Riapri ${esc(c.nome)}</button>` : ''}
-      <button data-az="usa" ${disabled}>Apri cartella ↗</button>
-      <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>`;
-    const cta=download()+(a?.portal ? `<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : '');
+    const access=`<button data-az="usa" ${disabled}>Apri cartella ↗</button>`;
+    const primary=needPermission
+      ? `<button class="pieno" data-az="permesso" title="${esc(c.nome)}">Riapri Studio ↗</button>`
+      : linked(c) ? '' : download();
+    const cta=primary+access+repository;
+    const hint=unsupported ? 'Per aprire Roccia Studio usa Chrome o Edge sul computer.'
+      : linked(c) ? 'Puoi scegliere un’altra cartella Roccia Studio o tornare ai tuoi progetti.'
+      : needPermission ? 'Conferma l’accesso a Roccia Studio per ritrovare i progetti su questo computer.'
+      : 'Fai installare il motore alla tua AI, poi apri la cartella Roccia Studio.';
+    const help=`<div class="king-next"><span role="status">${hint}</span>
+      ${!unsupported && !linked(c) && !needPermission ? '<button data-az="installa">Copia istruzioni per l’AI</button>' : ''}</div>`;
     el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
       <span class="av-riga" data-k="browser"><i>●</i><b>STUDIO</b><span role="status"></span></span>
-      ${access}
-      ${store.state.project?'<button data-az="indietro">Progetti</button>':''}`)}
+      <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>
+      ${store.state.project && !linked(c)?'<button data-az="indietro">Progetti</button>':''}`,help)}
       <form class="av-percorso" hidden>
         <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia Studio" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
       </form>
-      <p class="av-nota">${unsupported?'Per accedere ai file locali usa Chrome o Edge.':'Dopo l’installazione apri la cartella Roccia Studio. I brani e le registrazioni restano sul tuo computer.'}</p>
+      <p class="av-nota">I brani e le registrazioni restano sul tuo computer.</p>
       <p class="av-nota arancio" role="alert">${esc(a?.note || '')}</p>
     </div>`;
     mountArt();
@@ -145,7 +154,9 @@ export function initFolder({ store, actions, el }) {
     const nome = el.querySelector('.av-nome');
     if (nome) nome.textContent = folderLabel(store.state.folder);
     const open=el.querySelector('[data-az="usa"]');
-    open?.classList.toggle('av-collega',st.browser!=='ok' && !open.disabled);
+    open?.classList.toggle('av-collega',!open.disabled && !el.querySelector('[data-az="permesso"]'));
+    const zip = el.querySelector('[data-az="scarica"]');
+    if (zip) zip.hidden = linked(store.state.folder);
     const entra = el.querySelector('.av-entra');
     if (entra) entra.hidden = st.browser !== 'ok';
   }
@@ -184,7 +195,10 @@ export function initFolder({ store, actions, el }) {
     const open = store.state.project;
     const c = store.state.folder || {};
     const recent=c.esiste===false ? null : list.find(p=>p.p===open?.p) || list[0];
-    const cta=`${recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:''}${download(!recent)}`;
+    const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:'';
+    const cta=linked(c)
+      ? (resumeButton || '<button class="pieno" data-az="copia-idea">Copia la prima idea ↗</button>')+repository
+      : resumeButton+download(!recent)+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
     el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading)}
@@ -282,9 +296,31 @@ export function initFolder({ store, actions, el }) {
     if (!b || !el.contains(b) || b.disabled) return;
     switch (b.dataset.az) {
       case 'come': showGuide(el); break;
+      case 'demo': {
+        if (openingTour || busy) return;
+        openingTour=true;
+        const token=request;
+        try {
+          const { startTour }=await import('./demo-tour.js');
+          if (token===request && !el.hidden && !el.inert) await startTour();
+        } catch (error) {
+          actions.toast('Demo non disponibile. '+(error.message || 'Riprova.'), 'errore');
+        } finally { openingTour=false; }
+        break;
+      }
+      case 'scarica': {
+        // The archive link opens GitHub. Only a verified folder proves installation.
+        if (screen!=='cartella') break;
+        const help=el.querySelector('.king-next [role="status"]');
+        if (help && !el.querySelector('[data-az="usa"]')?.disabled) {
+          help.textContent='Quando lo ZIP è pronto, passa le istruzioni alla tua AI. Poi apri Roccia Studio.';
+          el.classList.add('av-installazione');
+        }
+        break;
+      }
       case 'close': b.closest('dialog')?.close(); break;
-      case 'copia-idea': case 'esempio': {
-        const text=beatRequest(ideas[demo]);
+      case 'installa': case 'copia-idea': case 'esempio': {
+        const text=b.dataset.az==='installa' ? installation : beatRequest(ideas[demo]);
         try {
           await navigator.clipboard.writeText(text);
           actions.toast('Richiesta copiata · Incollala nella chat con l’AI.');

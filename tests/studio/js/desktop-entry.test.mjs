@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initFolder } from '../../../src/roccia_music/studio/web/js/folder.js';
+import { installDom } from './dom-stub.mjs';
+
+test('desktop offers a tour before installation, preserves retry and only hides download for a linked Studio', t => {
+  const dom=installDom(), el=dom.els.avvio;
+  const store={state:{projects:[]},services:{api:{portal:true,mode:'cartella'}},on(){}};
+  const page=initFolder({store,el,actions:{}});
+  t.after(()=>{page.hide(); dom.stop();});
+  page.showFolder();
+  assert.match(el.innerHTML,/Come funziona[\s\S]*–[\s\S]*data-az="demo">Demo/);
+  assert.match(el.innerHTML,/Scarica MCP.*Apri cartella.*GitHub/);
+  assert.match(el.innerHTML,/data-az="installa"/);
+
+  // The download may still be pending, blocked or cancelled in the browser.
+  el.closest=()=>el;
+  el.dataset.az='scarica';
+  el.dispatch('click');
+  assert.match(el.querySelector('.king-next [role="status"]').textContent,/ZIP/);
+  assert.equal(el.querySelector('[data-az="scarica"]').hidden,false);
+  page.showFolder();
+  assert.match(el.innerHTML,/Scarica MCP/);
+
+  store.state.folder={configurata:true,esiste:true,nome:'Roccia Studio'};
+  page.showProjects();
+  assert.doesNotMatch(el.innerHTML,/Scarica MCP|Riprendi/);
+  assert.match(el.innerHTML,/Copia la prima idea.*GitHub/);
+  store.state.projects=[{p:'progetti/ferro',titolo:'Ferro',versioni:1}];
+  page.showProjects();
+  assert.match(el.innerHTML,/Riprendi.*GitHub/);
+  assert.doesNotMatch(el.innerHTML,/Scarica MCP/);
+  assert.match(el.innerHTML,/data-az="demo"/);
+  store.state.folder={configurata:true,esiste:false,permesso:'prompt',nome:'Roccia Studio'};
+  page.showFolder();
+  assert.match(el.innerHTML,/Riapri Studio.*Apri cartella.*GitHub/);
+});

@@ -1,10 +1,12 @@
-# Cenere
+# Supercastle
 
-Run `npm ci --ignore-scripts` and `npm run build` in this directory after editing the React components. Commit the bundled ESM file in studio/web/js so the end user needs no Node installation. The regular desktop app loads this module only when opening the preview or starting at a small size. The mobile presentation never needs project files.
+Run `npm ci --ignore-scripts` and `npm run build` here after editing the player, planet or shared portal modules. Commit the bundled ESM file in studio/web/js. The mobile player works without a Studio folder.
 
-From the repository root run `python3 scripts/loops_html.py OUTPUT_DIRECTORY --html-only --site` with an existing output directory. Roccia Loops.html embeds the six loops for offline use. The zip contains an index, fonts, code and six separate MP3s for on-demand playback. Serve the extracted folder as a static site and open `?demo=1#cenere` to test the presentation on a computer.
+From the repository root run `python3 scripts/loops_html.py OUTPUT_DIRECTORY --html-only --site` with an existing directory. Roccia Loops.html embeds the four mixes for offline use. The zip contains an index, fonts, code and four separate MP3s for on-demand playback. Serve the extracted folder as a static site. Use `?demo=1&t=105.882#assedio` for a desktop preview of the mobile player. Other fragments are `#supercastle`, `#ferro` and `#eclisse`. On the desktop home page, Demo runs the separate temporary Studio tour.
 
-The six original instrumentals use the same eight bars at 96 BPM. Keep loop length at 20 seconds and the downbeat at zero when replacing any file.
+The arrangements share 96 bars at 136 BPM, G minor, 4/4. Each 32 kHz stereo MP3 decodes to 5,421,176 samples per channel. When replacing audio, use mixes before mastering, wrap the tail to the beginning, preserve the downbeat at sample zero and update the score in planet.js. Keep full-resolution masters and project data outside this repository.
+
+Run `node --test tests/studio/js/*.test.mjs` from the root. With Playwright and Chrome installed, run `node tests/studio/browser/showcase.cjs` to check mobile playback and navigation. Use SHOWCASE_ROOT to test the extracted site and CHROME_PATH to override the browser.
 
 ## GitHub Pages
 

@@ -1,141 +1,203 @@
-// One transport for all six 8-bar arrangements. Only decode on user interaction.
-export const duration = 20;
-// Pull a short piece of the outgoing groove backwards and release it.
-// Resample only this grain, leaving both loop clocks untouched.
-export function scratchGrain(input, output, start, direction) {
-  const count=output.length, n=input.length;
-  for (let i=0;i<count;i++) {
-    const t=i/count;
-    const pos=start+direction*count*(2.5*t*t-2.15*t);
-    const x=(pos%n+n)%n, j=Math.floor(x);
-    const sample=input[j]+(input[(j+1)%n]-input[j])*(x-j);
-    output[i]=sample*Math.sin(Math.PI*t)**2;
+// The four arrangements share a 96-bar clock. Neither UI frames nor decoder
+// completion times advance it. The files are gapless stereo at 32 kHz.
+const rate = 32000;
+const frames = Math.round(96 * 240 / 136 * rate);
+export const duration = frames / rate;
+const span = 5, overlap = .008;
+const wrap = seconds => (seconds % duration + duration) % duration;
+
+// Keep four complete songs in ~83 MiB rather than ~248 MiB of float32 at
+// 48 kHz. Only two short overlapping windows per voice need Web Audio buffers.
+function pack(buffer) {
+  const count = Math.round(duration * buffer.sampleRate);
+  if (buffer.length < count - 2 || buffer.length > count + .13 * buffer.sampleRate)
+    throw Error('Lunghezza audio non valida');
+  const channels = [];
+  for (let c=0; c<buffer.numberOfChannels; c++) {
+    const input=buffer.getChannelData(c), pcm=new Int16Array(count);
+    for(let i=0; i<Math.min(count,input.length); i++)
+      pcm[i]=Math.round(Math.max(-1,Math.min(1,input[i]))*32767);
+    channels.push(pcm);
   }
+  return {channels, sampleRate:buffer.sampleRate};
+}
+
+function windowAt(ctx, {channels,sampleRate}, offset) {
+  const size=Math.round((span+overlap)*sampleRate);
+  const buffer=ctx.createBuffer(channels.length,size,sampleRate);
+  const first=Math.round(offset*sampleRate) % channels[0].length;
+  channels.forEach((pcm,c)=>{
+    const dest=buffer.getChannelData(c);
+    // A window can straddle the song boundary. No timer or new play at wrap.
+    for(let i=0,j=first;i<size;i++) {
+      dest[i]=pcm[j]/32767;
+      if(++j===pcm.length) j=0;
+    }
+  });
+  return buffer;
 }
 
 export function createPlayer(notify) {
-  let ctx, analyser, bins, embedded, current, epoch, pending, sequence = 0, offset = 0, wanted = false;
-  const buffers = new Map();
-  let grain;
-  function scratch(buffer, at, direction) {
-    if (!buffer.getChannelData) return;
-    const rate=buffer.sampleRate;
-    const audio=ctx.createBuffer(1,Math.round(.22*rate),rate);
-    scratchGrain(buffer.getChannelData(0),audio.getChannelData(0),at*rate,direction);
-    const track=ctx.createBufferSource(), level=ctx.createGain(), filter=ctx.createBiquadFilter();
-    track.buffer=audio;
-    filter.type='bandpass';
-    filter.frequency.value=1650;
-    filter.Q.value=.55;
-    level.gain.value=.29;
-    track.connect(filter).connect(level).connect(analyser);
-    grain={track,level};
-    track.onended=()=>{if(grain?.track===track) grain=null;};
-    track.start();
-  }
+  let ctx, decoder, analyser, bins, waveform, embedded, current, epoch, offset=0;
+  let wanted=false, closed=false, sequence=0, decodeQueue=Promise.resolve();
+  const songs = new Map(), controller=new AbortController();
+
   async function audioBytes(file) {
-    // The standalone portal has a strict connect-src 'none', even for data URLs.
-    embedded ??= JSON.parse(document.getElementById('demo-audio')?.textContent || 'null');
+    // The single-file build has connect-src 'none', even for data URLs.
+    if (embedded===undefined)
+      embedded=JSON.parse(document.getElementById('demo-audio')?.textContent || 'null');
     if (embedded) {
-      const encoded=embedded[file].split(',')[1];
-      const raw=atob(encoded), bytes=new Uint8Array(raw.length);
+      const raw=atob(embedded[file].split(',')[1]), bytes=new Uint8Array(raw.length);
       for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
       return bytes.buffer;
     }
-    const response=await fetch('demo/' + file);
-    if (!response.ok) throw Error(file);
+    const response=await fetch('demo/'+file,{signal:controller.signal});
+    if(!response.ok) throw Error(file);
     return response.arrayBuffer();
   }
+
   function load(index) {
-    if (!buffers.has(index)) {
-      const file = 'cenere-' + (index + 1) + '.mp3';
-      buffers.set(index, audioBytes(file).then(bytes => ctx.decodeAudioData(bytes)).catch(error => {
-        buffers.delete(index);
-        throw error;
-      }));
+    if(!songs.has(index)) {
+      const file='supercastle-'+(index+1)+'.mp3';
+      const loading=audioBytes(file).then(bytes=>{
+        // Decode one file at a time even if a gesture crosses several slides.
+        const task=decodeQueue.then(async ()=>{
+          if(closed) throw Error('Player closed');
+          return pack(await decoder.decodeAudioData(bytes));
+        });
+        decodeQueue=task.catch(()=>{});
+        return task;
+      }).catch(error=>{songs.delete(index);throw error;});
+      songs.set(index,loading);
     }
-    return buffers.get(index);
+    return songs.get(index);
   }
+
+  async function warm(id, index) {
+    if(globalThis.navigator?.connection?.saveData) return;
+    for(const i of [index+1,index-1,0,1,2,3]) {
+      if(id!==sequence) return;
+      if(i>=0 && i<4 && !songs.has(i)) await load(i).catch(()=>{});
+    }
+  }
+
   function position() {
-    return epoch == null ? offset : (ctx.currentTime - epoch) % duration;
+    return epoch==null ? offset : wrap(Math.max(0,ctx.currentTime-epoch)+offset);
   }
-  function fade(out, seconds) {
-    if (!out) return;
-    const now = ctx.currentTime;
-    const gain = out.level.gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(gain.value, now);
-    gain.linearRampToValueAtTime(0, now + seconds);
-    out.track.stop(now + seconds + .01);
+
+  function start(index, song, seek=false) {
+    // Schedule both sides of a transition at precisely the same audio time.
+    const when=ctx.currentTime+.028;
+    const blend=current && !seek ? .105 : .023;
+    if(epoch==null || seek) epoch=when;
+    const first=wrap(when-epoch+offset);
+    const level=ctx.createGain(), sources=new Set();
+    level.gain.setValueAtTime(0,when);
+    level.gain.linearRampToValueAtTime(1,when+blend);
+    level.connect(analyser);
+    let stopped=false;
+    function schedule(n) {
+      const at=when+n*span;
+      const track=ctx.createBufferSource(), edge=ctx.createGain();
+      track.buffer=windowAt(ctx,song,wrap(first+n*span));
+      track.connect(edge).connect(level);
+      if (n) {
+        edge.gain.setValueAtTime(0,at);
+        edge.gain.linearRampToValueAtTime(1,at+overlap);
+      }
+      edge.gain.setValueAtTime(1,at+span);
+      edge.gain.linearRampToValueAtTime(0,at+span+overlap);
+      sources.add(track);
+      track.onended=()=>{
+        sources.delete(track);
+        track.disconnect();edge.disconnect();
+        if (!stopped) schedule(n+2);
+        else if (!sources.size) level.disconnect();
+      };
+      // If the main thread slept for a whole window, skip stale audio.
+      track.start(at, Math.max(0,ctx.currentTime-at));
+    }
+    function stop(at, seconds) {
+      stopped=true;
+      const gain=level.gain;
+      const held=Math.max(0,Math.min(1,(at-when)/blend));
+      gain.cancelScheduledValues(at);
+      gain.setValueAtTime(held,at);
+      gain.linearRampToValueAtTime(0,at+seconds);
+      for(const src of sources) src.stop(at+seconds+.005);
+    }
+    schedule(0);schedule(1);
+    current?.stop(when,blend);
+    current={index,song,stop};
   }
-  function pause(error = false) {
+
+  function pause(error=false) {
     ++sequence;
-    clearTimeout(pending);
-    offset = position();
-    epoch = null;
-    wanted = false;
-    fade(current,.055);
-    fade(grain,.02);
-    grain=null;
-    current = null;
+    offset=position();
+    epoch=null;
+    wanted=false;
+    current?.stop(ctx.currentTime,.028);
+    current=null;
     notify(error ? 'error' : 'paused');
   }
-  async function play(index, scrolling = false) {
-    if (scrolling && !wanted) return;
-    const id = ++sequence;
-    clearTimeout(pending);
-    wanted = true;
-    if (scrolling && current) {
-      // Coalesce a fast fling into one destination without ever muting the old track.
-      const wait=current.readyAt-ctx.currentTime;
-      if (wait>0) {
-        pending=setTimeout(()=>play(index,true),Math.ceil(wait*1000));
-        return;
-      }
-    }
-    if (!current) notify('loading');
+
+  async function play(index, scrolling=false) {
+    if(closed || (scrolling && !wanted) || !Number.isInteger(index) || index<0 || index>=4) return;
+    const id=++sequence;
+    wanted=true;
+    if(!current || current.index!==index) notify('loading');
     try {
-      if (!ctx) {
-        ctx = new AudioContext();
-        analyser = ctx.createAnalyser();
-        analyser.fftSize = 512;
-        bins = new Float32Array(analyser.fftSize);
+      if(!ctx) {
+        ctx=new AudioContext();
+        decoder=globalThis.OfflineAudioContext ? new OfflineAudioContext(2,1,rate) : ctx;
+        analyser=ctx.createAnalyser();
+        analyser.fftSize=1024;
+        analyser.smoothingTimeConstant=.48;
+        bins=new Float32Array(analyser.frequencyBinCount);
+        waveform=new Float32Array(analyser.fftSize);
         analyser.connect(ctx.destination);
       }
-      const [,buffer] = await Promise.all([ctx.resume(),load(index)]);
-      if (sequence !== id) return;
-      const track = ctx.createBufferSource(), level = ctx.createGain(), now = ctx.currentTime;
-      epoch ??= now - offset;
-      const blend=scrolling && current && current.index!==index;
-      const seconds=blend ? .34 : .06;
-      if (blend) scratch(current.track.buffer,position(),Math.sign(index-current.index));
-      track.buffer = buffer;
-      track.loop = true;
-      track.loopEnd = duration;
-      track.connect(level).connect(analyser);
-      level.gain.setValueAtTime(0,now);
-      level.gain.linearRampToValueAtTime(1,now+seconds);
-      track.start(now,(now - epoch) % duration);
-      fade(current,seconds);
-      current = {track,level,index,readyAt:now+(blend ? .43 : .06)};
+      const [,song]=await Promise.all([ctx.resume(),load(index)]);
+      if(sequence!==id) return;
+      if(current?.index!==index) start(index,song);
       notify('playing');
-      if (!globalThis.navigator?.connection?.saveData) {
-        for (const i of [index-1,index+1]) if(i>=0 && i<6) load(i).catch(()=>{});
-      }
+      warm(id,index);
     } catch {
-      if (id === sequence) pause(true);
+      if(id===sequence) pause(true);
     }
   }
+
+  function band(from,to) {
+    const scale=analyser.fftSize/ctx.sampleRate;
+    let power=0;
+    for(let i=Math.max(1,Math.ceil(from*scale));i<Math.min(bins.length,Math.ceil(to*scale));i++)
+      power+=10**(bins[i]/10);
+    return Math.sqrt(power);
+  }
   return {
-    play, pause, position,
-    get active() { return wanted; },
-    energy() {
-      if (!current) return 0;
-      analyser.getFloatTimeDomainData(bins);
-      let sum = 0;
-      for (let i=0; i<bins.length; i++) sum += bins[i]*bins[i];
-      return Math.min(1, 4 * Math.sqrt(sum/bins.length));
+    play,pause,position,
+    seek(seconds) {
+      if(!Number.isFinite(seconds)) return;
+      offset=wrap(Math.max(0,seconds));
+      if(current) start(current.index,current.song,true);
     },
-    close() { pause(); ctx?.close(); buffers.clear(); }
+    get active(){return wanted;},
+    get index(){return current?.index ?? -1;},
+    energy() {
+      if(!current) return 0;
+      analyser.getFloatTimeDomainData(waveform);
+      let sum=0;
+      for(const v of waveform) sum+=v*v;
+      return Math.min(1,4*Math.sqrt(sum/waveform.length));
+    },
+    bands() {
+      if(!current) return [0,0,0];
+      analyser.getFloatFrequencyData(bins);
+      return [band(30,180)*6,band(180,2400)*9,band(2400,13000)*19].map(x=>Math.min(1,x));
+    },
+    close() {
+      closed=true;pause();controller.abort();ctx?.close();
+      songs.clear();embedded=null;
+    }
   };
 }

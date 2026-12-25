@@ -14,7 +14,7 @@ def uri(mime, data):
 
 
 def demo_files():
-    return [WEB / "demo" / f"cenere-{i}.mp3" for i in range(1, 7)]
+    return [WEB / "demo" / f"supercastle-{i}.mp3" for i in range(1, 5)]
 
 
 def site_archive(dest):

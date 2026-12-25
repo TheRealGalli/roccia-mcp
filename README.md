@@ -56,7 +56,9 @@ and record vocals. Keep the changes yourself or ask the assistant to revise them
 
 **[Download Roccia MCP](https://github.com/TheRealGalli/roccia-mcp/archive/refs/heads/main.zip)** ·
 **[Install in Roccia Studio](docs/install.md#fresh-studio-installation)** ·
-**[Open Vibe Producer](https://rocciamcp.com/)**
+**[Open Vibe Producer](https://rocciamcp.com/)** · [Listen to Supercastle](https://rocciamcp.com/?demo=1#supercastle)
+
+On desktop, select **Demo** for a guided session with a temporary project and simulated AI edits. On mobile, switch between four arrangements of Supercastle while the beat keeps playing.
 
 Open the installed **Roccia Studio** folder in desktop Chrome or Edge. GitHub Pages serves the browser
 interface only. The engine, sound index, songs and recordings stay on your machine.
