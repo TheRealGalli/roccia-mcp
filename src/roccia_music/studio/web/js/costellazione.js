@@ -116,6 +116,7 @@ const S = {
 // the arrangement keep their original, stable refs even after renaming.
 const nameKey = 'roccia.loops.sound-names.v1';
 function readNames() {
+  if (svc().api?.demo) return new Map(svc().api.demo.names);
   try {
     const data = JSON.parse(globalThis.window?.localStorage?.getItem(nameKey) || '{}');
     return new Map(Object.entries(data).filter(([,v]) => typeof v === 'string'));
@@ -133,7 +134,8 @@ function saveName() {
   const next = value.trim().slice(0, 60);
   if (next && next !== geo.displayName(S.catalog.get(ref))) names.set(ref, next);
   else names.delete(ref);
-  try { globalThis.window.localStorage.setItem(nameKey, JSON.stringify(Object.fromEntries(names))); }
+  if (svc().api?.demo) svc().api.demo.names = names;
+  else try { globalThis.window.localStorage.setItem(nameKey, JSON.stringify(Object.fromEntries(names))); }
   catch { toast('Il browser non può salvare il nome locale.', 'errore'); return; }
   S.index = indexCatalog(names);
   S.names = S.index.names;
@@ -1472,7 +1474,7 @@ function monitorButton() {
 function cycleMonitor() {
   if (store.state.voiceRec) return toast('Termina prima la registrazione.');
   S.monitor = monitors[S.monitor].next;
-  toast(monitors[S.monitor].label);
+  if (!svc().api?.demo) toast(monitors[S.monitor].label);
   if (S.only) {
     // Keep the phrase playing in place when isolating the current instrument.
     if (S.draftModel || S.auditioned) svc().audio.librarySolo?.(S.swap?.id || S.destination?.id);

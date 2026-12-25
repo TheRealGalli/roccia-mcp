@@ -1,22 +1,23 @@
-// Orthographic planet in a perspective ring. The longitude and latitude samples
-// are typeset in a tiny reusable atlas so the phone never draws text per star.
+// A displaced globe typeset in luminous glyphs. Work in a 458-unit camera,
+// projecting the near and far halves of the sequencer separately for occlusion.
 const TAU = Math.PI * 2
-const { sin, cos, abs, min, max, pow, round, PI } = Math
-const MERIDIANS_PER_RADIAN = 80 / TAU
+const { sin, cos, abs, min, max, round, PI, exp } = Math
 const cache = new WeakMap()
 const glyphs = ['.',':','+','x','#','@','*','·']
 const modes = [
-  // ring inclination, pitch, axial tilt, twist, towers, satellite orbit, radius
-  [-.24, .26, .13,  .84, .70, .12, 108],
-  [ .24, .34,-.38, -.14, .93, .69, 103],
-  [-.40, .17, .41, 1.75, 1.2, .37,  99],
-  [ .04, .50, .74,-1.16, .23, .95, 106]
+  // ring roll, pitch, globe roll, meridian shear, spin rate, ridges, radius
+  [-.17, .39, .03, -.34,  .14,  .61, 119], // Supercastle · light through silk
+  [ .37, .27,-.55,  .14,  .29, 1.15, 113], // Assedio · serrations
+  [-.54, .31, .68,  .69, -.24, 1.46, 110], // Ferro · twisting filaments
+  [ .07, .56, .98, -.97,  .10,  .35, 122]  // Eclisse · polar vortex
 ]
-const palette = ['#ff8b38','#59c4ff','#ff6a62','#be96ff']
+const palette = ['#ff8b38','#59c4ff','#ff5751','#be96ff']
 const clamp = x => min(1,max(0,x))
 const ramp = (a,b,f) => a+(b-a)*f
 
-function atlas(hex) {
+// Rasterise the type just once. Recolour the 32 exposure levels in one
+// source-in pass when crossing a slide boundary. No text layout during play.
+function atlas() {
   const img = document.createElement('canvas'), n=18
   img.width=glyphs.length*n
   img.height=32*n
@@ -24,11 +25,9 @@ function atlas(hex) {
   g.font='bold 17px monospace'
   g.textAlign='center'
   g.textBaseline='middle'
-  const rgb=hex.slice(1).match(/../g).map(s=>parseInt(s,16))
-  for (let i=0;i<32;i++) {
-    g.fillStyle='rgb('+rgb.map(c=>round(clamp((i+1)/17)*ramp(c,255,clamp((i-14)/17)))).join(',')+')'
-    for (let j=0;j<glyphs.length;j++) g.fillText(glyphs[j],(j+.5)*n,(i+.54)*n)
-  }
+  for (let j=0;j<glyphs.length;j++) g.fillText(glyphs[j],(j+.5)*n,.54*n)
+  for (let i=1;i<32;i*=2) g.drawImage(img,0,0,img.width,i*n,0,i*n,img.width,i*n)
+  g.globalCompositeOperation='source-in'
   return img
 }
 
@@ -38,28 +37,51 @@ function sparkSprite(hex) {
   const g=img.getContext('2d')
   const grad=g.createRadialGradient(32,32,0,32,32,32)
   grad.addColorStop(0,'#fff')
-  grad.addColorStop(.08,hex+'c2')
-  grad.addColorStop(.28,hex+'30')
+  grad.addColorStop(.09,hex+'d0')
+  grad.addColorStop(.32,hex+'49')
+  grad.addColorStop(.66,hex+'15')
   grad.addColorStop(1,hex+'00')
   g.fillStyle=grad
   g.fillRect(0,0,64,64)
   return img
 }
 
-function scene(color,index,time) {
+function illuminate(s,hex,ease) {
+  if(s.color===hex) return
+  const rgb=hex.slice(1).match(/../g).map((v,i)=>{
+    const x=parseInt(v,16), y=s.rgb?.[i]??x
+    return abs(y-x)<1?x:ramp(y,x,ease)
+  })
+  s.rgb=rgb
+  const color='#'+rgb.map(x=>round(x).toString(16).padStart(2,'0')).join('')
+  if (s.color===color) return
+  s.color=color
+  s.spark=sparkSprite(color)
+  const g=s.atlas.getContext('2d')
+  // Fill the atlas as one gradient. source-in clears everything outside the fill.
+  const scale=g.createLinearGradient(0,0,0,s.atlas.height)
+  scale.addColorStop(0,'#08070b')
+  scale.addColorStop(.38,color)
+  scale.addColorStop(.77,'rgb('+rgb.map(c=>round(ramp(c,255,.73))).join(',')+')')
+  scale.addColorStop(1,'#ffffff')
+  g.fillStyle=scale
+  g.fillRect(0,0,s.atlas.width,s.atlas.height)
+}
+
+function scene(index,time,progress) {
   let n=7011
   const random=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)
-  const stars=Array.from({length:235},()=>[random()-.5,random()-.5,random(),random()*TAU])
-  // The hemisphere is sampled on a regular grid. Its latitude does not change.
-  const latitude=Array.from({length:53},(_,i)=>{
-    const phi=PI*((i+1)/54-.5)
+  const stars=Array.from({length:520},()=>[random()-.5,random()-.5,random(),random()*TAU])
+  const latitude=Array.from({length:85},(_,i)=>{
+    const phi=PI*((i+1)/86-.5)
     return [phi,sin(phi),cos(phi)]
   })
-  const skyline=Array.from({length:106},(_,i)=>[
-    i/106*TAU, random()**2*.72+.24, .32+random()*.29, random()*TAU
+  const dust=Array.from({length:568},(_,i)=>[
+    i/568*TAU,(random()-.5)*12,(random()-.5)*12,random()
   ])
-  return {stars,skyline,latitude,atlas:atlas(color),spark:sparkSprite(color),color,
-    pose:modes[index].slice(),last:time,bass:0,mid:0,high:0,px:0,py:0}
+  return {stars,dust,latitude,atlas:atlas(),white:sparkSprite('#fffbf6'),
+    pose:modes[index].slice(),last:time,bass:0,mid:0,high:0,low:0,px:0,py:0,
+    turn:0,scroll:progress,spin:0}
 }
 
 // Onsets, grouped by two-bar turns in the four 96-bar arrangements.
@@ -106,7 +128,7 @@ const attacks = [
 }))
 
 export function planet(canvas,{time=0,pointer,color,playing,energy=0,progress=.5,spin=0,reduced=false,index=0,bands,position=0}) {
-  const dpr=min(2,window.devicePixelRatio||1)
+  const dpr=min(2.5,window.devicePixelRatio||1)
   const w=round(canvas.clientWidth*dpr), h=round(canvas.clientHeight*dpr)
   if (!w || !h) return
   const g=canvas.getContext('2d')
@@ -114,41 +136,46 @@ export function planet(canvas,{time=0,pointer,color,playing,energy=0,progress=.5
   if (canvas.width!==w) canvas.width=w
   if (canvas.height!==h) canvas.height=h
   index=modes[index]?index:0
-  color=/^#[\da-f]{6}$/i.test(color)?color:palette[index]
+  color=/^#[\da-f]{6}$/i.test(color)?color.toLowerCase():palette[index]
+  // Gold highlights on the amber globe, as in the Sitar sequence.
+  if(index===0 && color===palette[0]) color='#ffc85c'
   const t=reduced ? 0 : time
+  if (reduced) {spin=0;progress=.5;position=0}
   let s=cache.get(canvas)
-  if (!s) { s=scene(color,index,t); cache.set(canvas,s) }
+  if (!s) { s=scene(index,t,progress); cache.set(canvas,s) }
   if (reduced && s.staticFrame && s.color===color && s.staticFrame[0]===index &&
       s.staticFrame[1]===w && s.staticFrame[2]===h) return
   s.staticFrame=reduced ? [index,w,h] : null
   const dt=min(.12,max(.001,t-s.last))
   s.last=t
-  if (s.color!==color) {
-    s.color=color
-    s.atlas=atlas(color)
-    s.spark=sparkSprite(color)
-  }
-  const ease=reduced?1:1-Math.exp(-dt*7)
+  const ease=reduced?1:1-exp(-dt*7)
   const active=playing&&!reduced
+  illuminate(s,color,ease)
+  color=s.color
   for (let i=0;i<s.pose.length;i++) s.pose[i]=ramp(s.pose[i],modes[index][i],ease)
   function envelope(val,input) {
     const target=active?clamp(input??energy):0
-    return reduced?0:ramp(val,target,1-Math.exp(-dt*(target>val?36:8)))
+    return reduced?0:ramp(val,target,1-exp(-dt*(target>val?41:10)))
   }
   s.bass=envelope(s.bass,bands?.[0])
   s.mid=envelope(s.mid,bands?.[1])
   s.high=envelope(s.high,bands?.[2])
+  s.low=ramp(s.low,s.bass,1-exp(-dt*4.8))
   s.px=ramp(s.px,reduced?0:pointer?.x||0,ease)
   s.py=ramp(s.py,reduced?0:pointer?.y||0,ease)
-  if (reduced) {spin=0;progress=.5;position=0}
-  const {bass,mid,high,px,py}=s
-  const [roll,pitch,tilt,twist,density,orbit,radius]=s.pose
-  const R=radius*(1+bass*.053)
-  const scale=min(w/482,h/299)
-  const yaw=t*.103+px*.43+.39*progress+spin*.32
-  const lean=tilt+.11*sin(t*.4)+py*.25
-  const light= .34*sin(t*.67)+px*.34
-  const turns=position*136/60/8
+  s.scroll=ramp(s.scroll,progress,ease)
+  s.spin=ramp(s.spin,spin,reduced?1:1-exp(-dt*16))
+  const {bass,mid,high,px,py,scroll}=s
+  const [roll,pitch,tilt,twist,speed,relief,radius]=s.pose
+  const kick=active?clamp((bass-s.low)*2.65):0
+  const swoop=s.spin
+  const R=radius*(1+bass*.034+kick*.05)
+  const scale=min(w/458,h/317)*(1+abs(swoop)*.066)
+  s.turn=reduced?0:s.turn+dt*speed*(1+.58*mid)
+  const yaw=s.turn+px*.43+scroll*2.7+.61*swoop
+  const lean=tilt+.098*sin(t*.4)+py*.25+.16*swoop
+  const light= .32*sin(t*.67)+px*.34
+  const turns=max(0,position)*136/60/8
   const phase=turns%1
   const notes=attacks[index][Math.floor(turns)%48]
   g.clearRect(0,0,w,h)
@@ -160,9 +187,9 @@ export function planet(canvas,{time=0,pointer,color,playing,energy=0,progress=.5
     if (brightness<.75) return
     g.drawImage(s.atlas,i*18,min(31,round(brightness))*18,18,18,x-d*.5,y-d*.5,d,d)
   }
-  function glow(x,y,r,alpha) {
+  function glow(x,y,r,alpha,source=s.spark) {
     g.globalAlpha=clamp(alpha)
-    g.drawImage(s.spark,x-r,y-r,2*r,2*r)
+    g.drawImage(source,x-r,y-r,2*r,2*r)
     g.globalAlpha=1
   }
   function flare(x,y,size,alpha) {
@@ -177,151 +204,164 @@ export function planet(canvas,{time=0,pointer,color,playing,energy=0,progress=.5
     g.fill()
     g.globalAlpha=1
   }
-
+  // Three planes of parallax extend out to the full portrait viewport.
   for (const [x,y,z,q] of s.stars) {
-    const X=x*w/scale + (sin(.23*t+q)+px*3)*z*4
-    const Y=y*h/scale + (cos(.29*t+q)+py*3)*z*5
+    const f=z*(.72+abs(swoop)*2.4+kick*.48)
+    const X=x*w/scale + (sin(.23*t+q)+px*4+scroll*6)*f*5
+    const Y=y*h/scale + (cos(.29*t+q)+py*4+scroll*12-5)*f*5
     const b=(.5+.5*sin(q*3+t*1.4))*(.8+high)
-    if(z>.977) flare(X,Y,1.6+b*.9,.27+b*.38)
-    else stamp(X,Y,z>.77?2:7,(5+10*z+b*6)*(1-abs(x)),4+4*z)
+    if(z>.986) flare(X,Y,1.3+b*.9,.27+b*.38)
+    else stamp(X,Y,z>.65?2:7,(5+11*z+b*9)*(1-abs(x)),3+4*z)
   }
-  const angle=roll+sin(t*.66)*.034+.21*spin+py*.12
-  const vertical=pitch+.037*sin(t*.5)+py*.11
-  const turn=-.067*t-.3*spin+.1*px
-  // Perspective expansion on the near side keeps the two paths visibly separate.
+
+  const angle=roll+sin(t*.66)*.044+.20*swoop+py*.12+.075*sin(scroll*TAU*4)
+  const vertical=pitch+.039*sin(t*.5)+py*.11+.08*swoop
+  const turn=-.051*t-.45*swoop+.18*px+scroll*1.2-.84
+  // The straight edges of each note are perspective projected with its
+  // curved sides. Clip at the nodes of the ellipse to draw behind the globe.
   function ring(front) {
     g.save()
     g.rotate(angle)
-    function point(a,r) {
-      const z=sin(a), near=1/(1-z*.102)
-      return [cos(a)*r*near,z*r*vertical*near,near]
-    }
     const offset=front?0:PI
-    for (const r of [163,179,202]) {
+    function point(a,r) {
+      const z=sin(a), near=1/(1-z*.088)
+      return [cos(a)*r*near,-z*r*vertical*near]
+    }
+    for (const r of [151,180,207]) {
       g.beginPath()
       for (let i=0;i<=68;i++) {
         const [x,y]=point(offset+PI*i/68,r)
         if (!i) g.moveTo(x,y); else g.lineTo(x,y)
       }
-      g.strokeStyle=color
-      g.globalAlpha=(r===179?.65:.27)+(front?.1:0)
-      g.lineWidth=r===179?1.1:.7
+      g.strokeStyle=r===180?'#fffbf7':color
+      g.globalAlpha=r===151?.48:.23
+      g.lineWidth=r===151?.94:.6
       g.stroke()
     }
     g.globalAlpha=1
-    for (let i=0;i<150;i++) {
-      const a=offset+PI*i/150
+    for (const [a0,jitter,dy,light] of s.dust) {
+      const a=a0+turn*1.8
+      if ((sin(a)>=0)!==front) continue
       const wave=sin(13*a+t*2.7)+sin(27*a-t*3.4)*.59
-      const [x,y]=point(a,209+wave*(2.5+high*5))
-      stamp(x,y,i%3===0?2:0,9+6*cos(a*8-t*2)+high*10,8)
+      const [x,y]=point(a,209+wave*(2.5+high*5)+jitter)
+      stamp(x,y+dy,light<.3?2:light<.7?3:4,8+14*light+6*cos(a*8-t*2)+high*9,4+light*3.5)
     }
     for (const [start,len] of notes) {
-      const a=turn+TAU*(start+len*.5)/32
+      const a=turn+TAU*start/32
       const on=(phase*32-start+32)%32<len
-      const width=(on?16:10)+mid*5
-      for(let j=0;j<len*10;j++){
-        const s0=a+(j/10-len*.5)*TAU/32
-        if ((sin(s0)>=0)!==front) continue
-        const [x,y,k]=point(s0,182+1.6*sin(start*1.8))
-        const size=k*width
-        if (j%3===0) glow(x,y,size*1.6,on?.62:.39)
-        stamp(x,y,j%3?4:5,(on?31:26)+mid*6+.9*sin(start),size)
+      const width=(on?12:8.7)+mid*2.5
+      const r=180+sin(start*1.8)*3
+      // Split at pi, including notes that cross the horizon.
+      const u=((a-offset)%TAU+TAU)%TAU
+      const from=u>PI?u-TAU:u
+      const lo=max(0,from), hi=min(PI,from+TAU*len/32)
+      if (hi<=lo) continue
+      const count=Math.ceil((hi-lo)*52)
+      g.beginPath()
+      for (let i=0;i<=count;i++) {
+        const a=offset+ramp(lo,hi,i/count)
+        const [x,y]=point(a,r-width)
+        if(i) g.lineTo(x,y)
+        else g.moveTo(x,y)
+        if(!(i%3)) {
+          const [sx,sy]=point(a,r)
+          glow(sx,sy,on?31:24,on?.82:.48,s.white)
+        }
+      }
+      for (let i=count;i>=0;i--) {
+        const [x,y]=point(offset+ramp(lo,hi,i/count),r+width)
+        g.lineTo(x,y)
+      }
+      g.closePath()
+      g.fillStyle=on?'#fff':'#fffdf7'
+      g.globalAlpha=on?1:.81+.12*cos(start*3+t)
+      g.fill()
+      g.globalAlpha=1
+      for (let i=0;i<=count;i++) {
+        const a=offset+ramp(lo,hi,i/count)
+        for(let band=-1;band<=1;band++){
+          const [x,y]=point(a,r+band*width)
+          stamp(x,y,4,30+mid*3,6.6)
+        }
       }
     }
     const cursor=turn+phase*TAU
     if ((sin(cursor)>=0)===front) {
-      const [x,y]=point(cursor,182)
+      const [x,y]=point(cursor,180)
       flare(x,y,6+high*3,.95)
     }
     g.restore()
   }
 
-  // Counter-rotating, inclined dust belt; the far half disappears behind the globe.
-  function dust(front) {
-    g.save()
-    g.rotate(-roll*.65+orbit*.74)
-    for (let i=0;i<145;i++) {
-      const a=TAU*i/145+t*.12, z=sin(a)
-      if ((z>=0)!==front) continue
-      const r=146+5*cos(a*7-t*.9)+8*sin(i*116.32)
-      const x=cos(a)*r, y=z*r*(.26+orbit*.28)
-      if (i%43===0) flare(x,y,2.4+high*2,.7)
-      else stamp(x,y,i%4===0?2:7,5+orbit*(9+high*9),8)
-    }
-    g.restore()
-  }
   ring(false)
-  dust(false)
   g.save()
   g.rotate(lean)
-  const aura=g.createRadialGradient(0,0,R*.89,0,0,R*1.46)
-  aura.addColorStop(0,color+'88')
-  aura.addColorStop(.23,color+'38')
+  const aura=g.createRadialGradient(0,0,R*.89,0,0,R*1.48)
+  aura.addColorStop(0,color+'9e')
+  aura.addColorStop(.21,color+'48')
+  aura.addColorStop(.49,color+'0e')
   aura.addColorStop(1,color+'00')
   g.fillStyle=aura
-  g.globalAlpha=.58+.37*bass
-  g.fillRect(-R*1.46,-R*1.46,R*2.92,R*2.92)
+  g.globalAlpha=.6+.35*bass
+  g.fillRect(-R*1.48,-R*1.48,R*2.96,R*2.96)
   g.globalAlpha=1
   const face=g.createRadialGradient(-R*.73,-R*.73,0,-R*.47,-R*.44,R*1.35)
-  face.addColorStop(0,color+'ae')
-  face.addColorStop(.42,color+'15')
-  face.addColorStop(.91,'#000')
-  g.fillStyle='#030202'
+  face.addColorStop(0,color+'a0')
+  face.addColorStop(.34,color+'26')
+  face.addColorStop(.68,color+'0c')
+  face.addColorStop(.95,color+'00')
+  g.fillStyle='#030204'
   g.beginPath();g.arc(0,0,R,0,TAU);g.fill()
   g.fillStyle=face;g.fill()
-  // Sample the front hemisphere using parametrised meridians. The twist
-  // changes with the beat; near the poles the engraving becomes a solid rim.
-  for(let j=1;j<54;j++) {
-    const [phi,v,rr]=s.latitude[j-1]
-    const shift=yaw+twist*v+.08*sin(phi*4+t)*mid
-    const first=Math.ceil((-.5*PI-shift)*MERIDIANS_PER_RADIAN)
-    for(let i=first;i<first+40;i++){
-      const a=i/MERIDIANS_PER_RADIAN+shift, z=cos(a)
+
+  // Parametric front hemisphere. Subdivide the meridians into lit ridges
+  // and a recessed, darker seam. The slow shear and ripples are independent
+  // of the camera so the silhouette breathes as the globe rotates.
+  const meridians=28
+  const step=TAU/meridians
+  const amplitude=relief*(.65+mid*.66+kick*.59)
+  for(let j=0;j<s.latitude.length;j++) {
+    const [phi,v,rr]=s.latitude[j]
+    const shift=yaw+twist*v+.08*sin(phi*4+t)*amplitude
+    const first=Math.ceil((-.5*PI-shift)/step)
+    const wave=sin(phi*9-1.6*t)
+    for(let i=first;i<first+meridians/2;i++) {
+      const a=i*step+shift
+      const z=cos(a)*rr
       const x=sin(a)*rr
-      const edge=1-z*rr, rim=edge*edge*edge
-      const sun=clamp((-.78+light)*x-v*.66+.32)
-      const rib=i%4===0, tick=j%9===1
-      if (!rib && !tick && (j%2 || sun+rim<.27)) continue
-      const b=(rib?9:tick?5:1.7)+sun*(rib?24:8)+rim*10
-      const m=max(0,cos(a*3+phi+t*2.1)), shine=m*m*m*m*m*m
-      const d=(rib?7.65:5.7)+sun*1.6
-      stamp(x*R,v*R,rib?(j%3===0?5:3):tick?1:7,b*(1-orbit*.43)+shine*mid*9,d)
+      const edge=1-z, rim=edge*edge*edge
+      const sun=clamp((-.78+light)*x-v*.64+.42)
+      const ripple=sin(i*3.13+phi*6+t*1.5)
+      const r=R+amplitude*(wave*1.8+ripple*4.3)
+      const gleam=max(0,cos(a*3+phi+t*2.1))
+      const b=3+sun*22+rim*12+gleam**8*(3+mid*7)
+      const d=6.1+sun*1.6+rim*.85
+      const X=x*r, Y=v*r
+      stamp(X-3*z,Y,3,b*.35,d*.84)
+      stamp(X,Y,b>16?5:b>10?4:3,b,d)
+      if (b>16 && j%3===0) glow(X,Y,9+.8*ripple,.07+.22*sun)
+      if(j%2===0) stamp(X+z*6,Y+1,7,b*.46,5.6)
     }
   }
-  // Faceted buildings straddle the horizon; floors and beacons respond
-  // independently of the kick. Never invoke font layout inside this loop.
-  for(const [a,f,width,q] of s.skyline){
-    const u=a+yaw*.39
-    const district=pow(clamp(.5+.5*cos(4*a+q*.17)),2)
-    const lit=.54+.46*cos(u-.25)
-    const h=(2+f*district*28)*density*(.72+mid*.46)
-    const span=width*TAU*R/s.skyline.length
-    const bright=clamp(.24+.54*sin(t*2.5+q+u*5)+mid*.84)
-    g.save()
-    g.rotate(u)
-    g.fillStyle='#080604'
-    g.fillRect(-span,-R-h,span*2,h+2)
-    g.fillStyle=color
-    g.globalAlpha=.34+.41*lit
-    g.fillRect(-span,-R-h,span*2,.85)
-    g.fillRect(-span,-R-h,.7,h)
-    g.globalAlpha=1
-    for(let y=2;y<h-1;y+=2.7) {
-      const v=sin(5*y+q+u)
-      if (v>-.27) stamp(v*span*.45,-R-y,7,9+bright*19,6.4)
+
+  // The rim is a string of beacons, with an irregular skyline driven by mids.
+  for (let i=0;i<384;i++){
+    const a=TAU*i/384, u=a-yaw*.61
+    const lit=clamp(.47-.47*sin(a)-.36*cos(a))
+    const spire=(.5+.5*cos(u*34))**4
+    const height=spire*amplitude*(7+sin(7*u+t)*3+sin(19*u-t)*3)
+    const r=R+height+sin(u*10+t)*amplitude
+    const x=r*cos(a), y=r*sin(a)
+    const b=14+17*lit+high*5
+    stamp(x,y,i%3?3:5,b,5.8+lit*2)
+    if(height>2) {
+      stamp(x*.974,y*.974,4,b*.8,6)
+      stamp(x*.95,y*.95,7,b*.7,6)
     }
-    if(f>.69&&district>.55) flare(0,-R-h,1.26+bright*1.7,.67)
-    g.restore()
-  }
-  for (let i=0;i<244;i++){
-    const a=TAU*i/244, r=R-.9
-    const b=16-8*sin(a)-6*cos(a)
-    stamp(r*cos(a),r*sin(a),i%4?3:6,b+high*6,7)
-    if (!(i%5)) glow(r*cos(a),r*sin(a),9,.09+b*.009)
+    if (!(i%5)) glow(x,y,9+lit*6,.16+lit*.37)
   }
   flare(-R*.71,-R*.704,4.6+bass*2,.93)
   g.restore()
-  dust(true)
   ring(true)
   g.restore()
 }

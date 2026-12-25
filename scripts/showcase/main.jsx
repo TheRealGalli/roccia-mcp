@@ -15,7 +15,6 @@ const styles=[
 ];
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const pad = n=>String(n).padStart(2,'0');
-const clock = seconds=>Math.floor(seconds/60)+':'+pad(Math.floor(seconds%60));
 const slug = i=>'#'+styles[i][0].toLowerCase();
 const count = styles.length;
 const wrap = n=>(n+count)%count;
@@ -25,10 +24,15 @@ function Art({paint,reactive=false}) {
   draw.current=paint;
   useEffect(()=>{
     const el=canvas.current;
-    let id,last=-Infinity;
+    let id,last=-Infinity,renderCost=0;
     function frame(ms) {
-      if (ms-last>=(motion.matches?250:32)) {
+      // Use the display cadence during a camera move. Leave time for touch
+      // handling on slower phones, and avoid drawing the intro at full rate.
+      const interval=motion.matches ? 250 : reactive && renderCost<13 ? 15 : 31;
+      if (ms-last>=interval) {
+        const start=performance.now();
         draw.current(el,motion.matches?0:ms/1000,pointer.current);
+        renderCost=.88*renderCost+.12*(performance.now()-start);
         last=ms;
       }
       id=requestAnimationFrame(frame);
@@ -66,29 +70,25 @@ function App({root,desktop}) {
   const [status,setStatus]=useState('paused'), [which,setWhich]=useState(0);
   const [player]=useState(()=>createPlayer(setStatus));
   const selected=useRef(0), progress=useRef(0), section=useRef(null), stage=useRef(null);
-  const timer=useRef(null), rail=useRef(null), header=useRef(null), transport=useRef(null);
-  const gesture=useRef(null), swiped=useRef(false), seekTarget=useRef(null);
+  const header=useRef(null), orbit=useRef(null);
+  const gesture=useRef(null), swiped=useRef(false), panning=useRef(false);
   const [name,genre,color]=styles[which];
-  const playing=player.index>=0;
-  const sectionTop=el=>el.offsetTop-header.current.offsetHeight;
   function goInstall() {
-    player.pause();
     const el=document.getElementById('master');
-    root.scrollTop=sectionTop(el);
+    root.scrollTop=el.offsetTop-header.current.offsetHeight;
     el.focus({preventScroll:true});
   }
-  function choose(i,start=true) {
+  function choose(i) {
     const n=section.current, distance=n.offsetHeight-stage.current.offsetHeight;
-    selected.current=i;
-    setWhich(i);
-    root.scrollTop=sectionTop(n)+(i+.22)*distance/count;
-    if (start) player.play(i);
+    root.scrollTop=n.offsetTop+(i+.5)*distance/count;
   }
   function listen() {
-    choose(selected.current,!player.active);
-    transport.current.focus({preventScroll:true});
+    choose(selected.current);
+    player.play(selected.current);
+    orbit.current.focus({preventScroll:true});
   }
   function toggle() {
+    if(!stage.current.hasAttribute('data-inside')) return listen();
     if(player.active) player.pause();
     else player.play(selected.current);
   }
@@ -99,101 +99,112 @@ function App({root,desktop}) {
     const dx=e.clientX-from.x,dy=e.clientY-from.y;
     if (Math.abs(dx)<32||Math.abs(dx)<Math.abs(dy)*1.5) return;
     swiped.current=true;
-    choose(wrap(selected.current-Math.sign(dx)),player.active);
+    player.unlock();
+    choose(wrap(selected.current-Math.sign(dx)));
   }
   function keys(e) {
-    if (e.target===rail.current||e.altKey||e.ctrlKey||e.metaKey) return;
+    if (e.altKey||e.ctrlKey||e.metaKey) return;
+    if (e.key==='Escape') return goInstall();
     const step=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;
     if (!step) return;
     e.preventDefault();
-    const to=wrap(selected.current+step);
-    choose(to,player.active);
-    if(e.target.closest('.sc-options')) e.target.closest('.sc-options').children[to].focus({preventScroll:true});
+    player.unlock();
+    choose(wrap(selected.current+step));
   }
   useEffect(()=>{
-    const n=section.current,s=stage.current;
-    let lastSize=n.offsetHeight, inPlayer=false;
+    const n=section.current,s=stage.current,head=header.current;
+    const distance=()=>Math.max(1,n.offsetHeight-s.offsetHeight);
+    let span=distance(), inside=false, active=false, fraction=0;
     function scroll() {
-      if(n.offsetHeight!==lastSize||root.querySelector('.king-guide[open]')) return;
-      const px=root.scrollTop-sectionTop(n), span=Math.max(1,n.offsetHeight-s.offsetHeight);
-      inPlayer=px>=-.55*root.clientHeight && px<=span+.55*root.clientHeight;
-      if (!inPlayer) {
-        if(player.active) player.pause();
+      if(distance()!==span) return; // ResizeObserver preserves the same bar and camera pose.
+      const px=root.scrollTop-n.offsetTop;
+      // Enter once the planet is dominant. A little hysteresis avoids repeated
+      // starts and stops when the scroll bounces at the boundary.
+      const edge=root.clientHeight*(inside ? .54 : .44);
+      const visible=px>=-edge && px<=span+edge;
+      if (inside!==visible) {
+        inside=visible;
+        head.inert=inside;
+        s.toggleAttribute('data-inside',inside);
+      }
+      if (!inside || document.hidden) {
+        if(active || player.active) player.leave();
+        active=false;
         return;
       }
-      const pos=Math.max(0,Math.min(count-.0001,px/span*count));
-      const i=Math.floor(pos);
-      progress.current=pos-i;
-      if (i!==selected.current) {
+      fraction=px/span;
+      progress.current=Math.min(1,Math.max(0,fraction));
+      const i=Math.min(count-1,Math.floor(progress.current*count));
+      if(!active || i!==selected.current) {
+        active=true;
         selected.current=i;
         setWhich(i);
-        player.play(i,true);
+        player.enter(i);
       }
     }
     function route() {
       const hash=location.hash.toLowerCase();
       const i=hash==='#cenere'?0:styles.findIndex((_,index)=>slug(index)===hash);
       if(i<0) return;
-      // Hash links never force audible autoplay, even when shared from a Reel.
       const offset=Number(new URLSearchParams(location.search).get('t'));
       if (offset>0 && offset<duration) player.seek(offset);
-      choose(i,player.active);
+      choose(i);
+      scroll();
     }
-    function hide(){if(document.hidden) player.pause();}
+    // A scroll alone does not grant audio permission on every browser.
+    // Taps on the planet already have their own play/pause gesture.
+    function unlock(e) {
+      const panEnd=e.type==='touchend' && panning.current && e.target.closest('.sc-orbit');
+      if(!panEnd && e.target.closest('button,a,input,textarea')) return;
+      player.unlock();
+    }
     route();
     scroll();
     window.addEventListener('hashchange',route);
     root.addEventListener('scroll',scroll,{passive:true});
-    document.addEventListener('visibilitychange',hide);
-    // Keep the selected constellation across orientation changes.
+    document.addEventListener('visibilitychange',scroll);
+    for(const ev of ['pointerdown','touchend','keydown']) root.addEventListener(ev,unlock,{passive:true});
     const resize=new ResizeObserver(()=>{
-      if(n.offsetHeight===lastSize) return;
-      lastSize=n.offsetHeight;
-      if(inPlayer) choose(selected.current,false);
+      const next=distance();
+      if(next===span) return;
+      span=next;
+      if(inside) root.scrollTop=n.offsetTop+span*fraction;
+      scroll();
     });
     resize.observe(n);
-    const tick=setInterval(()=>{
-      // Coalesce a thumb drag before scheduling another pair of Web Audio windows.
-      if(seekTarget.current!=null) {
-        player.seek(seekTarget.current);
-        seekTarget.current=null;
-      }
-      const now=player.position();
-      const digits=clock(now);
-      if(timer.current.textContent!==digits) {
-        timer.current.textContent=digits;
-        rail.current.setAttribute('aria-valuetext',digits+' di '+clock(duration));
-      }
-      rail.current.value=now;
-      rail.current.style.setProperty('--pos',(100*now/duration)+'%');
-    },100);
     return ()=>{
       root.querySelector('.king-guide')?.remove();
-      clearInterval(tick);
       resize.disconnect();
       window.removeEventListener('hashchange',route);
       root.removeEventListener('scroll',scroll);
-      document.removeEventListener('visibilitychange',hide);
+      document.removeEventListener('visibilitychange',scroll);
+      for(const ev of ['pointerdown','touchend','keydown']) root.removeEventListener(ev,unlock);
       player.close();
     };
   },[]);
-  const lastChange=useRef({index:0,time:0,direction:1});
+  const camera=useRef({index:0,start:0,direction:1});
   function orb(el,time,pointer) {
-    const swap=lastChange.current;
-    if (swap.index!==which) {
-      swap.direction=Math.sign(which-swap.index);
-      swap.index=which;
-      swap.time=time;
+    const shot=camera.current;
+    if (shot.index!==which) {
+      shot.direction=Math.sign(which-shot.index);
+      shot.index=which;
+      shot.start=time;
     }
-    const travel=motion.matches || !swap.time ? 1 : Math.min(1,(time-swap.time)/.52);
-    planet(el,{time,pointer,color,playing,energy:player.energy(),bands:player.bands(),
-      index:which,position:player.position(),progress:(which+progress.current)/count,
-      spin:swap.direction*Math.sin(travel*Math.PI),reduced:motion.matches});
+    const travel=motion.matches || !shot.start ? 1 : Math.min(1,(time-shot.start)/.82);
+    const position=player.position();
+    const clock=position.toFixed(2);
+    if(stage.current && stage.current.dataset.position!==clock) stage.current.dataset.position=clock;
+    planet(el,{time,pointer,color,playing:player.index>=0,energy:player.energy(),bands:player.bands(),
+      index:which,position,progress:progress.current,
+      spin:shot.direction*Math.sin(travel*Math.PI)**2,reduced:motion.matches});
   }
+  const cue=status==='blocked'?'Tocca il pianeta per ascoltare':
+    status==='paused'?'Tocca per riprendere':
+    status==='error'?'Audio non disponibile · Tocca per riprovare':
+    status==='loading'?'Caricamento…':'Scorri per cambiare suono ↓';
   return <>
     <div className="sc-head" ref={header} onClick={e=>{
       if (e.target.closest('[data-az="come"]')) {
-        if(player.active) player.pause();
         showGuide(root,goInstall);
       } else if (e.target.closest('[data-az="demo"]')) listen();
     }} dangerouslySetInnerHTML={{__html:siteHeader}}/>
@@ -205,60 +216,35 @@ function App({root,desktop}) {
         </div>
         <div className="sc-art"><Art paint={galaxy}/></div>
         <div className="sc-copy">
-          <p><strong>Un beat, quattro costellazioni.</strong> Con Roccia MCP componi insieme alla tua AI. Qui puoi passare dalla techno al metal senza perdere il tempo.</p>
+          <p><strong>Un beat, quattro costellazioni.</strong> Con Roccia MCP componi insieme alla tua AI. Scorri per passare dalla techno al metal senza perdere il tempo. Tocca il pianeta per mettere in pausa.</p>
           <button className="sc-cta" onClick={listen}>▶　Ascolta Supercastle</button>
         </div>
       </div>
       <div className="sc-line sc-rule"><a href={github}>GitHub ↗</a><button onClick={goInstall}>Come iniziare ↓</button></div>
     </section>
     <section id="supercastle" ref={section} style={{'--tone':color}} aria-label="Ascolta Supercastle" onKeyDown={keys}>
-      <div className="sc-stage sc-wrap" ref={stage}>
-        <div className="sc-line">
-          <span className="sc-label">Costellazioni　{pad(which+1)} / 04</span>
-          <button onClick={goInstall}>In studio ↓</button>
-        </div>
-        <div className="sc-grid">
-          <div className="sc-song">
-            <h2>SUPERCASTLE<em>.</em></h2>
-            <div className="sc-data">136 BPM　/　96 battute　/　Sol min</div>
-          </div>
-          <button className="sc-planet" aria-label={player.active?'Pausa':'Ascolta '+name}
-            onPointerDown={e=>{
-              swiped.current=false;
-              gesture.current=e.isPrimary?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;
-            }}
-            onPointerCancel={()=>{gesture.current=null}}
-            onPointerUp={swipe}
-            onClick={e=>{if (!swiped.current||!e.detail) toggle();swiped.current=false}}>
-            <Art paint={orb} reactive/>
-          </button>
-          <div className="sc-deck">
-            <div className="sc-transport" data-state={status}>
-              <button ref={transport} onClick={toggle} aria-label={player.active?'Metti in pausa':'Riproduci'}>
-                {player.active?<svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>:<svg viewBox="0 0 24 24"><path d="M6 3l15 9-15 9z"/></svg>}
-              </button>
-              <div>
-                <div className="sc-line">
-                  <strong aria-live="polite">{status==='error'?'Riprova':status==='loading'?'Carico…':name}</strong>
-                  <span><span ref={timer}>0:00</span> / {clock(duration)} <span aria-label="In loop">↻</span></span>
-                </div>
-                <input ref={rail} className="sc-rail" type="range" min="0" max={duration} step=".1" defaultValue="0"
-                  aria-label="Posizione del brano" onInput={e=>{seekTarget.current=e.target.valueAsNumber}}/>
-              </div>
-            </div>
-            <div className="sc-options" role="group" aria-label="Le quattro costellazioni di Supercastle">
-              {styles.map(([title,style,ink],i)=><button key={title} style={{'--ink':ink}}
-                aria-pressed={i===which} onClick={()=>choose(i)}>
-                <b>{title}</b><small>{style}</small></button>)}
-            </div>
-            <p>Scorri o tocca uno stile. Cambiano gli strumenti, il beat continua.</p>
-          </div>
+      <div className="sc-stage" ref={stage} data-state={status} data-index={which}>
+        <button ref={orbit} className="sc-orbit" aria-label={(player.active?'Pausa':'Ascolta')+' · '+name+' · '+genre}
+          aria-describedby="sc-instructions" aria-keyshortcuts="ArrowLeft ArrowRight Escape"
+          onPointerDown={e=>{
+            panning.current=swiped.current=false;
+            gesture.current=e.isPrimary?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;
+          }}
+          onPointerCancel={()=>{panning.current=true; gesture.current=null}}
+          onPointerUp={swipe}
+          onClick={e=>{if (!swiped.current||!e.detail) toggle();swiped.current=false}}>
+          <Art paint={orb} reactive/>
+        </button>
+        <span id="sc-instructions" hidden>Scorri o usa le frecce destra e sinistra per cambiare costellazione. Premi Esc per proseguire in Studio.</span>
+        <div className="sc-caption" aria-live="polite" aria-atomic="true">
+          <span key={which} className="sc-title">{pad(which+1)} / 04　{name}</span>
+          <span className="sc-hint">{cue}</span>
         </div>
       </div>
     </section>
     <section className="sc-end sc-wrap" id="master" tabIndex="-1">
       <div className="sc-line"><span className="sc-label">In studio</span>
-        <button onClick={()=>choose(which,false)}>↑ Supercastle</button></div>
+        <button onClick={()=>choose(which)}>↑ Supercastle</button></div>
       <div className="sc-cover">
         <h2>CREA IL TUO<br/>BEAT<em>.</em></h2>
         <div className="sc-copy">

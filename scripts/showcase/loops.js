@@ -40,6 +40,8 @@ function windowAt(ctx, {channels,sampleRate}, offset) {
 export function createPlayer(notify) {
   let ctx, decoder, analyser, bins, waveform, embedded, current, epoch, offset=0;
   let wanted=false, closed=false, sequence=0, decodeQueue=Promise.resolve();
+  let inside=false, manualPause=false, blocked=false, requested=-1;
+  let warmTimer, wake, coastEnd=0;
   const songs = new Map(), controller=new AbortController();
 
   async function audioBytes(file) {
@@ -62,7 +64,7 @@ export function createPlayer(notify) {
       const loading=audioBytes(file).then(bytes=>{
         // Decode one file at a time even if a gesture crosses several slides.
         const task=decodeQueue.then(async ()=>{
-          if(closed) throw Error('Player closed');
+          if(closed || !wanted) throw Error('Playback cancelled');
           return pack(await decoder.decodeAudioData(bytes));
         });
         decodeQueue=task.catch(()=>{});
@@ -82,14 +84,21 @@ export function createPlayer(notify) {
   }
 
   function position() {
-    return epoch==null ? offset : wrap(Math.max(0,ctx.currentTime-epoch)+offset);
+    if(epoch!=null) return wrap(Math.max(0,ctx.currentTime-epoch)+offset);
+    return coastEnd ? wrap(offset-Math.max(0,coastEnd-ctx.currentTime)) : offset;
   }
 
   function start(index, song, seek=false) {
     // Schedule both sides of a transition at precisely the same audio time.
     const when=ctx.currentTime+.028;
-    const blend=current && !seek ? .105 : .023;
-    if(epoch==null || seek) epoch=when;
+    const blend=seek ? .023 : current ? .105 : .055;
+    if(epoch==null || seek) {
+      // If the visitor immediately scrolls back during the exit fade,
+      // line both voices up on the same samples instead of doubling a beat.
+      if(coastEnd>when) offset=wrap(offset-(coastEnd-when));
+      coastEnd=0;
+      epoch=when;
+    }
     const first=wrap(when-epoch+offset);
     const level=ctx.createGain(), sources=new Set();
     level.gain.setValueAtTime(0,when);
@@ -111,7 +120,7 @@ export function createPlayer(notify) {
       track.onended=()=>{
         sources.delete(track);
         track.disconnect();edge.disconnect();
-        if (!stopped) schedule(n+2);
+        if (!stopped && !closed) schedule(n+2);
         else if (!sources.size) level.disconnect();
       };
       // If the main thread slept for a whole window, skip stale audio.
@@ -131,24 +140,72 @@ export function createPlayer(notify) {
     current={index,song,stop};
   }
 
-  function pause(error=false) {
+  function halt(state, fade=.028) {
     ++sequence;
-    offset=position();
+    clearTimeout(warmTimer);
+    const coast=current && fade>.03 ? fade : 0;
+    offset=wrap(position()+coast);
+    coastEnd=coast ? ctx.currentTime+coast : 0;
     epoch=null;
     wanted=false;
-    current?.stop(ctx.currentTime,.028);
+    blocked=state==='blocked';
+    current?.stop(ctx.currentTime,fade);
     current=null;
-    notify(error ? 'error' : 'paused');
+    notify(state);
   }
 
-  async function play(index, scrolling=false) {
-    if(closed || (scrolling && !wanted) || !Number.isInteger(index) || index<0 || index>=4) return;
+  function pause() {
+    manualPause=true;
+    halt('paused');
+  }
+
+  // Safari needs resume() inside the trusted input handler. Neither an
+  // analyser nor a download is needed just to unlock the audio context.
+  function activate(gesture) {
+    if(!ctx) ctx=new AudioContext();
+    if(ctx.state==='running') return Promise.resolve(true);
+    if(wake && !gesture) return wake;
+    // A denied autoplay can leave resume() pending indefinitely. Settle
+    // promptly and let a later tap retry synchronously on the same context.
+    let timer;
+    const pending=Promise.resolve(ctx.resume())
+      .then(()=>!ctx.state || ctx.state==='running',()=>false);
+    const timeout=new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(ctx.state==='running'),gesture ? 900 : 330);
+    });
+    const attempt=Promise.race([pending,timeout]).finally(()=>{
+      clearTimeout(timer);
+      if(wake===attempt) wake=null;
+    });
+    wake=attempt;
+    return attempt;
+  }
+
+  function unlock() {
+    if(closed || manualPause) return;
+    if(inside && (blocked || (wanted && ctx?.state!=='running')))
+      return request(requested,true);
+    if(ctx?.state==='running' || wanted) return;
+    try { return activate(true); } catch { return false; }
+  }
+
+  function valid(index) {
+    return Number.isInteger(index) && index>=0 && index<4;
+  }
+
+  async function request(index,gesture) {
+    if(closed || !valid(index)) return;
+    requested=index;
     const id=++sequence;
+    clearTimeout(warmTimer);
     wanted=true;
+    blocked=false;
     if(!current || current.index!==index) notify('loading');
     try {
-      if(!ctx) {
-        ctx=new AudioContext();
+      const ready=await activate(gesture);
+      if(sequence!==id) return;
+      if(!ready) return halt('blocked');
+      if(!analyser) {
         decoder=globalThis.OfflineAudioContext ? new OfflineAudioContext(2,1,rate) : ctx;
         analyser=ctx.createAnalyser();
         analyser.fftSize=1024;
@@ -157,14 +214,37 @@ export function createPlayer(notify) {
         waveform=new Float32Array(analyser.fftSize);
         analyser.connect(ctx.destination);
       }
-      const [,song]=await Promise.all([ctx.resume(),load(index)]);
+      const song=await load(index);
       if(sequence!==id) return;
       if(current?.index!==index) start(index,song);
       notify('playing');
-      warm(id,index);
-    } catch {
-      if(id===sequence) pause(true);
+      // Don't start another ~3 MB transfer if this was a quick pass by.
+      warmTimer=setTimeout(()=>warm(id,index),450);
+    } catch (error) {
+      if(id===sequence) halt(error?.name==='NotAllowedError' ? 'blocked' : 'error');
     }
+  }
+
+  function play(index,scrolling=false) {
+    if(scrolling) {
+      if(!wanted) return;
+    } else manualPause=false;
+    return request(index,!scrolling);
+  }
+
+  function enter(index) {
+    if(closed || !valid(index)) return;
+    inside=true;
+    if(wanted && requested===index) return;
+    requested=index;
+    if(manualPause || blocked) return;
+    return request(index,false);
+  }
+
+  function leave() {
+    if(closed || (!inside && !wanted)) return;
+    inside=false;
+    halt('paused',.18);
   }
 
   function band(from,to) {
@@ -175,13 +255,17 @@ export function createPlayer(notify) {
     return Math.sqrt(power);
   }
   return {
-    play,pause,position,
+    play,pause,position,unlock,enter,leave,
     seek(seconds) {
       if(!Number.isFinite(seconds)) return;
+      coastEnd=0;
       offset=wrap(Math.max(0,seconds));
       if(current) start(current.index,current.song,true);
     },
-    get active(){return wanted;},
+    get blocked(){return blocked;},
+    // A tap while autoplay is still awaiting permission must unlock,
+    // not toggle an inaudible transport into manual pause.
+    get active(){return wanted && (!ctx?.state || ctx.state==='running');},
     get index(){return current?.index ?? -1;},
     energy() {
       if(!current) return 0;

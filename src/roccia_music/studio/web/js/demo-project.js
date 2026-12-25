@@ -1,12 +1,10 @@
-// A throwaway production. Use the same model, transport and Tela geometry as
-// Studio, but never borrow its project, library, folder API or event listeners.
-import {store, TOKENS as T, hitColor} from './store.js';
-import {buildModel} from './model.js';
-import {createAudio} from './audio.js';
-import {encodeWav} from './wav.js';
-import {createGlyphs} from './glyph.js';
-import {telaLayout, stepToX, fitCam} from './vista-geo.js';
-import {skyMap, paintSky, home} from './cielo.js';
+// Only the files are temporary. Studio opens, edits, plays and saves them
+// with its production folder backend. No DOM, no global store or picker.
+import {folderApi, ApiError, isoNow} from './api.js';
+import {localLibrary} from './libreria-locale.js';
+import {buildModel, nextVersionName} from './model.js';
+import {planSound, dbToLin} from './audio.js';
+import {encodeWav, parseWav} from './wav.js';
 
 const stages = ['project','kick','bass','music','full','library','constellation','voice','mix','versions','master','finale'];
 const parts = [
@@ -18,9 +16,11 @@ const parts = [
   ['hat','Hi-hat','perc','drums',null,-14,.27,.15],
   ['glass','Vetro','synth','music',67,-14,.36,1.65],
 ];
-const ref = (id, number) => 'prova-' + id + '-' + number + '.wav';
+const patchCount = 64;
+const ref = (id, number) => 'pack:supercastle/' + id + '/' + number + '.wav';
+const roleOf = id => ({chord:'keys',glass:'synth'})[id] || id;
 const bpm = 136;
-const project = 'demo-supercastle';
+const project = 'progetti/demo-supercastle';
 const chords = [[50,58,65,69],[51,58,62,67],[53,57,60,67],[50,58,62,65]];
 
 function score(id) {
@@ -43,7 +43,7 @@ function score(id) {
     }
     if (id==='hat') for (let s=1;s<16;s++) {
       if (s%2===0 && s%4) hit(s,.92);
-      else if (s%2) hit(s+.11,s%4===1?.36:.52);
+      else if (s%2) hit(s+.11,s%4===1 ? .36 : .52);
     }
     if (id==='glass' && b%2) {
       hit(2,.68,74,7); hit(9,.81,b===7 ? 77 : 70,5); hit(14,.46,67,6);
@@ -58,7 +58,7 @@ export function demoArrangement(stage) {
   const bank = i>=stages.indexOf('constellation') ? 1 : 0;
   const sounds = {};
   const tracks = parts.slice(0,i<4?i:parts.length).map(([id,,category,bus,root,gain_db,pan])=>{
-    sounds[id] = {file:ref(id,bank),root_midi:root,role:category};
+    sounds[id] = {file:ref(id,bank),root_midi:root,role:roleOf(id),category};
     return {id,bus,sound:id,pan,gain_db,choke:id==='bass',parts:[{hits:score(id)}]};
   });
   return {schema:'roccia.arrangement/1',title:'Supercastle',bpm,bars:8,key:'G minor',
@@ -68,9 +68,9 @@ export function demoArrangement(stage) {
 // Small, deterministic local instruments. The library stars are variations
 // of these patches. Studio handles pitch, envelopes, scheduling and mixing.
 export function demoSample(file) {
-  const [,id,num] = file.split(/[.-]/);
+  const [,id,num] = file.split(/[/.]/);
   const spec = parts.find(p=>p[0]===id);
-  if (!spec || file!==ref(id,Number(num))) throw new Error('Suono di prova sconosciuto');
+  if (!spec || !Number.isInteger(+num) || +num<0 || +num>=patchCount || file!==ref(id,+num)) throw new Error('Suono di prova sconosciuto');
   const rate = 44100, a = new Float32Array(Math.round(rate*spec[7]));
   const alt = Number(num)%2, shade = 1+Math.floor(Number(num)/2)*.012;
   const {exp,sin,tanh,PI} = Math, tau = PI*2;
@@ -125,235 +125,208 @@ export function demoSample(file) {
   return encodeWav([a],rate,16);
 }
 
-function memoryStore() {
-  const handlers = new Map();
+function catalog() {
+  const tones = ['Ombra','Metallo'];
+  const suoni = parts.flatMap(([id,label,category,,root_midi,,,duration_s],j)=>
+    Array.from({length:patchCount},(_,i)=>{
+      const tone = tones[i%2], shade = Math.floor(i/2);
+      const brightness = [.14,.18,.49,.61,.8,.66][j];
+      return {
+        ref:ref(id,i),file:'motore/suoni/'+id+'/'+i+'.wav',
+        name:label+' · '+tone+(shade ? ' '+(shade+1) : ''),
+        category, role:roleOf(id), kind:'one_shot', root_midi, duration_s,
+        x:brightness+.05*(i%2)+.13*shade/(patchCount/2),y:duration_s/1.8,
+        genre_tags:['techno'],star:i<2,licence:'Roccia MCP',music_use:'free',
+        credit:'Supercastle · Roccia MCP',description:'Sintesi locale · '+tone,
+      };
+    }));
+  return {schema:'roccia.library/1',suoni};
+}
+
+// A dedicated File System Access tree per iframe. Only its root is passed to
+// folderApi. Writes become visible atomically at close, including JSONL appends.
+function memoryFolder() {
+  let stamp = Date.now();
+  function file(name,value='') {
+    function snapshot(data) {
+      stamp = Math.max(Date.now(),stamp+1);
+      const metadata = {name,lastModified:stamp};
+      // Indexing a directory must not synthesize hundreds of one-shots.
+      if (typeof data==='function') {
+        return {...metadata,
+          get size() { return data().byteLength; },
+          arrayBuffer:async()=>data(),
+          text:async()=>new TextDecoder().decode(data()),
+        };
+      }
+      return Object.assign(new Blob([data]),metadata);
+    }
+    let body = snapshot(value);
+    return {
+      name,kind:'file',getFile:async()=>body,
+      async createWritable({keepExistingData}={}) {
+        let data = keepExistingData ? body : new Blob(), pos = 0;
+        return {
+          async seek(n) { pos=n; },
+          async write(chunk) {
+            const bytes = new Blob([chunk]);
+            data = new Blob([data.slice(0,pos),bytes,data.slice(pos+bytes.size)]);
+            pos += bytes.size;
+          },
+          async close() { body=snapshot(data); },
+          async abort() { data=null; },
+        };
+      },
+    };
+  }
+  function directory(name) {
+    const children = new Map();
+    function child(key,kind,create) {
+      if (!children.has(key) && create) children.set(key,kind==='file'?file(key):directory(key));
+      const entry = children.get(key);
+      if (!entry || entry.kind!==kind)
+        throw new DOMException(key,entry?'TypeMismatchError':'NotFoundError');
+      return entry;
+    }
+    return {
+      name,kind:'directory',children,
+      entries:()=>children.entries(),values:()=>children.values(),
+      getFileHandle:async(k,o)=>child(k,'file',o?.create),
+      getDirectoryHandle:async(k,o)=>child(k,'directory',o?.create),
+      async removeEntry(k) { children.delete(k); },
+      sub:k=>child(k,'directory',true),
+    };
+  }
+  const root = directory('Supercastle · Prova temporanea');
+  function parent(path) {
+    const segments = path.split('/');
+    const key = segments.pop();
+    const dir = segments.reduce((d,k)=>d.sub(k),root);
+    return [dir.children,key];
+  }
   return {
-    state:{project:{p:project,progetto:{title:'Supercastle',bpm},versioni:[]},
-      mode:'anteprima',liveOnly:true,playing:false,loop:[0,8],mute:[],solo:[],dirty:false},
-    services:{api:{readSound:async file=>demoSample(file)}},
-    set:store.set,
-    on(key,fn) {
-      if (!handlers.has(key)) handlers.set(key,new Set());
-      handlers.get(key).add(fn);
-      return ()=>handlers.get(key).delete(fn);
+    root,
+    put(path,data) {
+      const [children,name] = parent(path);
+      children.set(name,file(name,typeof data==='object'?JSON.stringify(data):data));
     },
-    emit(key,event) { for (const fn of handlers.get(key) || []) fn(event); },
+    has(path) { const [children,name]=parent(path); return children.has(name); },
+    remove(path) { const [children,name]=parent(path); return children.delete(name); },
+    versions() {
+      const [entries]=parent(project+'/arrangements/live.json');
+      const trash=entries.get('.cestino')?.children;
+      const names=[...entries.keys(),...(trash?.keys() || [])];
+      return names.filter(k=>/^v\d+\.json$/.test(k)).map(k=>k.slice(0,-5));
+    },
   };
 }
 
-function timeline(G,model,pos,stage,reveal,playing) {
-  const voice = stage==='voice', grid = telaLayout(model,G.w+18,G.h+95,undefined,
-    {voiceDrafts:voice?[{slot:1}]:[]});
-  const cam = fitCam(grid.total);
-  const x = step=>stepToX(grid,cam,step);
-  for (let b=0;b<=model.bars;b++) {
-    const bx = x(b*16);
-    G.line(bx,29,bx,G.h-9,T.grigio3,b%4 ? .52 : 1,1);
-    if (b<model.bars) G.text(bx,14,b+1,{align:'center',color:T.grigio2,size:11});
-  }
-  if (!model.tracks.length) {
-    G.text(G.w/2,G.h/2,'+  PROGETTO CREATO',{align:'center',color:T.crema,spacing:2});
-    return;
-  }
-  const time = pos/model.stepS;
-  for (const row of grid.rows) {
-    const tr = model.tracks[row.ti], y = row.y-65;
-    const fresh = stage==='full' ? row.ti>=3 : row.ti===model.tracks.length-1 && ['kick','bass','music'].includes(stage);
-    G.line(grid.gridL,y,grid.gridR,y,T.grigio3,.66,1);
-    G.text(3,y,parts[row.ti][1],{color:fresh?T.arancio:T.testo2,size:Math.min(13,row.h+1),font:'sans'});
-    for (const e of tr.events) {
-      const step = e.t/model.stepS;
-      if (fresh && step>grid.total*reveal) continue;
-      const lit = playing && time>=step && time-step<1;
-      const cy = y+(tr.id==='chord' ? (59-e.note)*row.h/25 : 0);
-      if (e.durSteps) G.line(x(step),cy,x(Math.min(grid.total,step+e.durSteps)),cy,lit?T.arancio:T.crema,.48,1);
-      G.hit(x(step),cy,e.vel,lit?T.arancio:hitColor(e.vel),Math.min(16,row.h*.86,grid.gridW/31));
-    }
-  }
-  if (voice) {
-    const d = grid.drafts[0], y = d.y-65;
-    G.text(3,y,'Voce 1',{font:'sans',color:T.arancio});
-    G.rect(grid.gridL,y-d.h/2,grid.gridW,d.h,T.arancio,.08);
-    G.text(grid.gridL+9,y,'+  PRIMA TAKE',{color:T.crema,size:11});
-  }
-  if (playing) G.line(x(time),25,x(time),G.h-10,T.arancio,.95,1.5);
-}
-
-function library(G) {
-  const sounds = parts.flatMap(([id,,category],j)=>Array.from({length:64},(_,i)=>({
-    ref:ref(id,i),category,star:i<2,x:((i*37+j*11)%67)/67,y:((i*7+j*19)%71)/71,
-  })));
-  const sky = skyMap(sounds,{x0:16,x1:G.w-16,y0:14,y1:G.h-14});
-  const all = new Set(sky.points.keys());
-  return (model,linked,reduced)=>{
-    const points = model.tracks.map(t=>sky.points.get(t.ref));
-    paintSky(G,sky,all,home,points[2],reduced);
-    for (const [j,p] of points.entries()) {
-      if (!linked && j!==2) continue;
-      if (linked) G.line(p.x,p.y,points[2].x,points[2].y,T.crema,.58);
-      G.ring(p.x,p.y,8,j===2?T.arancio:T.crema,.92,1.3);
-      if (j===2) G.text(p.x,p.y-21,'ACCORDI',{color:T.crema,align:'center',size:10});
-    }
-  };
-}
-
-function levels(G,model,meter) {
-  const l = 82, r = G.w-68, h = G.h/9;
-  for (const [i,tr] of model.tracks.entries()) {
-    const y = (i+.65)*h;
-    G.text(3,y,parts[i][1],{font:'sans'});
-    G.line(l,y,r,y,T.grigio3,1,2);
-    const x = l+(r-l)*(tr.gain_db+24)/24;
-    G.line(l,y,x,y,T.crema,.83,2);
-    G.rect(x-2,y-6,4,12,T.crema);
-    G.text(G.w-3,y,tr.gain_db+' dB',{align:'right',size:11});
-  }
-  for (const [i,ch] of ['l','r'].entries()) {
-    const y = (7+i*.65)*h;
-    G.text(3,y,ch.toUpperCase(),{color:T.arancio});
-    G.rect(l,y-3,G.w-l,6,T.grigio3);
-    G.rect(l,y-3,(G.w-l)*Math.min(1,meter[ch]),6,T.arancio);
-  }
-}
-
-function versions(G,models) {
-  for (const [i,m] of models.entries()) {
-    const y = G.h*(.29+.42*i), color = i ? T.arancio : T.testo;
-    G.text(4,y,'V'+(i+1),{font:'title',size:32,color});
-    G.text(58,y-12,i?'Metallo':'Ombra',{font:'sans',size:16,color});
-    G.text(58,y+14,m.tracks.length+' tracce · '+m.bars+' battute',{size:11});
-    if (G.w>420) m.tracks.forEach((tr,t)=>{
-      const x = 225+((G.w-250)/m.tracks.length)*(t+.5);
-      G.ring(x,y,10,color,.62);
-      G.hit(x,y,1,color,10);
+// Render the exact selected score for the vinyl player. Reuse Studio's event
+// plan (pitch, choke and note cutoffs), then pan and soft-limit the stereo bus.
+function printMix(arr) {
+  const model = buildModel(arr), rate = 44100;
+  const frames = Math.round(model.durationS*rate);
+  const out = [new Float32Array(frames),new Float32Array(frames)];
+  for (const tr of model.tracks) {
+    const {channels,sampleRate} = parseWav(demoSample(tr.ref));
+    const hits = planSound(tr.events,{
+      bufDur:channels[0].length/sampleRate,root_midi:tr.root_midi,
+      soundGain:dbToLin(tr.gain_db+tr.sound_gain_db),endS:model.durationS,
     });
+    for (const hit of hits) {
+      const at = Math.round(hit.start*rate);
+      const n = Math.min(frames-at,Math.round(hit.dur*rate));
+      const fade = hit.fade*rate;
+      for (let side=0;side<2;side++) {
+        const input = channels[side] || channels[0], output = out[side];
+        const pan = (1+(side ? tr.pan : -tr.pan))*Math.PI/4;
+        const level = Math.sin(pan)*hit.gain;
+        for (let i=0;i<n;i++) {
+          const s=i*hit.rate, k=Math.floor(s);
+          if (k>=input.length) break;
+          const sample = input[k]+((input[k+1] || 0)-input[k])*(s-k);
+          output[at+i] += level*sample*(fade ? Math.min(1,(n-i)/fade) : 1);
+        }
+      }
+    }
   }
-  G.line(3,G.h/2,G.w-3,G.h/2,T.grigio3);
+  for (const channel of out) {
+    for (let i=0;i<frames;i++) channel[i]=.91*Math.tanh(channel[i]*1.95);
+  }
+  return encodeWav(out,rate,16);
 }
 
-function vinyl(G,pos) {
-  const x = G.w/2,y = G.h/2,r = Math.min(x,y)-5;
-  for (let i=r;i>r*.38;i-=3) G.ring(x,y,i,T.grigio2,.21+.2*Math.sin(i/9));
-  G.ring(x,y,r,T.crema,.77);
-  G.ring(x,y,r*.36,T.arancio,.88,r*.15);
-  G.ring(x,y,4,T.crema);
-  const a = pos*3.49;
-  G.hit(x+Math.cos(a)*r*.66,y+Math.sin(a)*r*.66,1,T.crema,11);
-}
+export function createDemoAPI() {
+  const fs = memoryFolder(), index = catalog();
+  fs.put('motore/libreria.json',index);
+  for (const item of index.suoni) fs.put(item.file,()=>demoSample(item.ref));
+  fs.put(project+'/project.json',{
+    schema:'roccia.project/1',title:'Supercastle',bpm,key:'G minor',
+    genre:'Techno',created:isoNow(),language:'it',
+  });
+  fs.put(project+'/NOTES.md','Supercastle · 8 battute in Sol minore. Stessa partitura, due costellazioni.');
+  const api = folderApi(fs.root,localLibrary(index));
+  // These are the only two folderApi methods that can acquire an external
+  // directory (via IndexedDB or a picker). The demo never calls either one.
+  api.init = async()=>{ api.first=await api.status(); };
+  api.setupFolder = async()=>{ throw new ApiError('Chiudi la demo per cambiare cartella.',409); };
+  Object.assign(api.caps,{libreria:true,scolpisci:true,registra:false});
 
-const labels = {
-  project:'Progetto temporaneo',kick:'Tela · Cassa',bass:'Tela · Basso',music:'Tela · Accordi',
-  full:'Tela · Giro completo',library:'Libreria',constellation:'Costellazione · Metallo',
-  voice:'Voce · Microfono spento',mix:'Mix · Livelli',versions:'Versioni',master:'Vinile · Anteprima del mix',
-  finale:'Tela · Supercastle',
-};
-
-export function createDemoProject() {
-  const local = memoryStore();
-  const audio = createAudio(local);
-  const previous = store.state.playing ? store.services.audio : null;
-  const previousModel = store.state.model;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const screen = document.createElement('div');
-  screen.className = 'demo-project';
-  screen.innerHTML = `
-    <div class="dp-studio">
-      <header><span>Supercastle</span><em></em><small>136 BPM · SOL MIN</small></header>
-      <section><div class="dp-meta"><strong></strong><span></span></div>
-        <canvas aria-label="Anteprima di Supercastle"></canvas>
-      </section>
-      <footer><span>Prova · Solo in memoria</span><span>8 battute</span></footer>
-    </div>`;
-  const panel = screen.querySelector('.dp-studio');
-  const view = panel.querySelector('section');
-  const G = createGlyphs(view.querySelector('canvas'));
-  const models = new Map();
-  let current, frame, closed = false, changeAt = 0, stars;
-  function modelFor(stage) {
-    const key = stages.indexOf(stage)>=stages.indexOf('constellation') ? 'constellation'
-      : stage==='library' ? 'full' : stage;
-    if (!models.has(key)) {
-      const version = key==='constellation' ? 'v2' : key==='full' ? 'v1' : 'live';
-      models.set(key,buildModel(demoArrangement(key),{project,version}));
-    }
-    return models.get(key);
-  }
-  function draw() {
-    const {model,playing} = local.state;
-    const pos = local.clock() || 0;
-    G.clear();
-    switch (current) {
-      case 'library': case 'constellation':
-        stars ||= library(G);
-        stars(model,current==='constellation',reduced); break;
-      case 'mix': levels(G,model,audio.meter()); break;
-      case 'versions': versions(G,[modelFor('full'),modelFor('constellation')]); break;
-      case 'master': vinyl(G,reduced?0:pos); break;
-      default: timeline(G,model,pos,current,reduced?1:(performance.now()-changeAt)/550,playing);
-    }
-  }
-  function resize() {
-    stars = null;
-    G.resize();
-    if (!closed && current) draw();
-  }
-  const observer = new ResizeObserver(resize);
-  function paint() {
-    if (closed) return;
-    if (performance.now()-changeAt<800 || (local.state.playing && current!=='versions')) draw();
-    frame = requestAnimationFrame(paint);
-  }
-  function stage(name) {
-    if (closed) return;
-    if (!stages.includes(name)) throw new RangeError(name);
-    if (name==='project' && current && current!=='project') {
-      audio.stop();
-      audio.seek(0);
-    }
-    current = name;
-    const model = modelFor(name);
-    local.set({version:model.version,model});
-    // Prepare each replacement before the guide reveals it, so the clock
-    // never has to wait on a decode at the constellation switch.
-    if (name==='project' || name==='library') {
-      const next = modelFor(name==='project' ? 'full' : 'constellation');
-      for (const track of next.tracks) audio.prepareHover(track.ref);
-    }
-    const count = model.tracks.length;
-    panel.querySelector('em').textContent = model.version==='live' ? 'LIVE' : model.version.toUpperCase();
-    view.querySelector('strong').textContent = labels[name];
-    view.querySelector('span').textContent = count===1 ? '1 traccia' : count+' tracce';
-    changeAt = performance.now();
-    draw();
-    return ()=>name==='project'||name==='finale'?panel:view;
-  }
-  function close() {
-    if (closed) return;
-    closed = true;
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    screen.remove();
-    audio.update(null);
-    audio.ctx?.close().catch(()=>{});
-    if (previous && previousModel===store.state.model && !store.state.playing &&
-        previous===store.services.audio && !document.hidden) previous.play();
-  }
-  try {
-    previous?.stop();
-    document.body.append(screen);
-    audio.unlock();
-    resize();
-    observer.observe(G.canvas);
-    stage('project');
-    paint();
-  } catch (error) {
-    close();
-    throw error;
-  }
-  return {
-    stage,
-    play() { if (!closed && current!=='project') return audio.play(); },
-    pause() { if (!closed) { audio.stop(); draw(); } },
-    close,
+  const watchers = new Set();
+  api.watch = cb=>{
+    watchers.add(cb);
+    return ()=>watchers.delete(cb);
   };
+  const draft = project+'/arrangements/live.json';
+  const fileFor = version=>project+'/arrangements/'+version+'.json';
+  const recordings = [];
+  let active, revision = 0;
+  function stage(name,notify=true) {
+    const step = stages.indexOf(name);
+    if (step<0) throw new RangeError(name);
+    const changed = [];
+    function write(path,data) { fs.put(path,data); changed.push(path); }
+    function remove(path) { if (fs.remove(path)) changed.push(path); }
+    let version = 'live';
+    if (step<4) {
+      const arrangement = demoArrangement(name);
+      const messages = ['Progetto creato','Cassa','Basso','Accordi'];
+      arrangement.meta = {roccia_live:{revision:++revision,message:messages[step]}};
+      write(draft,arrangement);
+    } else {
+      remove(draft);
+      const bank = step>=stages.indexOf('constellation') ? 1 : 0;
+      for (let i=0;i<=bank;i++) {
+        // Keep every manual save, even when it occupies the next number.
+        if (recordings[i] && fs.has(fileFor(recordings[i].version))) continue;
+        const arrangement = demoArrangement(i?'constellation':'full');
+        arrangement.title += i ? ' · Metallo' : ' · Ombra';
+        const version = nextVersionName(fs.versions());
+        write(fileFor(version),arrangement);
+        recordings[i] = {version,arrangement};
+      }
+      version = recordings[bank].version;
+    }
+    if (recordings[1]) {
+      const {version:final,arrangement} = recordings[1];
+      const mix = project+'/renders/'+final+'/mix.wav';
+      const marker = project+'/.studio-final.json';
+      if (step>=stages.indexOf('master')) {
+        if (!fs.has(mix)) {
+          let wav;
+          write(mix,()=>{ wav ||= printMix(arrangement); return wav.slice(0); });
+          write(marker,{base:recordings[0].version,final});
+        }
+      } else {
+        remove(mix);
+        remove(marker);
+      }
+    }
+    active = name;
+    if (notify && changed.length) for (const cb of watchers) cb(changed,{reset:false});
+    return version;
+  }
+  api.demo = {project,stageNames:[...stages],stage,current:()=>active};
+  stage('project',false);
+  return api;
 }

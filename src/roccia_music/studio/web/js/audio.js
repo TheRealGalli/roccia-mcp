@@ -2414,6 +2414,7 @@ export function createAudio(store) {
     // the previous stereo master. Revalidate it against the child score.
     vocalPrint() { return S.sourcePrint; },
     get ctx() { return ensureCtx(); },
+    closeSession() { if (S.ctx && S.ctx.state!=='closed') S.ctx.close().catch(()=>{}); },
     get engine() { return S.engine; },
     get masterIn() { return ensureCtx() ? S.g.limiter : null; },
     /** The transport anchor: song second `startSong` plays (in the graph) at context time `startCtx`. */
@@ -3078,7 +3079,7 @@ export function createAudio(store) {
       try {
         await c.setSinkId(!id || id === 'default' ? '' : id);
         S.sinkId = id || 'default';
-        try { localStorage.setItem('roccia.audio.uscita', S.sinkId); } catch { /* storage blocked */ }
+        try { if (!store.services.api?.demo) localStorage.setItem('roccia.audio.uscita', S.sinkId); } catch { /* storage blocked */ }
         return true;
       } catch (err) {
         store.emit('toast', { testo: 'Non riesco a usare questa uscita', tipo: 'errore' });

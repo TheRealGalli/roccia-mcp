@@ -1010,7 +1010,7 @@ export const actions = {
     au('setMute', []);
     au('setSolo', []);
     if (folder) {
-      if (folder.isShown() && window.history?.pushState && !restore)
+      if (!api()?.demo && folder.isShown() && window.history?.pushState && !restore)
         window.history.pushState({studioView:S.state.view},'');
       folder.hide();
     }
@@ -1181,7 +1181,7 @@ export const actions = {
         return false;
       }
     }
-    if (current && current.id !== id && window.history?.pushState) {
+    if (!api()?.demo && current && current.id !== id && window.history?.pushState) {
       // Navigation never serializes a project, its audio, or the connection key.
       const h = window.history;
       h.replaceState({ studioView: current.id }, '');
@@ -1402,6 +1402,7 @@ export const actions = {
     const draft = target ? { slot, trackId, from: target.parts[0]?.from ?? 0 }
       : slot == null ? drafts.at(-1) : drafts.find(d => d.slot === slot);
     if (!draft) return slot == null ? actions.addVoice() : undefined;
+    if (api()?.demo) return toast('Nella demo il microfono resta spento.');
     session.startingVoice = true;
     unlockAudio();
     const model = S.state.model;
@@ -2242,7 +2243,7 @@ function onKey(e) {
 // ---------------------------------------------------------------- audio and midi (lazy, guarded)
 
 function loadAudio() {
-  import('./audio.js')
+  return import('./audio.js')
     .then((m) => {
       if (!m || typeof m.createAudio !== 'function') throw new Error('audio.js non esporta createAudio');
       return m.createAudio(S);
@@ -2343,7 +2344,7 @@ async function afterFolder() {
   }
 }
 
-export async function boot() {
+export async function boot(temporaryApi = null) {
   canvas = document.getElementById('tela');
   panelEl = document.getElementById('pannello');
   G = createGlyphs(canvas);
@@ -2406,20 +2407,20 @@ export async function boot() {
     mountView(id);
     persistSoon();
   });
-  window.addEventListener('beforeunload', (event) => {
+  if (!temporaryApi) window.addEventListener('beforeunload', (event) => {
     if (S.state.dirty || S.state.voiceRec || voiceWrite) {
       event.preventDefault();
       event.returnValue = true;
     }
   });
   requestAnimationFrame(frame);
-  loadAudio();
-  loadMidi();
+  const audioReady = loadAudio();
+  if (!temporaryApi) loadMidi();
   const viewsReady = loadViews();
 
   let a;
   try {
-    a = await connect();
+    a = temporaryApi || await connect();
   } catch (err) {
     toast(`lo studio non parte: ${err.message || err}`, 'errore');
     return;
@@ -2457,6 +2458,7 @@ export async function boot() {
   }
 
   await viewsReady;
+  if (temporaryApi) await audioReady;
   mountView(views.tela ? 'tela' : Object.keys(views)[0] || 'tela');
   if (!folderReady()) {
     if (folder) folder.showFolder();

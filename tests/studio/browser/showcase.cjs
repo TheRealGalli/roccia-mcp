@@ -28,57 +28,87 @@ async function test(page) {
     }
     throw Error('Timed out waiting for '+fn+' '+arg+' '+errors.join(', '));
   }
-  const active=index=>until(i=>document.querySelectorAll('.sc-options button')[i]?.getAttribute('aria-pressed')==='true',index);
-  const state=status=>until(s=>document.querySelector('.sc-transport')?.dataset.state===s,status);
-  const clock=()=>page.locator('.sc-rail').evaluate(slider=>slider.valueAsNumber);
-  const options=page.locator('.sc-options button');
-  const controls=page.locator('.sc-transport button');
+  const stage=page.locator('.sc-stage'), orbit=page.locator('.sc-orbit');
+  const active=index=>until(i=>Number(document.querySelector('.sc-stage')?.dataset.index)===i,index);
+  const state=status=>until(s=>document.querySelector('.sc-stage')?.dataset.state===s,status);
+  const clock=()=>stage.evaluate(el=>Number(el.dataset.position));
+  const move=index=>page.evaluate(i=>{
+    const el=document.querySelector('#supercastle'), holder=document.querySelector('#presentazione');
+    const span=el.offsetHeight-document.querySelector('.sc-stage').offsetHeight;
+    holder.scrollTop=el.offsetTop+(i+.5)*span/4;
+  },index);
+
+  // The actual browser path for an allowed autoplay, including a direct Reel link.
   await page.goto(site+'?demo=1&t=105.882#ferro');
   await active(2);
-  await state('paused');
-  await until(()=>Number(document.querySelector('.sc-rail').value)>105);
-  assert.equal(await options.count(),4);
+  await state('playing');
+  await until(()=>Number(document.querySelector('.sc-stage').dataset.position)>106.1);
   for(const [width,height] of [[320,568],[568,320],[844,390],[768,1024],[390,844]]){
     await page.setViewportSize({width,height});
     await until(()=>{
       const pos=sel=>document.querySelector(sel).getBoundingClientRect();
-      return pos('.sc-planet').height>100 && pos('.sc-stage').top>=pos('.sc-head').bottom-1
-        && pos('.sc-options').bottom<=innerHeight+1 && pos('.sc-options').right<=innerWidth+1;
+      return pos('.sc-orbit').height>100 && Math.abs(pos('.sc-stage').top)<=1
+        && pos('.sc-orbit').right<=innerWidth+1 && document.querySelector('.sc-head').inert;
     });
     await active(2);
   }
-  await controls.tap();
-  await state('playing');
-  await until(()=>Number(document.querySelector('.sc-rail').value)>106.1);
-  // Every switch must preserve the clock. Slow downloads may leave the outgoing beat playing.
   for(const i of [3,0,1]) {
     const before=await clock();
-    await options.nth(i).tap();
+    await move(i);
     await active(i);
     await state('playing');
     assert(await clock()>=before);
   }
-  await controls.tap();
+  await orbit.tap();
   await state('paused');
-  await page.locator('.sc-options button[aria-pressed=true]').press('ArrowRight');
+  await orbit.press('ArrowRight');
   await active(2);
   await state('paused');
-  await page.locator('.sc-rail').tap();
-  await until(()=>Math.abs(Number(document.querySelector('.sc-rail').value)-84.7)<2);
+  await orbit.tap();
+  await state('playing');
+  const before=await clock();
+  await page.locator('#presentazione').evaluate(el=>el.scrollTop=0);
+  await state('paused');
+  await until(()=>!document.querySelector('.sc-head').inert);
+  await move(0);
+  await state('playing');
+  await until(previous=>Number(document.querySelector('.sc-stage').dataset.position)>previous,before);
+
+  // Emulate a device that denies resume outside of a trusted gesture.
+  await page.addInitScript(()=>{
+    window.locked=true;
+    window.AudioContext=class extends window.AudioContext {
+      get state(){return window.locked?'suspended':super.state;}
+      resume(){
+        if(window.locked) return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+        return super.resume();
+      }
+    };
+  });
+  const requests=[];
+  page.on('request',req=>{if(req.url().endsWith('.mp3'))requests.push(req.url());});
+  await page.goto(site+'?demo=1');
+  await orbit.waitFor({state:'attached'});
+  await move(0);
+  await state('blocked');
+  await move(2);
+  await active(2);
+  assert.deepEqual(requests,[]);
+  await page.evaluate(()=>window.locked=false);
+  await orbit.tap();
+  await state('playing');
+  await until(()=>Number(document.querySelector('.sc-stage').dataset.position)>.35);
+  await orbit.press('Escape');
+  await state('paused');
   await page.locator('.sc-head [data-az=demo]').tap();
   await state('playing');
-  await page.locator('#presentazione').evaluate(el=>el.scrollBy(0,innerHeight*.8));
-  await active(3);
-  await state('playing');
-  await page.locator('.sc-stage>.sc-line button').tap();
-  await state('paused');
   await page.evaluate(()=>location.hash='cenere');
   await active(0);
   assert.deepEqual(errors,[]);
 }
 (async()=>{
   const launch=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
-  const browser=await chromium.launch({...launch,args:['--mute-audio']});
+  const browser=await chromium.launch({...launch,args:['--mute-audio','--autoplay-policy=no-user-gesture-required']});
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await page.addInitScript(()=>{

@@ -58,7 +58,9 @@ and record vocals. Keep the changes yourself or ask the assistant to revise them
 **[Install in Roccia Studio](docs/install.md#fresh-studio-installation)** ·
 **[Open Vibe Producer](https://rocciamcp.com/)** · [Listen to Supercastle](https://rocciamcp.com/?demo=1#supercastle)
 
-On desktop, select **Demo** for a guided session with a temporary project and simulated AI edits. On mobile, switch between four arrangements of Supercastle while the beat keeps playing.
+On desktop, select **Demo** to open an eight-bar project in Studio. Move at your own pace with **Avanti** and **Indietro**. You can try the real controls while the guide feeds prearranged AI edits into a temporary project. Closing the tour discards its changes.
+
+On mobile, scroll through four arrangements of Supercastle. The planet responds to the music, which loops in this section and fades when you leave it. Tap the planet to enable audio if your browser requires a gesture, or to pause and resume.
 
 Open the installed **Roccia Studio** folder in desktop Chrome or Edge. GitHub Pages serves the browser
 interface only. The engine, sound index, songs and recordings stay on your machine.

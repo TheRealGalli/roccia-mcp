@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spotlight, steps } from '../../../src/roccia_music/studio/web/js/demo-tour.js';
+import { spotlight, steps, positionCard } from '../../../src/roccia_music/studio/web/js/demo-tour.js';
 
 test('desktop spotlight follows both canvas and DOM controls within the viewport', () => {
   assert.deepEqual(spotlight({left:38,top:15,width:32,height:18},1440,900),
@@ -20,4 +20,23 @@ test('the first demo can start without a song and follows the project through to
   ]);
   assert.match(steps[0][2], /temporaneo/);
   assert.match(steps.find(([id]) => id === 'voice')[2], /microfono resta spento/);
+});
+
+test('the guide points to the live controls without covering them', () => {
+  const w = 366, h = 275;
+  for (const [arrow, box] of Object.entries({
+    top: {x:940, y:60, w:44, h:40},
+    bottom: {x:10, y:630, w:900, h:68},
+    left: {x:10, y:60, w:618, h:596},
+    right: {x:650, y:90, w:360, h:480},
+  })) {
+    const p = positionCard(box,1024,710,w,h);
+    assert.equal(p.arrow,arrow);
+    assert.ok(p.x >= 12 && p.y >= 12 && p.x+w <= 1012 && p.y+h <= 698);
+    assert.ok(p.x+w <= box.x || p.x >= box.x+box.w || p.y+h <= box.y || p.y >= box.y+box.h);
+  }
+  assert.deepEqual(positionCard(null,1024,710,w,h),{x:329,y:217.5,arrow:'none'});
+  const small = positionCard({x:0,y:0,w:568,h:330},568,330,366,270);
+  assert.equal(small.arrow,'none');
+  assert.ok(small.x >= 12 && small.y >= 12 && small.x+366 <= 556 && small.y+270 <= 318);
 });

@@ -124,3 +124,113 @@ test('standalone transport works under connect-src none',async t=>{
   assert.equal(player.active,false);
   assert.deepEqual(fetched,[]);
 });
+
+test('first gesture unlocks without downloading; entering starts exactly one voice',async t=>{
+  const {player,fetched,starts,states}=setup(t);
+  let resumes=0;
+  globalThis.AudioContext.prototype.resume=function(){resumes++;this.state='running';};
+  await player.unlock();
+  assert.equal(resumes,1);
+  assert.deepEqual(fetched,[]);
+  assert.equal(player.active,false);
+  await player.enter(2);
+  await player.enter(2);
+  assert.equal(resumes,1);
+  assert.deepEqual(fetched,['demo/supercastle-3.mp3']);
+  assert.equal(starts.length,2);
+  assert.equal(states.at(-1),'playing');
+});
+
+test('blocked autoplay never fetches, unlock uses latest slide, pause survives scrolling',async t=>{
+  const {player,fetched,starts,states}=setup(t);
+  let allowed=false;
+  globalThis.AudioContext.prototype.resume=function(){
+    if(!allowed) return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+    this.state='running';
+  };
+  await player.enter(0);
+  assert.equal(player.blocked,true);
+  assert.equal(player.active,false);
+  assert.equal(states.at(-1),'blocked');
+  await player.enter(3);
+  assert.deepEqual(fetched,[]);
+  allowed=true;
+  await player.unlock();
+  assert.equal(player.index,3);
+  assert.equal(starts.length,2);
+  player.pause();
+  await player.enter(1);
+  player.leave();
+  await player.enter(1);
+  await player.unlock();
+  assert.equal(states.at(-1),'paused');
+  assert.equal(starts.length,2);
+  await player.play(1);
+  assert.equal(player.index,1);
+});
+
+test('a permanently suspended autoplay can be retried with a tap',async t=>{
+  const {player,fetched,states}=setup(t);
+  globalThis.AudioContext.prototype.resume=()=>new Promise(()=>{});
+  await player.enter(1);
+  assert.equal(states.at(-1),'blocked');
+  assert.deepEqual(fetched,[]);
+  globalThis.AudioContext.prototype.resume=function(){this.state='running';};
+  await player.play(1);
+  assert.equal(player.blocked,false);
+  assert.equal(player.index,1);
+});
+
+test('leaving during a pending load cannot start audio in the background',async t=>{
+  let finish,request;
+  const waiting=new Promise(resolve=>request=resolve);
+  const bytes=new Promise(resolve=>finish=resolve);
+  const {player,starts,states}=setup(t);
+  globalThis.fetch=async()=>{request();return {ok:true,arrayBuffer:()=>bytes};};
+  const loading=player.enter(0);
+  await waiting;
+  player.leave();
+  finish('demo/supercastle-1.mp3');
+  await loading;
+  assert.equal(starts.length,0);
+  assert.equal(states.at(-1),'paused');
+  await player.enter(0);
+  assert.equal(player.index,0);
+});
+
+test('exit fades, freezes after the fade and re-enters at the same musical instant',async t=>{
+  const {player,clock,starts,levels}=setup(t);
+  await player.enter(0);
+  clock.time+=3;
+  const before=player.position();
+  player.leave();
+  assert.deepEqual(levels[0].at(-1),[0,clock.time+.18]);
+  clock.time+=4;
+  assert.ok(Math.abs(player.position()-before-.18)<1e-6);
+  await player.enter(1);
+  const incoming=starts.at(-2).track.buffer.getChannelData()[0];
+  assert.ok(Math.abs(incoming+(before+.18)/duration)<.0001);
+  clock.time+=3;
+  const again=player.position();
+  player.leave();
+  clock.time+=.06;
+  await player.enter(2);
+  assert.ok(Math.abs(player.position()-again-.06-.028)<1e-6);
+});
+
+test('tap during a pending autoplay unlocks instead of toggling to pause',async t=>{
+  const {player,starts}=setup(t);
+  let resolve;
+  globalThis.AudioContext.prototype.resume=function(){
+    this.state='suspended';
+    return new Promise(r=>resolve=r);
+  };
+  const automatic=player.enter(0);
+  assert.equal(player.active,false);
+  globalThis.AudioContext.prototype.resume=function(){this.state='running';};
+  await player.play(0);
+  resolve();
+  await automatic;
+  assert.equal(player.active,true);
+  assert.equal(starts.length,2);
+});

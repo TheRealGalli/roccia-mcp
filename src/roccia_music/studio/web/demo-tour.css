@@ -1,95 +1,85 @@
-/* The native dialog owns focus and shields any open production behind the tour.
-   Only the moving spotlight casts a shadow. The highlighted control stays sharp. */
-body dialog.demo-tour[open] {
-  --tour-panel: 358px;
-  inset:0; width:100%; height:100%; max-width:none; max-height:none;
-  padding:0; margin:0; border:0; overflow:hidden; background:transparent;
-  box-shadow:none; color:var(--testo); font-family:var(--sans); overscroll-behavior:contain;
+/* Guided Studio session. Leave a real opening through to the active control. */
+.demo-tour, .demo-tour[popover] {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; border:0; padding:0; overflow:hidden; background:transparent;
+  z-index:10000; pointer-events:none; text-align:left; text-transform:none;
+  color:var(--testo); font:14px/1.5 var(--sans); letter-spacing:normal;
 }
-body dialog.demo-tour[open]::backdrop {
-  background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none;
+.demo-tour .dt-mask {
+  position:absolute; inset:0; pointer-events:auto; touch-action:none;
 }
-body dialog.demo-tour.dt-covered[open] { background:#000b; }
+.demo-tour .dt-shade {position:absolute; inset:0; background:#000b}
 .demo-tour .dt-spot {
-  position:absolute; border:1px solid var(--arancio); pointer-events:none; border-radius:4px;
-  box-shadow:0 0 0 150vmax #000b, 0 0 32px #ff6a1a33;
-  transition:left .32s ease,top .32s ease,width .32s ease,height .32s ease;
-}
-.demo-tour .dt-cursor {
-  color:var(--crema); position:absolute; top:0; left:0; pointer-events:none;
-  transition:transform .54s cubic-bezier(.36,.03,.18,1);
-  filter:drop-shadow(0 3px 4px #000b);
-}
-.demo-tour .dt-cursor span {
-  position:absolute; left:-4px; top:25px; padding:3px 6px;
-  color:var(--nero); background:var(--crema); font:700 11px/1.2 var(--mono);
+  position:absolute; border:1px solid var(--arancio); border-radius:5px;
+  box-shadow:0 0 20px 2px #ff6a1a33;
+  transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease;
 }
 .demo-tour .dt-panel {
-  position:absolute; top:50%; right:24px; transform:translateY(-50%);
-  width:var(--tour-panel); max-height:calc(100% - 32px); padding:15px 20px 20px;
-  background:linear-gradient(125deg,#211c18 0%,#13110f 60%); border:1px solid #594737;
-  box-shadow:0 24px 80px #000b; overflow:auto;
+  --tour-bg:#191612;
+  position:absolute; width:min(366px, 100% - 24px); pointer-events:auto;
+  background:var(--tour-bg); border:1px solid #62503c; box-shadow:0 24px 70px #000b;
 }
-.demo-tour :is(.dt-head,.dt-actions,.dt-progress) { display:flex; align-items:center; gap:7px; }
+.demo-tour[data-stage=master] .dt-panel {
+  width:min(100% - 24px, clamp(272px, 50vw - min(206px, 27dvh) - 36px, 366px));
+}
+.demo-tour .dt-panel::before {
+  content:""; position:absolute; width:14px; height:14px; background:var(--tour-bg);
+  transform:rotate(45deg); border:1px solid #62503c; pointer-events:none;
+}
+.demo-tour [data-arrow="none"]::before {display:none}
+.demo-tour [data-arrow="top"]::before {left:calc(var(--ax) - 7px); top:-8px; border-right:0; border-bottom:0}
+.demo-tour [data-arrow="bottom"]::before {left:calc(var(--ax) - 7px); bottom:-8px; border-left:0; border-top:0}
+.demo-tour [data-arrow="left"]::before {top:calc(var(--ay) - 7px); left:-8px; border-right:0; border-top:0}
+.demo-tour [data-arrow="right"]::before {top:calc(var(--ay) - 7px); right:-8px; border-left:0; border-bottom:0}
+.demo-tour .dt-card {
+  position:relative; padding:10px 19px 18px; max-height:calc(100dvh - 26px);
+  overflow:auto; overscroll-behavior:contain;
+}
+.demo-tour :is(.dt-head,.dt-actions,.dt-progress) {display:flex; align-items:center; gap:7px}
 .demo-tour .dt-index {
   margin-right:auto; font:500 11px/1.35 var(--mono); letter-spacing:.13em;
   color:var(--arancio); text-transform:uppercase;
 }
 .demo-tour .dt-head button {
-  display:grid; place-items:center; padding:0; height:32px; width:32px;
-  border-color:transparent; color:var(--testo2);
+  display:grid; place-items:center; padding:0; height:32px; width:32px; margin-right:-7px;
+  font:22px/1 var(--sans); letter-spacing:0; border-color:transparent; color:var(--testo2);
 }
-.demo-tour .dt-head button:hover { color:var(--crema); border-color:var(--grigio3); }
-.demo-tour [aria-pressed=true] .dt-off, .demo-tour [aria-pressed=false] .dt-on {display:none}
-.demo-tour h2 {
-  margin:20px 0 10px; text-transform:uppercase; text-wrap:balance; max-width:100%;
-  font:400 29px/1.17 var(--title); letter-spacing:.01em; color:var(--testo);
+.demo-tour .dt-head button:hover {color:var(--crema); border-color:var(--grigio3)}
+.demo-tour .dt-progress {gap:4px; margin:4px 0 17px}
+.demo-tour .dt-progress i {flex:1; background:#49443c; height:2px}
+.demo-tour .dt-progress .done {background:var(--arancio)}
+.demo-tour .dt-progress .now {background:var(--crema)}
+.demo-tour #dt-title {
+  margin:0 0 9px; text-transform:uppercase; text-wrap:balance; max-width:100%;
+  font:400 27px/1.2 var(--title); letter-spacing:.015em; color:var(--testo);
 }
-.demo-tour p {
-  margin:0; font:500 14px/1.6 var(--sans); color:var(--testo2);
+.demo-tour #dt-body {
+  margin:0; font:500 14px/1.55 var(--sans); color:var(--testo2);
   user-select:text; -webkit-user-select:text;
 }
-.demo-tour .dt-actions { margin-top:23px; }
+.demo-tour .dt-actions {margin-top:19px; justify-content:space-between}
 .demo-tour .dt-actions button {
-  height:39px; line-height:1; white-space:nowrap; padding:0 11px;
+  min-height:40px; line-height:1; white-space:nowrap; padding:0 13px;
   font-size:11px; letter-spacing:.095em;
 }
-.demo-tour .dt-actions button[data-tour=back] {font-size:17px}
-.demo-tour .dt-actions .pieno {margin-left:auto; padding-inline:16px}
-.demo-tour .dt-progress {gap:4px; margin-top:9px}
-.demo-tour .dt-progress i { flex:1; background:var(--grigio3); height:2px; }
-.demo-tour .dt-progress .done {background:var(--arancio)}
-.demo-tour .dt-progress .now {background:#86583f}
-.demo-tour .dt-progress .now::after {
-  content:""; display:block; height:100%; background:var(--crema); transform-origin:left;
-  animation:dt-count var(--dt-time) linear both paused;
-}
-.demo-tour.dt-running .dt-progress .now::after {animation-play-state:running}
-@keyframes dt-count {from{transform:scaleX(0)} to{transform:scaleX(1)}}
-@media (max-width:1023px) {
-  body dialog.demo-tour[open] {--tour-panel:330px}
-  .demo-tour .dt-panel {right:17px}
-}
-@media (max-width:779px) {
-  .demo-tour .dt-panel {
-    width:min(92%,500px); max-height:min(300px,60%); top:auto; right:50%; bottom:10px;
-    transform:translateX(50%); padding:9px 14px 14px;
-  }
-  .demo-tour h2 {margin-top:12px; font-size:24px}
-  .demo-tour p {font-size:13px; line-height:1.45}
-  .demo-tour .dt-actions {margin-top:13px}
-  .demo-tour .dt-actions button {padding:0 9px; font-size:10px}
-}
-@media (prefers-reduced-motion: reduce) {
-  .demo-tour .dt-spot,.demo-tour .dt-cursor {transition:none}
-  .demo-tour .dt-progress .now::after {animation:none}
-}
+.demo-tour .dt-actions .pieno {margin-left:auto; padding-inline:17px}
 .demo-tour [data-tour=copy] {
-  margin-top:17px; width:100%; min-height:40px; padding:7px;
+  margin-top:14px; width:100%; min-height:40px; padding:7px;
   color:var(--crema); border-color:#80694d; letter-spacing:.075em;
 }
 .demo-tour [data-tour=copy]:hover {border-color:var(--crema)}
 .demo-tour textarea {
   margin-top:8px; width:100%; height:96px; padding:9px; font-size:13px;
   background:var(--nero); color:var(--testo); border:1px solid var(--grigio3);
+}
+@media (max-width:779px), (max-height:590px) {
+  .demo-tour .dt-card {padding:7px 14px 14px}
+  .demo-tour #dt-title {font-size:23px}
+  .demo-tour #dt-body {font-size:13px; line-height:1.45}
+  .demo-tour .dt-progress {margin-bottom:13px}
+  .demo-tour .dt-actions {margin-top:13px}
+  .demo-tour .dt-actions button {padding:0 9px; font-size:10px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-tour .dt-spot {transition:none}
 }
