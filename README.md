@@ -67,7 +67,7 @@ On mobile, scroll through four arrangements of Supercastle. The planet responds 
 On desktop, **Scarica MCP** prepares a **Roccia MCP** folder in the location you authorize.
 Choose Desktop, or extract the ZIP there once. Open **Roccia MCP.html** or the website in Chrome or Edge.
 Choose **Apri cartella** and select **Roccia MCP**, the parent of `motore/`.
-The interface and indexed starter sounds are included. Paste **Copia istruzioni per l’AI** into a file-enabled
+The interface and 48 indexed starter sounds are included. Paste **Copia istruzioni per l’AI** into a file-enabled
 MCP client to finish Python setup, install the full library and connect the client. Your songs and takes stay local.
 [Guida rapida in italiano](docs/primi-passi.md)
 You can also run `roccia-mcp studio` after installation or call `guide(topic="studio")` through MCP. Choose the same folder
@@ -87,7 +87,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>5,848</h3>indexed sounds¹</td>
     <td align="center"><h3>4,016</h3>preset previews¹</td>
     <td align="center"><h3>1,832</h3>audio files¹</td>
-    <td align="center"><h3>45</h3>MCP tools</td>
+    <td align="center"><h3>46</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
