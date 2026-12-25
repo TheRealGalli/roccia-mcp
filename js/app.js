@@ -14,6 +14,7 @@
 // (dock.js) lives in #pannello while tela is active. Bars count from 0 on screen, as in the files.
 
 import { store, TOKENS } from './store.js';
+import { studioRows, copyRows } from './row-refs.js';
 import { createGlyphs } from './glyph.js';
 import { connect, isoNow } from './api.js';
 import {
@@ -45,6 +46,7 @@ export const VIEW_INFO = {
 };
 /** The keys overlay (`?`): the global keys; the active view's store.state.hints are added under them. */
 export const GLOBAL_KEYS = [
+  ['CLIC DESTRO', 'sul numero di riga copia il riferimento per la chat AI'],
   ['SPAZIO', 'suona · ferma'],
   ['⇧ SPAZIO', 'solo tracce · torna al mix senza fermare'],
   ['1 2 3', 'tela · suono · libreria'],
@@ -706,7 +708,8 @@ function context() {
     const t = m?.byId.get(id);
     return { id, ref: t?.ref, volume: t?.gain_db, pan: t?.pan };
   });
-  return { ...selectionToFile(sel), passo: sel.cell ? sel.cell.step : null, vista: S.state.view,
+  const righe = studioRows(m).filter(r=>r.tracks.some(t=>sel.tracks?.includes(t.id)));
+  return { ...selectionToFile(sel), righe, passo: sel.cell ? sel.cell.step : null, vista: S.state.view,
     secondi, battuta: m ? Math.floor(secondi / m.barS) : null, bpm: m?.bpm, suoni };
 }
 
@@ -1562,6 +1565,7 @@ export const actions = {
   },
 
   context,
+  copyStudioRows(number) { return copyRows(S,number); },
 
   palette(text) {
     if (telaTrial()) return explainTrial();
@@ -2080,7 +2084,10 @@ function wireInput() {
     e.preventDefault();
     send('wheel', e, { dx: e.deltaX, dy: e.deltaY, deltaX: e.deltaX, deltaY: e.deltaY }); // pinch = ctrl + wheel
   }, { passive: false });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if(current?.id==='tela') send('contextmenu',e);
+  });
 
   window.addEventListener('keydown', onKey);
   window.addEventListener('pointerdown', unlockAudio, { capture: true });

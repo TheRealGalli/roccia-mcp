@@ -11,9 +11,10 @@ import { destination, moveLabel, previewMove } from './sposta-colpo.js';
 import { voiceLabel, voiceTakes } from './linee-voce.js';
 import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
+import {rowLabel} from './row-refs.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · LINEETTE ↕ isola · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -336,14 +337,23 @@ function drawRowHandles({ L, sel, dmap, st }) {
     const chosen = selected?.has(row.id) || row.members?.some(m=>selected?.has(m.id));
     const hot = hover === i || (S.down?.gutter === i && !S.drag);
     const color = chosen ? T.arancio : hot ? T.crema : dmap?.get(row.id)?.isNew ? T.blu : T.hitO;
-    const width = chosen || hot ? 26 : 18;
-    const h = row.h < 2 && !hot && !chosen ? row.h * .55 :
-      Math.min(Math.max(1, Math.floor(row.h * 0.55)), chosen ? 5 : hot ? 4 : 2);
+    // Reuse the old 30px handle. At high track counts label every nth
+    // line, and always reveal the precise number on hover.
+    const stride = Math.ceil(11 / Math.max(1,row.h));
+    if (!hot && stride>1 && hover>=0 && Math.abs(y-L.rows[hover].y)<11) continue;
+    const show = hot || i%stride===0;
     if (hot || chosen) {
-      const band = Math.min(row.h, 22);
-      G.rect(right - 30, y - band / 2, 34, band, color, hot ? 0.22 : 0.12);
+      const band = hot ? 17 : Math.min(row.h,18);
+      G.rect(right-27,y-band/2,31,band,color,hot ? .18 : .10);
     }
-    G.rect(right - width, Math.round(y - h / 2), width, h, color);
+    if (show) {
+      if (hot && stride>1) G.rect(right-26,y-7,29,14,T.nero);
+      G.text(right,y,rowLabel(i+1),{align:'right',size:10,spacing:.55,
+        color:hot||chosen ? color : row.voice ? row.slot===2?'#63e786':'#ff626b' : T.testo2,
+        alpha:hot||chosen ? 1 : .86});
+    } else {
+      G.rect(right-7,y-.5,7,1,color);
+    }
   }
 }
 
@@ -603,8 +613,8 @@ function drawHover(ctx) {
   if (!h) {
     const gr = V.gutterRowAt(L, S.mouse.x, S.mouse.y);
     if (gr >= 0 && !ctx.st.voiceRec) {
-      const name = L.rows[gr].id.toUpperCase();
-      const sub = ctx.st.pinnedRows ? 'SOLO · CLIC AGGIUNGI O TOGLI' : 'SOLO · TRASCINA ↕';
+      const name = '#'+rowLabel(gr+1)+' '+(L.rows[gr].members || [L.rows[gr]]).map(t=>t.id).join(' + ');
+      const sub = (ctx.st.pinnedRows ? 'SOLO · CLIC AGGIUNGI O TOGLI' : 'SOLO · TRASCINA ↕')+'   CLIC DESTRO · COPIA PER L’AI';
       const x = L.gridL;
       const y = L.gridT - 20;
       const size = 10;
@@ -974,7 +984,7 @@ const tela = {
   },
 
   pointer(e) {
-    if (!e || e.raw?.isPrimary === false) return;
+    if (!e || (e.type !== 'contextmenu' && e.raw?.isPrimary === false)) return;
     const range=services().actions?.placingSound?.()?.range;
     if (e.raw?.type === 'pointercancel' || e.type === 'cancel') {
       clearBin();
@@ -989,6 +999,14 @@ const tela = {
       return;
     }
     const L = S.L;
+    if (e.type==='contextmenu') {
+      const index=V.gutterRowAt(L,e.x,e.y);
+      if (index>=0 && !range) {
+        S.down=null;
+        services().actions?.copyStudioRows?.(index+1);
+      }
+      return;
+    }
     if (range) {
       const bar=V.bandBarAt(L,S.cam,e.x,e.y);
       if (S.canvas?.style) S.canvas.style.cursor=bar>=0 || S.down?.range ? 'ew-resize' : 'default';
@@ -1084,6 +1102,7 @@ const tela = {
       }
       case 'down': {
         if (e.button && e.button !== 0) return;
+        if (e.ctrl && /Mac/.test(globalThis.navigator?.platform || '') && V.gutterRowAt(L,e.x,e.y)>=0) return;
         S.mouse = { x: e.x, y: e.y };
         S.caption = null;
         S.down = {

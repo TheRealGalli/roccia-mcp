@@ -885,3 +885,8 @@ body dialog.studio-demo-host[open] {
 }
 .studio-demo-loading button {padding:10px 20px; border:1px solid currentColor}
 [data-studio-demo] #avvio :is([data-az=demo], [data-az=cartella], .king-head nav span) {display:none}
+
+dialog.row-copy {width:min(540px,90vw);padding:24px;color:var(--testo);background:var(--nero)}
+.row-copy textarea {display:block;width:100%;margin:16px 0;padding:12px;background:#111;color:inherit;
+  height:min(36vh,260px);font:13px/1.6 var(--mono);border:1px solid var(--grigio3)}
+.row-copy button {padding:8px 14px;border:1px solid var(--grigio2)}
