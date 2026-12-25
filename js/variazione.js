@@ -12,7 +12,7 @@ export function variation(store,base,records,wake) {
   let generation=0, timer, key='', choices=[], loading=false;
   const project=store.state.project?.p;
   const available=!!(api?.soundMap && audio?.update);
-  const score=available ? projectScore(api,project).then(s=>melodicParts(s,base)) : null;
+  const score=available ? projectScore(api,project,base).then(s=>melodicParts(s,base)) : null;
   if (available) patchBank(api);
   function install(next) {
     if (choices.length || next.length) {

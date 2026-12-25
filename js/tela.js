@@ -968,7 +968,8 @@ const tela = {
       if (!drawCaption(ctx)) drawHover(ctx);
     }
     if (grid.totalHits === 0 && grid.stems === 0 && !L.live && !L.drafts.length) {
-      V.drawEmpty(G,S.paused.size?'CLIC SUL CERCHIO PER RIACCENDERE':'LA TELA È VUOTA · APRI UN BRANO DAL MENU', T.blu, 0.9, L.gridB + 38);
+      V.drawEmpty(G,S.paused.size?'CLIC SUL CERCHIO PER RIACCENDERE':
+        st.version==='live'?'IN ATTESA DELLE PRIME NOTE DELL’AI':'LA TELA È VUOTA · APRI UN BRANO DAL MENU', T.blu, 0.9, L.gridB + 38);
     }
   },
 

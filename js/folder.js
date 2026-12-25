@@ -5,7 +5,7 @@ import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
 const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" href="'+archive+'" target="_blank" rel="noopener noreferrer">Scarica MCP &nbsp; ↓</a>';
 export function beatRequest(idea) {
-  return idea.text+' Stile '+idea.genre+', '+idea.bpm+' BPM. '+installation+' Scegli un titolo originale, crea un progetto nella cartella condivisa con project_new e componi il primo giro. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Salva le parti modificabili in arrangements/v1.json, le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
+  return idea.text+' Stile '+idea.genre+', '+idea.bpm+' BPM. '+installation+' Scegli un titolo originale, crea subito il progetto nella cartella condivisa con project_new e componi il primo giro. Pubblica ogni nuova parte in studio_live con patch, tracks o hits, usando expected_revision=0 inizialmente e poi la revision restituita. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Usa studio_live con action="commit" per salvare le parti modificabili in arrangements/v1.json, conserva le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
 }
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -26,6 +26,12 @@ function folderLabel(c) {
     return cut > 0 ? `${path.slice(cut + 1)} · ${path.slice(0, cut)}` : path;
   }
   return c.nome ? String(c.nome) : 'Roccia Studio · ~/Desktop';
+}
+
+// Old clients also return arbitrary unversioned directories. Only a genuine
+// project manifest or a score should offer an entry into the studio.
+export function isProject(p) {
+  return p.versioni>0 || !!p.live || p.schema==='roccia.project/1';
 }
 
 export function initFolder({ store, actions, el }) {
@@ -174,7 +180,7 @@ export function initFolder({ store, actions, el }) {
 
   function renderProjects() {
     if (screen !== 'brani') return;
-    const list = (store.state.projects || []).filter(p=>p.versioni>0);
+    const list = (store.state.projects || []).filter(isProject);
     const open = store.state.project;
     const c = store.state.folder || {};
     const recent=c.esiste===false ? null : list.find(p=>p.p===open?.p) || list[0];
@@ -182,15 +188,15 @@ export function initFolder({ store, actions, el }) {
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
     el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading)}
-      ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="versioni" data-p="${esc(p.p)}">
+      ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
           <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
-          <span class="b-v">${esc(p.versioni)} ${p.versioni === 1 ? 'VERSIONE' : 'VERSIONI'}</span>
+          <span class="b-v">${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
         </button>`).join('')}</div>`
-    : '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena salva il primo giro, qui compare il titolo del brano.</p>'}
+    : '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena crea il progetto puoi aprirlo e seguire il lavoro sulla Tela.</p>'}
     </div>`;
     mountArt();
   }
@@ -225,7 +231,11 @@ export function initFolder({ store, actions, el }) {
         <header class="av-testa"><button data-az="indietro">← I tuoi progetti</button>
         ${store.state.model?'<button data-az="chiudi">Torna alla sessione ↗</button>':''}</header>
         <div><small>VERSIONI · ${versions.length}</small><h2>${esc(fallback)}</h2></div>
-        <div class="av-lista">${versions.map((v,i)=>{
+        <div class="av-lista">
+          ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
+            <span>LIVE</span><strong>Segui il lavoro dell’AI</strong><span>Bozza</span><span>Ascolto</span><time>${esc(when(project.live.modificato))}</time>
+          </button>` : ''}
+          ${versions.map((v,i)=>{
           const current=store.state.project?.p===path && store.state.version===v.nome;
           const ready=v.render?.mix && (v.render.report || v.nome===project.finale);
           const protectedRow=[project.finale,project.base].includes(v.nome);
@@ -316,6 +326,10 @@ export function initFolder({ store, actions, el }) {
           if (store.state.version!==b.dataset.v) await actions.openVersion(b.dataset.v);
           if (store.state.version===b.dataset.v) resume();
         } else await actions.openProject(b.dataset.p,b.dataset.v);
+        break;
+      case 'segui':
+        if (store.state.project?.p===b.dataset.p && store.state.version==='live') resume();
+        else await actions.openProject(b.dataset.p);
         break;
       case 'apri':
         if (store.state.project && store.state.project.p === b.dataset.p) resume();

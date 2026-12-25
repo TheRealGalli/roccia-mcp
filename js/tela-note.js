@@ -14,14 +14,15 @@ function stemEvents(store, track, model) {
   const api = store.services.api;
   if (!project?.p || !api?.readFile) return null;
   let cache = scores.get(project);
-  if (!cache || cache.api !== api || cache.path !== project.p) {
-    cache = { api, path: project.p, events: new WeakMap() };
+  const file = model.arr?.meta?.roccia_score?.file;
+  if (!cache || cache.api !== api || cache.path !== project.p || cache.file !== file) {
+    cache = { api, path: project.p, file, events: new WeakMap() };
     scores.set(project, cache);
     // No direct writes to the view. A late response can only populate its
     // own project's cache, even when both projects contain a 'lead' stem.
-    projectScore(api, project.p).then(score => { cache.score = score; });
+    projectScore(api, project.p, model).then(score => { cache.score = score; });
   }
-  if (!cache.score) return null;
+  if (!cache.score && !model.arr?.meta?.roccia_live?.stem_notes?.[track.id]) return null;
   if (!cache.events.has(track)) cache.events.set(track, scoreEvents(cache.score, track, model, 0, model.bars));
   return cache.events.get(track);
 }

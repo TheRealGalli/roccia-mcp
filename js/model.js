@@ -663,7 +663,7 @@ export const edit = {
   // A complete orchestration gets one private copy, including shared sound keys.
   setSounds(arr, choices) {
     const a=clone(arr);
-    for (const {id,ref,options,events} of choices) {
+    for (const {id,ref,options,events,tonic} of choices) {
       if (events) {
         const row=trackOf(a,id);
         const {stem,parts}=row;
@@ -676,6 +676,8 @@ export const edit = {
         row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
       }
       replaceSound(a,id,ref,options);
+      // Give a pitched accent a default note. Written parts and hits keep their own pitch.
+      if (Number.isFinite(tonic) && !events) trackOf(a,id).note ??= tonic;
     }
     return a;
   },

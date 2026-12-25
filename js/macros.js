@@ -1,7 +1,7 @@
 import { guessRole } from './costellazione-geo.js';
 import { val, luceFromNorm, spazioFromNorm, sporcoBake, attaccoBake, fmtNumT } from './scolpisci-geo.js';
 import { initScene } from './scena.js';
-import { selRows, songGrid, selZone } from './vista-geo.js';
+import { isVoice, selRows, songGrid, selZone } from './vista-geo.js';
 
 const profiles = {
   shaker: ['Shaker', 'Tutti gli shaker', 'coda', 'luce', 'pan', 'spazio'],
@@ -24,7 +24,7 @@ export function profile(t, sample) {
   const file = guessRole(t.ref);
   const name = guessRole(t.id).ruolo;
   if (t.kind === 'stem') {
-    if (/^(voce|vocals?)$/i.test(t.bus)) return 'voice';
+    if (isVoice(t)) return 'voice';
     return ({music:'melody',bass:'bass',drums:'perc',fx:'fx'})[t.bus] || 'stem';
   }
   // Some packs mark every percussion as "perc", including the shaker folder.

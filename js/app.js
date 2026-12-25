@@ -17,11 +17,11 @@ import { store, TOKENS } from './store.js';
 import { createGlyphs } from './glyph.js';
 import { connect, isoNow } from './api.js';
 import {
-  buildModel, diffModels, clone, edit, keyToItalian, versionLabel, fmtNum, barsLabel,
+  buildModel, diffModels, diffSummary, clone, edit, keyToItalian, versionLabel, fmtNum, barsLabel,
 } from './model.js';
 import { initPalette } from './palette.js';
 import { initClaude } from './claude.js';
-import { initFolder } from './folder.js';
+import { initFolder, isProject } from './folder.js';
 import { voiceSlot, voiceGroups, voiceLabel, initVoiceRows, availableSlots, prepareVoice, voiceBar, setVoiceTake, voiceTakes } from './linee-voce.js';
 import { editTake } from './take-edit.js';
 import { bakedMix, mixChanges } from './mix-auto.js';
@@ -78,6 +78,16 @@ const viewErrors = {};
 let palette = null;
 let claudePanel = null;
 let linkTimer, linkRun = 0;
+async function refreshLibrary(paths) {
+  const run = linkRun, service = api();
+  try {
+    if (await service.refreshLibrary?.(paths) && run===linkRun && service===api()) {
+      S.set({ caps: { ...service.caps } });
+      S.emit('soundPublished', {});
+    }
+  } catch { /* The next tick will retry when the folder is readable. */ }
+}
+
 function watchLinks() {
   clearTimeout(linkTimer);
   const run = ++linkRun;
@@ -92,12 +102,7 @@ function watchLinks() {
     } catch { /* No local monitor in this folder. */ }
     if (run !== linkRun) return;
     S.set({ liveClaude: live });
-    try {
-      if (await service.refreshLibrary?.() && run === linkRun) {
-        S.set({ caps: { ...service.caps } });
-        S.emit('soundPublished', {});
-      }
-    } catch { /* The next tick will retry when the folder is readable. */ }
+    await refreshLibrary();
     if (run === linkRun) linkTimer = setTimeout(check, 5000);
   }
   check();
@@ -243,15 +248,18 @@ export function versionToOpen(proj, requested, restore=false) {
   const versions=proj.versioni || [];
   const chosen=versions.find(v=>v.nome===requested);
   if (chosen && !restore) return chosen.nome;
+  if (proj.live) return 'live';
   return versions.find(v=>v.nome===proj.ultima)?.nome || versions.at(-1)?.nome || null;
 }
 
 // ---------------------------------------------------------------- loading versions and projects
 
 async function readArr(proj, name) {
-  const v = proj.versioni.find((x) => x.nome === name);
+  const v = name==='live' ? proj.live : proj.versioni.find((x) => x.nome === name);
   if (!v) throw new Error(`versione ${name} non trovata`);
   const arr = await api().readJSON(v.file, proj.p);
+  if (name==='live' && (arr?.schema!=='roccia.arrangement/1' || !Array.isArray(arr.tracks)))
+    throw new Error('Bozza in scrittura');
   // Legacy drafts tagged V5 predate the change to filter automation.
   // Never infer this for newer files or overwrite an explicit setting.
   if (v.modificato > 0 && v.modificato < Date.UTC(2026, 11, 21)/1000 && /\bV5\b/i.test(arr.title || '')) {
@@ -264,6 +272,7 @@ async function readArr(proj, name) {
 
 // A master belongs only to its own saved arrangement, never to its descendants.
 export function masterRecord(project,version) {
+  if (version==='live') return null;
   const v=project?.versioni?.find(row=>row.nome===version);
   return v?.render?.mix && (v.render.report || v.nome===project.finale) ? v : null;
 }
@@ -287,12 +296,20 @@ export function finalRequest({project,version,model},monitor) {
   ].join('\n');
 }
 
+// The single mutable AI draft never becomes a source for Save, voice
+// overdubs, renders or the bin. Editing resumes on the numbered snapshot.
+function livePreview() {
+  if (S.state.version!=='live') return false;
+  toast('Bozza AI in ascolto · potrai modificare la versione salvata.');
+  return true;
+}
+
 function resetHistory() {
   hist.undo = [];
   hist.redo = [];
 }
 
-let versionLoad = 0;
+let versionLoad = 0, projectLoad = 0;
 async function showVersion(name, keepMonitor=false, automatic=false) {
   const request = ++versionLoad;
   const before = S.state.model;
@@ -316,9 +333,26 @@ async function showVersion(name, keepMonitor=false, automatic=false) {
   hist.modified = v.modificato;
   const mode = 'anteprima';
   if (!keepMonitor && before && S.state.version!==name) S.services.resetMonitorMix?.(true);
-  session.tenute[proj.p]=name;
-  S.set({ version: name, model, base:null, diff:null, dirty:false, mode });
-  if (!keepMonitor) S.services.restoreMonitor?.(arr.meta?.roccia_monitor);
+  const live=name==='live';
+  if (!live) session.tenute[proj.p]=name;
+  const followLive=live || (automatic ? S.state.followLive : !proj.live && name===proj.ultima);
+  if (!followLive) {
+    waiting=null;
+    clearTimeout(retryUpdate);
+  }
+  const diff=live ? diffModels(before,model) : null;
+  const patch={version:name, model, base:null, diff, dirty:false, mode, followLive};
+  if (before && (live || before.version==='live')) {
+    // Removed IDs must not leave the whole session in an inaudible Solo.
+    for (const key of ['mute','solo']) {
+      const ids=S.state[key];
+      if (ids?.some(id=>!model.byId.has(id))) patch[key]=ids.filter(id=>model.byId.has(id));
+    }
+    if (S.state.selection?.tracks?.some(id=>!model.byId.has(id))) patch.selection=emptySelection();
+    if (S.state.loop?.[1]>model.bars) patch.loop=null;
+  }
+  S.set(patch);
+  if (!keepMonitor && !(live && before?.version==='live')) S.services.restoreMonitor?.(arr.meta?.roccia_monitor);
   if (model.legacy) toast('questa versione è nel formato vecchio (chiavi italiane): chiedi all’AI di convertirla', 'errore');
   au('setMode', mode);
   const p = au('load', model);
@@ -349,11 +383,13 @@ function currentLufs() {
   return session.lufs.get(`${proj.p}|${v.nome}|${v.render.modificato}`) ?? null;
 }
 
+let projectsLoad=0;
 async function refreshProjects() {
+  const request=++projectsLoad, service=api();
   try {
-    const r = await api().listProjects();
-    // project_new creates the folder before the AI writes its first score.
-    const projects=(r?.progetti || []).filter(p=>p.versioni>0);
+    const r = await service.listProjects();
+    if (request!==projectsLoad || service!==api()) return;
+    const projects=(r?.progetti || []).filter(isProject);
     if (JSON.stringify(projects)!==JSON.stringify(S.state.projects)) S.set({projects});
   } catch (err) {
     console.warn('[app] progetti', err);
@@ -414,7 +450,7 @@ async function reloadProject() {
 
 let waiting, retryUpdate;
 function updateBlocked() {
-  return S.state.voiceRec || session.startingVoice || session.saving || voiceWrite ||
+  return S.state.voiceRec || session.startingVoice || session.saving || session.opening || voiceWrite ||
     S.state.dirty || telaTrial() || current?.mod.editing || hud?.editingTitle;
 }
 
@@ -429,17 +465,40 @@ async function reloadOnce() {
   const shown=S.state.version;
   const row=proj.versioni.find(v=>v.nome===shown);
   const added=proj.versioni.filter(v=>!known.has(v.nome) && !v.studio);
-  let name=added.at(-1)?.nome;
-  if (!name && shown && !row) name=proj.ultima;
-  if (!name && row && row.modificato!==known.get(shown)?.modificato) name=shown;
-  if (name) waiting={p:proj.p,name};
+  // Pin explicit history choices. A live file is mutable and never appears
+  // in versioni, so compare its revision even if the filename is unchanged.
+  let name;
+  if (S.state.followLive && proj.live) {
+    if (proj.live.rev!==cur.live?.rev || !cur.live) name='live';
+  } else if (S.state.followLive && added.length) name=added.at(-1).nome;
+  else if (shown==='live' && !proj.live) {
+    // When the draft disappears, return to its source on discard. A commit
+    // can also arrive a tick before the live file is removed.
+    const {base,next}=S.state.model?.arr?.meta?.roccia_live || {};
+    name=[next,base].find(n=>proj.versioni.some(v=>v.nome===n)) || proj.ultima || null;
+  }
+  else if (shown && !row && shown!=='live') name=versionToOpen(proj);
+  else if (row && row.modificato!==known.get(shown)?.modificato) name=shown;
+  if (name!==undefined) waiting={p:proj.p,name};
   if (JSON.stringify(proj)!==JSON.stringify(cur)) S.set({project:proj});
   if (!waiting || waiting.p!==proj.p) return;
   const target=waiting;
-  if (!proj.versioni.some(v=>v.nome===target.name)) { waiting=null; return; }
   clearTimeout(retryUpdate);
+  if (target.name && !(target.name==='live' ? proj.live : proj.versioni.some(v=>v.nome===target.name))) {
+    waiting=null;
+    return;
+  }
   if (!updateBlocked()) {
     try {
+      if (!target.name) {
+        // The AI discarded a first draft. Keep watching the empty project.
+        ++versionLoad;
+        au('stop');
+        resetHistory();
+        S.set({version:null,model:null,base:null,diff:null,loop:null,solo:[],mute:[],selection:emptySelection()});
+        waiting=null;
+        return;
+      }
       if (await showVersion(target.name,false,true)) {
         waiting=null;
         markClaude();
@@ -462,6 +521,8 @@ async function reloadOnce() {
 
 function onFiles(paths, info = {}) {
   S.emit('files', paths);
+  if (info.reset || paths?.some(x=>x==='suoni-miei/loops/indice.json' || x==='motore/libreria.json'))
+    refreshLibrary(info.reset ? ['motore/libreria.json','suoni-miei/loops/indice.json'] : paths);
   if (info.reset) {
     // the server lost track of what changed (e.g. it restarted): reload everything
     actions.refreshStatus();
@@ -806,7 +867,7 @@ function changeTake(id, index, move) {
 
 export const actions = {
   async placeSound(sound, view = 'tela', range = null) {
-    if (!sound?.ref || !S.state.model || view !== 'tela') return false;
+    if (livePreview() || !sound?.ref || !S.state.model || view !== 'tela') return false;
     const { model, view: origin } = S.state;
     try {
       const { beginPlacement, beginRange } = await import('./posa.js');
@@ -826,6 +887,7 @@ export const actions = {
   trySound(trackId, bar) { return placement?.trySound(trackId, bar); },
 
   apply(label, arrFn, { layers } = {}) {
+    if (livePreview()) return null;
     const m = S.state.model;
     if (!m) {
       toast('apri un brano prima', 'info');
@@ -871,6 +933,7 @@ export const actions = {
   voiceSaved() { return voiceWrite; },
 
   async save() {
+    if (livePreview()) return null;
     if (current?.mod.editing) {
       await current.mod.commitForSave?.();
       if (current?.mod.editing) return toast('Completa la prova prima di salvare.');
@@ -923,22 +986,26 @@ export const actions = {
   },
 
   async openProject(p, version, { restore = false, confirmed = false } = {}) {
-    if (S.state.voiceRec) return toast('Ferma la registrazione prima di cambiare brano.');
+    if (S.state.voiceRec || session.startingVoice) return toast('Ferma la registrazione prima di cambiare brano.');
     if (!confirmed && S.state.project && !confirmLose()) return;
+    const request=++projectLoad, service=api(), before=S.state.model, monitorRev=hist.monitorRev;
     let proj;
     try {
-      proj = await api().getProject(p);
+      proj = await service.getProject(p);
+      if (request!==projectLoad || service!==api() || before!==S.state.model || monitorRev!==hist.monitorRev ||
+          session.startingVoice || S.state.voiceRec || voiceWrite || session.saving) return;
     } catch (err) {
       toast(`non riesco ad aprire il brano: ${err.message}`, 'errore');
       return;
     }
+    ++versionLoad;
     if (api().watchProject) api().watchProject(p);
     if (current && current.id !== 'tela') mountView('tela');
     waiting=null;
     clearTimeout(retryUpdate);
     resetHistory();
     au('stop');
-    S.set({ project: proj, version: null, model: null, base: null, diff: null, dirty: false, loop: null, mute: [], solo: [], selection: emptySelection(), hover: null });
+    S.set({ project: proj, followLive:true, version: null, model: null, base: null, diff: null, dirty: false, loop: null, mute: [], solo: [], selection: emptySelection(), hover: null });
     au('setLoop', null);
     au('setMute', []);
     au('setSolo', []);
@@ -951,12 +1018,22 @@ export const actions = {
     if (!name) {
       emptyDirty = true;
       persistSoon();
+      // Close the race between the click's directory read and watchProject.
+      await reloadProject();
       return;
     }
+    session.opening=request;
     try {
       await showVersion(name);
     } catch (err) {
+      if (request!==projectLoad) return;
+      if (name==='live') {
+        waiting={p,name};
+        return reloadProject();
+      }
       toast(`non riesco a leggere la ${versionLabel(name).toLowerCase()}: ${err.message}`, 'errore');
+    } finally {
+      if (session.opening===request) session.opening=null;
     }
   },
 
@@ -978,14 +1055,17 @@ export const actions = {
   },
 
   async openVersion(name) {
-    if (!S.state.project || name === S.state.version) return;
+    if (!S.state.project || name === S.state.version || session.startingVoice || S.state.voiceRec) return;
     if (!confirmLose()) return;
+    const request=session.opening=++projectLoad;
     waiting=null;
     clearTimeout(retryUpdate);
     try {
       await showVersion(name);
     } catch (err) {
       toast(err.message, 'errore');
+    } finally {
+      if (session.opening===request) session.opening=null;
     }
   },
 
@@ -1154,6 +1234,7 @@ export const actions = {
 
   /** Starts the render job of the shown version. The UI asks for confirmation first (it is heavy). */
   async finalize() {
+    if (livePreview()) return null;
     const {project,version,model}=S.state;
     const backend=api();
     const ready=()=>S.state.model===model && S.state.project?.p===project.p && S.state.version===version &&
@@ -1187,6 +1268,7 @@ export const actions = {
   },
 
   async renderAuto(plugins=true) {
+    if (livePreview()) return null;
     const {project,version,model}=S.state;
     const backend=api(), monitor=S.services.monitorState?.();
     if (!project || !version || !model || !monitor?.auto || !S.state.caps.render || session.autoRender) return;
@@ -1219,6 +1301,7 @@ export const actions = {
   },
 
   async render() {
+    if (livePreview()) return null;
     const proj = S.state.project;
     if (!proj || !S.state.version) return null;
     if (!S.state.caps.render) return localTask('render');
@@ -1237,6 +1320,7 @@ export const actions = {
   },
 
   async exportMix() {
+    if (livePreview()) return null;
     const { project, version, dirty } = S.state;
     if (!project) return;
     if (dirty || !project.versioni.find(v => v.nome === version)?.render) {
@@ -1265,6 +1349,7 @@ export const actions = {
   },
 
   async addVoice() {
+    if (livePreview()) return null;
     if (session.startingVoice || S.state.voiceRec) return;
     if (!S.state.model || !S.state.project) return toast('Apri un brano per registrare la voce.');
     if (S.state.view !== 'tela' && !await actions.openView('tela')) return;
@@ -1299,6 +1384,7 @@ export const actions = {
 
   async voice(slot, trackId = null) {
     const rec = S.state.voiceRec;
+    if (!rec && livePreview()) return;
     if (rec) {
       if (rec.phase !== 'saving' || rec.error) await S.services.voiceRecorder?.stop();
       return;
@@ -1348,6 +1434,7 @@ export const actions = {
   },
 
   async finalRender() {
+    if (livePreview()) return null;
     const {project,version,model,voiceRec}=S.state;
     if (!project || !version || !model) return;
     if (voiceRec || voiceWrite || session.saving) return toast('Attendi la fine della registrazione e del salvataggio.');
@@ -1542,6 +1629,7 @@ function makeLogo(svg) {
 }
 
 function editTitle() {
+  if (livePreview()) return;
   const model=S.state.model;
   if (!model || S.state.voiceRec || hud.editingTitle) return;
   const button=hud.titolo;
@@ -1698,7 +1786,7 @@ function renderVoice() {
   hud.voice.hidden = S.state.view !== 'tela' || !S.state.model;
   const hasVoice = !hud.voice.hidden && S.state.model.tracks.some(isVoice);
   document.getElementById('avvisi')?.classList.toggle('con-voci', hasVoice || !!rec);
-  hud.voice.disabled = !!rec || full;
+  hud.voice.disabled = !!rec || full || S.state.version==='live';
   hud.voice.title = full ? 'Voce e Doppie in uso · + Take per reincidere sulla stessa linea' : 'Aggiungi una linea · Voce o Doppie';
   document.body?.classList.toggle('incisione', !!rec);
   for (const id of ['alto','pannello','claude']) {
@@ -1748,10 +1836,16 @@ function renderTop() {
   const m = S.state.model;
   const proj = S.state.project;
   const title=String(m?.title || proj?.progetto?.title || '').trim();
-  hud.titolo.textContent=proj ? title || 'Senza titolo' : '';
-  hud.titolo.title='Modifica il titolo di questa versione';
+  const live=S.state.version==='live';
+  const step=m?.arr?.meta?.roccia_live;
+  const changes=live ? diffSummary(S.state.diff) : [];
+  const activity=live && (step?.message || changes[0] || 'Bozza in ascolto');
+  hud.titolo.textContent=proj ? (title || 'Senza titolo')+(activity?' · '+activity:'') : '';
+  hud.titolo.title=live ? [title,activity,...changes].join('\n') : 'Modifica il titolo di questa versione';
   hud.numero.hidden=!m;
-  hud.numero.textContent=(S.state.version || '').toUpperCase();
+  hud.numero.textContent=live ? '● LIVE'+(step?.revision?' '+step.revision:'') :
+    (S.state.version || '').toUpperCase()+(proj?.live?' · LIVE ↗':'');
+  hud.numero.title=live ? 'Bozza AI in ascolto · versioni salvate' : 'Versioni del progetto';
   hud.versione.classList.toggle('sporco', !!S.state.dirty);
   const record=masterRecord(proj,S.state.version);
   hud.vinile.hidden=!record || !m;
@@ -1760,7 +1854,7 @@ function renderTop() {
     hud.vinile.title='Ascolta il master · '+record.nome+' · senza modifiche in corso';
     hud.vinile.setAttribute?.('aria-label',hud.vinile.title);
   }
-  hud.salva.hidden=!m;
+  hud.salva.hidden=!m || live;
   hud.salva.disabled=!!S.state.voiceRec;
   hud.salva.title='Salva nuova versione · ⌘S';
   const bits = [];
@@ -1871,8 +1965,8 @@ function drawEmpty() {
   let color = TOKENS.grigio2;
   if (!S.state.model) {
     const open = (S.state.requests || []).some((r) => r.stato === 'aperta' && r.progetto === proj.p);
-    if (open) {
-      line = 'PRIMA BOZZA · IN ATTESA DELL’AI';
+    if (open || proj.progetto?.schema==='roccia.project/1') {
+      line = 'IN ATTESA DELL’AI · LE PRIME NOTE APPARIRANNO QUI';
       color = TOKENS.blu;
     } else line = 'NESSUNA VERSIONE · ⌘K MENU';
   } else if (!current) {
@@ -2231,9 +2325,9 @@ async function afterFolder() {
   session.rifiutate = { ...(session.stato.rifiutate || {}) };
   session.ready = true;
   watchLinks();
+  if (stopWatch) stopWatch();
   await refreshRequests(true);
   await refreshProjects();
-  if (stopWatch) stopWatch();
   stopWatch = api().watch(onFiles);
   if (S.state.caps.render) startJobsPoll();
   const last = session.stato.progetto;

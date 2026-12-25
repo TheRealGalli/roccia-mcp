@@ -58,6 +58,7 @@ export function songSurface(ctx,initial=0) {
       b.setAttribute('aria-pressed',String(i+1===lane));
       make('span',b,'',i?'Doppie':'Principale');
       make('small',b,'',g.length ? String(g.length).padStart(2,'0') : '—');
+      if (g.length) b.title=g.map(t=>t.id+' · '+t.bus).join('\n');
       b.onclick=()=>choose(i+1);
     });
   }

@@ -2,7 +2,7 @@
 import { voiceLabel } from './linee-voce.js';
 import { TOKENS as T } from './store.js';
 import { SPB, stepToX, ppsOf } from './vista-geo.js';
-import { pyRound } from './model-split.js';
+import { voiceClips, voiceLevels, projectVoice } from './voice-projection.js';
 
 import { voiceSpectrum, voiceInk, monitorMix } from './spettro-voce.js';
 
@@ -13,23 +13,39 @@ async function loadWave({ api, audio }, ref, project) {
   try { if (audio?.sample) buf = await audio.sample(ref,project); }
   catch (err) { if (!api?.wave || api.mode==='cartella') throw err; }
   if (!buf && api?.wave && api.mode !== 'cartella') {
-    const { durata_s, hop_s, db } = await api.wave(ref, project);
+    const { durata_s, hop_s, db, sr = 48000 } = await api.wave(ref, project);
     const bytes = atob(db);
     if (!bytes.length || !(hop_s > 0 && durata_s > 0)) throw new Error('Onda vuota');
-    // Half the dB range for display, so quiet syllables remain visible.
-    const peaks = Float32Array.from(bytes, c => c.charCodeAt(0) ? 10 ** (1.5 * (c.charCodeAt(0) / 255 - 1)) : 0);
-    return { peaks, hop: hop_s, seconds: durata_s };
+    // The HTTP fallback is a mono RMS estimate measured from −60 to 0 dB.
+    const peaks = Float32Array.from(bytes, c => c.charCodeAt(0) ? 10 ** (3 * (c.charCodeAt(0) / 255 - 1)) : 0);
+    return { peaks, estimate:true, channels:[peaks], rate:sr, frames:Math.round(durata_s*sr),
+      stride:Math.max(1,Math.round(hop_s*sr)), seconds:durata_s };
   }
 
   const stride = Math.max(1, Math.round(buf.sampleRate / 100));
   const peaks = new Float32Array(Math.ceil(buf.length / stride));
   const analysis = voiceSpectrum(peaks,buf.sampleRate,stride/buf.sampleRate);
+  const channels = [], detail = [];
+  const block = 32;
   let deadline = performance.now() + 4;
   for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const row = new Float32Array(peaks.length);
+    channels.push(row);
+    const fine = new Float32Array(Math.ceil(buf.length/block));
+    detail.push(fine);
     let data = buf.getChannelData(ch);
     for (let col = 0, i = 0; col < peaks.length; col++) {
       const end = Math.min(buf.length, i + stride);
-      analysis.add(ch,data,i,end,col);
+      row[col] = analysis.add(ch,data,i,end,col);
+      // A sub-millisecond index keeps moving cameras cheap. At each pixel
+      // only the two partially covered blocks need to inspect actual PCM.
+      for (let j=i; j<end;) {
+        const k=Math.floor(j/block);
+        const stop=Math.min(end,(k+1)*block);
+        let max=fine[k];
+        while (j<stop) max=Math.max(max,Math.abs(data[j++]));
+        fine[k]=max;
+      }
       i=end;
       // Check the budget in blocks of 32 columns instead of timing every sample.
       if ((col & 31) === 31 && performance.now() >= deadline && (i < buf.length || ch + 1 < buf.numberOfChannels)) {
@@ -40,11 +56,10 @@ async function loadWave({ api, audio }, ref, project) {
       }
     }
   }
-  // Scale quiet clips for editing only. Preserve the measured peaks for
-  // monitoring, clipping indicators and playback.
-  const peak=peaks.reduce((max,p)=>Math.max(max,p),0);
-  const scale=peak>0 ? Math.min(256,Math.max(1,.68/peak)) : 1;
-  return { peaks, scale, bands:analysis.bands, hop: stride / buf.sampleRate, seconds: buf.duration };
+  // Source PCM stays owned by the audio cache. Long takes must be releasable
+  // on a project change even if the canvas is mounted for the whole session.
+  return { peaks, channels, detail, block, bands:analysis.bands, stride, rate:buf.sampleRate, frames:buf.length,
+    source:typeof WeakRef === 'function' ? new WeakRef(buf) : null, seconds:buf.duration };
 }
 
 // One solid column per visible pixel. Take the peak over its entire interval at low zoom.
@@ -100,13 +115,22 @@ export function changeClip(arr,v,next) {
   const p=lane?.parts?.[v.index];
   if (!p || lane.stem!==v.track.ref || v.from<p.from || v.from>=p.to) throw new Error('Take cambiata');
   const parts=[];
-  if (v.from>p.from+1e-9) parts.push({...p,to:v.from});
+  if (v.from>p.from+1e-9) {
+    // When offset_s is written the engine cuts *every* repeat at p.to.
+    // Splitting that part at the grab point would truncate ringing tails.
+    if (p.offset_s!=null && v.period && v.seconds-v.skip>v.period*v.barS) {
+      for (let b=p.from;b<v.from-1e-9;b+=v.period) {
+        const to=Math.min(p.to,b+(v.seconds-v.skip)/v.barS);
+        parts.push({...p,from:b,to,length_bars:to-b});
+      }
+    } else parts.push({...p,to:v.from});
+  }
   if (next) {
     const edited={...p,from:next.from,to:next.to};
-    if (v.mode!=='move' || p.offset_s!=null) {
-      // Mark both edges explicitly. Even an exact loop boundary can cut a tail.
-      edited.offset_s=next.skip;
+    if (v.mode!=='move' || p.offset_s!=null || v.to>v.until+1e-9) {
+      // Explicit bounds also keep an overlapping tail a single occurrence.
       edited.length_bars=next.to-next.from;
+      edited.offset_s=next.skip;
     } else if (p.from===v.from && p.to===v.until) {
       // Keep any end padding on a plain move, unless it would cross the song end.
       edited.to=Math.min(arr.bars,next.from+(p.to-p.from));
@@ -120,8 +144,20 @@ export function changeClip(arr,v,next) {
 
 export function createVoiceLanes(onWaveChange = () => {}) {
   const cache = new Map();
+  const plans = new WeakMap();
+  let activeProject, lastModel;
   function wave(services, ref, project) {
-    const key = JSON.stringify([project, ref]);
+    if (activeProject!==project) {
+      cache.clear();
+      activeProject=project;
+    }
+    const key = ref;
+    const existing = cache.get(key);
+    const decoded = services.audio?.sampleCached?.(ref,project);
+    // A live draft may arrive before its stem. Replace a failed read or an
+    // RMS fallback as soon as the sampler has the actual decoded recording.
+    if (decoded && (existing?.failed || existing?.estimate ||
+        (existing?.source && existing.source.deref() !== decoded))) cache.delete(key);
     if (!cache.has(key)) {
       const entry = {};
       cache.set(key, entry);
@@ -132,6 +168,12 @@ export function createVoiceLanes(onWaveChange = () => {}) {
   }
 
   return function draw(G, { L, cam, st, sel, state, shift, regions, mouse }, model, services, now, hover, layer = 'all') {
+    if (model!==lastModel) {
+      // Retain a shared take while its timing changes, release replaced takes.
+      const refs = new Set(model.tracks.map(t=>t.ref));
+      for (const [ref,entry] of cache) if (!refs.has(ref) || entry.failed) cache.delete(ref);
+      lastModel=model;
+    }
     const barW = ppsOf(L, cam) * SPB;
     const at = b => stepToX(L, cam, b * SPB);
     const head = Number.isFinite(now) ? at(now / model.barS) : null;
@@ -163,17 +205,41 @@ export function createVoiceLanes(onWaveChange = () => {}) {
         G.line(at(b), top, at(b), top + height, ink, b % 4 ? 0.08 : 0.19);
       }
       G.line(L.gridL, y, L.gridR, y, ink, (draft ? 0.85 : 0.65) * alpha, 1.5);
-      function clip(from,to,peaks,dx,bands,skip=0,region=null,scale=1) {
+      function clip(view,region=null,data=null,plan=null) {
+        const {from,to,skip}=view;
+        const height = (h - Math.min(6,h*.18)) / (plan?.layers || 1);
+        const top = row.y - (h - Math.min(6,h*.18))/2 + (region?.layer || 0)*height;
+        const y = top + height/2;
         const start=at(from), end=at(to);
         const left=Math.max(L.gridL,start), right=Math.min(L.gridR,end);
         if (!(right>left)) return;
         const bounds={start,end,left,right,top,bottom:top+height};
-        if (region && regions && !st.voiceRec) regions.push({...region,...bounds});
+        if (region && regions && !st.voiceRec) regions.push({...region,...bounds,slot:row.slot,width:barW});
         const hot=region && (shift ? shift.id===track.id && shift.index===region.index && shift.from===region.from
           : mouse && mouse.x>=left && mouse.x<=right && mouse.y>=top && mouse.y<=top+height);
         G.rect(left,top,right-left,height,ink,(hot ? .27 : .15)*alpha);
-        if (peaks) waveform(G,peaks,dx,start-skip*barW/model.barS,left,right,y,height*.94*scale,bands,alpha,row.slot);
-        if (!region) return;
+        if (!region) {
+          waveform(G,rec.peaks,barW/64,start,left,right,y,height*.94,rec.spectrum?.bands,alpha,row.slot);
+          return;
+        }
+        if (data.peaks) {
+          const key=[barW,left-start,right-left,from,to,skip].join('/');
+          let picture=plan.pictures.get(region);
+          if (picture?.key!==key) {
+            const hit=view===region ? region.hit : {...region.hit,start:from*model.barS,
+              dur:(to-from)*model.barS,offset_s:skip,fade:(to-from)*model.barS+skip<data.seconds ? .004 : 0};
+            picture=projectVoice(data,hit,plan.levels,model.barS,barW/model.barS,left-start,right-left);
+            picture.key=key;
+            plan.pictures.set(region,picture);
+          }
+          for (let i=0;i<picture.peaks.length;i++) {
+            const peak=picture.peaks[i];
+            if (!peak) continue;
+            const size=Math.max(1,Math.min(1,peak)*height*.94);
+            const ink=voiceInk(data.bands,picture.bands[i],peak,row.slot);
+            G.rect(left+i,y-size/2,Math.min(1,right-left-i),size,ink,alpha);
+          }
+        }
         const edge=hot ? T.arancio : ink;
         const opacity=hot ? 1 : .65*alpha;
         const grip=Math.min(18,height*.45);
@@ -208,25 +274,18 @@ export function createVoiceLanes(onWaveChange = () => {}) {
           }
         }
       } else if (rec) {
-        clip(rec.from, rec.to, rec.peaks, barW / 64,rec.spectrum?.bands);
+        clip(rec);
       } else {
         const data = wave(services, track.ref, st.project?.p);
-        for (const [index,part] of (track.loops || []).entries()) {
-          const skip=part.offset_s || 0;
-          const seconds=data.seconds ?? (part.toBar-part.bar)*model.barS+skip;
-          const period=part.lengthBars || Math.max(1,pyRound(seconds/model.barS));
-          if (!(period>0)) continue;
-          const first=Math.max(0,Math.floor((cam.s0/SPB-part.bar)/period));
-          const end=Math.min(part.toBar,(cam.s0+cam.span)/SPB);
-          for (let k=first;part.bar+k*period<end-1e-9;k++) {
-            const from=part.bar+k*period;
-            const until=Math.min(part.toBar,from+period);
-            const to=Math.min(until,from+(seconds-skip)/model.barS);
-            const region={id:track.id,slot:row.slot,track,index,from,to,until,skip,seconds,width:barW};
-            const moving=shift?.id===track.id && shift.index===index && shift.from===from;
-            const view=moving ? shift.preview : region;
-            clip(view.from,view.to,data.peaks,barW*data.hop/model.barS,data.bands,view.skip,region,data.scale);
-          }
+        let plan=plans.get(track);
+        if (!plan || plan.data!==data || plan.seconds!==data.seconds || plan.model!==model) {
+          plan={...voiceClips(track,model,data.seconds),seconds:data.seconds,model,data,
+            levels:voiceLevels(track),pictures:new Map()};
+          plans.set(track,plan);
+        }
+        for (const region of plan.clips) {
+          const moving=shift?.id===track.id && shift.index===region.index && shift.from===region.from;
+          clip(moving ? shift.preview : region,region,data,plan);
         }
         if (!data.peaks && h > 36 && L.gridW > 160) G.text(L.gridL + 10, y - 10, data.failed ? 'Onda non disponibile' : 'Leggo la voce…', { size: 11, color: ink });
       }

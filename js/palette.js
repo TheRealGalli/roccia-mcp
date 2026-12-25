@@ -1,3 +1,4 @@
+import { isVoice } from './vista-geo.js';
 // Roccia Studio: the ⌘K palette (#palette). A filtered list of commands; free text goes first to the active view's
 // query(text), and when the view does not take it, it becomes a request to Claude carrying the context (selected
 // tracks, bars, cell). Arrows and Enter choose, ESC goes back or closes.
@@ -74,10 +75,12 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
   function commands() {
     const st = store.state;
     const has = !!st.model;
+    const editable = has && st.version!=='live';
     const proj = st.project;
     const sel = st.selection || {};
     const L = [];
     L.push({ label: 'APRI BRANO…', keys: 'apri brano progetto canzone pezzo', run: () => go('brani') });
+    if (proj?.live && st.version!=='live') L.push({label:'SEGUI LA BOZZA AI',keys:'live diretta',run:run(()=>actions.openVersion('live'))});
     if (proj) L.push({ label: 'VERSIONE…', keys: 'versione versioni apri vecchia', run: () => go('versioni') });
     for (const [id, info] of Object.entries(viewInfo)) {
       const ok = !!views[id];
@@ -86,12 +89,12 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
         run: run(() => actions.openView(id)),
       });
     }
-    if (has && st.view === 'tela' && !st.quickSolo && sel.hits?.length) {
+    if (editable && st.view === 'tela' && !st.quickSolo && sel.hits?.length) {
       L.push({ label: 'TOGLI I COLPI SELEZIONATI', hint: 'CANC', keys: 'togli cancella elimina colpi', run: run(() => actions.removeSelectedHits()) });
     }
     L.push({ label: 'I TASTI', hint: '?', keys: 'tasti aiuto scorciatoie', run: run(() => actions.toggleKeys(true)) });
-    if (has) {
-      const voices = st.model?.tracks?.filter(t => t.kind === 'stem' && ['voce','vocals'].includes(t.bus)) || [];
+    if (editable) {
+      const voices = st.model?.tracks?.filter(isVoice) || [];
       if (voices.length && st.view === 'tela') {
         const ids = voices.filter(t => sel.tracks?.includes(t.id)).map(t => t.id);
         const load = (module,fn) => run(() => module().then(fn).catch(e => actions.toast(e.message,'errore')));
@@ -100,8 +103,6 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
         if (ids.length===1 && sel.tracks.length===1) L.push({label:'VOCE → NOTE',keys:'melodia',run:load(() => import('./da-voce.js'),m => m.daVoce(store))});
       }
       if (actions.addVoice) L.push({ label: 'AGGIUNGI LINEA VOCALE', keys: 'voce registra microfono canta traccia', run: run(() => actions.addVoice()) });
-      if (sel.scope && st.view === 'tela') L.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
-      L.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
       if (store.services.api?.finalize && actions.finalize) L.push({label:'CONFERMA FINALE E PULISCI…',
         keys:'versioni elimina spazio archivio',run:run(()=>actions.finalize())});
       L.push({ label: 'SALVA', hint: '⌘S', keys: 'salva versione', run: run(() => actions.save()) });
@@ -109,7 +110,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       L.push({ label: 'RIFAI', hint: '⇧⌘Z', keys: 'rifai avanti redo', run: run(() => actions.redo()) });
     }
     if (has) {
-      L.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
+      if (sel.scope && st.view === 'tela') L.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
+      L.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
+      if (editable) L.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
       if (proj?.versioni?.some(v=>v.nome===st.version && v.render?.mix && (v.render.report || v.nome===proj.finale))) {
         L.push({label:'ASCOLTA IL VINILE',keys:'master finale disco',run:run(()=>actions.vinyl())});
       }
@@ -196,6 +199,7 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     } else if (mode === 'versioni') {
       const proj = st.project;
       const vs = proj ? [...proj.versioni].reverse() : [];
+      if (proj?.live) vs.unshift(proj.live);
       items = vs.filter((v) => matches({ label: versionLabel(v.nome), keys: v.nome }, words)).map((v) => {
         const tags = [v.studio ? 'studio' : 'AI', v.render ? 'render' : '', v.nome === st.version ? 'aperta' : ''];
         return {

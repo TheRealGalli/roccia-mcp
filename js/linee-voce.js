@@ -9,7 +9,7 @@ export { voiceSlot, voiceGroups, voiceLabel };
 // Key by track id AND check the active file: a deleted row can reuse an id.
 export function voiceTakes(arr, id) {
   const track = arr?.tracks?.find(t => t.id === id);
-  if (!track?.stem || !isVoice({ kind: 'stem', bus: track.bus })) return [];
+  if (!track?.stem || !isVoice(track)) return [];
   const saved = arr.meta?.voice_takes?.[id];
   const active = { stem: track.stem, parts: track.parts || [] };
   if (!Array.isArray(saved) || !saved.some(t => t?.stem === track.stem)) return [active];

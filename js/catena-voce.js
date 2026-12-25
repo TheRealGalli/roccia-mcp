@@ -1,6 +1,6 @@
 import { setVoiceTake } from './linee-voce.js';
 import { edit } from './model.js';
-import { isVoice } from './vista-geo.js';
+import { isVoice, printedVoice } from './vista-geo.js';
 import { encodeWav } from './wav.js';
 import { processVoice } from './voce-dsp.js';
 
@@ -15,8 +15,8 @@ const fields = [
 export function targets(model, ids) {
   const tracks = ids.map(id => model.byId.get(id));
   if (!tracks.length || tracks.length > 2 || !tracks.every(t => t?.ref && isVoice(t))) return [];
-  const voices = model.tracks.filter(isVoice);
-  if (voices.length === 2 && tracks.length === 1) tracks.push(voices.find(t => t !== tracks[0]));
+  const voices = model.tracks.filter(t=>isVoice(t) && !printedVoice(t));
+  if (voices.length === 2 && tracks.length === 1 && !printedVoice(tracks[0])) tracks.push(voices.find(t => t !== tracks[0]));
   return tracks;
 }
 

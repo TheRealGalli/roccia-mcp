@@ -164,7 +164,7 @@ export function displayName(sound, custom) {
   const ref = sound?.ref;
   const label = ref?.startsWith('pack:presets/') || ref?.startsWith('pack:scene/') || (sound?.category === 'choir' && ref?.includes('/epic-choir-s-oh-'));
   const name = label ? sound.description?.split(' · ')[0] : personal(ref) && String(sound.description || '').trim();
-  return custom?.get(ref) || name || readable(ref);
+  return custom?.get(ref) || (sound?.generated && sound.name) || name || readable(ref);
 }
 
 // Distinguish variants whose readable labels coincide. No decode required.

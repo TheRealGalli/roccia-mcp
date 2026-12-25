@@ -1,26 +1,26 @@
 import { clone } from './model.js';
 import { setVoiceTake } from './linee-voce.js';
-import { planStem, stemPlacements } from './audio.js';
+import { pyRound } from './model-split.js';
+import { planStem, stemPlacements, stemWindow, stemFadeAt } from './audio.js';
 
 // Existing montage recipes follow the same source offsets as live playback.
 export function takePCM(take, buffer, model, from, to) {
   const sr = buffer.sampleRate;
-  const start = Math.round(from * sr);
-  const length = Math.round(to * sr) - start;
+  const start = pyRound(from * sr);
+  const length = pyRound(to * sr) - start;
   if (!(length > 0) || !take.parts?.length) throw new Error('Intervallo della take non valido.');
   const pcm = Array.from({length:Math.min(2, buffer.numberOfChannels)}, () => new Float32Array(length));
   if (take.parts.some(p=>!(p.from>=0 && p.from<p.to && p.to<=model.bars) ||
       (p.length_bars!=null && !(p.length_bars>0)))) throw new Error('Parti vocali non valide.');
   const loops = stemPlacements(take.parts, model.barS, buffer.duration);
   for (const hit of planStem(loops, buffer.duration, model.bars * model.barS)) {
-    const at = Math.round(hit.start * sr) - start;
-    const skip = Math.round((hit.offset_s || 0)*sr);
-    const n = Math.min(buffer.length-skip, Math.round(hit.dur * sr));
-    const fade = Math.round(hit.fade * sr);
+    const placement = stemWindow(hit, sr, buffer.length);
+    const at = placement.start - start;
+    const { skip, length: n } = placement;
     for (let c = 0; c < pcm.length; c++) {
       const samples = buffer.getChannelData(c);
       for (let i = Math.max(0, -at); i < Math.min(n, length-at); i++) {
-        const gain = i >= n-fade ? Math.max(0, (n-1-i)/Math.max(1,fade-1)) : 1;
+        const gain = stemFadeAt(placement, i);
         pcm[c][at+i] += samples[i+skip] * hit.gain * gain;
       }
     }

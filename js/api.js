@@ -13,7 +13,7 @@
 // "nuovo_brano", "registrazione", "render" and "scolpisci" after newProject/saveRecording/render/sculpt succeed,
 // so callers must NOT log those again. "tieni" and "rifiuta" are logged by app.js.
 //
-// watch(cb) calls cb(changedPaths, {reset}) — reset: true when the server lost track (e.g. it restarted): reload all.
+// watch(cb) calls cb(changedPaths, {reset}) — reset: true for a new baseline or after a restart.
 //
 // Extras besides the contract: api.health(fn) (fn(ok, err) after every call: is the backend answering?),
 // api.first (the first /api/stato answer), api.note (why server mode was not used, if so), api.watchProject(p).
@@ -22,6 +22,9 @@ import { importMethods } from './import-files.js';
 import { localLibrary, mergeLibrary, personalIndex, personalRef } from './libreria-locale.js';
 import { nextVersionName, sortVersionNames, clone, VELOCITY } from './model.js';
 
+const BUNDLED_INDEX = 'motore/libreria.json';
+const LIVE_FILE = 'arrangements/live.json';
+const WATCH_MS = 350;
 const KEY_STORE = 'roccia.studio.key';
 export const SENZA_MCP = "collega l'MCP: apri lo studio con «roccia-mcp studio»";
 const AUDIO_EXT = /\.(wav|flac|mp3|ogg|aif|aiff|m4a)$/i;
@@ -235,8 +238,8 @@ export function serverApi(key, base = '') {
     copyInterface: () => req('POST', '/api/interfaccia/copia'),
     watchProject() { /* the server watches the whole folder */ },
 
-    /** Poll /api/cambiamenti every 1.5 s; cb(changedPaths, {reset}). Returns stop(). */
-    watch(cb, every = 1500) {
+    /** Use one outstanding request at a time, including on a slow filesystem. */
+    watch(cb, every = WATCH_MS) {
       let token = null;
       let stopped = false;
       let timer = null;
@@ -244,9 +247,10 @@ export function serverApi(key, base = '') {
         if (stopped) return;
         try {
           const r = await req('GET', '/api/cambiamenti', { q: token ? { dopo: token } : {} });
+          if (stopped) return;
           const first = token === null;
           token = r.token ?? token;
-          if (r.reset && !first) cb(r.cambiati || [], { reset: true });
+          if (r.reset || first) cb(r.cambiati || [], { reset: true });
           else if (r.cambiati && r.cambiati.length) cb(r.cambiati, { reset: false });
         } catch { /* health() reports it; keep polling */ }
         if (!stopped) timer = setTimeout(tick, every);
@@ -260,26 +264,51 @@ export function serverApi(key, base = '') {
   };
   // A development tab can be open before new packs were installed. Read the
   // same catalog as the standalone app, leaving the server routes as fallback.
-  let bundled, bank, lastPersonal, picked;
+  let bundled, bank, lastPersonal, picked, libraryRun = 0, baseChanged = true;
   const server = { ...api };
-  api.refreshLibrary = async () => {
-    if (bundled === undefined) bundled = await api.readJSON('motore/libreria.json').catch(() => null);
-    const extra = await api.readJSON(personalIndex).catch(() => null);
+  const optionalIndex = path => api.readJSON(path).catch(err => {
+    if (err.status === 404) return null;
+    throw err; // keep the last consistent bank while offline or during a rewrite
+  });
+  api.refreshLibrary = async (changed = []) => {
+    const run = ++libraryRun;
+    if (changed.includes(BUNDLED_INDEX)) baseChanged = true;
+    const reloadBase = baseChanged || bundled === undefined;
+    const [base, extra] = await Promise.all([
+      reloadBase ? optionalIndex(BUNDLED_INDEX) : bundled, optionalIndex(personalIndex),
+    ]);
+    if (run !== libraryRun) return false;
     const signature = JSON.stringify(extra);
-    if (lastPersonal === signature) return false;
+    if (!reloadBase && lastPersonal === signature) return false;
+    const next = mergeLibrary(base, extra);
+    bundled = base;
+    baseChanged = false;
+    bank = next;
     lastPersonal = signature;
-    if (bundled) bank = mergeLibrary(bundled, extra);
-    return !!bank;
+    if (bank.size) api.caps = { ...api.caps, libreria: true };
+    return true;
   };
   api.soundInfo = ref => ref && bank?.lookup(ref);
   api.readSound = (ref, p) => {
     const file = bank?.lookup(ref)?.file;
     return file && AUDIO_EXT.test(file) ? api.readFile(file) : server.readSound(ref, p);
   };
-  api.searchSounds = async q => bank ? bank.search(q) : server.searchSounds(q);
-  api.soundMap = async q => bank ? bank.map(q) : q?.personali ? { punti: [] } : server.soundMap(q);
-  api.categories = async () => bank ? bank.categories() : server.categories();
-  api.similar = async (ref,n) => bank ? bank.similar(ref,n) : server.similar(ref,n);
+  // A checkout without libreria.json still has the server's SQLite packs.
+  // Show personal metadata first and collapse any matching registered alias.
+  async function results(q, method, field, fallback, limit) {
+    if (bundled || q?.personali) return bank?.[method](q) || { [field]: [], totale: 0 };
+    const remote = await fallback(q);
+    if (!bank?.size) return remote;
+    const local = bank[method](q);
+    const shown = new Set(local[field].map(s => s.ref));
+    const rest = remote[field].filter(s => !shown.has(bank.lookup(s.ref)?.ref));
+    return { ...remote, [field]: [...local[field], ...rest].slice(0, q?.limite || limit),
+      totale: remote.totale + local.totale - (remote[field].length - rest.length) };
+  }
+  api.searchSounds = q => results(q,'search','risultati',server.searchSounds,60);
+  api.soundMap = q => results(q,'map','punti',server.soundMap,400);
+  api.categories = async () => bundled ? bank.categories() : server.categories();
+  api.similar = async (ref,n) => bundled || bank?.lookup(ref) ? bank.similar(ref,n) : server.similar(ref,n);
   async function writableStudio() {
     if (!window.showDirectoryPicker) throw new Error('Apri in Chrome per salvare nella cartella.');
     const chosen = picked || await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'});
@@ -315,6 +344,7 @@ export function serverApi(key, base = '') {
   const setup = api.setupFolder;
   api.setupFolder = async options => {
     const result = await setup(options);
+    ++libraryRun;
     bundled = bank = lastPersonal = picked = undefined;
     return result;
   };
@@ -474,18 +504,18 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   let openedMixes = new Map();
   let bank = catalog || localLibrary(null);
   const recent = [];
-  let stamps;
+  let stamps, libraryRun = 0;
   async function loadLibrary(force = true, reset = force) {
-    const current = root;
-    const files = await Promise.all(['motore/libreria.json',personalIndex].map(async path => {
+    const current = root, run = ++libraryRun;
+    const files = await Promise.all([BUNDLED_INDEX,personalIndex].map(async path => {
       try { return await getFile(path); } catch { return null; }
     }));
     const key = files.map(f => f && f.lastModified + ':' + f.size).join('|');
     if (!force && key === stamps) return false;
     const [base,extra] = await Promise.all(files.map(async f => f ? JSON.parse(await f.text()) : null));
-    if (current !== root) return false;
-    stamps = key;
+    if (current !== root || run !== libraryRun) return false;
     bank = mergeLibrary(base, extra);
+    stamps = key;
     api.caps = { ...api.caps, libreria: bank.size > 0, scolpisci: true };
     if (reset) { studioCache.clear(); recent.length = 0; }
     return true;
@@ -610,8 +640,31 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       .map(e=>e.name.slice(0,-5)).sort((a,b)=>Number(b.slice(1))-Number(a.slice(1)));
   }
 
+  // File System Access exposes only a coarse lastModified. Include content
+  // for the mutable score and personal index to catch same-size replacements.
+  async function documentRev(f) {
+    const text = await f.text();
+    let word = 2166136261;
+    for (let i=0; i<text.length; i++) word = Math.imul(word ^ text.charCodeAt(i), 16777619);
+    return f.lastModified + ':' + text.length + ':' + (word >>> 0);
+  }
+
+  async function liveInfo(p) {
+    let f;
+    try { f = await getFile(p + '/' + LIVE_FILE); }
+    catch (e) {
+      if (e?.name === 'NotAllowedError') throw e;
+      return null;
+    }
+    return { nome:'live', file:LIVE_FILE, modificato:f.lastModified/1000,
+      rev:await documentRev(f), studio:null, render:null };
+  }
+
+  const isVersion = e => e.kind === 'file' && !e.name.startsWith('.') &&
+    e.name.toLowerCase() !== 'live.json' && /\.json$/i.test(e.name);
+
   async function versionFiles(p) {
-    const files = (await list(`${p}/arrangements`)).filter((e) => e.kind === 'file' && /\.json$/i.test(e.name));
+    const files = (await list(`${p}/arrangements`)).filter(isVersion);
     const out = [];
     for (const e of files) {
       const f = await e.h.getFile();
@@ -746,13 +799,13 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       const progetti = [];
       for (const p of paths) {
         const pj = await readJSONMaybe(`${p}/project.json`, {});
-        const vs = await versionFiles(p);
+        const [live, vs] = await Promise.all([liveInfo(p), versionFiles(p)]);
         const names = sortVersionNames(vs.map((v) => v.nome), (n) => vs.find((v) => v.nome === n).modificato);
-        let modificato = 0;
+        let modificato = live?.modificato || 0;
         for (const v of vs) modificato = Math.max(modificato, v.modificato);
         if (!modificato) modificato = (await getFile(`${p}/project.json`)).lastModified / 1000;
         progetti.push({
-          p, titolo: pj.title || p.split('/').pop(), bpm: pj.bpm ?? null, tonalita: pj.key ?? null, genere: pj.genre ?? null,
+          p, live, schema:pj.schema ?? null, titolo: pj.title || p.split('/').pop(), bpm: pj.bpm ?? null, tonalita: pj.key ?? null, genere: pj.genre ?? null,
           creato: pj.created ?? null, versioni: vs.length, ultima: names[names.length - 1] || null, modificato,
         });
       }
@@ -765,7 +818,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       watched = p;
       const progetto = await readJSONMaybe(`${p}/project.json`, null);
       if (!progetto) throw new ApiError('progetto non trovato', 404);
-      const vs = await versionFiles(p);
+      const [live, vs] = await Promise.all([liveInfo(p), versionFiles(p)]);
       const renders = await renderOf(p);
       if (watched === p) {
         openedMixes = new Map([...renders.values()].map(r => [p + '/' + r.mix, Math.round(r.modificato * 1000)]));
@@ -792,7 +845,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         note = await (await getFile(`${p}/NOTES.md`)).text();
       } catch { /* no notes */ }
       const confirmed=await readJSONMaybe(p+'/.studio-final.json',null);
-      return { p, progetto, versioni, ultima: order[order.length - 1] || null, parti, note, cestino:await trashed(p), base:confirmed?.base || null, finale:confirmed?.final || null };
+      return { p, progetto, live, versioni, ultima: order[order.length - 1] || null, parti, note, cestino:await trashed(p), base:confirmed?.base || null, finale:confirmed?.final || null };
     }),
 
     readJSON: (rel, p) => wrap(async () => JSON.parse(await (await getFile(join(rel, p))).text())),
@@ -811,6 +864,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     },
 
     saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) => wrap(async () => {
+      if (da === 'live') throw new ApiError('Attendi la pubblicazione della versione in lavorazione.',409);
       const check = lightValidate(arrangement);
       if (check.errori.length) throw new ApiError('la versione non è valida', 422, { errore: 'la versione non è valida', errori: check.errori });
       const versions = await versionFiles(p);
@@ -961,7 +1015,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }),
 
     ...importMethods(() => !!root && permission === 'granted', need, () => loadLibrary(true, false), slugify),
-    refreshLibrary: () => loadLibrary(false),
+    refreshLibrary: (changed = []) => loadLibrary(changed.includes(personalIndex) || changed.includes(BUNDLED_INDEX), false),
     soundInfo: ref => ref && bank.lookup(ref),
     searchSounds: async q => bank.search(q),
     soundMap: async q => bank.map(q),
@@ -1012,43 +1066,60 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       watched = p;
     },
 
-    /** Every 2 s: the mtimes of the requests file and of the open project's versions and renders; the project list
-     *  every 10 s. cb(changedPaths) with paths relative to the folder. Returns stop(). */
-    watch(cb, every = 2000) {
+    /** Follow the standard project folder and AI drafts on every tick.
+     *  Legacy nested layouts and the heavier render tree need less frequent scans. */
+    watch(cb, every = WATCH_MS) {
       let prev = null, previousProject = null;
       let stopped = false;
       let timer = null;
       let n = 0;
+      let legacy = [];
       const snap = async (project) => {
         const m = new Map();
-        const stat = async (rel) => {
+        const stat = async (rel, index = false) => {
           try {
-            m.set(rel, (await getFile(rel)).lastModified);
-          } catch { /* missing */ }
-        };
-        await stat('.studio/richieste.json');
-        if (project) {
-          await stat(`${project}/project.json`);
-          for (const e of await list(`${project}/arrangements`)) if (e.kind === 'file') await stat(`${project}/arrangements/${e.name}`);
-          for (const d of await list(`${project}/renders`)) {
-            if (d.kind !== 'directory') continue;
-            for (const f of ['mix.mp3', 'mix.wav', 'report.json', 'mix.roccia.json', '.studio-render']) await stat(`${project}/renders/${d.name}/${f}`);
+            const f = await getFile(rel);
+            m.set(rel, rel === personalIndex ? await documentRev(f) :
+              index ? f.lastModified + ':' + f.size : f.lastModified);
+          } catch (e) {
+            if (e?.name === 'NotAllowedError') throw e;
           }
-        }
-        if (n % 5 === 0) {
-          // presence of every project (a new or removed piece); the open one keeps its real mtime
+        };
+        await Promise.all([stat('.studio/richieste.json'),stat(personalIndex,true),stat(BUNDLED_INDEX,true)]);
+        if (n % 20 === 0) {
           const paths = [];
           await scan(need(), '', 0, paths);
-          for (const p of paths) {
-            if (p===project) continue;
-            // A new folder can be visible long before its first playable version.
-            const path=`${p}/project.json`;
-            await stat(path);
-            const versions=(await list(`${p}/arrangements`)).filter(e=>e.kind==='file' && /\.json$/i.test(e.name));
+          legacy = paths.filter(p => !/^progetti\/[^/]+$/.test(p));
+        }
+        const paths = new Set(legacy);
+        for (const e of await list('progetti')) {
+          if (e.kind === 'directory' && !e.name.startsWith('.')) paths.add('progetti/' + e.name);
+        }
+        if (project) paths.add(project);
+        await Promise.all([...paths].map(async p => {
+          const path = p + '/project.json';
+          await stat(path);
+          if (!m.has(path)) return;
+          const [live, files] = await Promise.all([liveInfo(p), list(p+'/arrangements')]);
+          if (live) m.set(p+'/'+LIVE_FILE,live.rev);
+          const versions = files.filter(isVersion);
+          if (p === project) {
+            await Promise.all(versions.map(e => stat(p+'/arrangements/'+e.name)));
+          } else {
             m.set(path,String(m.get(path))+'|'+versions.map(e=>e.name).sort().join('/'));
           }
-        } else if (prev) {
-          for (const [k, v] of prev) if (k.endsWith('/project.json') && !m.has(k)) m.set(k, v);
+        }));
+        if (project) {
+          const prefix = project + '/renders/';
+          if (project !== previousProject || every !== WATCH_MS || n % 4 === 0) {
+            for (const d of await list(project+'/renders')) {
+              if (d.kind !== 'directory') continue;
+              await Promise.all(['mix.mp3','mix.wav','report.json','mix.roccia.json','.studio-render']
+                .map(f => stat(prefix+d.name+'/'+f)));
+            }
+          } else if (prev) {
+            for (const [k,v] of prev) if (k.startsWith(prefix)) m.set(k,v);
+          }
         }
         n++;
         return m;
@@ -1060,7 +1131,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
             const project = watched;
             const cur = await snap(project);
             if (stopped) return;
-            if (prev) {
+            if (!prev) cb([], { reset:true });
+            else {
               const changed = [];
               for (const [k, v] of cur) {
                 // Starting to watch an opened song discovers its existing mix.

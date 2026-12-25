@@ -139,7 +139,7 @@ export function beginPlacement(store, sound, onClose = () => {}) {
       const stem = model.byId.get(trackId)?.kind === 'stem';
       const [clip, score] = await Promise.all([
         audio.sample(sound.ref, project?.p),
-        stem ? (scoreRequest ??= projectScore(store.services.api, project?.p)) : null,
+        stem ? (scoreRequest ??= projectScore(store.services.api, project?.p, model)) : null,
       ]);
       if (!current() || serial !== token) return;
       if (!clip) throw new Error('Campione non disponibile.');
