@@ -1,5 +1,5 @@
 import { isVoice } from './vista-geo.js';
-// Roccia Studio: the ⌘K palette (#palette). A filtered list of commands; free text goes first to the active view's
+// Roccia MCP: the ⌘K palette (#palette). A filtered list of commands; free text goes first to the active view's
 // query(text), and when the view does not take it, it becomes a request to Claude carrying the context (selected
 // tracks, bars, cell). Arrows and Enter choose, ESC goes back or closes.
 

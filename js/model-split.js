@@ -1,4 +1,4 @@
-// Roccia Studio: splitting a track for the SUONO view (contract §10.6). Pure functions on an arrangement
+// Roccia MCP: splitting a track for the SUONO view (contract §10.6). Pure functions on an arrangement
 // (roccia.arrangement/1), no DOM, node-testable (tests/studio/js/model-split.test.mjs). Like model.js's edit.*, every
 // function returns a NEW arrangement and leaves its input untouched; the results pass /api/valida.
 //

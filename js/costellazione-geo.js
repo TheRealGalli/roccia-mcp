@@ -1,4 +1,4 @@
-// Roccia Studio, COSTELLAZIONE: pure helpers (no DOM, no audio). Guessing a sound's role from its ref, map
+// Roccia MCP, COSTELLAZIONE: pure helpers (no DOM, no audio). Guessing a sound's role from its ref, map
 // coordinates ↔ screen, nearest neighbours (by direction, k nearest), cluster labels and ⌘K words → moves on the map.
 // Node-testable (tests/studio/js/costellazione.test.mjs).
 

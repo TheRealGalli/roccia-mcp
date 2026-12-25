@@ -1,4 +1,4 @@
-// Roccia Studio (D): MIDI controllers → store.services.midi (contract §7.6).
+// Roccia MCP (D): MIDI controllers → store.services.midi (contract §7.6).
 // Note-on plays the selected track through audio.playHit; armed during playback, every note-on becomes a hit
 // (quantized to the sixteenth by default) and when the playback stops the notes are written as ONE new hits part per
 // track, so the parts Claude wrote stay as they are. Sustain and note-off are ignored (the sampler plays one-shots).

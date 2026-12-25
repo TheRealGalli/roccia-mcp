@@ -1,4 +1,4 @@
-// Roccia Studio, view 3: COSTELLAZIONE (change a sound). The library opens as a constellation where similar sounds
+// Roccia MCP, view 3: COSTELLAZIONE (change a sound). The library opens as a constellation where similar sounds
 // sit close; the beat keeps turning and passing over a sound you hear it in its place. Tab keeps it, + tries a layer.
 // Contract: docs/studio-contract.md §5 (/api/suoni*), §7.1 (view), §7.2 (actions), §7.3 (edit), §7.5 (audio).
 
@@ -1875,7 +1875,7 @@ function drawCalm(G) {
   const cx = G.w / 2;
   const cy = G.h / 2;
   G.text(cx, cy - 14, 'LIBRERIA VUOTA', { color: TOKENS.testo, size: 13, spacing: 3, align: 'center' });
-  G.text(cx, cy + 14, 'Apri la cartella Roccia Studio che contiene motore e suoni-miei.', {
+  G.text(cx, cy + 14, 'Apri la cartella Roccia MCP che contiene motore e suoni-miei.', {
     color: TOKENS.grigio2, size: 14, font: 'sans', align: 'center',
   });
 }

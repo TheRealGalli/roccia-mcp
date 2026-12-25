@@ -1,4 +1,4 @@
-// Roccia Studio: geometry and data shared by the two main views, TELA and RUOTA (piece C).
+// Roccia MCP: geometry and data shared by the two main views, TELA and RUOTA (piece C).
 // Pure functions over a SongModel (contract §7.3) and plain numbers. Nothing here touches window or document, so the
 // module imports in node and the tests in tests/studio/js/ cover it. The two small drawing helpers at the end take
 // G (glyph.js) as an argument and only run inside a frame.

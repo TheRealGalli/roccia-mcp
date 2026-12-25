@@ -1,4 +1,4 @@
-// Roccia Studio: TELA PIENA (piece C, contract §7.1 and §10). The whole piece as a field of lit points: one row per
+// Roccia MCP: TELA PIENA (piece C, contract §7.1 and §10). The whole piece as a field of lit points: one row per
 // track, grouped by bus, time to the right; huge outline section words behind; the track id only under the pointer.
 // Click a point to select and audition, drag it for timing. Vertical gestures
 // select whole lines. Horizontal travel in empty space moves the playhead.

@@ -1,4 +1,4 @@
-/* Roccia Studio. Tokens, the page frame, the HUD at the edges, the Claude panel, the palette, the #avvio screens
+/* Roccia MCP. Tokens, the page frame, the HUD at the edges, the Claude panel, the palette, the #avvio screens
    and the toasts. Black first: a few lit letters at the edges, big Anton words, monospace labels with spacing. */
 
 @font-face { font-family: 'RocciaMono'; src: url(fonts/mono.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }

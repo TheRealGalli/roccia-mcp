@@ -1,4 +1,4 @@
-// Roccia Studio (D): the sound engine → store.services.audio (contract §7.5).
+// Roccia MCP (D): the sound engine → store.services.audio (contract §7.5).
 //
 // Two engines on one transport:
 //   'render'    the rendered mix (one AudioBufferSourceNode from an offset, looped natively); with solo/mute the

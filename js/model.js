@@ -1,4 +1,4 @@
-// Roccia Studio: the song model (contract §7.3). Pure functions, no DOM: node-testable.
+// Roccia MCP: the song model (contract §7.3). Pure functions, no DOM: node-testable.
 //
 // buildModel(arr) reads an arrangement (roccia.arrangement/1, ENGLISH keys) and expands every sound track into the
 // same events as the engine's `engine.arrangement.track_events` (same times, velocities, notes, choke, max_s,

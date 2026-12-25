@@ -16,9 +16,9 @@ export async function openDemo() {
   const previous=document.activeElement;
   const host=document.createElement('dialog');
   host.className='studio-demo-host';
-  host.setAttribute('aria-label','Demo di Roccia Studio');
+  host.setAttribute('aria-label','Demo di Roccia MCP');
   const frame=document.createElement('iframe');
-  frame.title='Roccia Studio · Progetto di prova';
+  frame.title='Roccia MCP · Progetto di prova';
   frame.className='studio-demo-frame';
   frame.allow="microphone 'none'; camera 'none'; midi 'none'";
   const status=document.createElement('div');

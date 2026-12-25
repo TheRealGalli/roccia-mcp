@@ -1,4 +1,4 @@
-// Roccia Studio (D): pure audio-buffer helpers, no DOM, node-testable.
+// Roccia MCP (D): pure audio-buffer helpers, no DOM, node-testable.
 // encodeWav / parseWav, loudness per step (envelopes), the raw recording used by REGISTRA and the take slicing.
 
 // ------------------------------------------------------------------ WAV
