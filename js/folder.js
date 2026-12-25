@@ -69,7 +69,7 @@ export function initFolder({ store, actions, el }) {
   }
 
   function resume() {
-    if (typeof window!=='undefined' && window.history?.pushState && !window.history.state?.studioView)
+    if (!api()?.demo && typeof window!=='undefined' && window.history?.pushState && !window.history.state?.studioView)
       window.history.pushState({studioView:store.state.view},'');
     hide();
   }
@@ -297,12 +297,15 @@ export function initFolder({ store, actions, el }) {
     switch (b.dataset.az) {
       case 'come': showGuide(el); break;
       case 'demo': {
-        if (openingTour || busy) return;
+        if (openingTour || busy || api()?.demo || store.state.voiceRec) return;
         openingTour=true;
         const token=request;
         try {
-          const { startTour }=await import('./demo-tour.js');
-          if (token===request && !el.hidden && !el.inert) await startTour();
+          const { openDemo }=await import('./demo-host.js');
+          if (token===request && !el.hidden && !el.inert) {
+            if (store.state.playing) store.services.audio?.stop?.();
+            await openDemo();
+          }
         } catch (error) {
           actions.toast('Demo non disponibile. '+(error.message || 'Riprova.'), 'errore');
         } finally { openingTour=false; }

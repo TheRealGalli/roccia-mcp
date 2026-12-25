@@ -1,3 +1,5 @@
+import {rememberShell,bootDemo} from './demo-host.js';
+
 // iPadOS often reports a desktop Mac even in landscape with a keyboard.
 export function handheld(nav, media) {
   return !!(nav.userAgentData?.mobile || /Android|iPhone|iPod|iPad|Mobile|Tablet|Silk\//i.test(nav.userAgent) ||
@@ -5,6 +7,8 @@ export function handheld(nav, media) {
 }
 
 export function startSite() {
+  if(document.documentElement.hasAttribute('data-studio-demo')) return bootDemo();
+  rememberShell();
   const size=matchMedia('(max-width: 1023px)');
   const device=handheld(navigator,q=>matchMedia(q));
   const preview=new URLSearchParams(location.search).has('demo') || document.getElementById('presentazione').hasAttribute('data-demo');
@@ -13,6 +17,7 @@ export function startSite() {
   const studio=Array.from(document.body.children).filter(el=>el!==root && el.tagName!=='SCRIPT');
   async function change() {
     const mobile=device || preview || size.matches;
+    if (document.querySelector('.studio-demo-host')) return;
     if (mobile===presenting) return;
     // A Mac window can be resized during a take. Keep that session on screen.
     if (mobile && session && (await session).hasOpenSong()) return;
@@ -31,6 +36,7 @@ export function startSite() {
     }
   }
   if (!device && !preview) size.addEventListener('change',change);
+  window.addEventListener('studio-demo-closed',change);
   change();
 }
 if (typeof window!=='undefined' && document.getElementById('presentazione')) startSite();

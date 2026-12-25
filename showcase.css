@@ -13,12 +13,12 @@ body.showcase > :not(#presentazione) {display:none!important}
 #presentazione :where(.sc-wrap) p {font:500 clamp(15px,3.8vw,21px)/1.48 var(--sans);color:var(--testo2);margin:0 0 1.3em;max-width:31em}
 #presentazione canvas {display:block;width:100%;height:100%}
 .sc-wrap {display:flex;flex-direction:column;justify-content:space-between;margin:auto;max-width:1500px;min-height:var(--screen);padding:0 var(--gutter)}
-.sc-line,.sc-data {font:500 var(--type)/1.45 var(--mono);letter-spacing:.11em;text-transform:uppercase}
-.sc-line {display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:clamp(46px,7svh,78px)}
+.sc-line {font:500 var(--type)/1.45 var(--mono);letter-spacing:.11em;text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:clamp(46px,7svh,78px)}
 .sc-line > span {display:flex;gap:.8em;align-items:center}
 .sc-intro .sc-cover {margin-block:auto}
 #presentazione .sc-line :is(a,button) {display:grid;align-items:center;padding:0;min-height:44px;border:0;font:inherit;letter-spacing:inherit;color:var(--crema)}
-.sc-stage>.sc-line,.sc-end>.sc-line:first-child {border-bottom:1px solid var(--grigio3)}
+.sc-end>.sc-line:first-child {border-bottom:1px solid var(--grigio3)}
 .sc-rule {border-top:1px solid var(--grigio3);color:#b4aaa0}
 .sc-label {font:500 var(--type) var(--mono);text-transform:uppercase;letter-spacing:.13em;color:var(--tone)}
 .sc-cover {padding:3svh 0}
@@ -28,51 +28,52 @@ body.showcase > :not(#presentazione) {display:none!important}
 #presentazione .sc-cta {display:inline-flex;justify-content:center;align-items:center;padding:0 1.65em;min-height:55px;width:100%;font:600 clamp(11px,2.6vw,13px) var(--mono);text-transform:uppercase;letter-spacing:.12em;background:var(--crema);color:var(--nero);border:0}
 #presentazione .sc-cta:hover {background:#fff}
 #presentazione .sc-end h2 {font-size:min(18.5vw,14svh);margin-bottom:4svh}
-#supercastle {position:relative;scroll-margin-top:var(--site-bar)}
-#supercastle::after {content:"";display:block;height:288vh;height:288svh}
-.sc-stage {position:sticky;top:var(--site-bar);justify-content:flex-start;background:#000;height:var(--screen)}
-.sc-grid {flex:1;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;gap:1svh;padding:clamp(10px,3svh,32px) 0}
-#presentazione .sc-song h2 {font-size:min(16.3vw,9.3svh);letter-spacing:-.038em}
-.sc-data {color:#b4aaa0;margin-top:1.2svh;white-space:nowrap}
-#presentazione .sc-planet {
-  display:block;position:relative;border:0;padding:0;width:calc(100% + var(--gutter) * 2 - 2px);margin-left:calc(1px - var(--gutter));
-  touch-action:pan-y pinch-zoom;min-height:0;overflow:hidden;
-  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--tone) 8%,transparent),transparent)
+/* Keep the planet pinned for four equal journeys, one per constellation.
+   Only the sky adapts to the URL bar. The travel distance stays stable. */
+#supercastle {position:relative;--journey:115vh;--journey:115svh}
+#supercastle::after {content:"";display:block;height:calc(4 * var(--journey))}
+.sc-stage {position:sticky;top:0;background:#000;height:100vh;height:100dvh}
+.sc-head[inert] {opacity:0;pointer-events:none}
+#presentazione .sc-orbit {
+  position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;overflow:hidden;
+  touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;outline-offset:-4px
 }
-.sc-transport {display:grid;grid-template-columns:clamp(46px,6.7svh,66px) 1fr;align-items:center;gap:15px;margin-bottom:1.8svh}
-.sc-transport .sc-line {min-height:auto;letter-spacing:.04em;color:#bbb5aa}
-.sc-transport .sc-line span {gap:.4em;white-space:nowrap}
-.sc-transport strong {color:var(--tone);font-weight:600;letter-spacing:.08em;font-size:clamp(11px,3vw,15px)}
-#presentazione .sc-transport button {border:1px solid var(--tone);background:var(--tone);color:#000;display:grid;place-items:center;padding:0;aspect-ratio:1;border-radius:50%}
-.sc-transport svg {width:22px;fill:currentColor}
-.sc-rail {
-  appearance:none;display:block;width:100%;height:32px;margin:0 0 -7px;padding:0;cursor:pointer;touch-action:pan-y;
-  background:linear-gradient(to right,var(--tone) var(--pos,0%),#3a3631 var(--pos,0%)) 0 50% / 100% 3px no-repeat
+.sc-caption {
+  pointer-events:none;position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:space-between;text-align:center;
+  padding:max(5svh, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(5svh, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  text-shadow:0 1px 5px #000,0 0 16px #000
 }
-.sc-rail::-webkit-slider-thumb {appearance:none;height:11px;width:11px;background:var(--tone);border-radius:50%}
-.sc-rail::-moz-range-thumb {height:11px;width:11px;background:var(--tone);border:0;border-radius:50%}
-.sc-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#presentazione .sc-options button {
-  position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
-  padding:clamp(8px,1.3svh,18px) clamp(10px,3vw,18px);color:var(--testo);font:500 clamp(11px,3vw,15px) var(--mono);letter-spacing:.055em;
-  min-height:46px;background:#0a0909;
+.sc-title {font:500 clamp(11px,2.7vw,14px)/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--tone);opacity:0}
+.sc-hint {font:500 clamp(13px,3.4vw,16px)/1.35 var(--sans);color:var(--testo)}
+.sc-stage:not([data-inside]) .sc-caption {visibility:hidden}
+.sc-stage[data-inside] .sc-title,
+.sc-stage[data-inside][data-state=playing] .sc-hint {animation:sc-fade 4s both}
+.sc-stage[data-inside][data-state=loading] .sc-hint {animation:sc-load .5s .55s both}
+@keyframes sc-fade {
+  0%,100% {opacity:0}
+  12%,72% {opacity:1}
 }
-.sc-options button::before {content:"";position:absolute;top:15px;right:13px;width:6px;height:6px;border-radius:50%;background:var(--ink)}
-.sc-options b {display:block;font-weight:600}
-.sc-options small {display:block;color:#b8b2aa;font-size:clamp(10px,2.4vw,12px);letter-spacing:.02em;margin-top:4px;text-transform:none}
-#presentazione .sc-options button[aria-pressed=true] {border-color:var(--ink);color:var(--ink);background:color-mix(in srgb,var(--ink) 11%,black)}
-.sc-options [aria-pressed=true] small {color:var(--ink)}
-.sc-options [aria-pressed=true]::before {box-shadow:0 0 9px var(--ink)}
-#presentazione .sc-deck p {margin:1.7svh 0 0;color:#b8b2aa;font-size:clamp(13px,3.4vw,16px);line-height:1.4}
+@keyframes sc-load {from {opacity:0} to {opacity:1}}
+@media (min-aspect-ratio:6/5) {
+  .sc-caption {align-items:flex-start;padding-inline:max(4vw, env(safe-area-inset-left))}
+  .sc-hint {align-self:flex-end;font-size:13px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sc-head {transition:opacity .32s ease}
+}
+@media (prefers-reduced-motion:reduce) {
+  .sc-stage[data-inside] .sc-title, .sc-stage[data-inside][data-state=playing] .sc-hint {animation:sc-hide 4s steps(1,end) both}
+  .sc-stage[data-inside][data-state=loading] .sc-hint {animation:none}
+}
+@keyframes sc-hide {from {opacity:1} to {opacity:0}}
 #presentazione .sc-prompt button {padding:0;font:500 var(--type) var(--mono);letter-spacing:.08em;border:0;color:var(--crema);min-height:48px}
 .sc-prompt textarea {display:block;width:100%;min-height:112px;user-select:text;-webkit-user-select:text;background:#121110;padding:9px}
 @media (min-width:800px), (min-aspect-ratio:6/5) {
-  .sc-cover,.sc-grid {display:grid;grid-template-columns:45% 51%;grid-template-rows:auto auto;justify-content:space-between;align-content:center;align-items:center;gap:4svh 4%}
-  .sc-art,.sc-planet {grid-column:2;grid-row:1/3}
-  .sc-art {height:min(36vw,58svh);margin:0}
-  #presentazione .sc-planet {height:min(44vw,70svh);width:110%;margin-left:-5%}
+  .sc-cover {display:grid;grid-template-columns:45% 51%;grid-template-rows:auto auto;justify-content:space-between;align-content:center;align-items:center;gap:4svh 4%}
+  .sc-art {grid-column:2;grid-row:1/3;height:min(36vw,58svh);margin:0}
   #presentazione :is(h1,.sc-end h2) {font-size:min(8.7vw,15svh,131px);margin:0}
-  #presentazione .sc-song h2 {font-size:min(7.5vw,12svh,109px)}
   #presentazione .sc-cta {width:auto}
   #presentazione .sc-end h2 {font-size:min(8.2vw,15svh,123px)}
 }
@@ -89,40 +90,17 @@ body.showcase > :not(#presentazione) {display:none!important}
   #presentazione .king-head strong {font-size:12px;gap:5px}
   #presentazione .king-head img {width:22px;height:22px}
   #presentazione .king-head nav span {font-size:10px}
+  #presentazione .king-head a {margin-right:-10px}
   #presentazione .king-head svg {width:19px}
 }
 @media (max-height:680px) {
-  .sc-grid {gap:1.2svh;padding:1.5svh 0}
   .sc-line {min-height:45px}
-  .sc-transport {margin-bottom:1.6svh}
-  #presentazione .sc-options button {padding:6px 9px}
-  .sc-options button::before {top:11px;right:9px}
-  #presentazione .sc-deck p {margin-top:1.5svh;font-size:12px}
   .sc-cover {padding:2svh 0}
   #presentazione .sc-copy p {font-size:14px;margin-bottom:.9em}
   #presentazione .sc-cta {min-height:48px}
 }
 @media (max-height:540px) and (orientation:landscape) {
   #presentazione {--gutter:4vw;--type:10px;--site-bar:45px}
-  #presentazione .sc-planet {height:62svh}
-  #presentazione .sc-song h2 {font-size:min(6.6vw,10svh)}
-  .sc-song {display:flex;align-items:center;gap:10px}
-  .sc-data {font-size:9px;white-space:normal;margin:0;letter-spacing:0;text-wrap:balance}
-  .sc-options {gap:4px}
-  #presentazione .sc-options button {font-size:11px}
-  .sc-options small {font-size:10px}
-  #presentazione .sc-deck p {font-size:11px;margin-top:5px}
   #presentazione .sc-copy p {font-size:13px}
-  .sc-transport {grid-template-columns:44px 1fr;margin-bottom:6px;gap:8px}
-  .sc-transport strong {font-size:11px}
   .sc-cover {gap:2svh 4%}
-  .sc-grid {padding:0}
-}
-@media (max-height:350px) {
-  #presentazione .sc-deck p {display:none}
-}
-@media (hover:hover) {#presentazione .sc-options button:hover {border-color:var(--ink)}}
-@media(prefers-reduced-motion:no-preference) {
-  .sc-transport button,.sc-options button {transition:background-color .28s,border-color .28s}
-  .sc-transport strong,.sc-label,.sc-song em {transition:color .26s}
 }

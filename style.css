@@ -873,3 +873,15 @@ body dialog.vinile[open] {
 .king-guide {max-height:90svh;overflow:auto;overscroll-behavior:contain}
 .king-guide p {font-size:15px;margin:16px 0}
 .king-guide h2 {margin-top:18px}
+
+body dialog.studio-demo-host[open] {
+  padding:0; margin:0; width:100%; height:100%; max-width:none; max-height:none;
+  background:var(--nero); border:0; box-shadow:none; overflow:hidden;
+}
+.studio-demo-frame {display:block; width:100%; height:100%; border:0}
+.studio-demo-loading {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  gap:20px; color:var(--crema); background:var(--nero); font:14px RocciaMono,monospace;
+}
+.studio-demo-loading button {padding:10px 20px; border:1px solid currentColor}
+[data-studio-demo] #avvio :is([data-az=demo], [data-az=cartella], .king-head nav span) {display:none}
