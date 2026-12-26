@@ -469,3 +469,16 @@ test('a stalled frame across a loop seam replaces the previous vocal pass once',
   assert.equal(starts.length,2);
   audio.stop();
 });
+
+test('unloading a paused project stops a manual hit and clears the sample cache', async t => {
+  const { audio, model, starts } = fixture(t, {});
+  await audio.load(model);
+  audio.playHit('hit');
+  await flush();
+  assert.equal(starts.length,1);
+  assert.equal(audio.transport.playing,false);
+  audio.ctx.currentTime=.1;
+  audio.update(null);
+  assert.ok(starts[0].stopAt<.15);
+  assert.equal(audio.sampleCached('a.wav','p'),null);
+});

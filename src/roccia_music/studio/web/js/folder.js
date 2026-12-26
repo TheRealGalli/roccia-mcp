@@ -39,7 +39,7 @@ export function isProject(p) {
 
 export function initFolder({ store, actions, el }) {
   if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
-  let screen = null, browsing, request=0;
+  let screen = null, browsing, lastProject, request=0;
   let poll = null;
   let busy = false, demo=0, stopArt, openingTour=false;
   function showIdea() {
@@ -95,6 +95,7 @@ export function initFolder({ store, actions, el }) {
   // ---------------------------------------------------------------- "La cartella"
 
   function showFolder() {
+    lastProject=null;
     show('cartella');
     const a = api();
     const server = a && a.mode === 'server';
@@ -186,7 +187,8 @@ export function initFolder({ store, actions, el }) {
 
   // ---------------------------------------------------------------- "I tuoi brani"
 
-  function showProjects() {
+  function showProjects(path=store.state.project?.p ?? lastProject) {
+    lastProject=path;
     show('brani');
     stopPoll();
     renderProjects();
@@ -197,7 +199,7 @@ export function initFolder({ store, actions, el }) {
     const list = (store.state.projects || []).filter(isProject);
     const open = store.state.project;
     const c = store.state.folder || {};
-    const recent=c.esiste===false ? null : list.find(p=>p.p===open?.p) || list[0];
+    const recent=c.esiste===false ? null : list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
     const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:'';
     const cta=linked(c)
       ? (resumeButton || '<button class="pieno" data-az="copia-idea">Copia la prima idea ↗</button>')+repository
@@ -406,7 +408,7 @@ export function initFolder({ store, actions, el }) {
         hide();
         break;
       case 'indietro':
-        showProjects();
+        actions.showProjects();
         break;
       default:
     }

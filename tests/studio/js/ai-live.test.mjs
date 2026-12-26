@@ -142,3 +142,51 @@ test('discard returns an unsaved project to waiting, and a fresh draft is follow
   await actions.refreshAI();
   assert.equal(store.state.version,'live');
 });
+
+test('Home stops playback, releases the project and ignores later live updates',async t=>{
+  const {calls,update}=setup(t);
+  update(1,[[0,0,.8,36]]);
+  await actions.openProject(p);
+  store.set({playing:true,loop:[0,2],mute:['a'],solo:['basso'],voiceDrafts:[{slot:1}]});
+  actions.select({tracks:['basso']});
+  calls.length=0;
+  actions.showProjects();
+  assert.ok(calls.includes('stop'));
+  assert.ok(calls.includes(null),'detach project watcher');
+  assert.equal(store.state.playing,false);
+  for (const key of ['project','version','model','loop']) assert.equal(store.state[key],null);
+  for (const key of ['solo','mute','voiceDrafts']) assert.deepEqual(store.state[key],[]);
+  assert.deepEqual(store.state.selection.tracks,[]);
+  update(2,[[0,0,.8,41]]);
+  await actions.refreshAI();
+  assert.equal(store.state.model,null);
+  await actions.openProject(p);
+  assert.equal(store.state.model.byId.get('basso').events[0].note,41);
+  assert.equal(store.state.playing,false);
+});
+
+test('Home cancels a pending open even if the same project is selected again',async t=>{
+  const {update}=setup(t);
+  update(1,[]);
+  await actions.openProject(p);
+  const read=store.services.api.getProject;
+  let finish;
+  store.services.api.getProject=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=actions.openProject(p);
+  actions.showProjects();
+  finish(await read(p));
+  await pending;
+  assert.equal(store.state.project,null);
+  assert.equal(store.state.model,null);
+});
+
+test('Home keeps a recording in its project until it has stopped',async t=>{
+  const {calls,save}=setup(t);
+  save('v1',draft(0,[]));
+  await actions.openProject(p);
+  store.set({voiceRec:{phase:'recording'}});
+  calls.length=0;
+  actions.showProjects();
+  assert.equal(store.state.project.p,p);
+  assert.deepEqual(calls,[]);
+});

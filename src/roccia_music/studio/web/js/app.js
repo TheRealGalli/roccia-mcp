@@ -312,6 +312,30 @@ function resetHistory() {
 }
 
 let versionLoad = 0, projectLoad = 0;
+
+// Opening another song and returning Home both end the previous session.
+// Unmount trials before clearing the model so they cannot restore old audio.
+function resetProject(project) {
+  ++versionLoad;
+  session.opening=null;
+  waiting=null;
+  clearTimeout(retryUpdate);
+  api()?.watchProject?.(project?.p ?? null);
+  if (current && current.id !== 'tela') mountView('tela');
+  placement?.close();
+  au('stop');
+  S.services.ascolta?.stop();
+  resetHistory();
+  hist.saved=null;
+  hist.monitorDirty=false;
+  S.set({ project, followLive:true, version:null, model:null, base:null, diff:null, dirty:false,
+    playing:false, loop:null, mute:[], solo:[], quickSolo:false, pinnedRows:null,
+    voiceDrafts:[], selection:emptySelection(), hover:null });
+  au('setLoop', null);
+  au('setMute', []);
+  au('setSolo', []);
+}
+
 async function showVersion(name, keepMonitor=false, automatic=false) {
   const request = ++versionLoad;
   const before = S.state.model;
@@ -1005,17 +1029,7 @@ export const actions = {
       toast(`non riesco ad aprire il brano: ${err.message}`, 'errore');
       return;
     }
-    ++versionLoad;
-    if (api().watchProject) api().watchProject(p);
-    if (current && current.id !== 'tela') mountView('tela');
-    waiting=null;
-    clearTimeout(retryUpdate);
-    resetHistory();
-    au('stop');
-    S.set({ project: proj, followLive:true, version: null, model: null, base: null, diff: null, dirty: false, loop: null, mute: [], solo: [], selection: emptySelection(), hover: null });
-    au('setLoop', null);
-    au('setMute', []);
-    au('setSolo', []);
+    resetProject(proj);
     if (folder) {
       if (!api()?.demo && folder.isShown() && window.history?.pushState && !restore)
         window.history.pushState({studioView:S.state.view},'');
@@ -1527,7 +1541,17 @@ export const actions = {
   },
 
   showProjects() {
-    if (folder) folder.showProjects();
+    if (S.state.voiceRec || session.startingVoice) return toast('Ferma la registrazione prima di uscire.');
+    if (session.saving) return toast('Attendi il salvataggio del brano.');
+    if (!api()?.demo && !confirmLose()) return;
+    const last=S.state.project?.p;
+    ++projectLoad;
+    resetProject(null);
+    if (!api()?.demo && HAS_DOM && window.history?.state?.studioView)
+      window.history.replaceState(null,'');
+    folder?.showProjects(last);
+    clearTimeout(persistTimer);
+    persistNow();
     refreshProjects();
   },
 
@@ -2318,9 +2342,9 @@ async function afterFolder() {
   } catch { /* keep the last one */ }
   if (session.ready) {
     // entering again (e.g. after CAMBIA CARTELLA): forget the piece of the previous folder
-    au('stop');
-    resetHistory();
-    S.set({ project: null, version: null, model: null, base: null, diff: null, dirty: false, selection: emptySelection(), requests: [], jobs: [] });
+    ++projectLoad;
+    resetProject(null);
+    S.set({ requests: [], jobs: [] });
     session.reqState.clear();
     session.answeredAt.clear();
   }
@@ -2407,7 +2431,8 @@ export async function boot(temporaryApi = null) {
   wireInput();
   window.addEventListener('popstate', (event) => {
     if (S.state.voiceRec) return;
-    if (!event.state?.studioView && S.state.project) return actions.showProjects();
+    if (!S.state.project) return;
+    if (!event.state?.studioView) return actions.showProjects();
     if (event.state?.studioView && folder?.isShown()) folder.hide();
     if (current?.id==='scolpisci' && current.mod.editing) {
       current.mod.commitForSave?.();
