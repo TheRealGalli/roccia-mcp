@@ -1168,9 +1168,9 @@ export function createAudio(store) {
   function syncTrackNodes() {
     detachMixTaps();
     detachSpectrum();
-    if (!S.ctx || !S.model) return;
+    if (!S.ctx) return;
     const now = S.ctx.currentTime;
-    const ids = new Set(S.model.tracks.map((t) => t.id));
+    const ids = new Set(S.model?.tracks.map((t) => t.id));
     for (const [id, n] of S.tracks) {
       if (ids.has(id)) continue;
       if (tap?.out === n.out) detachLevel();
@@ -1183,6 +1183,7 @@ export function createAudio(store) {
       setTimeout(() => { try { n.out.disconnect(); } catch { /* gone */ } }, 200);
       S.tracks.delete(id);
     }
+    if (!S.model) return;
     const bar = currentBar();
     for (const t of S.model.tracks) {
       const n = trackNode(t);
@@ -2452,10 +2453,11 @@ export function createAudio(store) {
       }
       S.auditionRequests.clear();
       if (!model) {
-        detachSpectrum();
         A.stop();
         S.model = null;
         onProjectChange(null);
+        // Release track nodes and fade manual hits even if transport was paused.
+        syncTrackNodes();
         return;
       }
       if (model === S.model) { if (liveOnly) evaluateMode(); return; }
