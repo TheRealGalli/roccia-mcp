@@ -66,3 +66,43 @@ export function saveMontage(arr, id, file, recipe) {
   next.meta.voice_edits={...next.meta.voice_edits,[file]:clone(recipe)};
   return next;
 }
+
+// A unique placement may be edited directly in source coordinates, keeping
+// its trims, gain and unplayed tail. For loops / comps, expand the exact
+// performance once. Otherwise changing one word would change every repeat.
+export function voiceTimeline(take,buffer,model) {
+  const {sampleRate:rate,length,numberOfChannels:count}=buffer;
+  if (count<1 || count>2) throw new Error('Serve una voce mono o stereo.');
+  if (!take.parts?.length || take.parts.some(p=>!(p.from>=0 && p.from<p.to && p.to<=model.bars) ||
+      (p.length_bars!=null && !(p.length_bars>0)))) throw new Error('Parti vocali non valide.');
+  const placements=stemPlacements(take.parts,model.barS,buffer.duration);
+  const hits=planStem(placements,buffer.duration,model.bars*model.barS);
+  if (!hits.length) throw new Error('La take non contiene audio in questo brano.');
+  const windows=hits.map(h=>stemWindow(h,rate,length));
+  const start=windows[0].start, end=Math.max(...windows.map(w=>w.start+w.length));
+  if (end<=start || (end-start)*count>60e6) throw new Error('Durata della take non supportata.');
+  const flat=hits.length!==1;
+  const pcm=flat ? takePCM(take,buffer,model,start/rate,end/rate) :
+    Array.from({length:count},(_,i)=>buffer.getChannelData(i));
+  const origin=flat ? start : start-windows[0].skip;
+  const first=placements[hits[0].i].bar;
+  const last=take.parts.reduce((n,p)=>Math.max(n,p.to),first);
+  const parts=flat ? [{from:first,to:last,length_bars:last-first}] : take.parts;
+  function range(from,to) {
+    const a=pyRound(from*rate), b=pyRound(to*rate);
+    if (!(a>=start && b<=end && a<b)) throw new Error('Controlla inizio e fine della frase.');
+    const dry=pcm.map(ch=>ch.subarray(a-origin,b-origin));
+    return {
+      dry,
+      replace(wet) {
+        if (wet.length!==count || wet.some(ch=>ch.length!==b-a)) throw new Error('Durata della correzione non valida.');
+        return pcm.map((ch,c)=>{
+          const copy=ch.slice();
+          copy.set(wet[c],a-origin);
+          return copy;
+        });
+      },
+    };
+  }
+  return {rate,flat,parts,range,from:start/rate,to:end/rate};
+}

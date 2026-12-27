@@ -404,6 +404,7 @@ export function initMacros({ store, panel, trackId, quickControl, quickValues, p
       turn = dragging = null;
     },
     stop() {
+      scene.stop?.();
       clearTool();
       for (const type of events) root.removeEventListener(type, handle);
       root.remove();

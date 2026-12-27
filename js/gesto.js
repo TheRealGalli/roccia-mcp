@@ -54,23 +54,53 @@ export function gesture({family,band,x,y,balance,scope='single',energy=.5,width=
   return {steps,eq,label:name+' · '+space,strength};
 }
 
-// Replace only the exact suffix authored here. Never infer ownership of
-// an external insert just because it has the same plugin name.
-export function savedSculpt(arr,id) {
-  const saved=arr?.meta?.roccia_sculpt?.[id];
-  if (!Array.isArray(saved) || !saved.length) return null;
-  const inserts=arr.tracks.find(t=>t.id===id)?.inserts;
-  if (!Array.isArray(inserts) || inserts.length<saved.length) return null;
-  const tail=inserts.slice(-saved.length);
-  return JSON.stringify(tail)===JSON.stringify(saved) ? tail : null;
+// Object key order can change during an MCP round trip. Claim an existing
+// block only if it matches uniquely, even if an agent added more stages.
+export function equal(a,b) {
+  if (a===b) return true;
+  if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && equal(a[k],b[k]));
 }
 
-export function saveSculpt(arr,id,steps) {
-  if (!steps?.length) return;
+export function sculptBlock(arr,id) {
+  const saved=arr?.meta?.roccia_sculpt?.[id];
+  const inserts=arr?.tracks.find(t=>t.id===id)?.inserts;
+  if (!Array.isArray(saved) || !saved.length || !Array.isArray(inserts)) return null;
+  let index=-1;
+  for (let i=0;i<=inserts.length-saved.length;i++) {
+    if (!saved.every((step,k)=>equal(inserts[i+k],step))) continue;
+    if (index>=0) return null;
+    index=i;
+  }
+  return index<0 ? null : {index,steps:inserts.slice(index,index+saved.length)};
+}
+
+export function savedSculpt(arr,id) {
+  return sculptBlock(arr,id)?.steps ?? null;
+}
+
+export function protectSteps(arr,id,steps) {
+  const locked=arr?.meta?.roccia_rack?.[id]?.locked || [];
+  const previous=savedSculpt(arr,id);
+  if (!previous || !locked.length) return steps;
+  return [...steps.filter(s=>!locked.includes(s.effect)),...previous.filter(s=>locked.includes(s.effect))]
+    .sort((a,b)=>a.effect==='reverb'?1:b.effect==='reverb'?-1:previous.findIndex(s=>s.effect===a.effect)-previous.findIndex(s=>s.effect===b.effect));
+}
+
+export function saveSculpt(arr,id,steps,{replace=false,locked}={}) {
+  if (!steps?.length && !replace) return;
   const t=arr.tracks.find(t=>t.id===id);
-  const n=savedSculpt(arr,id)?.length || 0;
-  const prior=t.inserts || [];
+  const old=sculptBlock(arr,id);
+  if (!old && arr.meta?.roccia_sculpt?.[id]?.length) throw new Error('Catena cambiata o ambigua su '+id+' · controlla gli insert.');
+  const prior=t.inserts || [], start=old?.index ?? prior.length;
+  const n=old?.steps.length || 0;
+  if (!replace) steps=protectSteps(arr,id,steps);
   if (prior.length-n+steps.length>32) throw new Error('Catena piena su '+id);
-  t.inserts=prior.slice(0,prior.length-n).concat(steps);
-  arr.meta={...arr.meta,roccia_sculpt:{...arr.meta?.roccia_sculpt,[id]:steps}};
+  t.inserts=[...prior.slice(0,start),...steps,...prior.slice(start+n)];
+  const prev=arr.meta?.roccia_rack?.[id];
+  const rack={order:'post_eq',locked:locked ?? prev?.locked ?? [],
+    ids:steps.map(s=>'forma/'+s.effect)};
+  arr.meta={...arr.meta,roccia_sculpt:{...arr.meta?.roccia_sculpt,[id]:structuredClone(steps)},
+    roccia_rack:{...arr.meta?.roccia_rack,[id]:rack}};
 }

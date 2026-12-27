@@ -4,7 +4,7 @@ import { threadMesh, mirrorRelief, bands, settings, changeEQ, changed, spectrumB
 import { createVertices, vertexHz } from './vertici.js';
 import { profile } from './macros.js';
 import { createCrystal } from './cristallo.js';
-import { gesture, response, saveSculpt, savedSculpt } from './gesto.js';
+import { gesture, response, saveSculpt, savedSculpt, protectSteps } from './gesto.js';
 import { variation } from './variazione.js';
 import { edit, writeAutomationConst } from './model.js';
 import { trackValues, formChange, formStroke } from './scolpisci-geo.js';
@@ -104,7 +104,7 @@ export function createMixLive(ctx, targets = null) {
     const faderChanged = db !== lastDb || pan !== lastPan;
     if (points || !eq) {
       headline=move ? gesture({...move,scope:'mix'}).label.toUpperCase() : '';
-      timbre.plan(move,shownTime/model.barS);
+      timbre.plan(ctx.forma?.explore?move:null,shownTime/model.barS);
     }
     for (const r of records) {
       if (points) {
@@ -128,7 +128,7 @@ export function createMixLive(ctx, targets = null) {
           });
           if (!lane && y>0) macro.gain_db=+Math.max(Math.min(-60,r.base.gain_db),
             r.base.gain_db-Math.min(4,2.4*y*weight)).toFixed(2);
-          if (fx.steps.length && fx.steps.length<=r.capacity) macro.sculpt=fx.steps;
+          if (fx.steps.length && fx.steps.length<=r.capacity) macro.sculpt=protectSteps(model.arr,r.id,fx.steps);
           r.macro=macro;
         }
       }

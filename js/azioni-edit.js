@@ -1,0 +1,107 @@
+// Tela addresses a cell at a time, including every note of a chord. Preserve
+// the precise onset of each event even when several share a drawn cell.
+import { cellOf, clone, partToHits } from './model.js';
+import { assertLocks } from './protezioni.js';
+import { busRank, selHits } from './vista-geo.js';
+
+const at = h => h[0] * 16 + h[1];
+const round = n => Math.round(n * 1e6) / 1e6;
+
+export function targets(model, selection) {
+  const tracks = (selection?.tracks || []).map(id => model.byId.get(id)).filter(Boolean);
+  const hits = new Map(tracks.map(t => [t.id, new Set()]));
+  for (const h of selection?.hits || []) hits.get(h.track)?.add(cellOf(h.bar, h.step));
+  function includes(id, cell) {
+    if (selection.scope === 'riga') return true;
+    if (selection.scope === 'zona') return cell >= selection.bars[0]*16 && cell < selection.bars[1]*16;
+    return hits.get(id)?.has(cell);
+  }
+  const sounds = tracks.filter(t => t.kind === 'sound');
+  const active = sounds.filter(t => t.events.some(e => includes(t.id, cellOf(e.bar,e.step))));
+  return { tracks, active, includes };
+}
+
+export function editChoices(model, selection) {
+  const { active, includes } = targets(model, selection);
+  if (!active.length) return [];
+  const choices = [
+    ['velocity', 'Velocity', '%', 90, 1, 200, 'Scala la forza dei colpi mantenendo gli accenti.'],
+  ];
+  if (active.every(t => Number.isFinite(t.root_midi)))
+    choices.push(['pitch', 'Trasponi', 'semitoni', 1, -24, 24, 'Sposta tutte le note, compresi gli accordi.']);
+  if (active.some(t => t.events.some(e => {
+    const cell = cellOf(e.bar,e.step);
+    return cell % 2 && includes(t.id,cell);
+  }))) choices.push(['swing', 'Swing', '%', 20, -45, 45, 'Sposta i sedicesimi deboli di una frazione di passo. I valori negativi anticipano.']);
+  if (active.every(t => busRank(t.bus) === 0))
+    choices.push(['ghost', 'Varia batteria', '%', 35, 1, 90, 'Aggiungi un colpo leggero un sedicesimo prima di ogni accento sul quarto, nelle celle libere.']);
+  const offset = selection.scope === 'zona' ? Math.round((selection.bars[1]-selection.bars[0])*16) : 16;
+  choices.push(['copy', 'Duplica', 'sedicesimi', Math.max(1,offset), 1, model.bars*16,
+    'Copia avanti nel brano, solo su celle libere. Una battuta vale 16 passi.']);
+  return choices.map(([key,label,unit,value,min,max,hint]) => ({key,label,unit,value,min,max,hint}));
+}
+
+export function editSelection(model, selection, key, value) {
+  const choice = editChoices(model, selection).find(c => c.key === key);
+  if (!choice) throw new Error('Azione non disponibile per questa selezione.');
+  if (!Number.isInteger(value) || value < choice.min || value > choice.max)
+    throw new Error('Usa un numero intero fra ' + choice.min + ' e ' + choice.max + '.');
+  const { active, includes } = targets(model, selection);
+  const arr = clone(model.arr);
+  const created = [];
+  let count = 0;
+  const end = Math.min(model.bars, model.end.bar) * 16;
+  for (const track of active) {
+    const taken = new Set(track.events.map(e => cellOf(e.bar,e.step)));
+    for (const p of arr.meta?.roccia_pauses || []) if (p.id === track.id) taken.add(p.cell);
+    const parts = arr.tracks[track.index].parts;
+    parts.forEach((source, i) => {
+      const part = source.hits ? source : partToHits(source);
+      const extras = [];
+      const before = count;
+      for (const h of part.hits) {
+        const pos = at(h), cell = Math.round(pos);
+        if (!includes(track.id,cell)) continue;
+        if (key === 'velocity') {
+          if (value === 100 || !h[2]) continue;
+          h[2] = round(h[2] * value / 100);
+        } else if (key === 'pitch') {
+          if (!value) continue;
+          const note = (h[3] ?? part.note ?? track.note ?? track.root_midi) + value;
+          if (!Number.isFinite(note) || note < 0 || note > 127) throw new Error('Una nota uscirebbe dall’intervallo MIDI 0–127.');
+          h[3] = note;
+        } else if (key === 'swing') {
+          if (cell % 2 === 0 || !value) continue;
+          const dest = round(pos + value / 100);
+          if (Math.round(dest) !== cell || dest < 0 || dest >= end)
+            throw new Error('Un colpo uscirebbe dalla sua cella. Riduci lo swing.');
+          h[0] = Math.floor(dest / 16);
+          h[1] = round(dest - h[0]*16);
+        } else {
+          const ghost = key === 'ghost';
+          const delta = ghost ? -1 : value;
+          const dest = pos + delta;
+          if (ghost && (cell % 4 || dest < 0 || taken.has(cell-1) ||
+            (selection.scope === 'zona' && !includes(track.id,cell-1)))) continue;
+          if (dest < 0 || dest >= end || cell + delta >= end)
+            throw new Error('La copia supera la fine del brano. Riduci la distanza o seleziona meno colpi.');
+          if (taken.has(cell + delta)) throw new Error('La copia incontrerebbe un colpo attivo o spento. Scegli un’altra distanza.');
+          const b = Math.floor(dest/16);
+          const copy = [b, round(dest - b*16), ...h.slice(2)];
+          if (ghost) copy[2] = round(h[2] * value/100);
+          extras.push(copy);
+          created.push({track:track.id, bar:Math.floor((cell+delta)/16), step:(cell+delta)%16});
+        }
+        count++;
+      }
+      if (before === count) return;
+      if (extras.length) part.hits = part.hits.concat(extras).sort((a,b) => at(a)-at(b));
+      parts[i] = part;
+    });
+  }
+  if (!count) throw new Error(key === 'ghost' ? 'Nessun accento con spazio per un colpo leggero.' : 'Nessuna variazione.');
+  if (!arr.bars) arr.bars = model.bars;
+  assertLocks(model.arr,arr);
+  return {arr, count, label:choice.label + ' · ' + value + ' ' + choice.unit,
+    selection:created.length ? selHits(created) : selection};
+}

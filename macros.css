@@ -240,3 +240,21 @@ button.sc-chain:hover, button.sc-chain:focus-visible { color:var(--crema); }
   .sc-source button {padding:0 3px; min-width:24px; font-size:10px}
   .mix-elenco button.sc-linea {font-size:9px;letter-spacing:0;gap:2px}
 }
+
+.forma-field {
+  display:flex; flex-wrap:wrap; gap:9px; align-items:end;
+  border:1px solid #49433c; margin:10px 0 15px; padding:12px; min-width:0;
+}
+.forma-field legend { color:var(--arancio); padding:0 6px; letter-spacing:.12em; text-transform:uppercase; }
+.forma-field label { display:grid; gap:4px; min-width:0; flex:1 1 124px; color:var(--testo2); }
+.forma-field :is(select,input,button) {
+  color:var(--crema); background:var(--nero); font:12px var(--mono);
+  border:1px solid #49433c; padding:8px; min-width:0; border-radius:4px;
+}
+.forma-field :is(select,input){width:100%;box-sizing:border-box}
+.forma-field :is(button,select):hover { border-color:var(--arancio); cursor:pointer; }
+.forma-field article { flex:1 0 100%; display:flex; gap:6px; align-items:center; flex-wrap:wrap; border-top:1px solid #393632; padding-top:10px; }
+.forma-field article strong { margin-right:auto; }
+.forma-field small { flex:1 0 100%; color:var(--testo2); margin:0; }
+.forma-editor summary { color:var(--arancio); margin:8px 0; }
+.sc-report header {z-index:1}

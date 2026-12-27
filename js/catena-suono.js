@@ -1,3 +1,5 @@
+import { busEditor } from './compressione.js';
+import { tools, brushPanel, rackEditor } from './forma.js';
 import { bands } from './frequenze.js';
 
 const num = n => String(+n.toFixed(2)).replace('.',',');
@@ -38,6 +40,7 @@ export function chainLines(strip, saved, trial) {
   for (const [label,steps] of [['Nel file',saved && saved.ref===strip.ref && saved.strokes],['Prova',trial]]) {
     for (const p of steps || []) {
       if (p.trim) add(label,'Taglio '+(p.trim==='start'?'inizio':'coda')+' · '+num(p.frames*1000/p.sampleRate)+' ms');
+      else if(p.tool && p.tool!=='auto') add(label,(tools[p.tool] || p.tool)+' · '+num(p.at*100)+' % · solo nella zona');
       else if (p.tone!=null) add(label,'Zona '+num(p.at*100)+' % · '+num(p.db)+' dB · colore '+num(p.tone)+
         (p.db>0?' · saturazione':'')+' · controllo picchi');
       else add(label,'Modifica locale');
@@ -47,6 +50,9 @@ export function chainLines(strip, saved, trial) {
         if (c.attack) add('Transiente',num(c.attack*100)+' %');
         if (c.chorus) add('Chorus',num(c.chorus*100)+' %');
       }
+      if (p.patchRef) add('Preset',p.patchRef.split('/').pop());
+      if (p.nativeRequested && !p.native) add('Sintesi','Anteprima locale');
+      if (p.native) add('Nota nativa',p.preset || 'Synth');
       if (p.native) for (const [key,value] of Object.entries(p.native)) add(key,num(value));
     }
   }
@@ -80,6 +86,7 @@ export function renderLines(arr,buses) {
       (b.reverb.wet!=null?' '+num(b.reverb.wet*100)+' %':''));
     for (const [hz,db,q] of b.eq || []) fx.push(zone(hz).label+' '+hz+' Hz '+num(db)+' dB Q '+num(q));
     if (b.saturate>1) fx.push('saturazione ×'+num(b.saturate));
+    if (b.compressor) fx.push('compressione della somma '+num(b.compressor.threshold_db ?? -18)+' dB '+num(b.compressor.ratio ?? 2)+'∶1');
     if (b.density) fx.push('Density2');
     if (b.ott) fx.push('OTT');
     if (b.wide) fx.push('stereo '+num(b.wide.db ?? 3)+' dB sopra '+(b.wide.above ?? 1500)+' Hz');
@@ -98,7 +105,7 @@ export function renderLines(arr,buses) {
 }
 
 // A snapshot stays readable while the playhead continues underneath.
-export function showChain(rows,audio,bar,arr,trial,point) {
+export function showChain(rows,audio,bar,arr,trial,point,editor) {
   const dialog=document.createElement('dialog');
   dialog.className='sc-report';
   dialog.setAttribute('aria-label','Catena per strumento');
@@ -115,6 +122,8 @@ export function showChain(rows,audio,bar,arr,trial,point) {
   close.onclick=()=>dialog.close();
   append(dialog,'p','Istantanea alla battuta '+num(bar)+' · '+rows.length+(rows.length===1?' traccia':' tracce')+
     (audio.engine==='anteprima'?'':' · Impostazioni del progetto, il render è già elaborato'));
+  if(editor) brushPanel(dialog,editor.settings,editor.options);
+  if(editor) busEditor(dialog,editor.store,rows,arr,trial);
   const info=append(dialog,'details','');
   append(info,'summary','Bus e master · impostazioni di render');
   for (const [name,text] of renderLines(arr,rows.map(r=>r.track?.bus))) append(info,'p',name+' · '+text);
@@ -124,6 +133,7 @@ export function showChain(rows,audio,bar,arr,trial,point) {
     if (!strip) continue;
     const section=append(dialog,'section','');
     append(section,'h3',[id,families[family],strip.enabled?'':'Esclusa'].filter(Boolean).join(' · '));
+    if (editor) rackEditor(section,dialog,editor.store,id,arr,trial);
     const actions=point?.parts?.get(id)?.history || (!point?.parts && point ? [point.params] : null);
     for (const line of chainLines(strip,arr.meta?.roccia_forme?.[id],actions)) {
       const row=append(section,'div','');

@@ -917,6 +917,11 @@ function drawLeft(x0, y) {
     txt(x0, y, `${who} · COLPI ${mi.armed ? 'IN REGISTRAZIONE' : 'NO'} (M)`, { color, size: 11 });
     y += lineH;
   }
+  if (mi?.openPanel) {
+    const w = txt(x0, y, 'IMPOSTAZIONI MIDI · MIDI LEARN', { color: TOKENS.crema, size: 11 });
+    zone(x0, y - lineH / 2, w, lineH, () => mi.openPanel());
+    y += lineH;
+  }
   y += lineH * 0.6;
   const ms = Math.round(measuredLatency() * 1000);
   const off = R.offsetMs ? ` ${R.offsetMs > 0 ? '+' : MINUS}${Math.abs(R.offsetMs)} ms` : ' ±';

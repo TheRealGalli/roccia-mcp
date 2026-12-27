@@ -93,6 +93,7 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       L.push({ label: 'TOGLI I COLPI SELEZIONATI', hint: 'CANC', keys: 'togli cancella elimina colpi', run: run(() => actions.removeSelectedHits()) });
     }
     L.push({ label: 'I TASTI', hint: '?', keys: 'tasti aiuto scorciatoie', run: run(() => actions.toggleKeys(true)) });
+    if (editable && st.view==='tela') L.push({label:'AZIONI SULLA SELEZIONE',keys:'azioni forma taglia alternative',hint:'⇧A',run:run(()=>views.tela?.openActions?.())});
     if (editable) {
       const voices = st.model?.tracks?.filter(isVoice) || [];
       if (voices.length && st.view === 'tela') {

@@ -79,6 +79,13 @@ export function trackHitCells(t) {
 }
 
 /** A copy of track `t` for a new id: every key but id, the sound/stem, the parts and `main`. */
+function copyMeta(arr,id,nid) {
+  for(const name of ['roccia_sculpt','roccia_rack','roccia_locks','roccia_forme','roccia_vertices']) {
+    const map=arr.meta?.[name];
+    if(map && Object.hasOwn(map,id)) map[nid]=clone(map[id]);
+  }
+}
+
 function copyParams(t, nid, srcKey, srcVal) {
   const out = { id: nid };
   if (has(t, 'bus')) out.bus = clone(t.bus);
@@ -141,6 +148,7 @@ export function splitHits(arr, id, hits) {
   const nt = copyParams(t, nid, 'sound', key);
   nt.parts = moved;
   a.tracks.splice(a.tracks.indexOf(t) + 1, 0, nt);
+  copyMeta(a,t.id,nid);
   shareSidechain(a, id, nid);
   return a;
 }
@@ -351,6 +359,7 @@ export function splitStemRange(arr, id, from, to, bakedFile, lengthBars = to - f
   const ft = copyParams(orig, nid, 'stem', bakedFile);
   ft.parts = [fxPart(a, from, to, lengthBars, opts.codaBattute || 0)];
   a.tracks.splice(a.tracks.indexOf(t) + 1, 0, ft);
+  copyMeta(a,t.id,nid);
   return a;
 }
 
@@ -371,6 +380,9 @@ export function undoSplit(arr, primaTrack, primaSound, newId) {
   if (gone) {
     a.tracks = a.tracks.filter((t) => t !== gone);
     dropFromSidechain(a, newId);
+    for(const key of ['roccia_sculpt','roccia_rack','roccia_locks','roccia_forme','roccia_vertices']) {
+      if (a.meta?.[key]) delete a.meta[key][newId];
+    }
     if (gone.sound != null && a.sounds && !a.tracks.some((t) => t.sound === gone.sound)) delete a.sounds[gone.sound];
   }
   const i = (a.tracks || []).findIndex((t) => t && t.id === primaTrack.id);

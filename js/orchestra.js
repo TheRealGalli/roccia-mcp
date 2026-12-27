@@ -59,6 +59,8 @@ export function palette(items,info) {
 
 function line(t,notes,bank,model,scoped,loop) {
   const scored=t.kind==='stem', events=scored ? notes?.get(t.id) : t.events;
+  const locks=model.arr.meta?.roccia_locks?.[t.id] || [];
+  if (locks.includes('source') || scored && (locks.includes('notes') || locks.includes('timing'))) return;
   if (!t.ref || !events?.length || model.arr.meta?.voice_takes?.[t.id] ||
       [t.bus,t.id,t.role,t.ref].some(x=>/(?:^|[\/_ .-])(?:voce|voci|voice|vocals?|vox|takes?|registrazioni)(?:$|[\/_ .-]|\d)/i.test(x)) ||
       scored && !['music','bass','musica','basso'].includes(t.bus)) return;
@@ -117,7 +119,7 @@ function line(t,notes,bank,model,scoped,loop) {
       source.family==='drums' && !['kick','snare','hat','shaker'].includes(source.group));
   const gain=10**(clamp(t.gain_db+t.sound_gain_db,-36,6)/20);
   for (let i=0;i<weights.length;i++) weights[i]=gain*Math.sqrt(weights[i]/Math.max(1,sections[i].to-sections[i].from));
-  return {t,source,events:scored?events:null,weights,priority:sum(weights),reverse,
+  return {t,source,locks,events:scored?events:null,weights,priority:sum(weights),reverse,
     attacks,accent,spacing:gap*model.barS,key:model.key,
     pitch:pitches.length ? sum(pitches)/pitches.length : t.note,
     duration:length/n,density:n/model.bars};
@@ -160,8 +162,8 @@ function fit(r,d) {
 export function assignment(r,d) {
   const {ref,role,category,licence,root_midi,description,preset}=d.item;
   // Hold back hot source trims when a replacement is already normalised.
-  const trim=r.events ? Math.min(-3,-8-r.t.gain_db) : Math.min(0,r.t.sound_gain_db,-r.t.gain_db);
-  const tonic=r.pitch==null && ['music','bass'].includes(d.family) ? layerTonic(r.key,root_midi,category) : null;
+  const trim=r.locks?.includes('gain') ? r.t.sound_gain_db : r.events ? Math.min(-3,-8-r.t.gain_db) : Math.min(0,r.t.sound_gain_db,-r.t.gain_db);
+  const tonic=!r.locks?.includes('notes') && r.pitch==null && ['music','bass'].includes(d.family) ? layerTonic(r.key,root_midi,category) : null;
   return {id:r.t.id,ref,events:r.events,preset,tonic,options:{role:role || category,root_midi:root_midi ?? null,
     licence,description,gain_db:trim}};
 }
@@ -268,7 +270,13 @@ export function orchestra(model,bank,notes,scope=null,loop=null) {
     if (!choices.size) return null;
     return {id:anchor.t.id,choices,variation,arr:edit.setSounds(model.arr,choices.values()),base:model};
   }
-  return {rows,plan,accepts};
+  function instrument(id,ref) {
+    const row=rows.find(r=>r.t.id===id), d=bank.byRef.get(ref);
+    if (!row || !d || row.source.item.ref===d.item.ref || !bank.pools.get(d.family)?.includes(d) ||
+        !Number.isFinite(fit(row,d))) return null;
+    return assignment(row,d);
+  }
+  return {rows,plan,accepts,instrument};
 }
 
 // Cache a bounded attack + sustain estimate per decoded instrument. Ignore
@@ -302,6 +310,12 @@ export function balanceOrchestra(plan,sample) {
     if (!choice) continue;
     delete trims[t.id];
     const old=base.byId.get(t.id), sound=arr.sounds[t.sound];
+    if (base.arr.meta?.roccia_locks?.[t.id]?.includes('gain')) {
+      const gain=base.arr.sounds?.[old.soundKey]?.gain_db;
+      if (gain==null) delete sound.gain_db;
+      else sound.gain_db=gain;
+      continue;
+    }
     const next=energy(sample(choice.ref));
     if (next==null || !old || !sound) continue;
     const prev=old.kind==='sound' ? energy(sample(old.ref)) : null;

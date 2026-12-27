@@ -13,6 +13,7 @@
 // Views and transport sit along the bottom, live metering at the top right. The dock
 // (dock.js) lives in #pannello while tela is active. Bars count from 0 on screen, as in the files.
 
+import { assertLocks } from './protezioni.js';
 import { store, TOKENS } from './store.js';
 import { studioRows, copyRows } from './row-refs.js';
 import { createGlyphs } from './glyph.js';
@@ -284,10 +285,14 @@ export function finalRequest({project,version,model},monitor) {
   return [
     'Con Roccia MCP leggi guide(topic="studio") e prepara il file finale da '+JSON.stringify(path)+
       ' nella cartella Roccia MCP. Verifica progetto, versione e take prima di lavorare.',
+    'Prima del master chiama studio_inspect e studio_diagnose sulla versione salvata. Verifica plugin nativi, sintetizzatori e suoni locali disponibili. '+
+      'Il browser approssima parte della catena. Rispetta Forma, blocchi e take, evita di rielaborare ciò che è già nel WAV. '+
+      'Usa i processori locali solo dove servono. Per modifiche crea una versione separata e verifica con studio_compare. '+
+      'Non cambiare la sorgente senza richiesta. Verifica il WAV finale con measure_mix, controlla gli stem e indica le differenze rispetto all’anteprima.',
     'Mantieni note, suoni di Costellazione, tagli, posizioni, automazioni e modifiche manuali di Suono. '+
       'Esporta il brano intero, senza Solo o Muto temporanei. Rispetta Auto e i livelli di ascolto allegati. '+
       'Se incorporato, applica solo le differenze di gain. Con Auto spento escludi il trattamento automatico conservando gli interventi manuali.',
-    'Controlla i respiri invadenti tra le frasi rap, attenuali selettivamente con brevi dissolvenze senza troncare sillabe o respiri espressivi. '+
+    'Se ci sono voci, controlla i respiri invadenti tra le frasi, attenuali selettivamente con brevi dissolvenze senza troncare sillabe o respiri espressivi. '+
       'Controlla sibilanti, code degli echi e del riverbero, bilanciamento, LUFS e true peak.',
     'Valida con arrangement_validate. Per modifiche usa una nuova versione editabile. '+
       'Titolo della versione '+JSON.stringify(model?.title || project.progetto?.title || '')+'. '+
@@ -476,7 +481,8 @@ async function reloadProject() {
 
 let waiting, retryUpdate;
 function updateBlocked() {
-  return S.state.voiceRec || session.startingVoice || session.saving || session.opening || voiceWrite ||
+  return !!globalThis.document?.querySelector?.('dialog[open]') || !!S.services.midi?.pending?.length ||
+    S.state.voiceRec || session.startingVoice || session.saving || session.opening || voiceWrite ||
     S.state.dirty || telaTrial() || current?.mod.editing || hud?.editingTitle;
 }
 
@@ -760,7 +766,8 @@ function snapshot(arr) {
 function workingCopy(arr,modifiche) {
   const copy=snapshot(arr);
   const monitor=S.services.monitorState?.();
-  const meta={...copy.meta};
+  const meta={...copy.meta,roccia_preview:{backend:S.state.backend || 'folder',
+    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:8}};
   if (monitor) meta.roccia_monitor=monitor;
   const print=S.services.audio?.vocalPrint?.();
   const spec=bakedMix(arr);
@@ -929,6 +936,7 @@ export const actions = {
       const c = clone(m.arr);
       next = arrFn(c);
       if (next === undefined) next = c;
+      assertLocks(m.arr,next);
     } catch (err) {
       toast(err.message || String(err), 'errore');
       return null;
@@ -977,11 +985,12 @@ export const actions = {
     }
     const proj = S.state.project;
     if (!proj || !S.state.model) return null;
+    if (session.saving || S.state.voiceRec) return null;
+    if (S.services.midi?.pending?.length && !S.services.midi.commit()) return null;
     if (!S.state.dirty) {
       toast('niente da salvare');
       return null;
     }
-    if (session.saving || S.state.voiceRec) return null;
     const source = S.state.model;
     let finished;
     session.saving = new Promise(resolve => { finished = resolve; });
@@ -1462,7 +1471,7 @@ export const actions = {
     if (voiceRec || voiceWrite || session.saving) return toast('Attendi la fine della registrazione e del salvataggio.');
     if (telaTrial() || current?.mod.editing) return toast('Prima conferma o scarta la prova aperta.');
     try {
-      if (S.state.dirty) {
+      if (S.state.dirty || S.services.midi?.pending?.length) {
         if (!window.confirm('Salvo le modifiche prima di copiare la richiesta per l’AI?')) return;
         const saved=await actions.save();
         if (!saved || S.state.dirty || S.state.project?.p!==project.p || S.state.version!==saved.nome) return;

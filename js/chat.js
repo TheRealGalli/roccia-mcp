@@ -20,7 +20,7 @@ export function promptFor(request, arr) {
     ...(t.parts?.length ? {} : { vuota: true }),
   }));
   return [
-    'Sei il produttore di un brano in Roccia MCP V7. ' + request.testo,
+    'Sei il produttore di un brano in Roccia MCP V8. ' + request.testo,
     JSON.stringify({ bpm: arr.bpm, battute: arr.bars, selezione: request.contesto, tracce: tracks }),
     'Rispondi solo in JSON valido, senza commenti. Usa questo formato con una o più modifiche, una per traccia.',
     JSON.stringify({ id: request.id, risposta: 'Una frase sulle tue scelte', modifiche: [{ traccia: tracks[0]?.id, gain_db: -2 }] }),
