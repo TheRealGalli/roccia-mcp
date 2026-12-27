@@ -53,7 +53,11 @@ function bounds(n,params) {
   return { pos, span, lo:Math.max(0,Math.ceil(pos-span)), hi:Math.min(n,Math.floor(pos+span)+1) };
 }
 
-export function localEdit(buffer, out, params, region=bounds(buffer.length,params)) {
+// Only a brush drag owns its scratch buffers exclusively. On a subsequent
+// move undo the previous affected range. Every other sample is still the
+// unedited source. Fetch fresh views each time because Web Audio can detach
+// channel arrays when acquiring a playing buffer.
+export function localEdit(buffer, out, params, region=bounds(buffer.length,params), scratch=null) {
   const {tool} = params;
   const {mixPct, fadePct, channel, brushValue} = brushParams(params);
   const {length:n, sampleRate:sr} = buffer;
@@ -61,9 +65,16 @@ export function localEdit(buffer, out, params, region=bounds(buffer.length,param
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
   const L = out.getChannelData(0);
   const R = out.numberOfChannels > 1 ? out.getChannelData(1) : null;
-  L.set(left);
-  R?.set(right);
-  for (let c=2;c<out.numberOfChannels;c++) out.getChannelData(c).set(buffer.getChannelData(c));
+  const previous = scratch?.get(out);
+  if (previous?.source === buffer) {
+    L.set(left.subarray(previous.lo,previous.hi),previous.lo);
+    R?.set(right.subarray(previous.lo,previous.hi),previous.lo);
+  } else {
+    L.set(left);
+    R?.set(right);
+    for (let c=2;c<out.numberOfChannels;c++) out.getChannelData(c).set(buffer.getChannelData(c));
+  }
+  scratch?.set(out,{source:buffer,lo:region.lo,hi:region.hi});
   const db = limit(params.db,-30,18,0), tone = limit(params.tone,-1,1,0);
   if (!n || !mixPct || (!db && !tone) || (!R && (channel==='right' || channel==='side'))) return out;
 

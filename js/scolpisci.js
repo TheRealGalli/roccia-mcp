@@ -640,6 +640,7 @@ function moveRegion(d,dx,dy) {
   const parts=new Map();
   const settings=S.brush;
   const local=settings.tool!=='auto';
+  const active=svc().audio.activeBuffers?.();
   if (local && settings.mixPct===0) return restoreStroke(d);
   const adaptive=!local && settings.adaptive!==false;
   // Resolve every interval first. Linked strokes either all fit or none of
@@ -707,10 +708,23 @@ function moveRegion(d,dx,dy) {
     }
     if (preset) params.preset=preset;
     const channels=local && settings.tool==='width' && source.numberOfChannels===1 ? 2 : source.numberOfChannels;
-    const buffer=d.buffers.get(r.id) || svc().audio.ctx.createBuffer(channels,source.length,source.sampleRate);
+    let buffer=d.buffers.get(r.id);
+    if (buffer && active?.has(buffer)) {
+      // Retain at most one spare per row for the duration of this gesture.
+      d.spares ??= new Map();
+      const spare=d.spares.get(r.id);
+      d.spares.set(r.id,buffer);
+      buffer=active.has(spare) ? null : spare;
+    }
+    if (!buffer || buffer.numberOfChannels!==channels)
+      buffer=svc().audio.ctx.createBuffer(channels,source.length,source.sampleRate);
     d.buffers.set(r.id,buffer);
-    (local ? localEdit : shapeRegion)(source,buffer,params);
-    if (!local) guardPeaks(source,buffer,params);
+    if (local) localEdit(source,buffer,params,undefined,d.scratch ??= new WeakMap());
+    else {
+      d.scratch?.delete(buffer);
+      shapeRegion(source,buffer,params);
+      guardPeaks(source,buffer,params);
+    }
     const rings=previewProfile(buffer,original,prev?.rings,params);
     r.previewRings=rings;
     parts.set(r.id,{buffer,params,rings,origin:local?{buffer:source,rings:prev?.rings}:null,fx:local?prev?.fx:fx,eq,history:[...history,params],ref:r.base.ref});

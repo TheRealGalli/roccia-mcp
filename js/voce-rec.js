@@ -36,7 +36,7 @@ function insertVoice(arr, options, first) {
 // A missing packet can be delivered as literal zeroes, even if the AudioContext
 // clock kept running. Look for short, isolated gaps on ALL selected channels.
 // Run off the audio thread, after Stop, and never reconstruct or change the PCM.
-function captureGaps(rate) {
+export function captureGaps(rate) {
   const report = { sample_rate:rate, count:0, gaps:[] };
   let frame=0, silent=0, lastActive=-Infinity, candidate=null;
   function inspect([left,right]) {
