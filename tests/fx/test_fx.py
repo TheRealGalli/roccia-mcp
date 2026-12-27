@@ -147,3 +147,17 @@ def test_fx_apply_and_sound_design_tools(tmp_path):
     assert any(s.get("file") == src for s in srcs)
     r = api.sound_design("stutter", str(tmp_path / "st.wav"), 130, source=src, params={"repeats": 4})
     assert os.path.exists(r["path"])
+
+
+def test_limiter_makeup_does_not_raise_normalized_synth_loudness():
+    x = np.tile(np.random.default_rng(42).standard_normal(SR * 2) * .05, (2, 1))
+    # Cross the limiter threshold with one isolated peak, leaving the bed unchanged.
+    for peak in (.5, .6, .9):
+        x[:, 4200] = peak
+        y = _dsp.normalize_loudness(x, -16, -1, 4)
+        assert _dsp.lufs(y) == pytest.approx(-16, abs=.2)
+        assert np.max(np.abs(y)) <= 10 ** (-1 / 20)
+    x[:, 4200] = 4
+    quiet = _dsp.normalize_loudness(x, -16, -1, 4)
+    assert _dsp.lufs(quiet) < -16.5
+    assert np.max(np.abs(quiet)) <= 10 ** (-1 / 20)

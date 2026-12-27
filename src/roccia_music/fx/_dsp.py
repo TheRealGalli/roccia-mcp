@@ -220,6 +220,11 @@ def normalize_loudness(x: np.ndarray, target_lufs: float = -16.0, peak_db: float
         pk = float(np.max(np.abs(y))) + 1e-12
         if pk > lim:
             y = y * (lim / pk)
+        # Some limiter builds add makeup even for a single transient. Trim
+        # only an overshoot. Quiet, high-crest sounds retain their headroom.
+        measured = lufs(y)
+        if measured > target_lufs:
+            y = y * 10 ** ((target_lufs - measured) / 20)
     return y
 
 
