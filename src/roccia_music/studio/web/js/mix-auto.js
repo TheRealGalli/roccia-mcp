@@ -1,7 +1,7 @@
 // The print owns only the changes made between the manual mix and the
 // production pass. Keep these deltas stable across edits and working saves.
 import {voiceSlot} from './vista-geo.js';
-import {savedSculpt} from './gesto.js';
+import {savedSculpt,sculptBlock} from './gesto.js';
 import {vocalPlan} from './auto-voce.js';
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function bakedMix(arr) {
@@ -96,7 +96,9 @@ export function matchingPrint(model,layer) {
   if (!same(source(row),source(ref))) return null;
   // A new manual strip can follow this print. Its original inputs and
   // all inserts present at render time must still match exactly.
-  const n=savedSculpt(model.arr,row.id)?.length || 0;
+  const block=sculptBlock(model.arr,row.id);
+  if (block && block.index+block.steps.length!==row.inserts.length) return null;
+  const n=block?.steps.length || 0;
   const chain=row.inserts || [];
   return same(chain.slice(0,chain.length-n),ref.inserts || []) ? row : null;
 }
@@ -108,6 +110,7 @@ export function versionPrint(model,render) {
   if (!spec || !render?.stems || !model.version) return null;
   const track=arr.tracks.find(t=>t.stem===(spec.voice || spec.stem) && voiceSlot(t)===1 && (!spec.id || t.id===spec.id));
   if (!track || track.mute || !render.stems[track.bus] || savedSculpt(arr,track.id)) return null;
+  if (arr.buses?.[track.bus]?.compressor) return null;
   const print={track,bpm:model.bpm,version:model.version};
   return matchingPrint(model,{id:track.id,print}) ? print : null;
 }

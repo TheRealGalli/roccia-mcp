@@ -1,0 +1,98 @@
+// Exercise the real dock, keyboard, dialogs and clipboard against a local,
+// silent project. Run with Node and Playwright's Chromium.
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const root = path.resolve(__dirname,'../../../src/roccia_music/studio/web');
+const origin = 'https://studio.test';
+
+async function exercise(page) {
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  page.setDefaultTimeout(4000);
+  await page.route('**/*',route=>{
+    const loc = new URL(route.request().url());
+    const file = path.resolve(root,'.'+loc.pathname);
+    if (loc.origin !== origin || !file.startsWith(root+path.sep)) return route.abort();
+    return route.fulfill({path:file});
+  });
+  await page.goto(origin+'/style.css');
+  await page.setContent('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/azioni.css"><link rel="stylesheet" href="/mixer.css"><aside id="pannello"></aside>');
+  await page.evaluate(async () => {
+    const {store} = await import('/js/store.js');
+    const {buildModel} = await import('/js/model.js');
+    const {createMidi} = await import('/js/midi.js');
+    const {initDock} = await import('/js/dock.js');
+    const {selRows} = await import('/js/vista-geo.js');
+    const {default:tela} = await import('/js/tela.js');
+    const model = buildModel({bars:2,bpm:120,tracks:[
+      {id:'kit',bus:'drums',sound:'kit',parts:[{hits:[[0,4,.9]]}]},
+      {id:'voce',bus:'voce',stem:'rec.wav',parts:[{from:0,to:1,length_bars:1}]}
+    ]});
+    window.projectStore = store;
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
+    const actions = {toast(){},select(selection){store.set({selection});},apply(label,fn){store.set({model:buildModel(fn(model.arr)),dirty:true});}};
+    Object.assign(store.services,{actions,views:{tela},audio:{stop(){},update(m){window.heard=m.tracks[0].events[0].vel;}},
+      api:{soundMap:async()=>[],saveProcessed(){}}});
+    createMidi(store);
+    store.set({model,selection:selRows(['kit']),project:{p:'progetti/test'},version:'v2'});
+    const G = new Proxy({w:innerWidth,h:innerHeight},{get:(obj,key)=>obj[key] ?? (()=>0)});
+    tela.mount({store,G});
+    tela.frame(null,0);
+    window.addEventListener('keydown',e=>{ if (!document.querySelector('dialog[open]')) tela.key(e); });
+    initDock({store,actions,panel:document.querySelector('#pannello')});
+  });
+  const click = label => page.getByRole('button',{name:label,exact:true}).click();
+  await click('Azioni');
+  const dialog = page.locator('dialog.azioni');
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await dialog.locator('input').fill('50');
+  await click('Prova');
+  assert.equal(await page.evaluate(()=>window.heard),.45);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>window.heard),.9);
+  await page.keyboard.press('Shift+A');
+  await click('Tre alternative di timbro');
+  assert.match(await page.evaluate(()=>window.copied),/studio_variations/);
+  await click('Azioni');
+  await click('Alternative e blocchi');
+  await page.locator('dialog.alternative').waitFor();
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>projectStore.set({selection:{scope:'riga',tracks:['voce']}}));
+  await click('Azioni');
+  assert.equal(await dialog.getByText('Intona voce').count(),1);
+  await click('Intona voce');
+  await page.locator('dialog.voice-tune').waitFor();
+  await page.keyboard.press('Escape');
+  await click('Azioni');
+  await click('Spazio per la voce');
+  assert.match(await page.evaluate(()=>window.copied),/vocal_finish/);
+  await page.evaluate(()=>projectStore.set({selection:null}));
+  await page.keyboard.press('Shift+A');
+  await click('MIDI');
+  await page.locator('dialog.midi-panel').waitFor();
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
+  await page.keyboard.press('Shift+A');
+  await click('Intera v2 · Stem, MIDI e REAPER');
+  assert.match(await dialog.locator('textarea').inputValue(),/individual_tracks=true/);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>projectStore.set({selection:{scope:'riga',tracks:['kit']}}));
+  await click('Azioni');
+  await dialog.locator('select').selectOption('copy');
+  await click('Applica');
+  assert.equal(await page.evaluate(()=>projectStore.state.model.tracks[0].events.length),2);
+  assert.deepEqual(errors,[]);
+}
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM || undefined});
+  try {
+    for (const [width,height] of [[1280,800],[390,680]]) {
+      const page = await browser.newPage({viewport:{width,height}});
+      await exercise(page);
+      await page.close();
+      console.log('Azioni ok',width,height);
+    }
+  } finally { await browser.close(); }
+})().catch(err=>{console.error(err); process.exitCode=1;});

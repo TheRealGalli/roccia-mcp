@@ -1,0 +1,36 @@
+dialog.alternative {
+  color:var(--testo); border:1px solid var(--grigio3); width:min(660px,94vw);
+  max-height:90dvh; padding:22px; color-scheme:dark; overflow:auto;
+}
+.alternative :is(header,footer,.alt-controls,.alt-checks) {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.alternative header { justify-content:space-between; }
+.alternative h2 { margin:0; font:400 27px/1.2 var(--title); text-transform:uppercase; }
+.alternative p { color:var(--testo2); font:13px/1.45 var(--sans); margin:10px 0; }
+.alternative select, .alternative input[type=number] {
+  background-color:#0005; color:var(--testo); border:1px solid var(--grigio3); padding:7px;
+  min-width:0; max-width:100%; font:12px var(--mono); text-overflow:ellipsis;
+}
+.alternative select:disabled { opacity:.65; }
+.alt-controls label { display:flex; align-items:center; gap:5px; font-size:12px; }
+.alt-controls input { width:95px; }
+.alt-controls select { flex:1 1 158px; }
+.alt-list { margin-top:14px; max-height:37dvh; overflow:auto; border-block:1px solid var(--grigio3); }
+.alt-list section { padding:12px 0; }
+.alt-list section + section { border-top:1px solid var(--grigio3); }
+.alt-line { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:8px; align-items:center; }
+.alt-line :is(strong,small) { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.alt-line small { color:var(--testo2); font:11px var(--mono); margin-top:3px; }
+.alt-list summary { width:fit-content; color:var(--crema); cursor:pointer; padding-top:6px; font:12px var(--mono); }
+.alt-checks { padding-top:8px; }
+.alt-checks label { font-size:12px; display:flex; align-items:center; cursor:pointer; }
+.alt-checks input { margin:2px 6px 2px 0; accent-color:var(--crema); }
+.alternative .alt-status { color:var(--crema); font:12px/1.5 var(--mono); min-height:18px; }
+.alternative button[aria-pressed=true] { border-color:var(--blu); color:var(--blu); }
+.alternative footer button.pieno { margin-left:auto; }
+@media (max-width:510px) {
+  dialog.alternative { padding:14px; }
+  .alternative button { padding:8px; letter-spacing:.03em; }
+  .alt-line { grid-template-columns:minmax(0,1fr); }
+}

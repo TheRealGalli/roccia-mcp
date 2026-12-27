@@ -66,3 +66,33 @@ test('project switch interrupts processing without a partial arrangement edit', 
   assert.equal(commits.length, 0);
   assert.deepEqual(sources, ['one.wav']);
 });
+
+test('the real Blob program produces an encodable full take without detaching cached PCM', async t => {
+  const {parseWav}=await import('../../../src/roccia_music/studio/web/js/wav.js');
+  const {runInNewContext}=await import('node:vm');
+  const {store,tracks}=setup();
+  const cached=tone(224);
+  const old=globalThis.Worker;
+  t.after(()=>{ globalThis.Worker=old; });
+  globalThis.Worker=class {
+    constructor(url) { this.source=fetch(url).then(r=>r.text()); }
+    terminate() {}
+    async postMessage(data,transfer) {
+      const job=structuredClone(data,{transfer});
+      const context={postMessage:out=>this.onmessage({data:out})};
+      try {
+        runInNewContext(await this.source,context);
+        context.onmessage({data:job});
+      } catch { this.onerror(); }
+    }
+  };
+  store.services.audio.sample=async()=>({numberOfChannels:1,sampleRate:sr,length:sr,getChannelData:()=>cached});
+  let wav;
+  store.services.api.saveProcessed=async(p,name,out)=>{ wav=parseWav(out); return {file:'parts/voce-out.wav'}; };
+  await applyVoices(store,tracks.slice(0,1),clean,new AbortController().signal,()=>{});
+  assert.equal(wav.channels[0].length,sr);
+  assert.equal(wav.sampleRate,sr);
+  assert.equal(wav.bitDepth,24);
+  assert.ok(Math.abs(wav.channels[0][70]-cached[70])<1e-6);
+  assert.deepEqual(cached,tone(224));
+});

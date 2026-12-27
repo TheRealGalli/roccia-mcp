@@ -19,6 +19,8 @@ EXPECTED_TOOLS = {
     "fx_apply", "sound_design", "drum_make", "drum_kit_build",
     "project_new", "arrangement_validate", "song_context", "vocal_finish", "vocal_produce", "vocal_plugins", "vocal_meter",
     "render", "measure_mix", "measure_compare", "export_track", "export_midi",
+    "studio_inspect", "studio_compare", "studio_diagnose", "studio_shape", "studio_chain", "studio_automate",
+    "studio_variations",
     "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_rows", "studio_live", "cinematic_sound",
 }
 

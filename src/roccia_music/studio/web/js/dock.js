@@ -93,6 +93,7 @@ export function initDock({ store, actions, panel }) {
       <button type="button" data-az="ascolta" title="Isola gli strumenti senza spostare il cursore (⇧ Spazio)">▶ Solo tracce</button>
       <button type="button" data-az="passaggio" title="Ripeti solo queste battute con le tracce scelte" hidden>↻ Passaggio</button>
     </div>
+    <button type="button" class="dock-azioni" data-az="azioni" title="Azioni sulla selezione (⇧A)" aria-haspopup="dialog">Azioni</button>
     <div class="dock-mixer"></div>
     <div class="dock-lettere">
       <button type="button" data-az="voce" title="Effetti e intonazione sulle linee vocali" hidden>Voce</button>
@@ -329,6 +330,7 @@ export function initDock({ store, actions, panel }) {
     const sel = store.state.selection || {};
     const track = selectedTracks(sel)[0] || null;
     if (b.dataset.az === 'chiudi') actions.select(null);
+    else if (b.dataset.az === 'azioni') store.services.views?.tela?.openActions();
     else if (b.dataset.az === 'voce' || (b.dataset.az === 'ascolta' && !el.voce.hidden)) {
       store.services.ascolta?.compare(b.dataset.az === 'ascolta');
     }

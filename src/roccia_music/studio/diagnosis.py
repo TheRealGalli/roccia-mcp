@@ -1,0 +1,241 @@
+"""Read-only checks on bounded source excerpts and the saved normal render report."""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from ..core.errors import RocciaError
+from ..core.toolkit import tool_result
+from ..engine import arrangement, voice_plugins
+from ..engine.vocal_finish import _diagnostics, _spectra
+from ..engine.vocal_layers import printed_layer, vocal_stem
+from ..measure.loudness import SILENCE, integrated_lufs, true_peak_db
+from ..measure.stereo import correlation
+from .inspection import _mapping, handoff
+from .multiverse import _hash, _project, _read, _require, _scope
+
+
+def _source(root, ref):
+    """Only project audio, Studio loops and registered library references."""
+    indexed = ref.startswith(("pack:", "starter:", "user:"))
+    if indexed and ".." in Path(ref.split(":", 1)[1]).parts:
+        return None
+    path = Path(arrangement.resolve_ref(ref, str(root)))
+    if not indexed and not arrangement.LOOP_REF.fullmatch(ref) and not path.resolve().is_relative_to(root):
+        return None
+    return path if path.is_file() else None
+
+
+def _excerpt(path, track, arr):
+    """Compare up to three windows of the longest placement, avoiding artificial joins."""
+    with sf.SoundFile(path) as f:
+        sr = f.samplerate
+        if not (8000 <= sr <= 192000 and 1 <= f.channels <= 2):
+            return None
+        start, length = 0, len(f)
+        if track.get("stem"):
+            spans = []
+            for part in track["parts"]:
+                skip = round(part.get("offset_s", 0) * sr)
+                duration = arrangement.bars_to_seconds(arr, part["to"] - part["from"])
+                spans.append((min(len(f) - skip, round(duration * sr)), skip))
+            length, start = max(spans)
+        if length <= 0 or start < 0:
+            return None
+        size = min(length, sr * 2)
+        best = None
+        for offset in sorted({start, start + (length - size) // 2, start + length - size}):
+            f.seek(offset)
+            x = f.read(size, dtype="float64", always_2d=True).T
+            if not x.size or not np.isfinite(x).all():
+                return None
+            power = np.mean(x * x)
+            if best is None or power > best[0]:
+                best = (power, offset / sr, x, sr)
+        return best
+
+
+def _stereo_flags(stats):
+    flags = []
+    if stats.get("mono_vs_stereo_db") is not None and stats["mono_vs_stereo_db"] < -4:
+        flags.append("mono_loss")
+    if stats.get("correlation") is not None and stats["correlation"] < .2:
+        flags.append("low_correlation")
+    return flags
+
+
+def _measure(excerpt, voice):
+    power, offset, x, sr = excerpt
+    stats = dict(start_s=round(offset, 4), duration_s=round(x.shape[1] / sr, 4), channels=len(x))
+    if power < 1e-10:
+        return dict(status="quiet_excerpt", **stats)
+    peak = np.max(np.abs(x), axis=0)
+    lufs = integrated_lufs(x, sr) if len(peak) >= round(.4 * sr) else SILENCE
+    stats.update(sample_peak_dbfs=round(20 * math.log10(float(peak.max())), 2),
+                 full_scale_frames=int(np.count_nonzero(peak >= .99996)),
+                 true_peak_db=round(true_peak_db(x, sr), 2), lufs=None if lufs == SILENCE else round(lufs, 1))
+    if len(x) == 2:
+        ratio = np.mean(x.mean(axis=0) ** 2) / power
+        stats["mono_vs_stereo_db"] = round(10 * math.log10(max(1e-12, ratio)), 2)
+        if np.min(x.var(axis=1)) > 1e-12:
+            stats["correlation"] = round(correlation(x), 3)
+    flags = _stereo_flags(stats)
+    if stats["full_scale_frames"] >= 3 or peak.max() > 1:
+        flags.append("possible_clipping")
+    elif stats["true_peak_db"] > .05:
+        flags.append("intersample_peak")
+    # 100 ms RMS spread across active blocks. Exclude pauses and short one-shots.
+    hop = round(.1 * sr)
+    n = len(peak) // hop
+    if n >= 8:
+        blocks = x[:, :n * hop].reshape(len(x), n, hop)
+        levels = 10 * np.log10(np.maximum(1e-12, (blocks ** 2).mean(axis=(0, 2))))
+        active = levels[levels >= max(-50, levels.max() - 30)]
+        if len(active) >= 8:
+            lo, hi = np.percentile(active, [10, 90])
+            stats["active_spread_db"] = round(float(hi - lo), 1)
+            if voice and stats["active_spread_db"] > 12:
+                flags.append("vocal_level_range")
+    if voice and len(peak) >= round(.4 * sr):
+        hop = round(.02 * sr)
+        blocks = x[:, :len(peak) // hop * hop].reshape(len(x), -1, hop)
+        levels = 10 * np.log10(np.maximum(1e-12, (blocks ** 2).mean(axis=(0, 2))))
+        detail = _diagnostics([(levels, _spectra(x.T, hop, sr))])
+        if detail["resonance_hz"] is not None:
+            stats.update(resonance_hz=detail["resonance_hz"], resonance_db=detail["resonance_db"])
+            flags.append("possible_resonance")
+    return dict(status="measured", flags=flags, **stats)
+
+
+def _layers(arr):
+    """Same source and written parts can be intentional (parallel processing or doubles)."""
+    groups = {}
+    for t in arr["tracks"]:
+        if not t.get("mute") and t.get("parts"):
+            ref = t.get("stem") or arr["sounds"][t["sound"]]["file"]
+            key = _hash([ref, t["parts"], t.get("note"), t.get("tuning"), t.get("align_end")])
+            groups.setdefault(key, []).append(t["id"])
+    return {tid: group for group in groups.values() if len(group) > 1 for tid in group}
+
+
+def _review(track, row, state, meta, stats, layered):
+    """At most one listening test for an untreated vocal. Never generate an insert chain."""
+    tid = row["id"]
+    rack = _mapping(_mapping(meta.get("roccia_rack")).get(tid))
+    bus = _mapping(state["buses"].get(row["bus"]))
+    if row["locks"] or rack.get("locked"):
+        return dict(hold="locked")
+    if state["auto_incorporated"] or state["monitor"].get("auto"):
+        return dict(hold="auto")
+    if tid in state["baked_tracks"] or printed_layer(track) or row.get("stale_forma"):
+        return dict(hold="printed_or_edited")
+    if layered:
+        return dict(hold="check_parallel_layers")
+    if row["inserts"] or row["automation"] or row["eq"] or bus.get("ott") or bus.get("eq") or state["master"].get("inserts"):
+        return dict(hold="review_existing_processing")
+    flags = stats.get("flags", [])
+    if set(flags) & {"possible_clipping", "intersample_peak", "mono_loss", "low_correlation"}:
+        return dict(hold="check_source_first")
+    if "vocal_level_range" in flags:
+        name, fallback = "ZL Compressor", "compressor"
+        reason = "Check phrase levels first. If words disappear, audition gentle compression at matched volume."
+    elif "possible_resonance" in flags:
+        name, fallback = "ZL Equalizer 2", "eq"
+        reason = "Check the reported frequency across different notes. Only audition a small cut if the peak persists."
+    else:
+        return {}
+    native = bool(voice_plugins.locate(name))
+    return dict(audition=dict(processor=name if native else fallback, native=native, reason=reason))
+
+
+def _number(value):
+    return value if type(value) in (float, int) and math.isfinite(value) else None
+
+
+def _report(directory, fingerprint, master, sources):
+    path = directory / "report.json"
+    mix = directory / "mix.wav"
+    try:
+        if directory.is_symlink() or path.is_symlink() or mix.is_symlink() or (directory / ".studio-render").exists():
+            return dict(status="unverified")
+        if not path.is_file():
+            return dict(status="missing")
+        if path.stat().st_size > 16 * 1024 * 1024:
+            return dict(status="invalid")
+        report = _mapping(json.loads(path.read_text(encoding="utf-8")))
+        if report.get("schema") != "roccia.render/1" or report.get("variant") != "normal":
+            return dict(status="invalid")
+        if not report.get("arrangement_fingerprint"):
+            return dict(status="unverified")
+        if report["arrangement_fingerprint"] != fingerprint:
+            return dict(status="stale_score")
+        if any(f and f.exists() and f.stat().st_mtime_ns > path.stat().st_mtime_ns for f in [mix, *sources]):
+            return dict(status="newer_audio")
+        final = _mapping(report.get("master"))
+        lufs, peak = _number(final.get("lufs")), _number(final.get("true_peak_db"))
+        if lufs is None or peak is None:
+            return dict(status="invalid")
+        meas = _mapping(report.get("measurements"))
+        stats = dict(lufs=lufs, target_lufs=master["lufs"], true_peak_db=peak, ceiling_db=master["ceiling_db"],
+                     mono_vs_stereo_db=_number(_mapping(meas.get("phone")).get("mono_vs_stereo_db")),
+                     correlation=_number(meas.get("correlation")), side_below_150_db=_number(meas.get("side_below_150_db")))
+        flags = _stereo_flags(stats)
+        if lufs == SILENCE:
+            flags.append("gated_or_silent")
+        elif abs(lufs - master["lufs"]) > .5:
+            flags.append("off_target_lufs")
+        if peak > master["ceiling_db"] + .05:
+            flags.append("above_ceiling")
+        if stats["side_below_150_db"] is not None and stats["side_below_150_db"] > -20:
+            flags.append("wide_lows")
+        return dict(status="matched_score", flags=flags, **stats)
+    except (OSError, ValueError, OverflowError, RecursionError):
+        return dict(status="invalid")
+
+
+def diagnose(project_dir, version, tracks=None):
+    root = _project(project_dir)
+    raw = _read(root, version)
+    fingerprint = _hash(raw)
+    arr = arrangement.load(raw, str(root))
+    _scope(tracks)
+    by_id = {t["id"]: t for t in arr["tracks"]}
+    _require(not tracks or set(tracks) <= by_id.keys(), "Unknown track ID")
+    state = handoff(arr, tracks)
+    layers = _layers(arr)
+    rows, sources = [], []
+    for row in state["tracks"]:
+        tid = row["id"]
+        track = by_id[tid]
+        if row["muted"] or not track.get("parts"):
+            rows.append(dict(id=tid, status="muted" if row["muted"] else "empty"))
+            continue
+        try:
+            path = _source(root, row["source"])
+            sources.append(path)
+            excerpt = _excerpt(path, track, arr) if path else None
+            stats = _measure(excerpt, vocal_stem(track)) if excerpt else dict(status="unavailable")
+        except (OSError, RocciaError, RuntimeError, ValueError):
+            stats = dict(status="unavailable")
+        review = _review(track, row, state, _mapping(arr.get("meta")), stats, tid in layers)
+        if tid in layers:
+            review["same_source_and_parts"] = [other for other in layers[tid] if other != tid]
+        rows.append(dict(id=tid, **stats, **review))
+    report = _report(root / "renders" / version, fingerprint, state["master"], sources)
+    return dict(version=version, fingerprint=fingerprint, sources=rows, render=report,
+                scope="One high-energy source excerpt per active track before mix processing. "
+                      "Render values describe the stored full mix report only. The fingerprint covers the score, not audio bytes.",
+                guidance="Check full-scale peaks on the original and fold stereo to mono before changing width. "
+                         "Respect holds and compare one change at matched volume. Verify the final WAV with measure_mix.")
+
+
+def register(server):
+    @server.tool()
+    def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None) -> dict:
+        """After studio_inspect, check saved vN source excerpts for peaks, mono cancellation and dynamics.
+        Optionally limit source checks by track ID. Reads the full mix report if matched. No edits, plugins loaded or render."""
+        return tool_result(diagnose, project_dir, version, tracks)

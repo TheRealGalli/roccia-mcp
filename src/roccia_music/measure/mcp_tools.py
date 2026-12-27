@@ -11,6 +11,8 @@ def register(server) -> None:
                     genre: str | None = None) -> dict:
         """Measure a mix: LUFS, true peak, band balance and bounce per section, volume per bar, intro growth,
         stereo correlation, lows in mono, tail after the end. sections = {"drop1": [12, 28], ...} in bars.
+        phone includes mono loss and three generic speaker simulations (160/250/350 Hz high-pass).
+        These compare energy and tonal balance, not perceived loudness or any specific phone.
         With `genre`, also checks the genre template targets. Returns numbers + plain-language flags."""
         def run():
             r = report.measure_mix(path, bpm, sections=sections, intro=intro, end_bar=end_bar, speed_factor=speed_factor)

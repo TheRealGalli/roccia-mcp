@@ -1,5 +1,8 @@
+import { openAutomation } from './automazione.js';
+import { changeMovement, checkMovement } from './automazione-curve.js';
 import { songGrid, selZone, selRows } from './vista-geo.js';
 
+export { changeMovement };
 
 export function activeIn(track, range) {
   return !range || track.active.subarray(range[0], range[1]).some(Boolean);
@@ -21,20 +24,15 @@ export function movement(kind, from, to, genre = '') {
       latin ? [low, 9000, 1700, 6000, low, 1400, 8000, 1800][i % 8] : i % 2 ? 11000 : low;
     points.push([from + x, value]);
   }
+  if (points.at(-1)[0] < to) points.push([to, points[0][1]]);
   return { type: kind === 'onda' ? 'pan' : 'lp', points };
-}
-
-export function changeMovement(arr, id, curve) {
-  const tracks = arr.tracks.map(t => t.id !== id ? t : { ...t,
-    automation: [...(t.automation || []).filter(a => a.type !== curve.type), curve] });
-  return { ...arr, tracks };
 }
 
 export function initScene(root, store, pending, onMovement) {
   const bar = root.querySelector('.sc-scena');
   if (!bar?.replaceChildren) return { refresh() {} };
   const { actions } = store.services;
-  let lastModel, lastSelection, lastTrack, lastPending;
+  let lastModel, lastSelection, lastTrack, lastPending, closeEditor;
   function refresh(id) {
     const { model, selection: sel } = store.state;
     const busy = pending?.();
@@ -80,18 +78,34 @@ export function initScene(root, store, pending, onMovement) {
     });
     const tracks = model.tracks.filter(t => t.ref && activeIn(t, range));
     list('Strumento nella sezione', tracks.map(t => [t.id, t.id]), id, key => select([key], range));
-    if ((track.kind !== 'sound' && range) || sel?.scope === 'colpo' || sel?.scope === 'colpi') return;
+    if (sel?.scope === 'colpo' || sel?.scope === 'colpi') return;
+    function openEditor() {
+      if (store.state.voiceRec || store.state.version === 'live')
+        return actions.toast?.('Apri una versione salvata e concludi la registrazione prima di modificare la curva.');
+      try {
+        closeEditor?.();
+        closeEditor = openAutomation(store, [id, ...ids.filter(k => k !== id)], range);
+      } catch (e) { actions.toast?.(e.message, 'errore'); }
+    }
+    const draw = ['disegna', 'Disegna o registra…'];
+    if (track.kind !== 'sound' && range) {
+      list('Movimento', [['','Movimento',true],draw], '', openEditor);
+      return;
+    }
     const others = tracks.filter(t => (!range || t.kind === 'sound') && t.id !== id);
     if (others.length) list('Collega o scollega uno strumento nella stessa sezione',
       [['', ids.length > 1 ? 'Collegati · ' + ids.length : '+ Collega', true],
         ...others.map(t => [t.id, (ids.includes(t.id) ? '✓ ' : '+ ') + t.id])], '', key =>
         select(ids.includes(key) ? ids.filter(k => k !== key) : [...ids, key], range));
     list('Prova un movimento sulle tracce scelte', [['','Movimento',true],['apri','Apri filtro'],
-      ['chiudi','Chiudi filtro'],['ritmo','Pulsazione'],['onda','Oscilla S/D']], '', key => {
+      ['chiudi','Chiudi filtro'],['ritmo','Pulsazione'],['onda','Oscilla S/D'],draw], '', key => {
+      if (key === 'disegna') return openEditor();
       const [from,to] = range || [0, model.bars];
       const curve = movement(key, from, to, model.genre);
+      try { checkMovement(model.arr, ids, curve, [from, to]); }
+      catch (e) { return actions.toast?.(e.message, 'errore'); }
       onMovement?.(curve);
     });
   }
-  return { refresh };
+  return { refresh, stop() { closeEditor?.(); closeEditor = null; } };
 }

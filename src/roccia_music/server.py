@@ -27,6 +27,8 @@ REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 
 INSTRUCTIONS = (
     "Roccia MCP makes music through code: beats, songs, film/game music, sound design and effects. "
+    "For every master first call studio_inspect and studio_diagnose on the exact source version. Review local plugins and sounds, "
+    "Auto and browser limitations. Never process baked Forma twice. Compare production revisions with studio_compare. "
     "Start every session with the `guide` tool (topic 'start') and `doctor`. Talk to the user in their language. "
     "Use the existing Roccia MCP workspace. On first setup use Desktop/Roccia MCP. Keep the engine in motore/, "
     "songs in progetti/, personal sounds in suoni-miei/ and shared state in .studio/. Never nest workspaces. "

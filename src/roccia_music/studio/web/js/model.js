@@ -705,6 +705,9 @@ export const edit = {
       copy.id = nid;
       copy.sound = key;
       if (a.meta?.roccia_vertices?.[id]) a.meta.roccia_vertices[nid]={...clone(a.meta.roccia_vertices[id]),ref};
+      for (const key of ['roccia_rack','roccia_locks','roccia_forme']) {
+        if (a.meta?.[key]?.[id]) a.meta[key][nid]=clone(a.meta[key][id]);
+      }
       if (a.meta?.roccia_sculpt?.[id]) a.meta.roccia_sculpt[nid]=clone(a.meta.roccia_sculpt[id]);
       if (opts.role) delete copy.role;
       delete copy.main;
@@ -766,7 +769,9 @@ export const edit = {
     a.tracks = a.tracks.filter((x) => x !== t);
     if (a.meta?.roccia_pauses) a.meta.roccia_pauses=a.meta.roccia_pauses.filter(p=>p.id!==id);
     if (a.meta?.voice_takes) delete a.meta.voice_takes[id];
-    if (a.meta?.roccia_vertices) delete a.meta.roccia_vertices[id];
+    for(const key of ['roccia_vertices','roccia_rack','roccia_locks','roccia_forme','roccia_sculpt']) {
+      if (a.meta?.[key]) delete a.meta[key][id];
+    }
     if (Array.isArray(a.meta?.voice_mix?.changes)) {
       a.meta.voice_mix.changes = a.meta.voice_mix.changes.filter(c => c.id !== id);
     }

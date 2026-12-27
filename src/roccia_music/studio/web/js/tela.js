@@ -11,10 +11,11 @@ import { destination, moveLabel, previewMove } from './sposta-colpo.js';
 import { voiceLabel, voiceTakes } from './linee-voce.js';
 import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
+import { openActions } from './azioni.js';
 import {rowLabel} from './row-refs.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = 'CLIC ascolta e seleziona · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = 'CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -879,6 +880,7 @@ const tela = {
   nome: 'TELA',
   tasto: '1',
   movingHit: () => !!S.move,
+  openActions: () => openActions(S.store),
 
   mount(ctx = {}) {
     finishMove();
@@ -1174,6 +1176,10 @@ const tela = {
         return true;
       }
       if (['Delete', 'Backspace', '+', '=', '-', '_', '−', '0', 'f', 'F'].includes(k)) return true;
+    }
+    if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'a') {
+      if (!S.move && !S.down && !S.drag && !e.repeat) openActions(S.store);
+      return true;
     }
     if (k === 'Delete' || k === 'Backspace') return false;     // app.js removes the selected hits (edit.removeHits)
     if (e.metaKey || e.ctrlKey || e.altKey) return false;

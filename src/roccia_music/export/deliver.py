@@ -4,6 +4,8 @@ import json
 import os
 import re
 import shutil
+import tempfile
+from pathlib import Path
 
 from ..core import audio
 from ..core.errors import LicenceError, NotImplementedYet, NotInstalled, RocciaError
@@ -161,7 +163,7 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
 def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: float,
                  slowed_render_dir: str | None = None, formats: tuple[str, ...] = ("mp3", "wav"),
                  stems: bool = False, midi: bool = True, credits: bool = True, arrangement: str | None = None,
-                 daw_pack: bool = False) -> dict:
+                 daw_pack: bool = False, individual_tracks: bool = False) -> dict:
     """Copy/encode deliverables with clean names:
          "<Title> - <genre> (<bpm>).mp3" (320k), "<Title> - <genre> (slowed <bpm*factor>).mp3", optional WAV 24-bit,
          stems/<bus>.wav, <Title>.mid (export.midi), CREDITS.txt (sounds.licences.credits_for).
@@ -169,21 +171,65 @@ def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: 
        resulting music block the export with core.LicenceError; attribution-required sounds go in CREDITS.txt.
        The arrangement defaults to the one recorded in the render's report.json.
        daw_pack: also a "DAW" folder to finish the track in FL Studio or any DAW (see daw_pack()).
+       individual_tracks adds post-strip WAVs in DAW/Tracks, with a separate session for remixing.
        Returns {"files": [...], "credits": str, "audit": {...}, "warnings": [...]}."""
+    args = (title, genre, bpm, slowed_render_dir, formats, stems, midi, credits, arrangement, daw_pack)
+    out = Path(os.path.abspath(os.path.expanduser(export_dir)))
+    if not individual_tracks:
+        return _deliver(render_dir, str(out), *args)
+
+    from ..lock import heavy_job
+
+    if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
+        raise RocciaError("individual track export requires an empty destination", hint="choose a new export_dir")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # Stage the whole package so an unavailable plug-in, disk error or stale arrangement leaves no partial delivery.
+    with heavy_job("export_tracks"), tempfile.TemporaryDirectory(dir=out.parent) as stage:
+        result = _deliver(render_dir, stage, *args, individual_tracks=True)
+        files = [str(out / Path(file).relative_to(stage)) for file in result["files"]]
+        if os.name == "nt" and out.exists():
+            out.rmdir()  # Windows cannot rename over an empty directory
+        Path(stage).rename(out)
+    tracks = out / "DAW" / "Tracks"
+    return {**result, "export_dir": str(out), "files": files, "track_manifest": str(tracks / "manifest.json"),
+            "track_project": str(tracks / "Tracks.rpp"),
+            "tracks": {row["id"]: str(tracks / row["file"]) for row in result["tracks"]}}
+
+
+def _deliver(render_dir: str, out: str, title: str, genre: str, bpm: float, slowed_render_dir: str | None,
+             formats: tuple[str, ...], stems: bool, midi: bool, credits: bool, arrangement: str | None,
+             daw_pack: bool, *, individual_tracks: bool = False) -> dict:
     warnings: list[str] = []
     mix, report = _render_files(render_dir, slowed=False)
     arrangement = arrangement or report.get("arrangement")
     project_dir = report.get("project_dir")
-    audit, credit_lines = _audit(arrangement, project_dir, warnings) if credits else ({"available": False}, "")
-    out = os.path.abspath(os.path.expanduser(export_dir))
+    if individual_tracks:
+        if not arrangement or not os.path.isfile(os.path.expanduser(arrangement)):
+            raise RocciaError("individual tracks require the saved arrangement", hint="supply arrangement_path and render again")
+        arrangement = os.path.abspath(os.path.expanduser(arrangement))
+    audit, credit_lines = _audit(arrangement, project_dir, warnings) if credits or individual_tracks else ({"available": False}, "")
     os.makedirs(out, exist_ok=True)
     files: list[str] = []
+    extra = {}
     fmts = [f for f in formats if f in ("mp3", "wav", "flac", "m4a")] or ["mp3"]
-    jobs = [(mix, bpm, False)]
+    primary_slowed = individual_tracks and report.get("variant") == "slowed"
+    if primary_slowed:
+        if slowed_render_dir:
+            raise RocciaError("the primary mix is already slowed", hint="omit slowed_render_dir or supply a normal render_dir")
+        bpm = report["bpm_out"]
+    jobs = [(mix, bpm, primary_slowed)]
     if slowed_render_dir:
         smix, srep = _render_files(slowed_render_dir, slowed=True)
+        if individual_tracks and (srep.get("arrangement_fingerprint") != report.get("arrangement_fingerprint")
+                                  or srep.get("variant") != "slowed"):
+            raise RocciaError("no matching slowed render", hint="render the slowed variant from this same arrangement")
         factor = float(srep.get("factor") or 0.89)
         jobs.append((smix, bpm * factor, True))
+    if individual_tracks:
+        from .tracks import checked_score, write_tracks
+        folder = Path(out) / "DAW" / "Tracks"
+        extra["tracks"] = write_tracks(folder, Path(mix), report, Path(arrangement))
+        files.extend(str(file) for file in sorted(folder.iterdir()))
     ceiling = float((report.get("master") or {}).get("ceiling_db", -1.0))
     for src, b, slow in jobs:
         got = False
@@ -198,8 +244,11 @@ def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: 
         sd = os.path.join(os.path.dirname(mix), "stems")
         if os.path.isdir(sd):
             os.makedirs(os.path.join(out, "stems"), exist_ok=True)
+            expected = {Path(p).name for p in report.get("stems", {}).values()} if individual_tracks else None
             for f in sorted(os.listdir(sd)):
-                if f.endswith(".wav") and not f.endswith("-slowed.wav"):
+                if expected is not None and f not in expected:
+                    continue
+                if f.endswith(".wav") and f.endswith("-slowed.wav") == primary_slowed:
                     files.append(shutil.copy2(os.path.join(sd, f), os.path.join(out, "stems", f)))
         else:
             warnings.append("no stems in the render folder (render with stems=true)")
@@ -225,4 +274,7 @@ def export_track(render_dir: str, export_dir: str, title: str, genre: str, bpm: 
         with open(cp, "w", encoding="utf-8") as f:
             f.write(text)
         files.append(cp)
-    return {"files": files, "credits": text, "audit": audit, "warnings": warnings, "export_dir": out}
+    if individual_tracks:
+        # MIDI and DAW metadata read the saved score again and may race a concurrent Studio save.
+        checked_score(Path(arrangement), report)
+    return {"files": files, "credits": text, "audit": audit, "warnings": warnings, "export_dir": out, **extra}

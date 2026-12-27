@@ -1,4 +1,4 @@
-"""Bus processing chain (order matters, keep the original): hp -> lp -> reverb (parallel send) -> eq bells ->
+"""Bus processing chain (order matters, keep the original): optional sum compressor -> hp -> lp -> reverb (parallel send) -> eq bells ->
 saturate -> density (Airwindows) -> OTT -> wide -> mono_below. Airwindows comes with the package; a missing plugin is
 skipped with a warning (returned, not printed). "ott" uses Xfer OTT when the user has it, otherwise Roccia's own
 multiband (fx/multiband.py, preset "ott") at the same depth. Reverb with "ir" uses fx.space.convolution_reverb."""
@@ -68,11 +68,46 @@ def reverb_send(x: np.ndarray, rv: dict) -> tuple[np.ndarray, list[str]]:
     return x + rv.get("wet", 0.25) * y.astype(np.float64)[:, :x.shape[1]], []
 
 
+def compress_sum(x: np.ndarray, cfg: dict) -> np.ndarray:
+    """Stereo-linked peak compressor. Same causal detector as bus-compressor.js.
+
+    One peak across both channels per half millisecond. Ramp linearly to
+    its smoothed target in the following frame with no lookahead or makeup.
+    Work in bounded chunks even for long, high-resolution stems.
+    """
+    if cfg.get("ratio", 2) == 1:
+        return x
+    frame = max(1, int(SR * .0005 + .5))
+    attack = 1 - np.exp(-1000 * frame / (SR * cfg.get("attack_ms", 20)))
+    release = 1 - np.exp(-1000 * frame / (SR * cfg.get("release_ms", 120)))
+    threshold = 10 ** (cfg.get("threshold_db", -18) / 20)
+    slope = 1 / cfg.get("ratio", 2) - 1
+    gain = target = 1.
+    y = np.empty_like(x, dtype=np.float64)
+    size = frame * 8192
+    for start in range(0, x.shape[1], size):
+        block = x[:, start:start + size]
+        n = block.shape[1]
+        edges = np.arange(0, n, frame)
+        peaks = np.maximum.reduceat(np.max(np.abs(block), axis=0), edges)
+        desired = np.maximum(peaks / threshold, 1.) ** slope
+        curve = np.empty(len(edges) + 1)
+        curve[0] = gain
+        for i, level in enumerate(desired):
+            gain = target
+            curve[i + 1] = gain
+            target += (level - gain) * (attack if level < gain else release)
+        y[:, start:start + n] = block * np.interp(np.arange(1, n + 1), np.arange(len(curve)) * frame, curve)
+    return y
+
+
 def process_bus(name: str, x: np.ndarray, cfg: dict) -> tuple[np.ndarray, list[str]]:
     """cfg: the settings of THIS bus (arrangement["buses"][name], may be empty). Returns (processed audio, warnings)."""
     from pedalboard import HighpassFilter, LowpassFilter, PeakFilter, Pedalboard
     c = cfg or {}
     warns: list[str] = []
+    if "compressor" in c:
+        x = compress_sum(x, c["compressor"])
     if c.get("hp"):
         x = _pb(HighpassFilter(c["hp"]), x)
     if c.get("lp"):

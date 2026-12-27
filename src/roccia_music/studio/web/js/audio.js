@@ -14,6 +14,7 @@ import { vocalRack } from './auto-voce.js';
 import { backingTap } from './primo-mix.js';
 import { voiceSlot } from './vista-geo.js';
 import { colorTransfer } from './scolpisci-geo.js';
+import { createBus } from './bus-compressor.js';
 import { createSculptLive } from './sculpt-live.js';
 import { savedSculpt } from './gesto.js';
 import { monitor } from './livelli.js';
@@ -624,14 +625,27 @@ export function createAudio(store) {
     return (c.outputLatency || 0) + (c.baseLatency || 0) + (usesLimiter ? LIMITER_DELAY : 0);
   }
 
+  const busTrials=new Map(), busProcessors=new Map();
+  let busFallback=false;
+  function busSetting(name) {
+    return busTrials.has(name) ? busTrials.get(name) : S.model?.arr?.buses?.[name]?.compressor;
+  }
+
   function busNode(name) {
-    let b = S.g.buses.get(name);
+    let b = busProcessors.get(name);
     if (!b) {
-      b = S.ctx.createGain();
-      b.connect(S.g.master);
-      S.g.buses.set(name, b);
+      // Auto routes its vocal-follow EQ from a stable bus output.
+      const output=S.ctx.createGain();
+      output.connect(S.g.master);
+      S.g.buses.set(name,output);
+      b = createBus(S.ctx,output,()=>{
+        if (!busFallback) store.emit('toast', {testo:'Somma · compressore Web Audio approssimato', tipo:'info'});
+        busFallback=true;
+      });
+      b.update(busSetting(name));
+      busProcessors.set(name,b);
     }
-    return b;
+    return b.input;
   }
 
   function ensureReverb() {
@@ -2181,7 +2195,7 @@ export function createAudio(store) {
       S.wantMode='anteprima';
       return;
     }
-    const forced = S.libraryGroup || (S.layer && !S.autoOn) || (S.monitorMix && !S.busTrims) || S.phraseTrial || S.isolation || S.live.size || S.overrides.size || mutedVoice(S.model, S.mute) ? 'anteprima' : S.forced;
+    const forced = busTrials.size || S.libraryGroup || (S.layer && !S.autoOn) || (S.monitorMix && !S.busTrims) || S.phraseTrial || S.isolation || S.live.size || S.overrides.size || mutedVoice(S.model, S.mute) ? 'anteprima' : S.forced;
     const want = wantedMode({ hasRender: !!renderInfo(), dirty: !!store.state.dirty, forced });
     if (want === S.wantMode && want === S.engine) return;
     S.wantMode = want;
@@ -2264,7 +2278,10 @@ export function createAudio(store) {
       seen.add(ref);
       (t.kind === 'stem' ? stems : sounds).push(ref);
     }
-    return Promise.all([...sounds, ...stems].map((ref) => need(ref, S.p)));
+    const buffers=Promise.all([...sounds, ...stems].map((ref) => need(ref, S.p)));
+    // Keep the first transient in the compressor path on cold starts.
+    const pending=[...busProcessors.values()].map(bus=>bus.loading).filter(Boolean);
+    return pending.length ? Promise.all([buffers,...pending]).then(([audio])=>audio) : buffers;
   }
 
   function freeAnteprimaStems() {
@@ -2381,6 +2398,8 @@ export function createAudio(store) {
     clearTimeout(S.stemFreeTimer);
     clearTimeout(S.modeFreeTimer);
     S.referencePath=S.sourcePrint=S.stamp=S.score=S.printReady=null;
+    busTrials.clear();
+    for (const bus of busProcessors.values()) bus.update(null);
     S.printed=S.pendingPrint=S.layer=S.busTrims=S.libraryGroup=null;
     S.autoOn=false;
     S.wantMode = S.forced = S.renderEnd = S.comparisonBuffer = S.monitorMix = S.firstMix = null;
@@ -2414,6 +2433,15 @@ export function createAudio(store) {
     // A working copy may reference an unchanged isolated lead, never
     // the previous stereo master. Revalidate it against the child score.
     vocalPrint() { return S.sourcePrint; },
+    // null bypasses the sum, undefined restores the saved version.
+    previewBus(name, cfg) {
+      const bus=busProcessors.get(name);
+      if (!bus || !S.model) return;
+      if (cfg===undefined) busTrials.delete(name);
+      else busTrials.set(name,cfg);
+      bus.update(busSetting(name));
+      evaluateMode();
+    },
     get ctx() { return ensureCtx(); },
     closeSession() { if (S.ctx && S.ctx.state!=='closed') S.ctx.close().catch(()=>{}); },
     get engine() { return S.engine; },
@@ -2473,6 +2501,8 @@ export function createAudio(store) {
       const previousStems = (S.model?.tracks || []).filter(t => t.kind === 'stem').map(t => soundOf(t).ref);
       const replaceMix = changedVersion && S.playing && S.engine === 'render';
       S.model = model;
+      busTrials.clear();
+      for (const [name,bus] of busProcessors) bus.update(busSetting(name));
       if (newProject || (changedVersion && model===store.state.model)) {
         S.sourcePrint=S.score=null;
         S.pendingPrint=S.printReady=null;
@@ -2902,7 +2932,8 @@ export function createAudio(store) {
       return true;
     },
 
-    playHit(trackId, vel = 1, note = null) {
+    // A held MIDI key can be released independently, including while its sample is loading.
+    playHit(trackId, vel = 1, note = null, key = null) {
       const t = trackOf(S.model, trackId);
       const c = ensureCtx();
       if (!t || !c || t.kind === 'stem') return;
@@ -2924,8 +2955,13 @@ export function createAudio(store) {
         const full = buf.duration / rate;
         const maxS = lv.max_s ?? t.max_s;
         const dur = maxS ? Math.min(full, maxS) : full;
-        startVoice(n, buf, { when, dur, fade: FADE, gain: Math.max(0, Math.min(1.5, vel)) * sampleGain(t, ref),
-          rate, base, choke: !!t.choke });
+        if (key?.released) return;
+        const voice = startVoice(n, buf, { when, dur, fade: FADE, gain: Math.max(0, Math.min(1.5, vel)) * sampleGain(t, ref),
+          rate, base, choke: !key && !!t.choke });
+        if (key && voice) key.release = () => {
+          const end = Math.max(voice.when, c.currentTime) + FADE;
+          if (!voice.stopping && end < voice.end) cutVoice(voice, end);
+        };
       });
     },
 

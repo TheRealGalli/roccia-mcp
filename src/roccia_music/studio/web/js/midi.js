@@ -1,134 +1,220 @@
-// Roccia MCP (D): MIDI controllers → store.services.midi (contract §7.6).
-// Note-on plays the selected track through audio.playHit; armed during playback, every note-on becomes a hit
-// (quantized to the sixteenth by default) and when the playback stops the notes are written as ONE new hits part per
-// track, so the parts Claude wrote stay as they are. Sustain and note-off are ignored (the sampler plays one-shots).
-// Nothing runs at import time; Web MIDI is requested only by midi.init() (Chrome asks the user's permission).
+// Web MIDI. Keep the controller session local and append one undoable part per track on stop.
+import { onProjectChange } from './store.js';
+import { installMidiPanel } from './midi-panel.js';
 
 const LS_OFF = 'roccia.midi.spenti';
+const LS_CC = 'roccia.midi.cc';
+const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+const round = x => Math.round(x * 1000) / 1000;
+const strength = x => clamp(Number(x) || 0, 0, 1);
+const learnable = cc => Number.isInteger(cc) && cc >= 0 && cc < 120 && cc !== 64;
+const targets = ['quantize', 'velocity'];
+const matches = (a, b) => a && a.input === b.input && a.channel === b.channel && a.controller === b.controller;
+const drumRoles = new Set(['kick', 'snare', 'hat_closed', 'hat_open', 'clap', 'tom', 'perc']);
+const melodic = t => Number.isFinite(t?.root_midi) && t.bus !== 'drums' && !drumRoles.has(t.role);
 
-// ------------------------------------------------------------------ pure helpers (node-tested)
-
-/**
- * Song seconds → {bar, step}. quantize: nearest sixteenth; off: the fractional step (3 decimals).
- * loop = [fromBar, toBar]: a note played just before the loop start (rounded onto toBar) wraps to fromBar.
- */
+/** Song seconds → sixteenths. Strength 0 keeps timing, 1 snaps fully. */
 export function quantizeHit(t, stepS, quantize = true, loop = null) {
-  let q = Math.max(0, t / stepS);
-  q = quantize ? Math.round(q) : Math.round(q * 1000) / 1000;
+  const pos = Math.max(0, t / stepS);
+  let q = round(pos + (Math.round(pos) - pos) * strength(quantize));
   if (Array.isArray(loop) && loop[1] > loop[0]) {
     const a = loop[0] * 16;
     const b = loop[1] * 16;
     if (q >= b && q < b + 1) q -= b - a;
   }
-  const bar = Math.floor(q / 16 + 1e-9);
-  const step = Math.round((q - bar * 16) * 1000) / 1000;
-  return { bar, step };
+  const bar = Math.floor(q / 16);
+  return { bar, step: round(q - bar * 16) };
 }
 
-/**
- * Recorded notes [{track, t, vel, note}] → Map(trackId → hits [[bar, step, vel] or [bar, step, vel, note]]).
- * pitched(id): keep the note (the track's sound has a root_midi). bars: hits at or after it are dropped.
- * Same track/bar/step twice: the louder one stays.
- */
-export function collectHits(notes, { stepS, quantize = true, bars = Infinity, loop = null, pitched = () => false, accept = () => true }) {
+/** Dedupe by pitch for instruments and by cell for drums (including tuned drums). */
+export function collectHits(notes, { stepS, quantize = true, bars = Infinity, loop = null,
+  pitched = () => false, polyphonic = pitched, accept = () => true }) {
   const byTrack = new Map();
   for (const n of notes || []) {
     if (!n || !accept(n.track)) continue;
-    const { bar, step } = quantizeHit(n.t, stepS, quantize, loop);
+    const { bar, step } = quantizeHit(n.t, stepS, n.quantize ?? quantize, loop);
     if (bar < 0 || bar >= bars) continue;
-    const vel = Math.max(0.05, Math.min(1, Math.round((n.vel ?? 1) * 100) / 100));
-    const hit = pitched(n.track) && n.note != null ? [bar, step, vel, n.note] : [bar, step, vel];
+    const vel = clamp(Math.round((n.vel ?? 1) * 100) / 100, 0.05, 1);
+    const hit = [bar, step, vel];
+    const tuned = pitched(n.track) && Number.isFinite(n.note);
+    const chord = tuned && polyphonic(n.track);
+    if (tuned) hit.push(n.note);
+    if (chord && Number.isFinite(n.duration)) hit.push(Math.max(0.001, round(n.duration / stepS)));
     if (!byTrack.has(n.track)) byTrack.set(n.track, new Map());
     const m = byTrack.get(n.track);
-    const k = `${bar}:${step}`;
-    const old = m.get(k);
-    if (!old || old[2] < vel) m.set(k, hit);
+    const k = [bar, step, chord ? n.note : ''].join(':');
+    if (!m.has(k) || m.get(k)[2] < vel) m.set(k, hit);
   }
   const out = new Map();
   for (const [id, m] of byTrack) {
-    const hits = [...m.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    if (hits.length) out.set(id, hits);
+    out.set(id, [...m.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
   }
   return out;
 }
 
-/** A copy of arr with one new hits part on the sound track `trackId` (the other parts untouched). */
-export function addHitsPart(arr, trackId, hits) {
+function appendParts(arr, groups, polyphonic = () => false) {
   const out = typeof structuredClone === 'function' ? structuredClone(arr) : JSON.parse(JSON.stringify(arr));
-  if (!hits || !hits.length) return out;
-  const t = (out.tracks || []).find((x) => x.id === trackId);
-  if (!t || t.stem != null || t.sound == null) return out;
-  t.parts = [...(t.parts || []), { hits: hits.map((h) => h.slice()) }];
+  for (const t of out.tracks || []) {
+    const hits = groups.get(t.id);
+    if (!hits?.length || t.stem != null || t.sound == null) continue;
+    const part = { hits: hits.map(h => h.slice()) };
+    if (polyphonic(t.id)) part.choke = false;
+    t.parts = [...(t.parts || []), part];
+  }
   return out;
 }
 
-// ------------------------------------------------------------------ the service
+export function addHitsPart(arr, trackId, hits) {
+  return appendParts(arr, new Map([[trackId, hits]]));
+}
 
 export function createMidi(store) {
   const M = {
-    available: false,
-    nota: null,                  // short Italian note when MIDI cannot work here
-    access: null,
-    inputs: [],                  // [{id, nome, attivo}]
-    armed: false,
-    quantize: true,
-    pending: [],
-    last: null,                  // {note, vel, track, quando} for the view
+    available: false, nota: null, access: null, inputs: [], last: null,
+    armed: false, quantize: 1, velocity: 1, bendRange: 2, pending: [],
+    learning: null, mappings: {},
   };
+  const ports = new Map();
   let off = new Set();
   let warnedNoTrack = false;
   let initPromise = null;
+  let take = null;
+  const refresh = () => store.emit('midiChange', M);
+  const trackOf = id => store.state.model?.byId?.get(id) || store.state.model?.tracks?.find(t => t.id === id);
+  const polyphonic = id => melodic(trackOf(id));
 
   try {
-    off = new Set(JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(LS_OFF)) || '[]'));
-  } catch { off = new Set(); }
+    off = new Set(JSON.parse(localStorage.getItem(LS_OFF) || '[]'));
+    const saved = JSON.parse(localStorage.getItem(LS_CC) || '{}');
+    for (const target of targets) {
+      const cc = saved?.[target];
+      if (typeof cc?.input === 'string' && Number.isInteger(cc.channel) && cc.channel >= 1 &&
+          cc.channel <= 16 && learnable(cc.controller)) M.mappings[target] = cc;
+    }
+  } catch { /* optional storage */ }
 
-  function trackOf(id) {
-    const m = store.state.model;
-    if (!m) return null;
-    return (m.byId && m.byId.get(id)) || (m.tracks || []).find((t) => t.id === id) || null;
+  // AudioContext time is monotonic even across loop boundaries and transport stops.
+  function clock(timeStamp) {
+    const audio = store.services.audio;
+    const lag = timeStamp && typeof performance !== 'undefined' ?
+      clamp((performance.now() - timeStamp) / 1000, 0, .5) : 0;
+    const t = audio?.position?.() ?? 0;
+    return { position: t - lag, now: (audio?.ctx?.currentTime ?? t) - lag };
+  }
+
+  function lane(input, channel) {
+    if (!ports.has(input)) ports.set(input, new Map());
+    const channels = ports.get(input);
+    if (!channels.has(channel)) channels.set(channel, { keys: new Map(), sustain: false, bend: 0 });
+    return channels.get(channel);
+  }
+
+  function release(l, note, timeStamp) {
+    const key = l.keys.get(note);
+    if (!key) return;
+    l.keys.delete(note);
+    key.released = true;
+    key.release?.();
+    if (key.hit) key.hit.duration = Math.max(0, clock(timeStamp).now - key.start);
+  }
+
+  function lift(l, timeStamp, all = false) {
+    l.sustain = false;
+    for (const [note, key] of l.keys) if (all || key.up) release(l, note, timeStamp);
+  }
+
+  function clearPort(input) {
+    for (const l of ports.get(input)?.values() || []) lift(l, null, true);
+    ports.delete(input);
   }
 
   function bind() {
-    const acc = M.access;
-    if (!acc) return;
+    if (!M.access) return;
     const list = [];
-    acc.inputs.forEach((inp) => {
+    M.access.inputs.forEach(inp => {
       const attivo = !off.has(inp.id) && inp.state !== 'disconnected';
-      inp.onmidimessage = attivo ? onMessage : null;
+      inp.onmidimessage = attivo ? e => onMessage(e, inp.id) : null;
       if (inp.state !== 'disconnected') list.push({ id: inp.id, nome: inp.name || 'Controller MIDI', attivo });
     });
+    for (const id of ports.keys()) if (!list.some(i => i.id === id && i.attivo)) clearPort(id);
     M.inputs = list;
+    refresh();
   }
 
-  function onMessage(e) {
+  function saveMappings() {
+    try { localStorage.setItem(LS_CC, JSON.stringify(M.mappings)); } catch { /* session only */ }
+    refresh();
+  }
+
+  M.learn = target => {
+    M.learning = targets.includes(target) ? target : null;
+    refresh();
+  };
+  M.forget = target => {
+    delete M.mappings[target];
+    M.learning = null;
+    saveMappings();
+  };
+
+  function control(input, channel, controller, value, timeStamp) {
+    const cc = { input, channel, controller };
+    // A temporary mapping in the automation editor takes priority over a saved assignment.
+    const message = { ...cc, value, timeStamp };
+    store.emit('midiCC', message);
+    if (message.handled && learnable(controller)) return;
+    const l = lane(input, channel);
+    if (controller === 64) {
+      if (value >= 64) l.sustain = true;
+      else lift(l, timeStamp);
+    } else if (controller === 120 || controller === 123) lift(l, timeStamp, true);
+    else if (controller === 121) {
+      l.bend = 0;
+      lift(l, timeStamp);
+    } else if (learnable(controller)) {
+      const target = targets.find(t => matches(M.mappings[t], cc));
+      if (M.learning) {
+        if (target) delete M.mappings[target];
+        M.mappings[M.learning] = cc;
+        M.learning = null;
+        saveMappings();
+      } else if (target === 'quantize') M.setQuantize(value / 127);
+      else if (target === 'velocity') M.setVelocity(.5 + value / 127);
+    }
+  }
+
+  function onMessage(e, input) {
     const d = e.data;
     if (!d || d.length < 3) return;
     const cmd = d[0] & 0xf0;
-    if (cmd === 0x90 && d[2] > 0) M.noteOn(d[1], d[2], e.timeStamp);
-    // note-off, sustain (CC 64) and everything else: ignored
+    const ch = (d[0] & 0xf) + 1;
+    if (cmd === 0x90 && d[2] > 0) M.noteOn(d[1], d[2], e.timeStamp, ch, input);
+    else if (cmd === 0x80 || cmd === 0x90) M.noteOff(d[1], e.timeStamp, ch, input);
+    else if (cmd === 0xb0) control(input, ch, d[1], d[2], e.timeStamp);
+    else if (cmd === 0xe0) {
+      const bend = (d[2] << 7) + d[1] - 8192;
+      lane(input, ch).bend = bend / (bend < 0 ? 8192 : 8191);
+    }
   }
 
   M.init = function init() {
     if (initPromise) return initPromise;
-    const nav = typeof navigator !== 'undefined' ? navigator : null;
-    if (!nav || typeof nav.requestMIDIAccess !== 'function') {
-      M.nota = 'MIDI: usa Chrome o Edge';
-      initPromise = Promise.resolve(M);
-      return initPromise;
+    const nav = globalThis.navigator;
+    if (!nav?.requestMIDIAccess) {
+      M.nota = 'MIDI · usa Chrome o Edge';
+      return Promise.resolve(M);
     }
-    initPromise = nav.requestMIDIAccess({ sysex: false }).then(
-      (acc) => {
+    initPromise = Promise.resolve().then(() => nav.requestMIDIAccess({ sysex: false })).then(
+      acc => {
         M.access = acc;
         M.available = true;
         M.nota = null;
-        acc.onstatechange = () => bind();
+        acc.onstatechange = bind;
         bind();
         return M;
       },
-      (err) => {
-        M.nota = err && err.name === 'SecurityError' ? 'MIDI: permesso negato nel browser' : 'MIDI: non disponibile';
-        initPromise = null;                                  // allow a retry after the user changes the permission
+      err => {
+        M.nota = err?.name === 'SecurityError' ? 'Permesso MIDI negato nel browser' : 'MIDI non disponibile';
+        initPromise = null;
         return M;
       },
     );
@@ -141,78 +227,111 @@ export function createMidi(store) {
     bind();
   };
 
-  /** A note from a controller (or the screen): plays the selected track; armed + playing: recorded. */
-  M.noteOn = function noteOn(note, vel127 = 100, timeStamp = null) {
-    const id = store.state.selection && store.state.selection.tracks && store.state.selection.tracks[0];
+  M.noteOn = function noteOn(note, vel127 = 100, timeStamp = null, channel = 1, input = '') {
+    if (!vel127) return M.noteOff(note, timeStamp, channel, input);
+    const id = store.state.selection?.tracks?.[0];
+    const track = trackOf(id);
     const audio = store.services.audio;
-    if (!id || !trackOf(id)) {
+    if (store.state.voiceRec) return;
+    if (!track || track.kind === 'stem') {
       if (!warnedNoTrack) {
         warnedNoTrack = true;
-        store.emit('toast', { testo: 'MIDI: scegli una traccia da suonare', tipo: 'info' });
+        store.emit('toast', { testo: 'MIDI · scegli una traccia strumento', tipo: 'info' });
       }
       return;
     }
-    const vel = Math.max(0, Math.min(1, vel127 / 127));
-    if (audio) audio.playHit(id, vel, note);
-    M.last = { note, vel, track: id, quando: typeof performance !== 'undefined' ? performance.now() : Date.now() };
-    if (M.armed && store.state.playing && audio) {
-      let lag = 0;
-      if (timeStamp && typeof performance !== 'undefined') lag = Math.max(0, Math.min(0.5, (performance.now() - timeStamp) / 1000));
-      M.pending.push({ track: id, t: audio.position() - lag, vel, note });
+    warnedNoTrack = false;
+    const l = lane(input, channel);
+    release(l, note, timeStamp);
+    const vel = clamp(vel127 / 127 * M.velocity, 0, 1);
+    // Arrangement pitches can be fractional. A bend is sampled at attack only.
+    const pitch = melodic(track) ? round(clamp(note + l.bend * M.bendRange, 0, 127)) : note;
+    const { now, position } = clock(timeStamp);
+    const key = melodic(track) ? { start: now, released: false } : null;
+    if (key) l.keys.set(note, key);
+    audio?.playHit(id, vel, pitch, key);
+    M.last = { note: pitch, vel, track: id, quando: globalThis.performance?.now() ?? Date.now() };
+    if (M.armed && store.state.playing && store.state.version !== 'live' && audio) {
+      if (!M.pending.length) take = { song: store.state.project?.p, version: store.state.version };
+      const hit = { track: id, t: position, vel, note: pitch, quantize: M.quantize };
+      M.pending.push(hit);
+      if (key) key.hit = hit;
     }
+  };
+
+  M.noteOff = function noteOff(note, timeStamp = null, channel = 1, input = '') {
+    const l = ports.get(input)?.get(channel);
+    const key = l?.keys.get(note);
+    if (!key) return;
+    if (l.sustain) key.up = true;
+    else release(l, note, timeStamp);
   };
 
   M.arm = function arm(on) {
     const was = M.armed;
-    M.armed = !!on;
+    M.armed = !!on && store.state.version !== 'live' && !store.state.voiceRec;
     if (was && !M.armed) M.commit();
+    refresh();
     return M.armed;
   };
 
-  M.setQuantize = function setQuantize(on) {
-    M.quantize = !!on;
-  };
+  M.setQuantize = amount => { M.quantize = strength(amount); refresh(); };
+  M.setVelocity = amount => { M.velocity = clamp(Number(amount) || 1, .5, 1.5); refresh(); };
+  M.setBendRange = semis => { M.bendRange = clamp(Number(semis) || 0, 0, 12); refresh(); };
 
-  /** Writes the recorded notes as new hits parts (one actions.apply). */
   M.commit = function commit() {
     if (!M.pending.length) return 0;
+    // A single store patch can notify a transport stop before the new project/version.
+    if (take && (take.song !== store.state.project?.p || take.version !== store.state.version)) {
+      reset();
+      return 0;
+    }
+    for (const channels of ports.values()) for (const l of channels.values()) {
+      for (const [note, key] of l.keys) if (key.hit) release(l, note);
+    }
     const notes = M.pending;
     M.pending = [];
+    take = null;
     const model = store.state.model;
     const actions = store.services.actions;
-    if (!model || !actions) return 0;
+    if (!model || !actions || store.state.version === 'live') return 0;
     const groups = collectHits(notes, {
-      stepS: model.stepS || model.barS / 16,
-      quantize: M.quantize,
-      bars: model.bars,
-      loop: store.state.loop,
-      pitched: (id) => typeof trackOf(id)?.root_midi === 'number',
-      accept: (id) => trackOf(id) && trackOf(id).kind !== 'stem',
+      stepS: model.stepS || model.barS / 16, quantize: M.quantize, bars: model.bars, loop: store.state.loop,
+      pitched: id => Number.isFinite(trackOf(id)?.root_midi), polyphonic,
+      accept: id => trackOf(id)?.kind === 'sound',
     });
     if (!groups.size) return 0;
     const ids = [...groups.keys()];
     const n = [...groups.values()].reduce((s, h) => s + h.length, 0);
-    actions.apply(`${ids.join(', ')}: suonato dal vivo`, (arr) => {
-      let a = arr;
-      for (const [id, hits] of groups) a = addHitsPart(a, id, hits);
-      return a;
-    });
-    store.emit('toast', { testo: `${n === 1 ? 'Un colpo suonato' : `${n} colpi suonati`} dal vivo`, tipo: 'ok' });
+    const result = actions.apply(ids.join(', ') + ' · MIDI dal vivo', arr => appendParts(arr, groups, polyphonic));
+    if (result === null) return 0;
+    store.emit('toast', { testo: n === 1 ? 'Una nota MIDI registrata' : n + ' note MIDI registrate', tipo: 'ok' });
     return n;
   };
 
-  store.on('playing', (p) => {
-    if (!p && M.pending.length) M.commit();
-  });
+  function reset() {
+    M.pending = [];
+    take = null;
+    M.armed = false;
+    M.learning = null;
+    for (const id of ports.keys()) clearPort(id);
+    refresh();
+  }
+  onProjectChange(store, reset);
+  store.on('version', reset);
+  store.on('playing', playing => { if (!playing) M.commit(); });
+  store.on('voiceRec', rec => { if (rec && M.armed) M.arm(false); });
+  store.on('view', view => { if (!['tela', 'registra'].includes(view) && M.armed) M.arm(false); });
 
-  // Already allowed in this browser: connect now, without a prompt (otherwise REGISTRA asks, on purpose)
+  // No permission prompt until the user presses Attiva MIDI.
   try {
-    const nav = typeof navigator !== 'undefined' ? navigator : null;
-    if (nav && nav.permissions && typeof nav.permissions.query === 'function' && typeof nav.requestMIDIAccess === 'function') {
-      nav.permissions.query({ name: 'midi' }).then((st) => { if (st && st.state === 'granted') M.init(); }, () => {});
+    const nav = globalThis.navigator;
+    if (nav?.permissions?.query && nav.requestMIDIAccess) {
+      nav.permissions.query({ name: 'midi' }).then(st => { if (st?.state === 'granted') M.init(); }, () => {});
     }
-  } catch { /* permissions API without 'midi' */ }
+  } catch { /* permissions API without MIDI */ }
 
+  installMidiPanel(store, M);
   if (!store.services.midi) store.services.midi = M;
   return M;
 }

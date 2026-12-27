@@ -118,7 +118,7 @@ def test_sounds_install_tool_completes_the_installation(monkeypatch):
     assert calls == ["all", "keys"]
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
-    assert len(tools) == len(names) == 46
+    assert len(tools) == len(names) == 53
     assert f"<h3>{len(names)}</h3>MCP tools" in (REPO / "README.md").read_text(encoding="utf-8")
     assert {"studio_constellation", "studio_montage", "studio_live", "studio_rows", "cinematic_sound", "project_finalize"} <= names
     doc = next(t.description for t in tools if t.name == "sounds_install")

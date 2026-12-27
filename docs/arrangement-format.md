@@ -158,11 +158,14 @@ At every hit of the `from` tracks the gain of the `to` buses drops to `db` and r
 
 ## 6. Buses
 
-Chain order (fixed): `hp` -> `lp` -> `reverb` (parallel send) -> `eq` -> `saturate` -> `density` -> `ott` -> `wide` ->
+The fixed bus chain runs in this order.
+
+`compressor` -> `hp` -> `lp` -> `reverb` (parallel send) -> `eq` -> `saturate` -> `density` -> `ott` -> `wide` ->
 `mono_below`.
 
 | key | example | meaning |
 |---|---|---|
+| `compressor` | `{"threshold_db": -18, "ratio": 2, "attack_ms": 20, "release_ms": 120}` | optional stereo-linked peak compressor on the entire bus |
 | `hp`, `lp` | `30`, `16000` | first-order filters (Hz) |
 | `reverb` | `{"room": 0.85, "wet": 0.25, "hp": 250, "damping": 0.4, "width": 0.9}` | algorithmic reverb on a high-passed send, added at `wet` |
 | `reverb` (IR) | `{"ir": "hall-large", "wet": 0.2, "tail_s": 3, "predelay_ms": 20, "lowcut": 200, "highcut": 8000}` | convolution with a synthetic IR, a pack IR or a file |
@@ -172,6 +175,17 @@ Chain order (fixed): `hp` -> `lp` -> `reverb` (parallel send) -> `eq` -> `satura
 | `ott` | `0.3` | OTT depth (skipped with a warning if not installed) |
 | `wide` | `{"db": 3, "above": 1500}` | +db on the side signal above `above` Hz only |
 | `mono_below` | `150` | everything below this frequency in mono |
+
+Omit `compressor` for direct sound. An empty object enables the defaults shown in the table.
+Threshold accepts −80 to 0 dBFS, ratio 1 to 20, attack 0.5 to 500 ms and release 1 to 1,000 ms.
+A loud transient in any member reduces the entire stereo sum. The processor adds no makeup gain.
+Bus stems include it. Individual track exports are taken upstream.
+
+In Suono → Catena → Compressione della somma, select a bus, check every member and compare
+A (direct) against B (compressed). Keeping B changes the bus for the whole song. For independent
+compression use the individual track racks. The live AudioWorklet shares the render detector.
+Web Audio DynamicsCompressor is an approximation when worklets are unavailable. A notice identifies
+that fallback. Separate live reverb returns bypass the group, so check the native render too.
 
 Reverb tails are cut at the end of the buffer (the piece is `bars + 2` bars long, then cut at the end).
 Convention: `fx` and `sd` (sound design) buses are not touched by tape stops by default.

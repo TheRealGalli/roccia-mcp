@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import config
 from . import folder as F
+from .inspection import MASTER_GUIDE
 from .voice_timing import studio_takes
 
 log = logging.getLogger("roccia_music.studio")
@@ -35,8 +36,8 @@ STUDIO_INSTRUCTIONS = (
     "unused version. Use live tracks for production. Render into renders/vN only on explicit final file request. Each Save, "
     "including voice edits, "
     "keeps every previous version. Use the highest version number plus one, even when branching from an older title. "
-    "Never copy an earlier master. Only preview project_finalize on a separate cleanup request. Apply only after approval."
-)
+    "Never copy an earlier master. Only preview project_finalize on a separate cleanup request. Apply only after approval. "
+) + MASTER_GUIDE
 
 _lock = threading.Lock()
 _server = None          # the StudioHTTPServer started in this process, if any

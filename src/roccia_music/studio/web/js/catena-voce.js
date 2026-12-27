@@ -24,19 +24,15 @@ export function targets(model, ids) {
 // never detach a cached AudioBuffer. A single worker handles one voice at a time.
 function runWorker(buffer, params, preview, signal) {
   const source = `const processVoice = ${processVoice.toString()};
-    const encodeWav = ${encodeWav.toString()};
-    onmessage = ({ data: { channels, sr, params, preview } }) => {
+    onmessage = ({ data: { channels, sr, params } }) => {
       const out = processVoice(channels, sr, params);
-      if (preview) postMessage(out, out.map(c => c.buffer));
-      else {
-        const wav = encodeWav(out, sr, 24);
-        postMessage(wav, [wav]);
-      }
+      postMessage(out, out.map(c => c.buffer));
     };`;
   const length = preview ? Math.min(buffer.length, buffer.sampleRate * 8) : buffer.length;
   const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) },
     (_, c) => buffer.getChannelData(c).slice(0, length));
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  // encodeWav needs private helpers from wav.js. Keep its module scope.
   return new Promise((resolve, reject) => {
     const worker = new Worker(url);
     const stop = () => { worker.terminate(); signal.removeEventListener('abort', cancel); };
@@ -44,8 +40,9 @@ function runWorker(buffer, params, preview, signal) {
     signal.addEventListener('abort', cancel, { once: true });
     worker.onmessage = e => { stop(); resolve(e.data); };
     worker.onerror = () => { stop(); reject(new Error('Elaborazione della voce non riuscita')); };
-    worker.postMessage({ channels, sr: buffer.sampleRate, params, preview }, channels.map(x => x.buffer));
-  }).finally(() => URL.revokeObjectURL(url));
+    worker.postMessage({ channels, sr: buffer.sampleRate, params }, channels.map(x => x.buffer));
+  }).then(out => preview ? out : encodeWav(out, buffer.sampleRate, 24))
+    .finally(() => URL.revokeObjectURL(url));
 }
 
 export async function applyVoices(store, tracks, params, signal, progress, process = runWorker) {

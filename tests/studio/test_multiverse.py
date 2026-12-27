@@ -91,3 +91,75 @@ def test_reject_protected_incompatible_and_empty(song):
     with pytest.raises(RocciaError, match="No attacks"):
         constellation(song, "v1", "single", tracks=["kick"], seed="kick-hard.wav", ranges=[[5, 6]])
     assert folder.version_names(song) == ["v1"]
+
+
+def test_variations_branch_only_the_selected_preview(song, monkeypatch):
+    from roccia_music.studio.variation_tools import variations
+
+    sf.write(song / "kick-soft.wav", np.ones(512) * .1, 48000)
+    rows = library.sound_map()["punti"]
+    rows.append({**rows[0], "ref": "kick-soft.wav", "description": "soft kick"})
+    params = dict(tracks=["kick"], ranges=[[1.5, 2]])
+    result = variations(song, "v1", **params)
+    assert not result["saved"] and folder.version_names(song) == ["v1"]
+    options = result["proposals"]
+    assert {o["changes"][0]["ref"] for o in options} == {"kick-hard.wav", "kick-soft.wav"}
+    assert all(o["changes"][0]["previous"] == "kick.wav" for o in options)
+    assert [o["seed"] for o in variations(song, "v1", **params, query="soft")["proposals"]] == ["kick-soft.wav"]
+    save = dict(**params, preview_id=options[1]["preview_id"], title="Chosen", save=True)
+    saved = variations(song, "v1", **save)
+    assert saved["saved"] and saved["version"] == "v2" and saved["changes"] == options[1]["changes"]
+    assert read(song, "v2")["tracks"][1]["parts"][0]["hits"][0][:4] == [1, 8, .7, 30]
+    changed = read(song, "v1")
+    changed["bpm"] = 100
+    (song / "arrangements" / "v1.json").write_text(json.dumps(changed))
+    with pytest.raises(RocciaError, match="Stale"):
+        variations(song, "v1", **save)
+    with pytest.raises(RocciaError, match="Overlapping"):
+        variations(song, "v1", ranges=[[1, 3], [2, 4]])
+    with pytest.raises(RocciaError, match="preview_id"):
+        variations(song, "v1", save=True, title="Bad")
+    assert folder.version_names(song) == ["v1", "v2"]
+
+
+def test_variations_protect_source_gain_and_timing(song):
+    from roccia_music.studio.variation_tools import variations
+
+    arr = read(song, "v1")
+    locks = {"kick": ["source"], "snare": ["gain", "timing"]}
+    arr.setdefault("meta", {})["roccia_locks"] = locks
+    arr["sounds"]["snare"]["gain_db"] = 5
+    folder.write_new_version(song, arr)
+    assert not variations(song, "v2", ranges=[[0, 1]])["proposals"]
+    with pytest.raises(RocciaError, match="protected"):
+        variations(song, "v2", tracks=["kick"])
+    with pytest.raises(RocciaError, match="protected"):
+        constellation(song, "v2", mode="single", seed="kick-hard.wav", tracks=["kick"])
+    with pytest.raises(RocciaError, match="Gain protected"):
+        constellation(song, "v2", mode="single", seed="snare-hard.wav", tracks=["snare"], trims_db={"snare": 2})
+    with pytest.raises(RocciaError, match="Score protected"):
+        constellation(song, "v2", mode="single", seed="snare-hard.wav", tracks=["snare"], ranges=[[0, 1]])
+    preview = variations(song, "v2")
+    assert preview["locks"] == locks
+    chosen, = preview["proposals"]
+    assert [c["id"] for c in chosen["changes"]] == ["snare"]
+    version = variations(song, "v2", save=True, preview_id=chosen["preview_id"], title="Drums")["version"]
+    saved = read(song, version)
+    assert saved["sounds"]["snare"]["gain_db"] == 5
+    assert saved["tracks"] == arr["tracks"]
+    assert saved["sounds"]["kick"] == arr["sounds"]["kick"]
+    assert saved["meta"]["roccia_locks"] == locks
+    with pytest.raises(RocciaError, match="Score protected"):
+        montage(song, "v2", [dict(version=version, **{"from": 0, "to": 1})])
+    full = montage(song, "v2", [dict(version=version, **{"from": 0, "to": arr["bars"]})], title="Full", save=True)
+    assert read(song, full["version"])["tracks"][1]["parts"] == arr["tracks"][1]["parts"]
+
+
+def test_variations_searches_beyond_first_shortlist_without_private_samples(song):
+    from roccia_music.studio.variation_tools import variations
+
+    rows = library.sound_map()["punti"]
+    rows[:0] = [{**rows[0], "ref": f"other-{i}.wav", "description": "standard"} for i in range(90)]
+    rows.insert(0, {**rows[0], "ref": "private.wav", "upload": True, "description": "hard kick"})
+    result = variations(song, "v1", tracks=["kick"], query="hard")
+    assert [o["seed"] for o in result["proposals"]] == ["kick-hard.wav"]

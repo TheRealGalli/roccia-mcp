@@ -31,6 +31,7 @@ from .buses import process_bus
 from .master import master as do_master
 from .mixer import Mixer
 from .track_cache import render_cache
+from .vocal_layers import vocal_layers
 
 log = logging.getLogger(__name__)
 VARIANTS = ("normal", "slowed")
@@ -103,8 +104,17 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
     """Returns {"mix": path, "mp3": path|None, "stems": {bus: path}, "report": path,
     "buses": {bus: {"lufs", "peak_db"}}, "pre_master": {...}, "master": {...}, "warnings": [...],
     "measurements": measure.report.measure_mix(...) result if measure=True (sections taken from arr["sections"] if present)}."""
-    src_path = arr if isinstance(arr, str) else None
+    from ..studio.multiverse import _hash
+    src_path = os.fspath(arr) if isinstance(arr, (str, os.PathLike)) else None
+    if src_path is not None:
+        src_path = os.path.abspath(os.path.expanduser(src_path))
+        if not os.path.exists(src_path):
+            raise RocciaError(f"arrangement not found: {src_path}", hint="give the path of an arrangement .json")
+        with open(src_path, encoding="utf-8") as file:
+            arr = json.load(file)
+        project_dir = project_dir or A.default_project_dir(src_path)
     a = A.load(arr, project_dir)
+    a["_loaded"]["path"] = src_path
     v = A.validate(a, project_dir)
     if v["errors"]:
         raise RocciaError("the arrangement has errors: " + "; ".join(v["errors"][:8]),
@@ -132,6 +142,9 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
             if factor != 1.0:
                 x = slow_down(x, factor)
             bus_levels[name] = _level(x)
+            if measure and name in ("bass", "drums", "voce", "vocals", "music"):
+                from ..measure.phone import phone_check
+                bus_levels[name]["phone"] = phone_check(x)
             if stems:
                 stem_paths[name] = audio.save(x, os.path.join(out_dir, "stems", f"{name}{suffix}.wav"), bits=32)
             del x
@@ -166,6 +179,13 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
               "mix": mix_path, "mp3": mp3_path, "stems": stem_paths, "buses": bus_levels, "pre_master": pre,
               "master": minfo, "duration_s": round(mix.shape[1] / SR, 3), "render_s": round(time.time() - t0, 1),
               "warnings": warnings, "measurements": meas, "track_cache": M.stats}
+    from ..studio.inspection import handoff
+    report["arrangement_fingerprint"] = _hash(arr)
+    report["studio_handoff"] = handoff(a)
+    report["vocal_layers"] = vocal_layers(a)
+    for tid, layer in report["vocal_layers"].items():
+        layer["source"] = ("muted" if layer["muted"] else "cached" if tid in M.stats["reused"]
+                           else "rendered" if tid in M.stats["rendered"] else "missing")
     if mp3_info:
         report["mp3_delivery"] = mp3_info
     report_path = os.path.join(out_dir, f"report{suffix}.json")

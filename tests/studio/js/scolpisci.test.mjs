@@ -1198,6 +1198,16 @@ test('a linked gesture blends a different installed synth on release and saves s
   view.pointer({type:'move',x:630,y:352});
   view.pointer({type:'up',x:630,y:352});
   await tick();
+  assert.ok(!reads.includes(other),'Modella preserves the preset even with a large gesture');
+  assert.equal(view.undoTrial(),true);
+  await tick();
+  previews.length=0;
+  assert.equal(view.key({key:'e'}),true); // opt into preset exploration
+  view.frame(.2,.016);
+  view.pointer({type:'down',x:490,y:430});
+  view.pointer({type:'move',x:630,y:352});
+  view.pointer({type:'up',x:630,y:352});
+  await tick();
   assert.ok(reads.includes(other));
   assert.equal(previews.length,2);
   assert.notDeepEqual(previews[0],previews[1]);

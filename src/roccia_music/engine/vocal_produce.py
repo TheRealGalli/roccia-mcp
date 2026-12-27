@@ -10,7 +10,8 @@ from ..method import genres
 from ..studio import folder
 from ..studio.voice_timing import lane_takes, timeline
 from . import arrangement as A
-from .vocal_finish import VOICE, vocal_finish
+from .vocal_finish import vocal_finish
+from .vocal_layers import printed_layer, vocal_layers, vocal_stem
 from .voice_plugins import catalog
 
 # Voice family, backing envelope, HP Hz, compressor ratio/attack/release, reverb room/wet, delay beats/mix.
@@ -126,7 +127,7 @@ def _takes(arr, tracks, selected, numbers, changes):
         raise RocciaError("take_numbers must map selected vocal track IDs to one-based take numbers")
     for tid in selected:
         t = tracks.get(tid)
-        if not t or t["bus"].lower() not in VOICE or "stem" not in t or t.get("mute"):
+        if not t or not vocal_stem(t) or t.get("mute"):
             raise RocciaError(f"Select an active vocal recording, got {tid!r}")
         active, takes = lane_takes(arr, t)
         number = numbers.get(tid, active)
@@ -148,8 +149,38 @@ def _takes(arr, tracks, selected, numbers, changes):
     return inventory
 
 
+def _edit_inserts(arr, edits, changes):
+    """Address the original inserts by one-based position, including bypassed steps."""
+    if not isinstance(edits, dict):
+        raise RocciaError("insert_edits must map vocal track IDs to lists of changes")
+    layers = vocal_layers(arr)
+    tracks = {t["id"]: t for t in arr["tracks"]}
+    for tid, actions in edits.items():
+        if tid not in layers or layers[tid]["muted"] or not isinstance(actions, list) or not actions:
+            raise RocciaError(f"Expected insert edits for an active vocal stem, got {tid!r}")
+        original = layers[tid]["inserts"]
+        replacements = {}
+        for change in actions:
+            if not isinstance(change, dict) or set(change) != {"number", "step"}:
+                raise RocciaError("Each insert edit needs number and step (null removes the insert)")
+            n, step = change["number"], change["step"]
+            if type(n) is not int or not 1 <= n <= len(original) or n in replacements:
+                raise RocciaError(f"Unknown or repeated insert number on {tid}")
+            if original[n-1]["studio_macro"]:
+                raise RocciaError("Edit the Studio macro in Suono so the saved shape stays in sync")
+            if step is not None and not isinstance(step, dict):
+                raise RocciaError("Expected a complete insert object or null")
+            replacements[n] = step
+        updated = [replacements.get(r["number"], r["step"]) for r in original]
+        steps = [s for s in updated if s is not None]
+        if steps != tracks[tid]["inserts"]:
+            tracks[tid]["inserts"] = steps
+            changes.setdefault(tid, {})["insert_edits"] = actions
+
+
 def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=None, chains=None,
-                  duck=True, master="project", save=False, preview_id=None, take_numbers=None, master_inserts=None):
+                  duck=True, master="project", save=False, preview_id=None, take_numbers=None, master_inserts=None,
+                  insert_edits=None):
     path = Path(arrangement_path).expanduser().resolve()
     root = path.parent.parent
     project = root / "project.json"
@@ -176,14 +207,17 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
     changes = {}
     warnings = [warning] if warning else []
     selected = voice_ids if voice_ids is not None else [
-        k for k, t in tracks.items() if t["bus"].lower() in VOICE and "stem" in t and not t.get("mute")]
+        k for k, t in tracks.items() if vocal_stem(t) and not printed_layer(t) and not t.get("mute")]
     inventory = _takes(arr, tracks, selected, take_numbers if take_numbers is not None else {}, changes)
+    if insert_edits is not None:
+        _edit_inserts(arr, insert_edits, changes)
     pending = []
     # The studio can have an editable macro at the end of a chain. Keep it
     # last so that subsequent wave edits can still identify and replace it.
     sculpt = ((arr.get("meta") or {}).get("roccia_sculpt") or {})
     for tid, t in tracks.items():
-        if tid not in selected and tid not in chains:
+        # A targeted revision must not silently add a preset to another line.
+        if tid not in chains and (insert_edits or printed_layer(t) or tid not in selected):
             continue
         old = t.get("inserts", [])
         if tid not in chains and old and old != sculpt.get(tid):
@@ -198,8 +232,16 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
         if old and old[-len(steps):] == steps:
             warnings.append(f"{tid} already ends with this chain.")
             continue
-        t["inserts"] = old + steps
-        changes.setdefault(tid, {})["append_inserts"] = steps
+        tail = sculpt.get(tid)
+        if tail and old[-len(tail):] == tail:
+            prefix = old[:-len(tail)]
+            if prefix[-len(steps):] == steps:
+                continue
+            t["inserts"] = prefix + steps + tail
+            changes.setdefault(tid, {})["before_sculpt"] = steps
+        else:
+            t["inserts"] = old + steps
+            changes.setdefault(tid, {})["append_inserts"] = steps
     if master == "streaming":
         arr["master"] = {**(arr.get("master") or {}), "lufs": -14, "ceiling_db": -1.2}
     elif master == "genre":
@@ -257,11 +299,14 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
         validation = A.validate(A.load(arr, str(root)), str(root))
         if validation["errors"]:
             raise RocciaError("; ".join(validation["errors"][:8]))
+    from .protections import assert_locks
+    assert_locks(json.loads(raw), arr)
     plan = {"tracks": changes, "master": arr.get("master", {}), "family": family,
             "genre": template["id"] if template else None}
     token = _revision(path, root, raw, tracks, plan)
     result = {"source": str(path), "preview_id": token, "saved": False, "plan": plan, "takes": inventory,
               "available_plugins": [n for n, row in catalog()["processors"].items() if row["available"]],
+              "vocal_layers": vocal_layers(arr),
               "voices": analysis["voices"], "phrases": analysis["phrases"], "backing": analysis["backing"],
               "warnings": warnings + analysis["warnings"] + validation["warnings"],
               "next": "After review repeat the same arguments with save=true and this preview_id. "

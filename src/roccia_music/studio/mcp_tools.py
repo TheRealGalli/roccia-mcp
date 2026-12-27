@@ -6,6 +6,25 @@ from . import multiverse
 
 
 def register(server):
+    from . import diagnosis, producer_tools, variation_tools
+    producer_tools.register(server)
+    diagnosis.register(server)
+    variation_tools.register(server)
+
+    @server.tool()
+    def studio_inspect(project_dir: str, version: str, tracks: list[str] | None = None) -> dict:
+        """Before any master, inspect the saved vN, native availability, library, Forma, Auto, edited takes,
+        controls and render-only stages. Read only. Omit tracks for a full check. Do not reapply baked edits."""
+        from .inspection import inspect_version
+        return tool_result(inspect_version, project_dir, version, tracks)
+
+    @server.tool()
+    def studio_compare(project_dir: str, base: str, candidate: str) -> dict:
+        """Compare two saved vN scores by stable track ID, sources, timing, inserts and global settings.
+        No render. Verify protected decisions before mastering. Use measure_compare for exported audio."""
+        from .inspection import compare
+        return tool_result(compare, project_dir, base, candidate)
+
     @server.tool()
     def studio_rows(project_dir: str, version: str, number: int | None = None) -> dict:
         """Read Tela row numbers, track IDs, sounds and active vocal takes in a saved version (v2) or live draft.

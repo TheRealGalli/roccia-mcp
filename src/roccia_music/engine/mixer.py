@@ -22,6 +22,7 @@ from ..core import dsp
 from ..core.audio import SR, load
 from . import arrangement as A
 from .track_cache import TrackAudio, TrackCache, fingerprint
+from .vocal_layers import sculpt_indices
 
 _TMP = "__track__"
 
@@ -87,8 +88,16 @@ class Mixer:
         events = A.track_events(self.arr, track) if sound else None
         if events is not None:
             self.hits[track["id"]] = [e["t"] for e in events if not e["align_end"]]
+        # Legacy scores retain their original insert order. V8 places the Forma
+        # rack after the track EQ and automation, as in the browser.
+        meta = self.arr.get("meta")
+        racks = meta.get("roccia_rack") if isinstance(meta, dict) else None
+        rack = racks.get(track["id"]) if isinstance(racks, dict) else None
+        block = sculpt_indices(self.arr, track)
+        split = block.start if block and isinstance(rack, dict) and rack.get("order") == "post_eq" else None
+        cache_track = track if split is None else {**track, "_post_eq": split}
         stamp = _source_stamp(path) if self.cache else None
-        key = fingerprint(path, track, sound, events, self.bar, self.n) if self.cache else None
+        key = fingerprint(path, cache_track, sound, events, self.bar, self.n) if self.cache else None
         bus = track["bus"]
         if key is not None:
             cached = self.cache.get(key)
@@ -111,7 +120,8 @@ class Mixer:
                 return
             if track.get("inserts"):
                 from .inserts import chain
-                x = chain(track["inserts"], self.arr["bpm"], x=x)
+                if split != 0:
+                    x = chain(track["inserts"][:split], self.arr["bpm"], x=x)
             if eq:
                 # The same bells as bus EQ, but only on the current track.
                 # Apply after retuning the samples and before any reverb send.
@@ -119,6 +129,8 @@ class Mixer:
                 x, _ = process_bus(track["id"], x, {"eq": eq})
             for au in track.get("automation") or []:
                 x = self._automate(x, au)
+            if split is not None:
+                x = chain(track["inserts"][split:], self.arr["bpm"], x=x)
             self.buffer(bus)[:] += x
             if capture is not None:
                 capture.append(0, x)

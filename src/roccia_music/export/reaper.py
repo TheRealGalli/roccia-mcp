@@ -66,18 +66,31 @@ def _midi_tracks(path: Path, bpm: float, length: float):
             yield from [*_track(name, muted=True, folder="2 -1" if i == len(groups) else "0 0"), *item, "  >"]
 
 
-def write_project(path: str, bpm: float, stems: list[str], reference: str, midi: str | None, sections=None) -> str:
-    """Audio folder plays by default. If no stems were rendered, play the mix instead."""
+def _header(bpm: float, sample_rate: int, sections):
     if not math.isfinite(bpm) or bpm <= 0:
         raise RocciaError("REAPER export needs a positive tempo")
-    mix = Path(reference)
-    lines = ['<REAPER_PROJECT 0.1 "7.0" 0', f"  TEMPO {bpm:.12g} 4 4", f"  SAMPLERATE {sf.info(mix).samplerate} 1 0"]
+    lines = ['<REAPER_PROJECT 0.1 "7.0" 0', f"  TEMPO {bpm:.12g} 4 4", f"  SAMPLERATE {sample_rate} 1 0"]
     if isinstance(sections, dict):
         starts = [(bars[0], name) for name, bars in sections.items()
                   if isinstance(bars, list) and bars and isinstance(bars[0], (float, int))
                   and math.isfinite(bars[0]) and bars[0] >= 0]
         for number, (bar, name) in enumerate(sorted(starts), 1):
             lines.append(f"  MARKER {number} {bar * 240 / bpm:.12g} {_quote(name)} 0 0 1 R")
+    return lines
+
+
+def write_tracks_project(path: Path, bpm: float, tracks: list[Path], sections=None) -> None:
+    """Keep the individual tracks separate from the bus session to prevent double playback."""
+    lines = _header(bpm, sf.info(tracks[0]).samplerate, sections)
+    for track in tracks:
+        lines += _wave(track)
+    path.write_text("\n".join([*lines, ">", ""]), encoding="utf-8")
+
+
+def write_project(path: str, bpm: float, stems: list[str], reference: str, midi: str | None, sections=None) -> str:
+    """Audio folder plays by default. If no stems were rendered, play the mix instead."""
+    mix = Path(reference)
+    lines = _header(bpm, sf.info(mix).samplerate, sections)
     if stems:
         lines += [*_track("Stems", folder="1 1"), "  >"]
         for i, stem in enumerate(stems, 1):

@@ -6,6 +6,7 @@ import numpy as np
 from ..core.audio import SR
 from . import BANDS
 from .loudness import integrated_lufs, per_bar_db, true_peak_db
+from .phone import phone_check
 from .rhythm import bounce, tail_after_end
 from .spectrum import band_balance
 from .stereo import correlation, side_below_db
@@ -47,6 +48,7 @@ def measure_array(x: np.ndarray, bpm: float, sections: dict[str, list[float]] | 
     out["per_bar_db"] = per_bar_db(x, bpm, end_bar=int(end_bar) if end_bar is not None else None, speed_factor=speed_factor)
     out["intro_per_bar_db"] = (per_bar_db(x, bpm, start_bar=int(intro[0]), end_bar=int(intro[1]), speed_factor=speed_factor)
                                if intro else None)
+    out["phone"] = phone_check(x)
     out["correlation"] = _r(correlation(x), 3)
     out["side_below_150_db"] = _r(side_below_db(x), 1)
     out["tail_after_end_s"] = _r(tail_after_end(x, end_bar * bar)) if end_bar is not None else None
@@ -56,6 +58,9 @@ def measure_array(x: np.ndarray, bpm: float, sections: dict[str, list[float]] | 
 
 def _flags(r: dict, expected_tail_s: float = 1.5) -> list[str]:
     f = []
+    mono = r.get("phone", {}).get("mono_vs_stereo_db")
+    if mono is not None and mono < -4:
+        f.append(f"mono fold-down changes power by {mono:.1f} dB: check phase and stereo widening on small speakers")
     tp = r["total"]["true_peak_db"]
     if tp is not None and tp > -0.95:
         f.append(f"true peak {tp:.1f} dBTP is above -1 dBTP: lower the master ceiling or the push")

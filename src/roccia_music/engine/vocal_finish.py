@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from pathlib import Path
 
 import numpy as np
@@ -11,13 +10,13 @@ import soundfile as sf
 
 from ..core.errors import RocciaError
 from . import arrangement as A
+from .vocal_layers import VOICE, printed_layer, vocal_role, vocal_stem
 
 # Relative dB, anticipation, release. Times in seconds, converted at the song tempo.
 STYLES = {
     "pop": (-2.5, .07, .27), "rap": (-3.5, .035, .14),
     "reggaeton": (-2.8, .045, .18), "intimate": (-1.8, .1, .42),
 }
-VOICE = {"voce", "vocals", "vocal", "voice"}
 MUSIC = {"music", "musica", "synth", "lead", "keys", "pad", "strings", "guitar"}
 
 
@@ -39,18 +38,6 @@ def _merge(windows, gap):
         else:
             spans.append([start, end])
     return spans
-
-
-def _role(track):
-    for text in (track.get("role"), track["id"]):
-        label = str(text or "").lower()
-        if label in ("lead", "main", "principale", "lead vocal", "lead_vocal"):
-            return "lead"
-        if re.match(r"^voce-2(?:$|[-_])", label) or re.search(
-                r"(?:^|[^a-z])(?:doppi[aeo]?|double[sd]?|ad[ _-]?libs?|back(?:ing)?|bgv|harmon(?:y|ies)|armoni[ae]|cori)(?:$|[^a-z])",
-                label):
-            return "double"
-    return "lead"
 
 
 def _spectra(block, hop, sr):
@@ -265,11 +252,12 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
     tracks = {t["id"]: t for t in arr["tracks"]}
     if len(tracks) != len(arr["tracks"]):
         raise RocciaError("Track IDs must be unique.")
-    voices = [k for k, t in tracks.items() if t["bus"].lower() in VOICE and "stem" in t and not t.get("mute")]
-    selected = voices if voice_ids is None else list(dict.fromkeys(voice_ids))
+    voices = [k for k, t in tracks.items() if vocal_stem(t) and not t.get("mute")]
+    selected = ([k for k in voices if not printed_layer(tracks[k])] if voice_ids is None
+                else list(dict.fromkeys(voice_ids)))
     if not selected or not set(selected).issubset(voices):
         raise RocciaError("Select an unmuted vocal stem", hint="Record a voice in Tela and save the version first.")
-    backing = [k for k, t in tracks.items() if t["bus"].lower() not in VOICE and not t.get("mute")]
+    backing = [k for k, t in tracks.items() if t["bus"].lower() not in VOICE and not vocal_stem(t) and not t.get("mute")]
     candidates = [k for k in backing if tracks[k]["bus"].lower() in MUSIC] if backing_ids is None else list(dict.fromkeys(backing_ids))
     if not set(candidates).issubset(backing):
         raise RocciaError("A backing ID is missing, muted or belongs to the vocals.")
@@ -296,7 +284,7 @@ def vocal_finish(arrangement_path, style="auto", lyrics=None, voice_ids=None, ba
         except (OSError, sf.LibsndfileError) as error:
             raise RocciaError(f"Cannot read vocal {track_id}", hint="Check the audio file in parts/.") from error
         result["voices"].append({"track": track_id, "phrases": len(phrases),
-                                 "role": _role(tracks[track_id]), "analysis": _diagnostics(clips),
+                                 "role": vocal_role(tracks[track_id]), "analysis": _diagnostics(clips),
                                  "peak_dbfs": round(20 * math.log10(peak), 2) if peak else None})
         if peak >= .999:
             result["warnings"].append(f"{track_id} reaches full scale. Check the original take for clipping.")

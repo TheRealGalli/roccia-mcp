@@ -34,6 +34,7 @@ Full reference with examples: docs/arrangement-format.md.
   "sidechain": [{"from": ["kick"], "to": ["bass", "music"], "db": -6, "release_ms": 140}],   # a single object is accepted too
   "buses": {
     "drums": {"hp": 30, "lp": 16000, "eq": [[90, 4, 1.0]], "saturate": 1.5,
+              "compressor": {"threshold_db": -18, "ratio": 2, "attack_ms": 20, "release_ms": 120},  # linked bus sum
               "wide": {"db": 3, "above": 1500}, "mono_below": 150,
               "density": 0.2,                   # Airwindows Density2 (skipped with a warning if not installed)
               "ott": 0.3,                       # OTT depth (skipped with a warning if not installed)
@@ -96,7 +97,7 @@ PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke
 AUTOMATION_KEYS = {"type", "points", "q", "reverb", "v5_window"}
 AUTOMATION_TYPES = {"lp": (20, 22000, "hz"), "hp": (20, 22000, "hz"), "volume": (-80, 12, "dB"), "pan": (-1, 1, "-1..1"),
                     "reverb": (0, 1, "send 0..1")}
-BUS_KEYS = {"hp", "lp", "eq", "saturate", "wide", "mono_below", "density", "ott", "reverb"}
+BUS_KEYS = {"compressor", "hp", "lp", "eq", "saturate", "wide", "mono_below", "density", "ott", "reverb"}
 WIDE_KEYS = {"db", "above"}
 REVERB_KEYS = {"room", "wet", "hp", "damping", "width", "ir", "tail_s", "predelay_ms", "lowcut", "highcut"}
 SIDECHAIN_KEYS = {"from", "to", "db", "release_ms"}
@@ -685,6 +686,16 @@ def _check_bus(c: Any, where: str, E: list) -> None:
     _unknown(c, BUS_KEYS, where, E)
     if not isinstance(c, dict):
         return
+    if "compressor" in c:
+        cfg = c["compressor"]
+        _unknown(cfg, GLUE_KEYS, f"{where}.compressor", E)
+        if isinstance(cfg, dict):
+            limits = {"threshold_db": (-80, 0), "ratio": (1, 20), "attack_ms": (.5, 500), "release_ms": (1, 1000)}
+            for key, value in cfg.items():
+                if key in limits:
+                    lo, hi = limits[key]
+                    if type(value) not in (int, float) or not lo <= value <= hi:
+                        E.append(f"{where}.compressor.{key}: expected a number in {lo}..{hi}")
     if isinstance(c.get("wide"), dict):
         _unknown(c["wide"], WIDE_KEYS, f"{where}.wide", E)
     if isinstance(c.get("reverb"), dict):

@@ -42,6 +42,7 @@ def register(server) -> None:
                stems: bool = True) -> dict:
         """Render an arrangement to mix.wav/mix.mp3 + stems + report.json, mastered to the arrangement's LUFS target.
         variant: "normal" or "slowed" (separate render with longer tails, then slowed by slowed.factor).
+        Before mastering call studio_inspect and studio_diagnose on the selected version and review its local processing options.
         Heavy: waits for the machine-wide heavy-job lock. Returns paths, bus levels and measurements."""
         return tool_result(_render.render, arrangement_path, out_dir, variant=variant, project_dir=project_dir, stems=stems)
 
@@ -50,6 +51,7 @@ def register(server) -> None:
                      model: str = "small", find: str = "", bars: list[float] | None = None,
                      word_timestamps: bool = False) -> dict:
         """Before editing a recorded song, read multilingual lyrics, section dynamics, brightness and possible gaps.
+        vocal_layers lists printed doubles, returns and numbered inserts.
         Transcribe saved vocal stems locally with Whisper (model downloads on first use). Use auto or a language
         code like it. Set find to a lyric fragment for timed matches. Use word_timestamps for detailed alignment.
         Select zero-based [start, end) bars or individual stem IDs. A current mix.wav adds full-song contrasts.
@@ -93,7 +95,8 @@ def register(server) -> None:
                       backing_ids: list[str] | None = None, chains: dict[str, list[dict]] | None = None,
                       take_numbers: dict[str, int] | None = None,
                       duck: bool = True, master: str = "project", save: bool = False, preview_id: str | None = None,
-                      master_inserts: list[dict] | None = None) -> dict:
+                      master_inserts: list[dict] | None = None,
+                      insert_edits: dict[str, list[dict]] | None = None) -> dict:
         """Preview a V6 vocal production on a saved Studio arrangement. Read guide(topic='vocals') first.
         style: auto, a genre ID/alias, pop, rap or intimate. Active voice stems get a genre chain unless already
         processed. duck adds phrase-based volume moves to backing_ids (default up to three musical tracks).
@@ -101,6 +104,9 @@ def register(server) -> None:
         take_numbers selects a saved take by lane, starting at 1.
         chains maps ANY active track ID to steps e.g. {"voce":[{"effect":"deess","params":{"max_db":4}}]}.
         Explicit lists replace the suggested preset for that track, appending to existing inserts. [] skips it.
+        For targeted changes use duck=false and insert_edits={"voce":[{"number":2,"step":null}]}.
+        Use one-based numbers from song_context.vocal_layers. null removes, a complete step replaces.
+        Edits run before chains and suppress automatic presets. Printed effects live in their own WAV.
         Call vocal_plugins() first for native effects, then vocal_plugins(name) for controls.
         master_inserts appends an ordered chain to the combined mix before loudness and the final limiter.
         Supports edit_audio, pitch_correct, vocal_double, harmony, EQ, compressor, delay, reverb, plugin, etc.
@@ -109,4 +115,4 @@ def register(server) -> None:
         Never changes the source files. Analysis estimates activity, not lyrics, musical intent or pitch accuracy."""
         from .vocal_produce import vocal_produce as produce
         return tool_result(produce, arrangement_path, style, voice_ids, backing_ids, chains, duck, master, save,
-                           preview_id, take_numbers, master_inserts)
+                           preview_id, take_numbers, master_inserts, insert_edits)

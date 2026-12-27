@@ -214,9 +214,12 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
             draft.unlink()
             return {"active": False, "revision": 0, "discarded": True}
         if action == "update":
+            from ..engine.protections import assert_locks
+            previous = deepcopy(arr)
             changed = _edit(arr, patch or {}, tracks or [], remove or [], hits or {})
             arr["meta"].pop(LIVE, None)
             result = _validate(root, arr)
+            assert_locks(previous, arr)
             info.pop("stem_notes", None)
             info.update(revision=_revision(lock, revision), updated=folder.now_iso(), message=message.strip()[:240], changed=changed)
             arr["meta"][LIVE] = {**info, "stem_notes": _stem_notes(root, arr)}

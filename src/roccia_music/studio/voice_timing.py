@@ -1,12 +1,15 @@
 """Read the same saved lane and alternative take positions as Tela. Bars are zero-based."""
 from __future__ import annotations
 
+from ..engine.vocal_layers import vocal_stem
 from . import config, folder
 
 
 def lane_takes(arr, track):
     current = {"stem": track["stem"], "parts": track.get("parts", [])}
-    saved = ((arr.get("meta") or {}).get("voice_takes") or {}).get(track["id"])
+    meta = arr.get("meta")
+    lanes = meta.get("voice_takes") if isinstance(meta, dict) else None
+    saved = lanes.get(track["id"]) if isinstance(lanes, dict) else None
     if isinstance(saved, list) and all(isinstance(t, dict) and t.get("stem") for t in saved):
         for i, t in enumerate(saved):
             if t["stem"] == current["stem"]:
@@ -37,8 +40,10 @@ def studio_takes(root, state):
     arr = config.read_json(path, {})
     lanes = {}
     for track in arr.get("tracks", []):
-        if not track.get("stem") or track.get("bus", "").lower() not in ("voce", "vocals", "vocal", "voice"):
+        if not vocal_stem(track):
             continue
         active, takes = lane_takes(arr, track)
         lanes[track["id"]] = {"active": active, "muted": bool(track.get("mute")), "timeline": timeline(arr, takes)}
+        if track.get("role"):
+            lanes[track["id"]].update(role=track["role"], bus=track["bus"])
     return lanes

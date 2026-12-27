@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · V7
+# Roccia MCP · V8
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,12 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in V7](docs/v7.md)** · Follow notes and tracks as your assistant builds a song with `studio_live`.
+**[New in V8](docs/v8.md)** · Select a sound, brush a precise region and lock the settings you want to keep.
+Record polyphonic MIDI and automation, compare takes and audition alternatives.
+The assistant can inspect the exact score, check the installed processors and prepare a native master.
+Take aligned tracks to another DAW with [individual WAVs and REAPER](docs/producer-tracks.md).
+
+**[V7](docs/v7.md)** · Follow notes and tracks as your assistant builds a song with `studio_live`.
 Right-click a row number in Tela to copy its version and track IDs into chat. The assistant can
 resolve them in display order with `studio_rows`. Open **Demo** for a hands-on tour with a temporary project.
 Design cinematic sounds with `cinematic_sound` and play them from your own library or Constellation.
@@ -87,7 +92,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>5,848</h3>indexed sounds¹</td>
     <td align="center"><h3>4,016</h3>preset previews¹</td>
     <td align="center"><h3>1,832</h3>audio files¹</td>
-    <td align="center"><h3>46</h3>MCP tools</td>
+    <td align="center"><h3>53</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>

@@ -2,13 +2,15 @@
 import { buildModel } from './model.js';
 import { changeMovement } from './scena.js';
 import { selectionLabel } from './dock.js';
+import { assertLocks } from './protezioni.js';
 import { soundPlan, previewTargets, restorePreview, applySound } from './selezione-suono.js';
 import { edit as modelEdit } from './model.js';
 import { store, TOKENS } from './store.js';
 import * as sg from './scolpisci-geo.js';
 import { createOndaFX } from './onda-fx.js';
 import { encodeWav } from './wav.js';
-import { gesture, saveSculpt } from './gesto.js';
+import { brushSettings, localEdit, matchDb } from './forma.js';
+import { gesture, saveSculpt, protectSteps } from './gesto.js';
 import { choosePatch } from './tavolozza.js';
 import { profileOf, previewProfile, bandBalance } from './profilo.js';
 import { sampleTime, pickSurface, surfaceGesture, drawSurfaceGrip } from './solido.js';
@@ -23,7 +25,7 @@ import { createMixLive, mixChange } from './mix-live.js';
 import { stemPlacements } from './model-split.js';
 import { roleWord, guessRole, shortName, packName } from './costellazione-geo.js';
 
-const HINTS = 'TRASCINA LA FORMA · verso l’esterno apri, verso il centro stringi · Alt dettaglio · Tab tieni · Esc scarta';
+const HINTS = 'TRASCINA LA FORMA · Catena per pennello e raggio · E esplora preset · Alt dettaglio · Tab tieni · Esc scarta';
 const PX_PER_SEMI = 10;
 const NO_CUT = 3600; // live max_s meaning "the whole sample" (null would fall back to the track's own max_s)
 const HANDLE_R = 16;
@@ -634,17 +636,36 @@ function moveRegion(d,dx,dy) {
   if (d.lastDb===db && d.lastTone===tone && S.point!==d.point) return;
   d.lastDb=db; d.lastTone=tone;
   const parts=new Map();
+  const settings=S.brush;
+  let time;
   for (const r of d.sources) {
     const prev=d.point?.parts?.get(r.id) || d.point;
     const source=prev?.buffer || r.buffer;
     const original=profileOf(source);
-    const at=sampleTime(original,d.column.u);
-    const {radius,band,width,energy}=brush(original,at,source.duration,r.family,tone,y);
+    let at=sampleTime(original,d.column.u);
+    if (settings.align==='time') {
+      time ??= at*source.duration;
+      if (time>=source.duration) {
+        if (!d.warned) toast('Una sorgente finisce prima · sposta il gesto verso l’inizio.');
+        d.warned=true;
+        return restoreStroke(d);
+      }
+      at=time/source.duration;
+    } else if (settings.align==='peak') {
+      let peak=0;
+      for(let k=1;k<original.length;k++) if(original[k].strength>original[peak].strength) peak=k;
+      at=(peak+.5)/original.length;
+    }
+    const stroke=brush(original,at,source.duration,r.family,tone,y);
+    const {band,width,energy}=stroke;
+    const radius=settings.radius?Math.min(1,settings.radius/(1000*source.duration)):stroke.radius;
+    const local=settings.tool!=='auto';
     const fx=gesture({id:r.id,family:r.family,x:tone,y,band,width,energy,
       balance:bandBalance(source),scope:d.sources.length>1?'group':'single'});
     // Previous strokes belong to the same trial. Refine the EQ without
     // discarding an earlier compressor just because this move is small.
-    const eq=[...(prev?.eq || d.eq.get(r.id)),...fx.eq];
+    const eq=[...(prev?.eq || d.eq.get(r.id)),...(local?[]:fx.eq)];
+    if (!local && fx.steps.length) fx.steps=protectSteps(d.plan,r.id,fx.steps);
     if (!fx.steps.length && prev?.fx?.steps.length) fx.steps=prev.fx.steps;
     const saved=arrNow().meta?.roccia_forme?.[r.id];
     const info=svc().api.soundInfo?.(r.base.ref);
@@ -654,14 +675,16 @@ function moveRegion(d,dx,dy) {
     const synth=!!(preset || info?.category==='synth' || r.base.ref.startsWith('pack:presets/') ||
       prior?.strokes?.some(step=>step.synth));
     const controls=timbreParams(r.family,tone,db,at,synth);
-    const params={at,radius,db,tone,y,band,family:r.family,synth,controls};
+    const params={at,radius,db,tone,y,band,family:r.family,synth,tool:settings.tool,
+      explore:!local && settings.explore,nativeRequested:!local && settings.native};
+    if (!local) params.controls=controls;
     if (preset) params.preset=preset;
     const buffer=d.buffers.get(r.id) || svc().audio.ctx.createBuffer(source.numberOfChannels,source.length,source.sampleRate);
     d.buffers.set(r.id,buffer);
-    shapeRegion(source,buffer,params);
+    (local ? localEdit : shapeRegion)(source,buffer,params);
     const rings=previewProfile(buffer,original,prev?.rings,params);
     r.previewRings=rings;
-    parts.set(r.id,{buffer,params,rings,fx,eq,history:[...history,params],ref:r.base.ref});
+    parts.set(r.id,{buffer,params,rings,fx:local?prev?.fx:fx,eq,history:[...history,params],ref:r.base.ref});
   }
   S.point={...parts.values().next().value,parts};
   d.control=true;
@@ -672,7 +695,7 @@ function moveRegion(d,dx,dy) {
 // invalidates the response. The immediate local result is always playable.
 let pendingPreset, renderingPreset=false;
 async function refinePreset(d,point) {
-  if (!point?.parts || ![...point.parts.values()].some(p=>p.params.synth)) return;
+  if (!point?.parts || ![...point.parts.values()].some(p=>p.params.synth && (p.params.nativeRequested || p.params.explore))) return;
   // A native host serves one note at a time. While it works, retain only
   // the newest request. Stale results never replace the current audition.
   pendingPreset={d,point};
@@ -692,11 +715,11 @@ async function refinePreset(d,point) {
 async function renderPreset(d,point) {
   const {api,audio}=svc();
   if (!api || !point?.parts) return;
-  const valid=()=>S.point===point && !S.job && !S.drag;
+  const valid=()=>S.point===point && !point.cancelled && !S.job && !S.drag;
   for (const row of d.sources) {
     const part=point.parts.get(row.id), p=part.params;
     const note=row.base.root ?? api.soundInfo?.(row.base.ref)?.root_midi;
-    if (!p.synth || !valid()) continue;
+    if (!p.synth || !(p.nativeRequested || p.explore) || !valid()) continue;
     const source=d.point?.parts?.get(row.id)?.buffer || row.buffer;
     const saved=arrNow().meta?.roccia_forme?.[row.id];
     const previous=saved?.ref===row.base.ref ? saved.strokes || [] : [];
@@ -709,16 +732,19 @@ async function renderPreset(d,point) {
       else tail+=step.frames/step.sampleRate;
     }
     const seconds=offset+source.duration+tail;
-    if (seconds>15) continue;
+    if (seconds>15) {
+      if(p.nativeRequested) toast('Oltre 15 secondi · resta la prova locale.');
+      continue;
+    }
     const at=(offset+p.at*source.duration)/seconds;
     try {
-      const alt=Math.hypot(p.tone,p.y)>.58 ? await choosePatch(api,{
+      const alt=p.explore && Math.hypot(p.tone,p.y)>.58 ? await choosePatch(api,{
         id:row.id,family:p.family,band:p.band,x:p.tone,y:p.y,root:note,ref:row.base.ref
       }) : null;
       if (!valid()) return;
       const preset=alt ? alt.preset : p.preset;
       let patch;
-      if (preset && api.caps?.timbro && api.timbre && Number.isFinite(note)) {
+      if (p.nativeRequested && preset && api.caps?.timbro && api.timbre && Number.isFinite(note)) {
         try {
           const result=await api.timbre({preset,note,seconds,at,db:p.db,tone:p.tone});
           if (!valid()) return;
@@ -728,6 +754,10 @@ async function renderPreset(d,point) {
             p.native=result.knobs;
           }
         } catch { if (!valid()) return; }
+      }
+      if (!patch && p.nativeRequested) {
+        p.fallback=true;
+        toast('Nota nativa non disponibile · resta la prova locale.');
       }
       if (!patch && alt?.ref) {
         patch=await audio.sample(alt.ref,store.state.project.p);
@@ -801,6 +831,13 @@ async function keepPoint() {
   refreshMacros();
   try {
     const parts=S.point.parts || new Map([[S.now.id,{params,buffer,ref}]]);
+    const plan=soundPlan(model.arr,track,store.state.selection,true);
+    assertLocks(model.arr,plan.arr);
+    for(const id of parts.keys()) {
+      if(plan.arr.meta?.roccia_locks?.[id]?.includes('source')) throw Error(id+' · sorgente bloccata.');
+    }
+    const candidate=plan.ids.reduce((a,id)=>withTrial(a,EDIT,id),plan.arr);
+    assertLocks(plan.arr,candidate);
     const files=new Map();
     for (const [id,part] of parts) {
       const buf=part.buffer;
@@ -824,7 +861,8 @@ async function keepPoint() {
       const preset=part.history?.findLast(step=>step.preset)?.preset || svc().api.soundInfo?.(part.ref)?.preset || (prior?.ref===part.ref ? prior.preset : null);
       const previous=prior?.ref===part.ref ? prior.strokes || [] : [];
       const strokes=previous.concat(part.history || [part.params]);
-      const recipe={source:part.ref,ref:file,strokes,...(preset ? {preset} : {})};
+      const source=prior?.ref===part.ref ? prior.source || part.ref : part.ref;
+      const recipe={source,previous:part.ref,ref:file,strokes,...(preset ? {preset} : {})};
       next.meta={...next.meta,roccia_forme:{...next.meta?.roccia_forme,[id]:recipe}};
       return next;
     })) {
@@ -1214,15 +1252,16 @@ function sculptPointer(e) {
         const mesh=S.crystal?.mesh || S.solid;
         const left=mesh[0].points[0].x,right=mesh.at(-1).points[0].x;
         const near=e.raw?.pointerType==='touch' ? 38 : 28;
-        const edge=Math.abs(e.x-left)<=near ? 'start' : Math.abs(e.x-right)<=near ? 'end' : null;
+        const edge=S.brush.tool!=='auto' ? null : Math.abs(e.x-left)<=near ? 'start' : Math.abs(e.x-right)<=near ? 'end' : null;
         const sources=regionSources();
         if (!sources && svc().api?.saveProcessed && svc().audio?.auditionBuffer) {
           S.drag=null;
           toast('Attendi il caricamento delle onde selezionate.');
           return;
         }
-        const eq=new Map(soundPlan(arrNow(),S.trackId,store.state.selection,true).arr.tracks.map(t=>[t.id,t.eq || []]));
-        Object.assign(S.drag,{column,sources,eq,buffers:new Map(),edge,span:right-left});
+        const plan=soundPlan(arrNow(),S.trackId,store.state.selection,true).arr;
+        const eq=new Map(plan.tracks.map(t=>[t.id,t.eq || []]));
+        Object.assign(S.drag,{column,sources,eq,plan,buffers:new Map(),edge,span:right-left});
       }
     }
     if (tool === 'punto') {
@@ -1762,12 +1801,52 @@ let waveEditor = null;
 let mix = null;
 let offSelection;
 let back = null, chain = null, report = null;
+let comparison=null;
+function restoreTrial() {
+  if (!comparison) return;
+  if (S.point===comparison.point && store.state.model===comparison.model) {
+    preview.point=null;
+    pushLive();
+  }
+  comparison=null;
+}
+function comparePCM() {
+  if (!S.point?.parts) return false;
+  comparison ??= {point:S.point,model:store.state.model,original:false};
+  comparison.original=!comparison.original;
+  const audio=svc().audio;
+  for (const [id,part] of S.point.parts) {
+    const source=S.group?.get(id)?.buffer || S.D.buffer;
+    const params=liveParams(id);
+    const gain=params.gain_db ?? (S.group?.get(id)?.base || S.now).gain_db ?? 0;
+    audio.auditionBuffer(id,comparison.original?null:part.buffer);
+    audio.setLive(id,comparison.original?null:{...params,gain_db:gain+matchDb(source,part.buffer)},true);
+    if (!store.state.playing && S.now.kind==='sound') audio.playHit?.(id,1);
+  }
+  return comparison.original;
+}
+function closeReport() {
+  restoreTrial();
+  report?.dispatchEvent?.(new Event('forma-close'));
+  report?.remove();
+  report=null;
+}
 function openChain(id) {
   const bars=store.clock()/store.state.model.barS;
   const rows=mix?.strips || (S.group ? [...S.group.values()] : [{id:S.now?.id || id,family:S.family,track:store.state.model.byId.get(id)}]);
   const trial=mix ? mix.pending : hasTrial();
-  report?.remove();
-  report=showChain(rows,svc().audio,bars,arrNow(),trial,mix ? null : S.point);
+  closeReport();
+  const options={wave:!mix,native:!!svc().api?.caps?.timbro,
+    change:()=>{chain.textContent=S.brush.explore?'Esplora':'· Catena';},
+    compare:!mix && S.point?.parts && !S.point.rendering && !S.curve ? comparePCM : null,
+    cancelNative:S.point?.rendering ? ()=>{
+      if (!S.point?.rendering) return report?.close();
+      S.point.cancelled=true;
+      S.point.rendering=false;
+      report.close();
+    }:null};
+  report=showChain(rows,svc().audio,bars,arrNow(),trial,mix ? null : S.point,{store,settings:S.brush,options});
+  report.addEventListener('close',restoreTrial);
   const end=chain?.getBoundingClientRect?.().right;
   if (end) report.style.setProperty('--chain-right',Math.max(12,Math.min(innerWidth-end,innerWidth-526))+'px');
 }
@@ -1848,7 +1927,7 @@ function navigation(ctx, id = null) {
   chain.type='button';
   chain.className='sc-chain';
   chain.textContent='· Catena';
-  chain.title='Effetti per strumento alla battuta corrente';
+  chain.title='Pennello, raggio e catena · E per esplorare altri preset';
   chain.onclick=()=>openChain(id);
   ctx.canvas.parentNode.appendChild(chain);
   if (Object.isExtensible(ctx)) ctx.chain=chain;
@@ -1873,6 +1952,8 @@ const view = {
 
   mount(ctx) {
     S.G = ctx.G;
+    S.brush=brushSettings();
+    ctx={...ctx,forma:S.brush};
     // History can restore a whole mix from a single row, or vice versa.
     // Reuse the same scope decision as entering Suono. A list click may
     // already open its own editor synchronously, so let that take priority.
@@ -1988,7 +2069,7 @@ const view = {
     back?.remove();
     back = null;
     chain?.remove();
-    report?.remove();
+    closeReport();
     chain=report=null;
     if (mix) {
       mix.unmount();
@@ -2097,6 +2178,16 @@ const view = {
   },
 
   key(e) {
+    if (report?.open) return false;
+    if (!waveEditor && e.key.toLowerCase()==='e' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!e.repeat) {
+        S.brush.explore=!S.brush.explore;
+        if(S.brush.explore) S.brush.tool='auto';
+        if(chain) chain.textContent=S.brush.explore?'Esplora':'· Catena';
+        toast(S.brush.explore?'Esplora · i prossimi gesti possono cambiare preset':'Modella · sorgenti conservate');
+      }
+      return true;
+    }
     if (mix) {
       if (mix.key(e)) return true;
       if (e.key !== 'Escape') return false;

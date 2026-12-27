@@ -1,4 +1,6 @@
-# Vibe Producer · Roccia MCP V7
+# Vibe Producer · Roccia MCP V8
+
+[Novità per producer](v8.md) · [Forma e interventi MCP](producer-tools.md) · [Automazioni](automazione.md) · [MIDI](midi-studio.md)
 
 [Produzione in diretta e suoni cinematografici](v7.md). Apri il progetto appena compare il titolo.
 La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della

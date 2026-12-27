@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 · V8
+
+- [Producer workflow](docs/v8.md) with local Forma brushes, opt-in sound exploration, rack editing, sum compression,
+  take tuning, variations, selection actions, polyphonic MIDI and loop automation.
+- Seven new MCP tools for review, source checks, protected previews, version comparisons and editable changes.
+- Render reports identify their score and production history. Export aligned tracks in a separate DAW session.
+- Legacy scores keep their signal order until the user saves a new Forma rack.
+
 ## 0.7.0 · V7
 
 - Publish live arrangements with revision checks, incremental track and note updates, then commit a numbered score.
