@@ -3,14 +3,25 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const origin='https://rocciamcp.com/';
-async function run(page) {
+const {createServer}=require('node:http');
+const {createReadStream,readFileSync}=require('node:fs');
+const {once}=require('node:events');
+const publicOrigin='https://rocciamcp.com/';
+
+// Avoid pushing a base64-encoded installation archive through the browser's
+// debugging channel. Exercise a normal streaming download in local QA too.
+async function run(page,origin) {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   if(process.env.SHOWCASE_ROOT) await page.route('**/*',route=>{
     const loc=new URL(route.request().url()),root=path.resolve(process.env.SHOWCASE_ROOT);
     const file=path.resolve(root,'.'+decodeURIComponent(loc.pathname==='/'?'/index.html':loc.pathname));
     if(loc.origin+'/'!==origin || !file.startsWith(root+path.sep)) return route.abort();
+    if(loc.pathname==='/Roccia%20MCP.zip') return route.continue();
+    if(loc.pathname==='/js/portal.js') {
+      const body=readFileSync(file,'utf8').replace(publicOrigin+'Roccia%20MCP.zip',origin+'Roccia%20MCP.zip');
+      return route.fulfill({body,contentType:'text/javascript'});
+    }
     return route.fulfill({path:file});
   });
   await page.addInitScript(()=>{
@@ -26,7 +37,7 @@ async function run(page) {
   await start.click();
   const linked=page.locator('#avvio .av-brano, #avvio .av-vuoto');
   try { await linked.first().waitFor({timeout:100000}); }
-  catch(e) { console.error(await page.locator('#avvio').innerText()); throw e; }
+  catch(e) { console.error(errors,await page.locator('#avvio').innerText().catch(()=>null)); throw e; }
   const result=await page.evaluate(async()=>{
     const parent=await navigator.storage.getDirectory();
     const root=await parent.getDirectoryHandle('Roccia MCP');
@@ -50,5 +61,21 @@ async function run(page) {
 }
 (async()=>{
   const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
-  try {await run(await browser.newPage());} finally {await browser.close();}
+  let server;
+  try {
+    let origin=publicOrigin;
+    if(process.env.SHOWCASE_ROOT) {
+      server=createServer((req,res)=>{
+        if(req.method!=='GET'||req.url!=='/Roccia%20MCP.zip') return res.writeHead(404).end();
+        const stream=createReadStream(path.resolve(process.env.SHOWCASE_ROOT,'Roccia MCP.zip'));
+        stream.on('error',()=>res.destroy());
+        res.setHeader('content-type','application/zip');
+        stream.pipe(res);
+      });
+      server.listen(0,'127.0.0.1');
+      await once(server,'listening');
+      origin='http://127.0.0.1:'+server.address().port+'/';
+    }
+    await run(await browser.newPage(),origin);
+  } finally {server?.close(); await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
