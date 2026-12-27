@@ -6,7 +6,7 @@ export const binIcon=`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidde
 </svg>`;
 
 export function trashable(api,project) {
-  return !!api?.trashProject && !api.demo && !project?.live &&
+  return !!api?.trashProject && api.canTrashProject!==false && !api.demo && !project?.live &&
     !/[:\x00-\x1f]|[. ]$/.test(project?.p) && /^progetti\/[^ ./\\][^/\\]*$/.test(project?.p) &&
     (project.schema ?? project.progetto?.schema)==='roccia.project/1';
 }

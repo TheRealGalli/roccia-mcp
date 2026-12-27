@@ -142,6 +142,8 @@ async function copyToTrash(root, projects, project, summary, tree, trash, name, 
 }
 
 async function move(root, summary, slug) {
+  if (root.queryPermission && await root.queryPermission({mode:'readwrite'}) !== 'granted')
+    throw new DOMException('Riapri la cartella e consenti le modifiche.', 'NotAllowedError');
   const projects = await root.getDirectoryHandle('progetti');
   await inside(root, projects, 'progetti');
   const project = await projects.getDirectoryHandle(slug);
@@ -153,14 +155,8 @@ async function move(root, summary, slug) {
   await inside(root, trash, '.studio/cestino-progetti');
   const name = Array.from(slug).slice(0,48).join('') + '-' + crypto.randomUUID();
   const cestino = '.studio/cestino-progetti/' + name;
-  if (typeof project.move === 'function') {
-    try {
-      await project.move(trash, name);
-      return {cestino};
-    } catch (error) {
-      if (error.name !== 'NotSupportedError') throw error;
-    }
-  }
+  // Some Chrome builds expose move() even for disk directories where the
+  // operation fails. Use ordinary permission-checked file writes throughout.
   await copyToTrash(root, projects, project, summary, tree, trash, name, cestino);
   return {cestino};
 }

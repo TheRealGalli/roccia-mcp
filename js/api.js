@@ -873,7 +873,17 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return api.status();
     },
 
-    trashProject: summary => wrap(() => trashProject(need(),summary)),
+    get canTrashProject() { return !!root && permission === 'granted' && typeof root.removeEntry === 'function'; },
+    trashProject: summary => wrap(async () => {
+      try { return await trashProject(need(),summary); }
+      catch (err) {
+        if (err.name==='QuotaExceededError')
+          throw new ApiError('Spazio insufficiente per copiare il progetto nel cestino. Il progetto è ancora al suo posto.', 409);
+        if (['SecurityError','AbortError','NotSupportedError'].includes(err.name) || /Safe Browsing/i.test(err.message))
+          throw new ApiError('Il browser ha bloccato la copia. Il progetto è ancora al suo posto. Puoi chiedere a Claude di spostarlo nel cestino.', 409);
+        throw err;
+      }
+    }),
     listProjects: () => wrap(async () => {
       const paths = [];
       await scan(need(), '', 0, paths);
