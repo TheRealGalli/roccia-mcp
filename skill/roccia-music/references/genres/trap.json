@@ -1,0 +1,245 @@
+{
+ "id": "trap",
+ "name": "Trap",
+ "aliases": [
+  "trap beat",
+  "trap music",
+  "atlanta trap",
+  "melodic trap",
+  "dark trap",
+  "trap type beat"
+ ],
+ "description": "Trap at 130-160 BPM felt at half time: one hard snare or clap on beat 3, an 808 that is bass and melody at once, closed hats running in 8ths with short rolls, and a small dark figure (bells, piano, pluck or flute) over one long pad. Few parts, each with its own place: the beat leaves the middle free for the voice.",
+ "bpm": [
+  130,
+  160
+ ],
+ "typical_bpm": 142,
+ "keys": [
+  "C minor",
+  "F minor",
+  "D minor",
+  "E minor",
+  "G minor"
+ ],
+ "scale_notes": "natural minor; the b6 and the raised 7th (harmonic minor) for tension, the b2 for a darker turn. One or two chords every four bars are enough: i - i - bVI - v, or i - bVI",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 8,
+   "notes": "the main figure alone, filtered or an octave down, pad under it; last beat empty before the drop"
+  },
+  {
+   "name": "hook",
+   "bars": 16,
+   "drop": true,
+   "notes": "kick, 808, snare on beat 3, hats in 8ths with a roll every second bar, main figure, pad; soft cymbal on bar 1; the last bar drops the kick or the 808 for two beats"
+  },
+  {
+   "name": "verse",
+   "bars": 16,
+   "notes": "the same drums, the main figure thinner (every second bar or an octave down) to leave room for the voice; bring one answer sound in at bar 9"
+  },
+  {
+   "name": "hook2",
+   "bars": 16,
+   "drop": true,
+   "notes": "all parts, more hat rolls, open hat on the last 8th of the bar, an octave layer on the figure"
+  },
+  {
+   "name": "bridge",
+   "bars": 8,
+   "notes": "no kick and no 808: figure, pad and filtered hats; riser or reversed cymbal on the last bar"
+  },
+  {
+   "name": "hook3",
+   "bars": 16,
+   "drop": true,
+   "notes": "the fullest: 808 slides, extra ghost snare before the bar line, counter line above the figure"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "figure and pad, the 808 rings out"
+  }
+ ],
+ "sounds": {
+  "kick": "short and hard, tuned to the 808 or a fifth above it; it only adds the attack, the 808 is the weight",
+  "snare": "hard snare layered with a clap on beat 3 (step 8); a quiet ghost before the bar line now and then",
+  "bass": "808 between F1 and E2 (44-82 Hz; on C1 the sub swamps, see `horror-drill`), clean or lightly saturated so that phones hear it; notes on the kick, slides of an octave or a fifth at the end of a phrase; one note at a time, each cut by the next",
+  "main_sound": "one short figure of 3-6 notes on bells, felt piano, pluck, flute or guitar; dry enough to stay close, a long dark reverb behind it",
+  "harmony": "dark pad or strings holding one chord per bar or per two bars, high-passed around 200 Hz",
+  "fx": "reversed cymbal, riser, vinyl stop; one or two per section",
+  "vocals": "rap or melodic voice in the middle: keep the figure away from 500 Hz-2 kHz while the voice sings"
+ },
+ "drums": {
+  "kick": [
+   "x.....x...x.....",
+   "x.....x...x..x.."
+  ],
+  "snare": "........x.......",
+  "snare_ghost": "........x......g",
+  "hat": [
+   "x.x.x.x.x.x.x.x.",
+   "x.x.x.xxx.x.x.x."
+  ],
+  "hat_open": "..............o.",
+  "hat_roll_end": "x.x.x.x.x.x.ooxx",
+  "bass_rhythm": "x.....x...x....."
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "roccia kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "roccia snare",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "query": "roccia clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hat",
+   "search": {
+    "category": "drums",
+    "role": "hihat",
+    "query": "roccia hat",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bass",
+   "search": {
+    "category": "bass",
+    "query": "808",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "main_sound",
+   "search": {
+    "category": "keys",
+    "query": "bell",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "pad",
+   "search": {
+    "category": "synth",
+    "query": "dark pad",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.0
+   },
+   "bass": {
+    "mono_below": 150,
+    "saturate": 1.2
+   },
+   "music": {
+    "hp": 180,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.85,
+     "wet": 0.2,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.75,
+     "wet": 0.18,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 60
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -4,
+    "release_ms": 90
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -2,
+    "release_ms": 140
+   }
+  ],
+  "master": {
+   "lufs": -9.0,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.5,
+   -8.0
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -8,
+   -5,
+   -7,
+   -10,
+   -11.5,
+   -11.5,
+   -12
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   15,
+   22
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "long tails on the figure and the pad, 808 and drums dry; the 808 also drops in pitch: check that its root stays above 40 Hz"
+ },
+ "avoid": [
+  "snare on beats 2 and 4 at 140 BPM: it turns into fast hip hop; the snare is on beat 3 (step 8)",
+  "808 notes that overlap: the low end smears. Each note is cut by the next one",
+  "an 808 and a kick with the same loudness in the same moment without sidechain: one of the two must lead",
+  "hat rolls in every bar: a roll is an accent, one every two or four bars",
+  "three or four melodies at once: one figure, one answer, one pad"
+ ]
+}

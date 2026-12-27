@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -18,7 +17,7 @@ from ..engine.project import publish_json
 from ..engine.protections import assert_locks
 from . import folder
 from .live import _writer
-from .multiverse import _buffers, _hash, _project, _read, _require, _scope, _span
+from .multiverse import _buffers, _hash, _project, _read, _require, _scope, _span, node
 
 
 def _window(bars, end, bpm):
@@ -213,8 +212,6 @@ def _measure_tracks(root, arr, tracks, bars):
 
 
 def _plan(root, arr, rows, tracks, op, options):
-    node = shutil.which("node")
-    _require(node, "Install Node.js 22.12+ on the Studio machine and restart the MCP client")
     buffers, measurements = {}, {}
     if op == "shape" and options.get("adaptive", True):
         measurements = _measure_tracks(root, arr, tracks, options.get("bars"))
@@ -222,7 +219,7 @@ def _plan(root, arr, rows, tracks, op, options):
         refs = {tid: (rows[tid].get("stem") or arr["sounds"][rows[tid]["sound"]]["file"]) for tid in tracks}
         buffers = _buffers(root, refs.values())
     payload = dict(arr=arr, op=op, tracks=tracks, options=options, buffers=buffers, measurements=measurements)
-    run = subprocess.run([node, str(Path(__file__).with_name("producer.mjs"))],
+    run = subprocess.run([node(), str(Path(__file__).with_name("producer.mjs"))],
                          input=json.dumps(payload, allow_nan=False), capture_output=True, timeout=60, encoding="utf-8")
     _require(run.returncode == 0, run.stderr.strip()[:1000] or "Studio edit failed")
     return json.loads(run.stdout)

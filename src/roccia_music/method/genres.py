@@ -162,36 +162,89 @@ def list_genres() -> list[dict]:
              "aliases": g.get("aliases", [])} for g in _load_all().values()]
 
 
-def get(genre: str) -> dict:
-    """Genre JSON by id or alias (case-insensitive). Unknown genre -> nearest by alias + a hint to use the research method.
-    Precedence: a template id beats a template name, which beats another template's alias ("boom-bap" is the boom-bap
-    template even if some other template lists "boom bap" as an alias)."""
-    allg = _load_all()
-    q = _norm(genre)
+# Names people use that have no template: the closest one, and what to change. Same bases as method.voice_style.
+NEAREST = {
+    "rage": ("trap", "Lead with a wide distorted synth."),
+    "plugg": ("trap", "Lead with soft bells and keep the drums light."),
+    "hip hop": ("boom-bap", "Choose the drums and the sample or melody for the style the user means."),
+    "rap": ("boom-bap", "Choose the drums and the sample or melody for the style the user means."),
+    "edm": ("house", "Build longer risers and a bigger lead for the drop."),
+    "afro house": ("house", "118-125 BPM. Let shakers and hand drums carry the groove."),
+    "rnb": ("neo-soul", "Use its chords and pocket with cleaner modern drums."),
+    "rock": ("rock-pop-punk", "Slow down and thin the guitars if the user wants classic or indie rock."),
+    "punk": ("rock-pop-punk", "Shorter form, rawer guitars."),
+    "indie": ("rock-pop-punk", "Slower, cleaner guitars, less compression."),
+    "metal": ("industrial-rock", "Use its guitars and mix, without the electronic drums."),
+    "funk": ("city-pop", "Use its rhythm section with a drier, heavier groove."),
+    "disco": ("city-pop", "115-125 BPM, four on the floor, open hats on the off-beats."),
+    "jazz": ("neo-soul", "Use its instruments and harmony with swung acoustic drums."),
+    "dubstep": ("neurofunk", "Use its bass design at 140 BPM, half time."),
+    "dancehall": ("reggaeton-dembow", "Use its low end and space with a dancehall pattern."),
+    "jersey club": ("uk-garage", "130-145 BPM with the five-kick pattern."),
+    "cinematic": ("film-game-cue", "Write the form for the scene."),
+    "ambient": ("film-game-cue", "Use its textures and space, with little or no drums."),
+}
+_SPELLINGS = {"r b": "rnb", "r n b": "rnb", "hiphop": "hip hop", "afrohouse": "afro house"}
+
+
+def _names(allg: dict[str, dict]) -> dict[str, str]:
+    """{normalised name: id}. A template id beats a template name, which beats another template's alias ("boom-bap" is
+    the boom-bap template even if some other template lists "boom bap" as an alias)."""
     names: dict[str, str] = {}
-    for gid, g in allg.items():                      # weakest first: later passes overwrite
-        for n in g.get("aliases", []):
-            if _norm(n):
-                names[_norm(n)] = gid
-    for gid, g in allg.items():
-        if _norm(g.get("name", "")):
-            names[_norm(g["name"])] = gid
-    for gid in allg:
-        if _norm(gid):
-            names[_norm(gid)] = gid
+    for words in (lambda gid, g: g.get("aliases", []), lambda gid, g: [g.get("name", "")], lambda gid, g: [gid]):
+        for gid, g in allg.items():                  # weakest first: later passes overwrite
+            names.update({_norm(w): gid for w in words(gid, g) if _norm(w)})
+    return names
+
+
+def _single(ids: set[str]) -> str | None:
+    return next(iter(ids)) if len(ids) == 1 else None
+
+
+def _spoken(names: dict[str, str], q: str) -> str | None:
+    """The known name said alone or inside a longer request ("hardtekk slowed"). Whole words only: "rage" is not
+    "garage". The longest wins ("japanese trap beat" is not plain trap), unless the request mixes two styles."""
     if q in names:
-        return json.loads(json.dumps(allg[names[q]]))
-    # containment ("hardtekk slowed" -> hardtekk, "west coast g funk" -> g-funk)
-    hits = {gid for n, gid in names.items() if q and (f" {n} " in f" {q} " or (len(q) >= 4 and q in n))}
-    if len(hits) == 1:
-        return json.loads(json.dumps(allg[hits.pop()]))
-    near = get_close_matches(q, list(names), n=3, cutoff=0.5)
-    sugg = sorted({names[n] for n in near} | hits)
-    raise UnknownGenre(
-        f"no genre template for {genre!r}" + (f"; nearest: {', '.join(sugg)}" if sugg else ""),
+        return q
+    said = sorted((n for n in names if f" {n} " in f" {q} "), key=len, reverse=True)
+    apart = {names[n] for n in said if not set(n.split()) & set(said[0].split())}
+    return said[0] if said and apart <= {names[said[0]]} else None
+
+
+def _unknown(genre: str, q: str, names: dict[str, str], ids) -> UnknownGenre:
+    near = {names[n] for n in get_close_matches(q, list(names), n=3, cutoff=0.5)}
+    near |= {gid for n, gid in names.items() if q and (f" {q} " in f" {n} " or f" {n} " in f" {q} ")}
+    return UnknownGenre(
+        f"no genre template for {genre!r}" + (f"; nearest: {', '.join(sorted(near))}" if near else ""),
         hint="Start from the closest template and run the research method (guide topic 'research'): analyse 1-3 "
              "references with reference_analyze, then write your own form, sounds and targets. Available: "
-             + ", ".join(sorted(allg)))
+             + ", ".join(sorted(ids)))
+
+
+def get(genre: str) -> dict:
+    """Genre JSON by id, name or alias (case-insensitive). Unknown genre -> error with the nearest ids and what to do."""
+    allg = _load_all()
+    q, names = _norm(genre), _names(allg)
+    gid = names.get(_spoken(names, q) or "") or _single({gid for n, gid in names.items() if q and f" {q} " in f" {n} "})
+    if gid is None:
+        raise _unknown(genre, q, names, allg)
+    return json.loads(json.dumps(allg[gid]))
+
+
+def resolve(genre: str) -> tuple[dict, str | None]:
+    """(template, note). The note is None when the template is the genre asked for. Common names without a template
+    (hip hop, rock, jazz...) get the closest one, and the note says so: show it to the user."""
+    allg = _load_all()
+    q, names = _norm(genre), _names(allg)
+    q = _SPELLINGS.get(q, q)
+    said = _spoken(names, q)
+    near = max((n for n in NEAREST if f" {n} " in f" {q} " and NEAREST[n][0] in allg), key=len, default="")
+    if said and (said == q or len(said) >= len(near)):
+        return json.loads(json.dumps(allg[names[said]])), None
+    if not near:
+        return get(genre), None
+    gid, change = NEAREST[near]
+    return json.loads(json.dumps(allg[gid])), f"There is no {genre.strip()} template. This is {gid}, the closest one. {change}"
 
 
 def markdown(genre: str) -> str:

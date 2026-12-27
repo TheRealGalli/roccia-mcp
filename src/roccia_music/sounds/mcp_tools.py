@@ -64,28 +64,27 @@ def register(server) -> None:
         return tool_result(run)
 
     @server.tool()
-    def sounds_install(name: str = "all", version: str | None = None) -> dict:
+    def sounds_install(name: str = "all", version: str | None = None, repair: bool = False) -> dict:
         """Complete the installation: download everything that is not on this computer yet. The default "all" gets the
-        five free plugins made for this computer (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated, with
-        Surge's patches and Dexed's cartridges; about 0.35 GB, no installer, no clicks), the
-        whole free sound library from the project's GitHub Release (core + every section: keys, band, drums-plus,
-        winds-orch, synths-vintage, textures-space, world, crate; about 5.6 GB, free-licence sounds only, with credits)
-        and the two listening models (CLAP ear about 0.6 GB, Demucs stem separation about 0.1 GB), one file at a
-        time, checking disk space first. It is one package and nothing in it is optional: on first use tell the user
-        the total size (doctor() / sounds_status(check_updates=true)), ask once, then call it with no arguments (long:
-        use job_start). Safe to repeat: it fetches only what is missing and applies fixes. A single name ("core",
-        "keys") is only for repairing one part. Search and instruments cover every section at once."""
+        five free plugins made for this computer (Surge XT, Dexed, Odin2, CHOW Tape Model, Airwindows Consolidated;
+        about 0.35 GB, no installer, no clicks), the whole free sound library from the project's GitHub Release (core +
+        every section: keys, band, drums-plus, winds-orch, synths-vintage, textures-space, world, crate; about 5.6 GB)
+        and the two listening models (CLAP ear, Demucs; about 0.7 GB), one file at a time, checking disk space first.
+        It is one package and nothing in it is optional: on first use tell the user the total size (doctor() or
+        sounds_status(check_updates=true)), ask once, then call it with no arguments (long: use job_start). Safe to repeat:
+        it resumes and fetches only what is missing. repair=true downloads again a pack whose files were
+        deleted (missing_files in sounds_status): ask first."""
         def run():
             if str(name).strip().lower() in ("all", ""):
                 from ..install.complete import install_all
-                return install_all(version)
-            return pack.install(name, version)
+                return install_all(version, repair=repair)
+            return pack.install(name, version, repair=repair)
         return tool_result(run)
 
     @server.tool()
     def sounds_status(check_updates: bool = False) -> dict:
         """What is installed: packs and parts, starter set, user folders, disk space, and "installation" (complete or
-        not: sound library, ear model, stem-separation model). check_updates=true also reads the release manifest
+        not: sound library, ear, stem-separation and speech models). check_updates=true also reads the release manifest
         (network): every part with its size and status (installed / update / available) and the exact download size."""
         def run():
             from ..install.complete import components

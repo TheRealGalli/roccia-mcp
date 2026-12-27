@@ -8,6 +8,11 @@ import { voiceSpectrum, voiceInk, monitorMix } from './spettro-voce.js';
 
 const RED = '#FF454F', GREEN = '#63e786';
 
+// Returning from Suono can remount the lanes while a long take is still
+// being analysed. Reuse just the dry source analysis, never mix settings
+// or clip bounds. Replacing the decoded buffer naturally starts a new scan.
+const analyses = new WeakMap();
+
 async function loadWave({ api, audio }, ref, project) {
   let buf;
   try { if (audio?.sample) buf = await audio.sample(ref,project); }
@@ -22,6 +27,19 @@ async function loadWave({ api, audio }, ref, project) {
       stride:Math.max(1,Math.round(hop_s*sr)), seconds:durata_s };
   }
 
+  if (!buf) throw new Error('Onda non disponibile');
+  let task = analyses.get(buf);
+  if (!task) {
+    task = analyseWave(buf).catch(error => {
+      analyses.delete(buf);
+      throw error;
+    });
+    analyses.set(buf,task);
+  }
+  return task;
+}
+
+async function analyseWave(buf) {
   const stride = Math.max(1, Math.round(buf.sampleRate / 100));
   const peaks = new Float32Array(Math.ceil(buf.length / stride));
   const analysis = voiceSpectrum(peaks,buf.sampleRate,stride/buf.sampleRate);

@@ -1,0 +1,234 @@
+{
+ "id": "house",
+ "name": "House",
+ "aliases": [
+  "house music",
+  "deep house",
+  "tech house",
+  "piano house",
+  "french house",
+  "soulful house",
+  "classic house"
+ ],
+ "description": "House at 118-128 BPM: kick on every beat, clap on 2 and 4, open hat on every offbeat, a bass that answers the kick and short syncopated chords (piano, organ or poly synth). It moves by adding and removing parts every eight or sixteen bars.",
+ "bpm": [
+  118,
+  128
+ ],
+ "typical_bpm": 124,
+ "keys": [
+  "A minor",
+  "F minor",
+  "G minor",
+  "D minor",
+  "C minor"
+ ],
+ "scale_notes": "minor sevenths and ninths moved in parallel: i7 - bVI maj7 - iv7 - v7, or two chords for the whole track; the bass stays on root, fifth and octave",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 16,
+   "notes": "kick and hats, percussion from bar 9; easy to mix in"
+  },
+  {
+   "name": "groove",
+   "bars": 16,
+   "notes": "clap and bass enter, chords filtered and quiet"
+  },
+  {
+   "name": "drop1",
+   "bars": 16,
+   "drop": true,
+   "notes": "chords open, bass complete, open hat on every offbeat, soft cymbal on bar 1"
+  },
+  {
+   "name": "break",
+   "bars": 16,
+   "notes": "no kick: chords or voice with reverb, bass out or held; the filter opens over the last eight bars, clap roll at the end"
+  },
+  {
+   "name": "drop2",
+   "bars": 16,
+   "drop": true,
+   "notes": "everything back with one new part (a short motif, a second percussion, an octave of the chords)"
+  },
+  {
+   "name": "outro",
+   "bars": 16,
+   "notes": "chords and bass leave in turn, drums stay for the next record"
+  }
+ ],
+ "sounds": {
+  "kick": "round 909-style kick with a short tail, tuned near the root; nothing else plays below it on the beat",
+  "bass": "short synth bass or picked bass on the offbeats and 16ths between the kicks, root and octave, 50-100 Hz",
+  "main_sound": "the chord stab: piano, organ or poly synth with a quick decay, always the same rhythm; the hook is the rhythm more than the notes",
+  "harmony": "a soft pad or strings under the stabs in the breaks and in the last drop",
+  "fx": "noise riser, reversed cymbal, filter sweeps on the chords",
+  "vocals": "short sung phrase repeated; chop it on the offbeats, long delay in the breaks"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "clap": "....x.......x...",
+  "hat": "g.g.g.g.g.g.g.g.",
+  "hat_open": "..o...o...o...o.",
+  "shaker": "gogogogogogogogo",
+  "rim": "...o..o....o..o.",
+  "clap_roll_end": "....x...x.x.xxxx",
+  "chord_rhythm": "x..x..x...x..x..",
+  "bass_rhythm": "..x...x..xx...x."
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "909",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "query": "909 clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hat_open",
+   "search": {
+    "category": "drums",
+    "role": "hihat",
+    "query": "909 open hat",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bass",
+   "search": {
+    "category": "bass",
+    "query": "juno bass",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "main_sound",
+   "search": {
+    "category": "keys",
+    "query": "piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "organ",
+   "search": {
+    "category": "keys",
+    "query": "organ",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "plate",
+   "search": {
+    "category": "ir",
+    "query": "plate",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 30,
+    "mono_below": 150,
+    "saturate": 1.2
+   },
+   "bass": {
+    "mono_below": 150,
+    "saturate": 1.2
+   },
+   "music": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.15,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.55,
+     "wet": 0.14,
+     "hp": 350
+    }
+   },
+   "fx": {
+    "hp": 100
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -5,
+    "release_ms": 110
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "main"
+    ],
+    "db": -3,
+    "release_ms": 130
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -11,
+   -5,
+   -7,
+   -10,
+   -10,
+   -8.5,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   15,
+   25
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.89,
+  "notes": "deeper and warmer; keep the kick dry and check that it does not go under 40 Hz. Below 0.85 the four-on-the-floor drags"
+ },
+ "avoid": [
+  "a long 808 under a four-on-the-floor kick: the lows never breathe; short bass between the kicks",
+  "all the parts in from bar 1: the genre lives on entrances and exits",
+  "chords with bass notes inside: leave everything under 150 Hz to kick and bass",
+  "hats at one velocity: accent the offbeat, keep the 16ths as ghosts with a little swing"
+ ]
+}

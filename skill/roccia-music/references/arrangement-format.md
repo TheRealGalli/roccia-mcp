@@ -93,5 +93,5 @@ Bus keys: `hp`, `lp`, `eq` (`[[hz, db, q], ...]`), `saturate`, `wide`, `mono_bel
 1. Write the JSON from the plan (a short script that builds it is often clearer than writing it by hand: helpers for
    "pattern in bars a-b", "phrase at bar n", "stop at bar n").
 2. `arrangement_validate(...)`: fix errors, read warnings.
-3. `render(...)` normal; `measure_mix(...)`; fix; then `render(..., variant="slowed")`.
+3. When the user asks for the file: `render(...)`; `measure_mix(...)`; fix. `render(..., variant="slowed")` only if asked.
 4. `export_midi(...)` writes one MIDI track per arrangement track for DAW users.

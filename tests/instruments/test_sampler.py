@@ -152,3 +152,18 @@ def test_starter_instruments_installed_and_credited_by_path():
         src = inst.sources[0]
         assert src["licence"] == "CC0-1.0" and src["redistributable"] is True
         assert src["credit"] == e["credit"]
+
+
+def test_instrument_list_is_compact_by_default(tmp_path, monkeypatch):
+    from roccia_music.server import build_server
+    _fake_pack(tmp_path, monkeypatch)
+    ask = build_server().roccia_functions["instruments_list"]
+    short, full = ask(), ask(details=True)
+    row = next(r for r in short["instruments"] if r["id"] == "piano")
+    assert set(row) <= {"id", "family", "star", "range"} and "-" in row["range"]
+    absent = {r["id"] for r in full["instruments"] if not r["installed"]}
+    assert absent and absent == {i for ids in short["not_installed"].values() for i in ids}
+    assert absent.isdisjoint(r["id"] for r in short["instruments"])
+    assert len(json.dumps(short)) < len(json.dumps(full)) / 5
+    assert next(r for r in ask(family="keys")["instruments"] if r["id"] == "piano")["notes"]
+    assert {"credit", "licence", "install"} <= set(full["instruments"][0])

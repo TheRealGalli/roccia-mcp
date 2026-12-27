@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -41,18 +42,40 @@ def _hash(arr):
     return hashlib.sha256(json.dumps(arr, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def node_path() -> str | None:
+    """Node.js on PATH, else in the usual folders: an app opened from the Dock or the Start menu gets a short PATH."""
+    if found := shutil.which("node"):
+        return found
+    home = Path.home()
+    managed = [*home.glob(".nvm/versions/node/v*/bin/node"),
+               *home.glob(".local/share/fnm/node-versions/v*/installation/bin/node"),
+               *home.glob("Library/Application Support/fnm/node-versions/v*/installation/bin/node")]
+    managed.sort(key=lambda p: [int(n) for n in re.findall(r"\d+", next(x for x in p.parts if re.match(r"v\d", x)))], reverse=True)
+    windows = [Path(os.environ[v]) / "nodejs/node.exe" for v in ("ProgramFiles", "ProgramW6432") if os.environ.get(v)]
+    places = (Path("/opt/homebrew/bin/node"), Path("/usr/local/bin/node"), Path("/usr/bin/node"), home / ".volta/bin/node",
+              *managed, *windows)
+    return next((str(p) for p in places if p.is_file()), None)
+
+
+def node() -> str:
+    path = node_path()
+    if not path:
+        raise RocciaError("Node.js 22.12+ is not installed on this computer",
+                          hint="Ask the user to install it from https://nodejs.org, then restart the MCP client")
+    return path
+
+
 def _bridge(op, **payload):
-    node = shutil.which("node")
-    _require(node, "Install Node.js 22.12+ on the Studio machine and restart the MCP client")
-    run = subprocess.run([node, str(Path(__file__).with_name("constellation.mjs"))],
+    run = subprocess.run([node(), str(Path(__file__).with_name("constellation.mjs"))],
                          input=json.dumps({"op": op, **payload}, allow_nan=False),
                          capture_output=True, text=True, timeout=60, encoding="utf-8")
     _require(run.returncode == 0, run.stderr.strip()[:1000] or "Studio planner failed")
     return json.loads(run.stdout)
 
 
-def studio_rows(project_dir: str, version: str, number: int | None = None) -> dict:
-    """Read the exact visual order in one snapshot, including grouped voice lanes."""
+def studio_rows(project_dir: str, version: str, number: int | None = None, notes: bool = False,
+                bars: list[float] | None = None) -> dict:
+    """Read the exact visual order in one snapshot, including grouped voice lanes. notes=True adds what each row plays."""
     root = _project(project_dir)
     _require(number is None or (type(number) is int and number > 0), "Use a positive Tela row number")
     info = {}
@@ -67,10 +90,18 @@ def studio_rows(project_dir: str, version: str, number: int | None = None) -> di
         info["revision"] = revision
     else:
         arr = _read(root, version)
-    rows = _bridge("rows", arr=arr) if arr["tracks"] else []
+    notes = notes or bars is not None
+    if notes and number is None and not node_path():
+        rows, info["warning"] = [], "Row numbers need Node.js 22.12+. The notes below use track IDs."
+    else:
+        rows = _bridge("rows", arr=arr) if arr["tracks"] else []
     _require(number is None or number <= len(rows), f"No row {number} in {version}. Read the current rows first.")
-    return dict(project=root.name, version=version, total=len(rows),
-                rows=rows if number is None else [rows[number - 1]], **info)
+    total = len(rows)
+    rows = rows if number is None else [rows[number - 1]]
+    if notes:
+        from . import score
+        info.update(score.notes(root, arr, None if number is None else [t["id"] for t in rows[0]["tracks"]], bars))
+    return dict(project=root.name, version=version, total=total, rows=rows, **info)
 
 
 def _buffers(root, refs):

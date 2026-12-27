@@ -1,0 +1,260 @@
+{
+ "id": "pop",
+ "name": "Pop",
+ "aliases": [
+  "pop music",
+  "pop song",
+  "pop italiano",
+  "italian pop",
+  "electropop",
+  "dance pop",
+  "modern pop",
+  "radio pop"
+ ],
+ "description": "Modern pop song at 90-124 BPM around a sung melody: plain drums (backbeat on 2 and 4), four clear chords, warm bass on the roots, piano or poly synth, and a chorus that opens in register, width and number of parts. Every section must lead to the chorus.",
+ "bpm": [
+  90,
+  124
+ ],
+ "typical_bpm": 104,
+ "keys": [
+  "C major",
+  "G major",
+  "A minor",
+  "D major",
+  "E minor"
+ ],
+ "scale_notes": "major or natural minor, triads and few sevenths: I - V - vi - IV, vi - IV - I - V, I - vi - IV - V. The melody ends its phrases on the chord notes",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 4,
+   "notes": "the chorus chords or the hook on one instrument"
+  },
+  {
+   "name": "verse1",
+   "bars": 16,
+   "notes": "piano or pad, light drums from bar 9, bass simple; the melody low and close to speech"
+  },
+  {
+   "name": "prechorus",
+   "bars": 8,
+   "notes": "chords move faster, drums thin out or build, the melody climbs; half a bar of silence at the end"
+  },
+  {
+   "name": "chorus1",
+   "bars": 16,
+   "drop": true,
+   "notes": "full drums, bass, wide chords, the highest and simplest melody; hook in the first two bars"
+  },
+  {
+   "name": "verse2",
+   "bars": 8,
+   "notes": "shorter, with the bass and one new sound"
+  },
+  {
+   "name": "prechorus2",
+   "bars": 8,
+   "notes": "as the first, with one more part"
+  },
+  {
+   "name": "chorus2",
+   "bars": 16,
+   "drop": true,
+   "notes": "as the first chorus with a counter line or an octave above"
+  },
+  {
+   "name": "bridge",
+   "bars": 8,
+   "notes": "other chords, few parts; the only place where the song surprises"
+  },
+  {
+   "name": "chorus3",
+   "bars": 16,
+   "drop": true,
+   "notes": "the largest: doubled voices, extra percussion; end on the hook"
+  },
+  {
+   "name": "outro",
+   "bars": 4,
+   "notes": "the intro again, or a dry stop"
+  }
+ ],
+ "sounds": {
+  "kick": "short, round, soft attack; three or four hits in a bar",
+  "snare": "clap and snare together on 2 and 4, bright and short",
+  "bass": "electric or synth bass on the chord roots, one octave, with one passing note before the change",
+  "main_sound": "the voice. While there is no voice, a clean lead (pluck, synth, piano) plays the sung melody",
+  "harmony": "piano or poly synth in the middle, pad behind it in the choruses only",
+  "fx": "reversed cymbal into the chorus, a riser, a soft impact on bar 1",
+  "vocals": "leave 1-4 kHz to the voice: chords and lead step back when it sings"
+ },
+ "drums": {
+  "kick": [
+   "x.....x.x.......",
+   "x.....x.x.x....."
+  ],
+  "clap": "....x.......x...",
+  "hat": "x.o.x.o.x.o.x.o.",
+  "kick_4x4_chorus": "x...x...x...x...",
+  "hat_open": "..............o.",
+  "tambourine": "..o...o...o...o.",
+  "tom_fill": "........o.o.x.xx",
+  "bass_rhythm": "x.....x.x......."
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "snare",
+   "search": {
+    "category": "drums",
+    "role": "snare",
+    "query": "snare",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "query": "clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "harmony",
+   "search": {
+    "category": "keys",
+    "query": "piano",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bass",
+   "search": {
+    "category": "bass",
+    "query": "bass finger",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "lead",
+   "search": {
+    "category": "synth",
+    "query": "pluck",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "reverse_cymbal",
+   "search": {
+    "category": "fx",
+    "query": "reverse cymbal",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 32,
+    "mono_below": 150
+   },
+   "bass": {
+    "mono_below": 150
+   },
+   "music": {
+    "hp": 130,
+    "mono_below": 200,
+    "wide": {
+     "db": 2,
+     "above": 1500
+    },
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.14,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.6,
+     "wet": 0.16,
+     "hp": 300
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -3,
+    "release_ms": 90
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music"
+    ],
+    "db": -1.5,
+    "release_ms": 120
+   }
+  ],
+  "master": {
+   "lufs": -9.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -11.0,
+   -8.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -13,
+   -5.5,
+   -6.5,
+   -9,
+   -10,
+   -8.5,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   13,
+   23
+  ],
+  "intro_growth_db": 4
+ },
+ "slowed": {
+  "factor": 0.87,
+  "notes": "longer reverb on voice, piano and lead; drums and bass dry"
+ },
+ "avoid": [
+  "a chorus that is only louder: it needs a higher melody, more width and one more part than the verse",
+  "seventh and ninth chords everywhere: that is city pop or neo soul",
+  "lead and chords as loud as the voice: the song is the voice",
+  "eight sounds in the verse: two or three, the rest arrives with the chorus"
+ ]
+}

@@ -855,23 +855,26 @@ function onWheel(e) {
   setTarget(V.zoomCam(S.target, f, x, L));
 }
 
-// One bitmap for the notes and the other recorded voice. Cursors, drafts
-// and the live take are painted after the bitmap is copied.
+// One bounded bitmap for dense note grids. Voice lanes remain interactive:
+// only during recording can the other voice be part of the background.
 let backing = null;
 function paintBacking(ctx, envelopesChanged) {
-  const {st,L,cam,sel,dmap,p} = ctx;
+  const {st,L,cam,sel,dmap,grid} = ctx;
   const {canvas,ctx:g} = S.G;
-  const cacheable = st.voiceRec && canvas?.width && g?.drawImage &&
+  const recording = !!st.voiceRec;
+  const dense = grid.totalHits >= 512 || grid.n * L.rows.length >= 4096;
+  const cacheable = (recording || dense) && canvas?.width && canvas.height && g?.drawImage &&
     canvas.width * canvas.height <= 6500000 && typeof document !== 'undefined';
-  const key = cacheable && [S.model,L,cam.s0,cam.span,st.mute,st.solo,st.loop,st.diff,sel,
-    st.project?.p,canvas.width,canvas.height,document.fonts?.status];
+  const key = cacheable && [S.model,L,cam.s0,cam.span,st.mute,st.solo,st.loop,st.diff,recording,
+    recording || sel?.hits?.length ? sel : null,st.project?.p,canvas.width,canvas.height,
+    document.fonts?.status,document.fonts?.ready];
   if (!cacheable) backing = null;
   if (backing && !backing.dirty && !envelopesChanged && key.every((v,i)=>backing.key[i]===v)) {
     g.save();
     g.setTransform(1,0,0,1,0,0);
     g.drawImage(backing.image,0,0);
     g.restore();
-    return true;
+    return recording;
   }
   const m = S.model, G = S.G;
   drawSections(m, L, cam);
@@ -882,7 +885,13 @@ function paintBacking(ctx, envelopesChanged) {
   } else drawBuses(L, dmap);
   drawLayer(CELL, ctx);
   if (!cacheable) return false;
-  S.drawVoices(G, ctx, m, services(), null, null, 'backing');
+  // Capture on the first settled frame, never at every step of a zoom,
+  // pan or dock animation. Reuse the same allocation after the transition.
+  if (!recording && (cam.s0 !== S.target.s0 || cam.span !== S.target.span || !Number.isInteger(S.inset))) {
+    if (backing) backing.dirty = true;
+    return false;
+  }
+  if (recording) S.drawVoices(G, ctx, m, services(), null, null, 'backing');
   const image = backing?.image || document.createElement('canvas');
   if (image.width !== canvas.width) image.width = canvas.width;
   if (image.height !== canvas.height) image.height = canvas.height;
@@ -891,7 +900,7 @@ function paintBacking(ctx, envelopesChanged) {
     copy.drawImage(canvas,0,0);
     backing = { image,key };
   } else backing = null;
-  return true;
+  return recording;
 }
 
 // ------------------------------------------------------------------ the view
@@ -1048,7 +1057,8 @@ function mountGuide() {
     </div>
     <div class="t9-empty">
       <strong>Da dove vuoi iniziare?</strong>
-      <div><button type="button" class="t9-library">Libreria suoni</button>
+      <div><button type="button" class="t9-idea punto-rec">Idea a voce</button>
+        <button type="button" class="t9-library">Libreria suoni</button>
         <button type="button" class="t9-voice">+ Voce</button></div>
     </div>`;
   const overview = createOverview(guide,S.store,setTarget);
@@ -1066,6 +1076,8 @@ function mountGuide() {
   rows.onclick = openSelection;
   guide.querySelector('.t9-library').onclick = () => services().actions?.openView('costellazione');
   voice.onclick = () => services().actions?.addVoice();
+  const idea = guide.querySelector('.t9-idea');
+  idea.onclick = () => services().actions?.recordIdea();
   let prevLayout = null;
   let prevTip = '';
   S.guide = {
@@ -1089,6 +1101,8 @@ function mountGuide() {
       if (showEmpty) {
         const hideVoice = !!services().api?.demo || !services().actions?.addVoice;
         if (voice.hidden !== hideVoice) voice.hidden = hideVoice;
+        const hideIdea = hideVoice || !services().actions?.recordIdea;
+        if (idea.hidden !== hideIdea) idea.hidden = hideIdea;
       }
       if (!done && st.selection?.scope && !services().api?.demo) dismiss();
       const showTip = !done && !blank && !st.playing && !services().api?.demo &&
@@ -1128,7 +1142,7 @@ const tela = {
     S.G = ctx.G || S.G;
     S.canvas = ctx.canvas || S.G?.canvas;
     S.store = ctx.store || globalStore;
-    S.drawVoices = createVoiceLanes(() => { if (backing) backing.dirty = true; });
+    S.drawVoices = createVoiceLanes(() => { if (backing && S.store.state.voiceRec) backing.dirty = true; });
     S.voiceRowsKey = null;
     S.mouse = null;
     S.hit = null;
@@ -1188,6 +1202,7 @@ const tela = {
     const m = st.model;
     G.clear();
     if (!m || !Array.isArray(m.tracks)) {
+      backing = null;
       S.guide?.hide();
       publishVoiceRows(null);
       S.Lkey = '';

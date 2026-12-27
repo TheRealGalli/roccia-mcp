@@ -244,3 +244,106 @@ def test_patch_replaces_files_of_an_installed_pack(staging, tmp_path, home):
     with pytest.raises(RocciaError, match="unsafe"):
         pack.install("test", manifest_url=url)
     assert not (files.parent / "outside.txt").exists()
+
+
+def _serve(data: bytes, answers):
+    """A stream that breaks where the test says. Nothing leaves the process."""
+    import io
+    from urllib.error import HTTPError
+
+    class Cut(io.BytesIO):
+        def read(self, n=-1):
+            got = super().read(n)
+            if not got:
+                raise ConnectionResetError("peer closed")
+            return got
+
+    def fake_open(url, offset=0, timeout=60):
+        answer = answers.pop(0)
+        if answer == 503:
+            raise HTTPError(url, 503, "busy", None, None)
+        return (Cut if answer == "cut" else io.BytesIO)(data[offset:answer if type(answer) is int else None]), True
+    return fake_open
+
+
+def test_network_errors_say_what_to_do_and_resume(tmp_path, monkeypatch):
+    import hashlib
+
+    from roccia_music.core.errors import RocciaError
+    from roccia_music.sounds import pack
+    data = bytes(range(256)) * 64
+    dest = tmp_path / "x.rmpack"
+    args = ("https://example.test/x.rmpack", dest, len(data), hashlib.sha256(data).hexdigest())
+    asked = _serve(data, [503, "cut", "whole"])
+    monkeypatch.setattr(pack, "CHUNK", 5000)
+    monkeypatch.setattr(pack, "_open", asked)
+    with pytest.raises(RocciaError, match="answered 503") as busy:
+        pack._download(*args)
+    assert "resumes" in busy.value.hint
+    dest.with_name("x.rmpack.partial").write_bytes(data[:7000])
+    with pytest.raises(RocciaError, match="connection dropped"):
+        pack._download(*args)
+    monkeypatch.setattr(pack, "_open", _serve(data, ["whole"]))
+    assert pack._download(*args).read_bytes() == data
+
+
+def test_disk_check_counts_what_was_already_downloaded(staging, tmp_path, home, monkeypatch):
+    from types import SimpleNamespace
+
+    from roccia_music.core import paths
+    from roccia_music.core.errors import NotInstalled
+    from roccia_music.sounds import pack
+    out = tmp_path / "release"
+    _build(staging, out)
+    url = (out / "roccia-sounds.json").as_uri()
+    entry = pack.available_packs(url)[0]
+    source = Path(entry["parts"][0]["url"].removeprefix("file://"))
+    source = out / source.name
+    half = source.read_bytes()[:source.stat().st_size // 2]
+    room = int(pack.DISK_FACTOR * entry["size"]) - len(half) + 10
+    monkeypatch.setattr(pack.shutil, "disk_usage", lambda p: SimpleNamespace(free=room, total=1, used=1))
+    with pytest.raises(NotInstalled, match="disk space"):
+        pack.install("test", manifest_url=url)
+    (paths.downloads_dir() / (source.name + ".partial")).write_bytes(half)
+    assert pack.install("test", manifest_url=url)["count"]
+
+
+def test_missing_files_are_reported_and_repaired_only_on_request(staging, tmp_path, home, monkeypatch):
+    from roccia_music.install import complete
+    from roccia_music.sounds import index, pack
+    out = tmp_path / "release"
+    _build(staging, out)
+    url = (out / "roccia-sounds.json").as_uri()
+    pack.install("test", manifest_url=url)
+    ref = "pack:test/drums/kick/free-drums-kick-g1"
+    kick = Path(index.resolve(ref))
+    assert pack.damaged() == {} and "missing_files" not in pack.status()["installed"][0]
+    kick.unlink()
+    assert pack.damaged() == {"test": 1} and pack.status()["installed"][0]["missing_files"] == 1
+    assert any("repair=true" in n for n in pack.status()["notes"])
+    sounds = next(c for c in complete.components()["components"] if c["id"] == "sounds")
+    assert sounds["missing_files"] == {"test": 1} and "keys" in sounds["not_installed"]
+    plain = pack.install("test", manifest_url=url)
+    assert plain["already_installed"] and plain["missing_files"] == 1 and not kick.exists()
+    fixed = pack.install("test", manifest_url=url, repair=True)
+    assert "already_installed" not in fixed and Path(index.resolve(ref)).exists() and pack.damaged() == {}
+    assert pack.install("test", manifest_url=url, repair=True)["already_installed"]      # nothing missing: no download
+    monkeypatch.setattr(pack, "_absent", lambda ix: 3)          # a published pack that never had 3 files must not loop
+    (Path(fixed["dir"]) / "repaired.json").write_text('{"absent": 3}')
+    assert pack.damaged() == {}
+
+
+def test_a_failed_library_does_not_stop_the_models(monkeypatch):
+    from roccia_music.install import complete, plugins
+    from roccia_music.research import separate
+    from roccia_music.sounds import ear, pack
+
+    def broken(*a, **k):
+        raise ConnectionResetError("reset")
+    ran = []
+    monkeypatch.setattr(plugins, "install_bundled", broken)
+    monkeypatch.setattr(pack, "install", broken)
+    monkeypatch.setattr(ear, "download_model", lambda: ran.append("ear") or {"ready": True})
+    monkeypatch.setattr(separate, "download_model", lambda: ran.append("separation") or {"ready": True})
+    r = complete.install_all()
+    assert ran == ["ear", "separation"] and "reset" in r["sounds_error"]["error"] and r["sounds_error"]["hint"] and r["plugins"]["error"]

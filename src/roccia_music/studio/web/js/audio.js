@@ -708,15 +708,22 @@ export function createAudio(store) {
   }
 
   let sculptLive;
+  // Arrangement snapshots are immutable. Resolve insert ownership at most
+  // once per row per snapshot, without retaining past edits or live trials.
+  const storedSculpt = new Map();
   function sculptSteps(id) {
-    return S.live.get(id)?.sculpt ?? (S.model?.arr ? savedSculpt(S.model.arr,id) : null);
+    const trial = S.live.get(id)?.sculpt;
+    if (trial != null) return trial;
+    if (!S.model?.arr) return null;
+    if (!storedSculpt.has(id)) storedSculpt.set(id,savedSculpt(S.model.arr,id));
+    return storedSculpt.get(id);
   }
 
   function setSculpt(n, wake = false) {
-    const steps = sculptSteps(n.id);
     // Keep silent rows inexpensive in large sessions. startVoice calls this
     // before scheduling the first hit, including a stopped audition.
     if (!wake && !n.voices.size && !n.rack && !n.sculptSend) return;
+    const steps = sculptSteps(n.id);
     if (!steps?.length && !n.rack && !n.sculptSend) return;
     sculptLive ??= createSculptLive(S.ctx,S.g.master,later);
     sculptLive.update(n,steps,audible(trackOf(S.model,n.id)));
@@ -801,6 +808,9 @@ export function createAudio(store) {
     }
   }
 
+  // A group gesture sends the same transfer function to many rows.
+  // WaveShaper copies its curve. Retain only the last table, never a drag history.
+  let colorKey, colorCurve;
   function setColor(n, bake) {
     const fx = bake?.effetto;
     const p = bake?.parametri || {};
@@ -842,12 +852,15 @@ export function createAudio(store) {
       wire(n);
       return;
     }
-    const curve = new Float32Array(4097);
-    const transfer = colorTransfer(drive, bits);
-    for (let i = 0; i < curve.length; i++) curve[i] = transfer(i / 2048 - 1);
+    if (colorKey !== key) {
+      colorCurve = new Float32Array(4097);
+      const transfer = colorTransfer(drive, bits);
+      for (let i = 0; i < colorCurve.length; i++) colorCurve[i] = transfer(i / 2048 - 1);
+      colorKey = key;
+    }
     const fresh = !n.shape;
     n.shape ??= ctx.createWaveShaper();
-    n.shape.curve = curve;
+    n.shape.curve = colorCurve;
     if (fresh || rewire) wire(n);
   }
 
@@ -1180,8 +1193,21 @@ export function createAudio(store) {
   }
 
   function syncTrackNodes() {
-    detachMixTaps();
-    detachSpectrum();
+    // Committing a new EQ or automation snapshot does not change the
+    // post-fader outputs. Only rebuild readers when their sources change.
+    // firstInsert also releases both sets when replacing vocal returns.
+    if (taps || spectrumTap) {
+      const rows = S.model?.tracks;
+      const changed = !rows || rows.length !== S.tracks.size ||
+        rows.some((t,i) => {
+          const n = S.tracks.get(t.id);
+          return !n || n.meterIndex !== i || n.meterSlot !== voiceSlot(t);
+        });
+      if (changed) {
+        detachMixTaps();
+        detachSpectrum();
+      }
+    }
     if (!S.ctx) return;
     const now = S.ctx.currentTime;
     const ids = new Set(S.model?.tracks.map((t) => t.id));
@@ -1199,8 +1225,11 @@ export function createAudio(store) {
     }
     if (!S.model) return;
     const bar = currentBar();
+    let index = 0;
     for (const t of S.model.tracks) {
       const n = trackNode(t);
+      n.meterIndex = index++;
+      n.meterSlot = voiceSlot(t);
       const bus = t.bus || 'main';
       if (n.bus !== bus) {
         if (tap?.out === n.out) detachLevel();
@@ -1296,6 +1325,7 @@ export function createAudio(store) {
     n.voices.add(v);
     src.onended = () => {
       n.voices.delete(v);
+      if (n.lastChoke === v) n.lastChoke = null;
       try { g.disconnect(); } catch { /* gone */ }
       idleEQ(n);
       if (!n.voices.size && (n.rack || n.sculptSend) && !n.sculptIdle) {
@@ -1516,10 +1546,34 @@ export function createAudio(store) {
   }
 
   function scoreSignature(t) {
-    const ev = t.kind === 'stem' ? t.loops : (t.events || []).map((e) =>
-      [e.t, e.vel, e.note, e.durSteps ?? e.dur_steps, e.part, e.choke, e.align_end, e.max_s]);
+    const row = S.arrById.get(t.id);
     return JSON.stringify([t.kind, t.mute, t.sound_gain_db, t.choke, t.max_s, t.align_end, t.note,
-      S.arrById.get(t.id)?.parts?.map((p) => [p.choke, p.max_s, p.align_end]), ev, S.model.barS, songEndOf(S.model)]);
+      row?.choke, row?.max_s, row?.align_end, row?.parts?.map(p => [p.choke, p.max_s, p.align_end]),
+      t.kind === 'stem' ? t.loops : null, S.model.barS, S.model.stepS, songEndOf(S.model)]);
+  }
+
+  // buildModel already returns immutable, time-ordered notes. Keep the
+  // fallback for hand-built previews, without sorting the caller's array.
+  function orderedNotes(events) {
+    for (let i = 1; i < events.length; i++) {
+      if (events[i].t < events[i-1].t) return events.slice().sort((a,b) => a.t - b.t);
+    }
+    return events;
+  }
+
+  // Compare only fields read by planSound and eventRules. A mix commit
+  // can rebuild thousands of unchanged notes. Avoid allocating a tuple,
+  // serializing it and sorting it again for every one of those notes.
+  function sameNotes(a,b) {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i], y = b[i];
+      if (x.t !== y.t || x.vel !== y.vel || x.note !== y.note || x.part !== y.part ||
+          x.choke !== y.choke || x.align_end !== y.align_end || x.max_s !== y.max_s ||
+          (x.durSteps ?? x.dur_steps) !== (y.durSteps ?? y.dur_steps)) return false;
+    }
+    return true;
   }
 
   /** Rebuild the plans of `only` (or all) tracks; returns {sound, stem, gone, fresh} id sets of what changed. */
@@ -1545,15 +1599,19 @@ export function createAudio(store) {
       }
       // A drag changes playback timing, never the underlying immutable score.
       // Share its ordering and signature for all pointer events on this model.
-      const score = old?.model === m ? old.score : {
-        signature: scoreSignature(t),
-        events: t.kind === 'stem' ? null : (t.events || []).slice().sort((a, b) => a.t - b.t),
-      };
+      const notes = t.kind === 'stem' ? null : (t.events || []);
+      let score = old?.score;
+      if (!score || old.model !== m) {
+        const signature = scoreSignature(t);
+        const events = notes && notes !== score?.events ? orderedNotes(notes) : notes;
+        if (!score || score.signature !== signature || !sameNotes(score.events,events)) {
+          score = { signature, events };
+        } else score.events = events; // release the previous snapshot's note objects
+      }
       const lv = t.kind === 'stem' ? null : S.live.get(t.id);
       const sig = JSON.stringify([ref, root, buf.duration, liveRate(lv), lv?.max_s]);
-      if (old?.sig === sig && old.buffer === buf && old.score?.signature === score.signature) {
+      if (old?.sig === sig && old.buffer === buf && old.score === score) {
         old.model = m;
-        old.score = score;
         continue;
       }
       let hits;
@@ -2480,6 +2538,7 @@ export function createAudio(store) {
         }
       }
       S.auditionRequests.clear();
+      if (model !== S.model) storedSculpt.clear();
       if (!model) {
         A.stop();
         S.model = null;
@@ -2898,6 +2957,14 @@ export function createAudio(store) {
       if (!!hadOverrides !== !!S.overrides.size) evaluateMode();
     },
 
+    // A scheduled or fading source can still read its AudioBuffer. A brush
+    // must not change its samples while preparing the next crossfade.
+    activeBuffers() {
+      const active = new Set();
+      for (const n of S.tracks.values()) for (const v of n.voices) active.add(v.src.buffer);
+      return active;
+    },
+
     // Keep an edited waveform private to this row, including when several rows
     // share a ref. The original decode stays untouched in the sample cache.
     auditionBuffer(trackId, buffer) {
@@ -3210,7 +3277,8 @@ export function createAudio(store) {
       if (ids?.length) {
         if (S.engine !== 'anteprima' || !g?.aL.getFloatFrequencyData) return null;
         const group = mixTaps().find(t=>t && t.ids.length===ids.length && t.ids.every((id,i)=>id===ids[i]));
-        if (!group && spectrumTap?.ids !== ids) {
+        if (group && spectrumTap) detachSpectrum();
+        if (!group && !sameList(spectrumTap?.ids, ids)) {
           detachSpectrum();
           const outputs = ids.flatMap(id=>{
             const n=S.tracks.get(id);
@@ -3224,7 +3292,7 @@ export function createAudio(store) {
           split.connect(aL,0);
           split.connect(aR,1);
           for (const out of outputs) out.connect(split);
-          spectrumTap = {outputs,split,ids,aL,aR};
+          spectrumTap = {outputs,split,ids:[...ids],aL,aR};
         }
         g = group || spectrumTap;
       }

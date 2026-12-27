@@ -13,13 +13,14 @@
 // Views and transport sit along the bottom, live metering at the top right. The dock
 // (dock.js) lives in #pannello while tela is active. Bars count from 0 on screen, as in the files.
 
+import { draftWriter } from './bozza.js';
 import { assertLocks } from './protezioni.js';
 import { store, TOKENS } from './store.js';
 import { studioRows, copyRows } from './row-refs.js';
 import { createGlyphs } from './glyph.js';
-import { connect, isoNow } from './api.js';
+import { connect, emptyArrangement, isoNow, takeIdea } from './api.js';
 import {
-  buildModel, diffModels, diffSummary, clone, edit, keyToItalian, versionLabel, fmtNum, barsLabel,
+  buildModel, shareParts, diffModels, diffSummary, clone, edit, keyToItalian, versionLabel, fmtNum, barsLabel,
 } from './model.js';
 import { initPalette } from './palette.js';
 import { initClaude } from './claude.js';
@@ -246,7 +247,7 @@ function confirmLose() {
   if (!HAS_DOM || typeof window.confirm !== 'function') return true;
   return window.confirm(audioDraft || recording ?
     'Uscire senza salvare? Perderai la presa e le altre modifiche non salvate.' :
-    'Hai modifiche non salvate. Le perdi?');
+    draft ? 'Uscire senza creare una versione? Per conservare le modifiche con certezza, annulla e premi Salva.' : 'Hai modifiche non salvate. Le perdi?');
 }
 
 function stubAudio() {
@@ -356,10 +357,62 @@ function resetHistory() {
 }
 
 let versionLoad = 0, projectLoad = 0;
+let draft=null;
+
+function closeDraft() {
+  draft?.flush();
+  draft=null;
+}
+
+// Only the numbered score is eligible. A live MCP revision, an A/B audition
+// and the demo must never write an editable draft into a real project.
+function watchDraft() {
+  closeDraft();
+  const backend=api(), {project,version}=S.state;
+  if (!backend?.draftSlot || backend.demo || !project?.p || !/^v[1-9]\d*$/.test(version) ||
+      !Number.isFinite(hist.modified)) return;
+  const writer=draftWriter(backend.draftSlot(project.p,version),version,hist.modified,err=>{
+    if(draft===writer) toast('Bozza non aggiornata · usa Salva · '+err.message,'errore');
+  });
+  draft=writer;
+}
+
+function rememberEdit() {
+  if(!draft) return;
+  if(!S.state.dirty) return draft.clear();
+  // Capture the immutable score and the current mixer, never read another
+  // project's monitor levels from the delayed disk callback.
+  const arr=S.state.model.arr, monitor=S.services.monitorState?.();
+  draft.schedule(()=>{
+    const copy=snapshot(arr);
+    return monitor ? {...copy,meta:{...copy.meta,roccia_monitor:monitor}} : copy;
+  });
+}
+
+async function offerDraft() {
+  const writer=draft;
+  if (!writer || writer.offered || !HAS_DOM) return;
+  const record=await writer.ready;
+  if(!record || draft!==writer || writer.offered || S.state.dirty || S.state.voiceRec || current?.mod.editing) return;
+  writer.offered=true;
+  const msg='Riprendere le modifiche locali a '+S.state.version.toUpperCase()+'? Annulla per scartare la bozza e tenere la versione salvata.';
+  if(!window.confirm(msg)) return writer.clear();
+  const arr=record.arrangement;
+  try {
+    const original=S.state.model;
+    const model=buildModel(arr,{project:original.project,version:original.version,file:original.file});
+    hist.undo.push({label:'Riprendi bozza',arr:original.arr,selection:S.state.selection});
+    S.set({model,dirty:true});
+    S.services.restoreMonitor?.(arr.meta?.roccia_monitor);
+    au('update',model);
+    toast('Bozza ripresa · Salva per creare una versione.');
+  } catch(err) { toast('Bozza non leggibile · '+err.message,'errore'); }
+}
 
 // Opening another song and returning Home both end the previous session.
 // Unmount trials before clearing the model so they cannot restore old audio.
 function resetProject(project) {
+  closeDraft();
   ++versionLoad;
   session.opening=null;
   waiting=null;
@@ -380,7 +433,7 @@ function resetProject(project) {
   au('setSolo', []);
 }
 
-async function showVersion(name, keepMonitor=false, automatic=false) {
+async function showVersion(name, keepMonitor=false, automatic=false, restore=false) {
   const request = ++versionLoad;
   const before = S.state.model;
   const monitorRev=hist.monitorRev;
@@ -432,6 +485,8 @@ async function showVersion(name, keepMonitor=false, automatic=false) {
 
   emptyDirty = true;
   persistSoon();
+  watchDraft();
+  if (!restore && !automatic) await offerDraft();
   return true;
 }
 
@@ -635,7 +690,8 @@ function startJobsPoll() {
     }
     if (r) {
       const before = new Map((S.state.jobs || []).map((j) => [j.id, j.stato]));
-      const lavori = (r.lavori || []).map((j) => ({ ...j, versione: session.jobVersion.get(j.id) || (j.risultato && j.risultato.versione) || null }));
+      // An idea being heard has its own page. It is not a render of the open song.
+      const lavori = (r.lavori || []).filter((j) => j.tipo !== 'idea').map((j) => ({ ...j, versione: session.jobVersion.get(j.id) || (j.risultato && j.risultato.versione) || null }));
       for (const j of lavori) {
         const was = before.get(j.id);
         if (was && ACTIVE_JOB.has(was) && j.stato === 'fatto') {
@@ -808,7 +864,7 @@ function workingCopy(arr,modifiche) {
   const copy=snapshot(arr);
   const monitor=S.services.monitorState?.();
   const meta={...copy.meta,roccia_preview:{backend:S.state.backend || 'folder',
-    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:10}};
+    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:11}};
   if (monitor) meta.roccia_monitor=monitor;
   const print=S.services.audio?.vocalPrint?.();
   const spec=bakedMix(arr);
@@ -838,6 +894,7 @@ async function saveVoices() {
       const project = await backend.getProject(p);
       if (!here()) continue;
       session.tenute[p] = res.nome;
+      draft?.clear();
       hist.saved = source.arr;
       hist.monitorDirty=monitorRev!==hist.monitorRev;
       hist.modified = res.modificato;
@@ -846,6 +903,8 @@ async function saveVoices() {
       model.version = res.nome;
       model.file = res.file;
       S.set({ project, version: res.nome, base:null, diff:null, dirty: hist.monitorDirty || model.arr !== source.arr });
+      watchDraft();
+      if(S.state.dirty) rememberEdit();
       clearTimeout(persistTimer);
       await persistNow(true);
     } catch (err) {
@@ -862,7 +921,7 @@ async function saveVoices() {
 
 function setModel(arr, dirty, layers, label) {
   const old = S.state.model;
-  const model = buildModel(arr, { project: old ? old.project : null, version: old ? old.version : S.state.version, file: old ? old.file : null });
+  const model = buildModel(arr, { previous:old, project: old ? old.project : null, version: old ? old.version : S.state.version, file: old ? old.file : null });
   const diff = S.state.base ? diffModels(S.state.base, model) : null;
   const changed = old && voiceLayout(old.arr) !== voiceLayout(arr);
   const patch = { model, dirty: dirty || !!changed || !!hist.monitorDirty, diff };
@@ -887,7 +946,7 @@ function setModel(arr, dirty, layers, label) {
   if (changed && api()?.saveVersion && S.state.project?.p) {
     pendingVoice = { source:model, backend:api(), p:S.state.project.p, folder:S.state.folder, label };
     voiceWrite ??= Promise.resolve().then(saveVoices);
-  }
+  } else rememberEdit();
 }
 
 function localTask(operation) {
@@ -985,7 +1044,7 @@ export const actions = {
     hist.undo.push({ label: label || 'modifica', arr: m.arr, selection: S.state.selection, layers });
     if (hist.undo.length > 200) hist.undo.shift();
     hist.redo = [];
-    setModel(next, true, layers, label);
+    setModel(shareParts(next,m), true, layers, label);
     return S.state.model;
   },
 
@@ -1061,10 +1120,13 @@ export const actions = {
       toast('Salvata la versione precedente. Restano modifiche da salvare.');
       return res;
     }
+    draft?.clear();
     await showVersion(res.nome,true);
     refreshProjects();
     return res;
   },
+
+  offerDraft,
 
   async openProject(p, version, { restore = false, confirmed = false } = {}) {
     if (S.state.voiceRec || session.startingVoice) return toast('Ferma la registrazione prima di cambiare brano.');
@@ -1096,7 +1158,7 @@ export const actions = {
     }
     session.opening=request;
     try {
-      await showVersion(name);
+      await showVersion(name,false,false,restore);
     } catch (err) {
       if (request!==projectLoad) return;
       if (name==='live') {
@@ -1106,6 +1168,7 @@ export const actions = {
       toast(`non riesco a leggere la ${versionLabel(name).toLowerCase()}: ${err.message}`, 'errore');
     } finally {
       if (session.opening===request) session.opening=null;
+      emptyDirty = true;
     }
   },
 
@@ -1246,6 +1309,10 @@ export const actions = {
       return false;
     }
     if (current && current.id === id && (!opts || !Object.keys(opts).length)) return true;
+    if (id !== 'tela' && noNotes()) {
+      toast('Qui non c’è ancora nessuna nota. Registra l’idea o inizia vuoto.');
+      return false;
+    }
     if (current?.id==='scolpisci' && current.id!==id && current.mod.editing) {
       await current.mod.commitForSave?.();
       if (current?.mod.editing) {
@@ -1260,6 +1327,7 @@ export const actions = {
       h.pushState({ studioView: id }, '');
     }
     mountView(id, opts);
+    if(id==='tela') draft?.flush();
     persistSoon();
     return true;
   },
@@ -1420,9 +1488,35 @@ export const actions = {
     au('toggle');
   },
 
+  /** "Idea a voce": in the open project, or in a new one created when the first recording is kept. */
+  async recordIdea({ fresh = false, n = null } = {}) {
+    if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast('Ferma la registrazione prima di cominciare un’idea.');
+    const proj = fresh ? null : S.state.project;
+    try {
+      const { openIdea } = await import('./idea-voce.js');
+      openIdea(S, proj ? { p: proj.p, title: proj.progetto?.title || proj.p.split('/').pop(), n } : {});
+    } catch (err) { toast(`Idea a voce non disponibile · ${err.message}`, 'errore'); }
+  },
+
+  /** A project created only in the folder has no version to edit. Write the empty first one and open it. */
+  async startEmpty() {
+    const proj = S.state.project;
+    if (!proj || S.state.model || session.saving) return;
+    session.saving = true;
+    let made;
+    try {
+      const { title, bpm, key, genre } = proj.progetto || {};
+      made = await api().saveVersion(proj.p, { da: null, arrangement: emptyArrangement({ title, bpm, key, genre }), modifiche: ['brano vuoto'] });
+    } catch (err) {
+      toast(`non riesco a iniziare: ${err.message}`, 'errore');
+    } finally { session.saving = false; }
+    if (made && S.state.project?.p === proj.p) await actions.openProject(proj.p, made.nome);
+  },
+
   async addVoice() {
     if (livePreview()) return null;
     if (session.startingVoice || S.state.voiceRec) return;
+    if (!S.state.model && S.state.project && !api()?.demo) return actions.recordIdea();
     if (!S.state.model || !S.state.project) return toast('Apri un brano per registrare la voce.');
     if (S.state.view !== 'tela' && !await actions.openView('tela')) return;
     const draft = prepareVoice(S.state, S.services.audio?.position?.() ?? S.clock() ?? 0);
@@ -1461,7 +1555,7 @@ export const actions = {
       if (rec.phase !== 'saving' || rec.error) await S.services.voiceRecorder?.stop();
       return;
     }
-    if (!S.state.model || !S.state.project) return toast('Apri un brano per registrare la voce.');
+    if (!S.state.model || !S.state.project) return actions.addVoice();
     if (session.saving || session.startingVoice) return;
     if (voiceWrite) {
       await voiceWrite;
@@ -1885,6 +1979,7 @@ function buildHud() {
   hud.titolo.addEventListener('click', editTitle);
   hud.numero.addEventListener('click',()=>folder?.showVersions(S.state.project?.p));
   if (hud.viste) {
+    S.on('change', (keys) => { if (keys.includes('project') || keys.includes('model')) hud.viste.hidden = noNotes(); });
     hud.viste.addEventListener('click', (e) => {
       const b = e.target.closest ? e.target.closest('[data-v]') : null;
       if (b) actions.openView(b.dataset.v);
@@ -1908,7 +2003,7 @@ function renderVoice() {
   const full = availableSlots(S.state.model).length <= S.state.voiceDrafts.length;
   hud.voice.hidden = S.state.view !== 'tela' || !S.state.model;
   const hasVoice = !hud.voice.hidden && S.state.model.tracks.some(isVoice);
-  document.getElementById('avvisi')?.classList.toggle('con-voci', hasVoice || !!rec);
+  document.getElementById('avvisi')?.classList.toggle('con-voci', hasVoice || !!rec || S.state.voiceDrafts.length > 0);
   hud.voice.disabled = !!rec || full || S.state.version==='live';
   hud.voice.title = full ? 'Voce e Doppie in uso · + Take per reincidere sulla stessa linea' : 'Aggiungi una linea · Voce o Doppie';
   document.body?.classList.toggle('incisione', !!rec);
@@ -1936,6 +2031,7 @@ function renderViews() {
     b.classList.toggle('attiva', id === S.state.view && !!current);
     b.classList.toggle('spenta', !views[id]);
   }
+  hud.viste.hidden = noNotes();
 }
 
 /** The `?` overlay: the global keys, then the active view's hints (store.state.hints). */
@@ -2075,6 +2171,24 @@ function esc(s) {
 
 // ---------------------------------------------------------------- the empty canvas (no project, no model, no view)
 
+/** An open project in which nobody has written a version yet. */
+function noNotes() {
+  const { project, model } = S.state;
+  return !!project && !model && !project.live && !project.versioni?.length && !api()?.demo;
+}
+
+let startPage = null;
+/** The way in for a project without notes, above the outlined title. */
+function showStart(on) {
+  if (!on) return startPage?.hide();
+  if (startPage) return startPage.show();
+  if (!HAS_DOM || !document.body?.append) return;
+  import('./idea-inizio.js').then(({ createStart }) => {
+    startPage ||= createStart(S);
+    emptyDirty = true;
+  }).catch((err) => console.error('[app] inizio', err));
+}
+
 function drawEmpty() {
   if (!G || !emptyDirty) return;
   emptyDirty = false;
@@ -2083,14 +2197,21 @@ function drawEmpty() {
   if (!proj) return;
   const cx = G.w / 2;
   const cy = G.h / 2;
+  const start = noNotes();
+  showStart(start);
   const title = String((proj.progetto && proj.progetto.title) || proj.p.split('/').pop()).toUpperCase();
   const size = Math.min(220, Math.max(64, G.w / Math.max(6, title.length * 0.62)));
-  G.text(cx, cy - 10, title, { font: 'title', size, align: 'center', outline: 1, color: TOKENS.testo, alpha: 0.12 });
+  // The outline never runs past the edges, whatever the title.
+  const fits = Math.max(8, Math.floor(G.w / (size * 0.47)));
+  const drawn = title.length > fits ? `${title.slice(0, fits - 1).trimEnd()}…` : title;
+  G.text(cx, start ? cy - 64 - size * 0.55 : cy - 10, drawn, { font: 'title', size, align: 'center', outline: 1, color: TOKENS.testo, alpha: 0.12 });
   let line;
   let color = TOKENS.grigio2;
+  if (start) return;
   if (!S.state.model) {
     const open = (S.state.requests || []).some((r) => r.stato === 'aperta' && r.progetto === proj.p);
-    if (open || proj.progetto?.schema==='roccia.project/1') {
+    if (proj.versioni?.length) line = session.opening ? '' : 'NON RIESCO A LEGGERE QUESTA VERSIONE · ⌘K MENU';
+    else if (open || proj.progetto?.schema==='roccia.project/1') {
       line = 'IN ATTESA DELL’AI · LE PRIME NOTE APPARIRANNO QUI';
       color = TOKENS.blu;
     } else line = 'NESSUNA VERSIONE · ⌘K MENU';
@@ -2117,7 +2238,11 @@ function frame(ts) {
   } catch {
     now = null;
   }
-  if (folder?.isShown()) {
+  if (startPage?.visible && (S.state.model || !S.state.project || folder?.isShown())) {
+    startPage.hide();
+    emptyDirty = true;
+  }
+  if (folder?.isShown() || S.services.ideaOpen) {
     requestAnimationFrame(frame);
     return;
   }
@@ -2269,6 +2394,8 @@ function onKey(e) {
     e.preventDefault();
     return;
   }
+  // Without notes there is no grid to walk: Tab, Space and Enter belong to the buttons.
+  if (startPage?.visible && (k === 'Tab' || (e.target?.tagName === 'BUTTON' && [' ', 'Enter'].includes(k)))) return;
   // An unready draft or a comparison leaves Tab to native focus traversal.
   // Never send it to the global Library shortcut, which discards the trial.
   if (placement?.state && k === 'Tab') return;
@@ -2458,6 +2585,12 @@ async function afterFolder() {
   await refreshProjects();
   stopWatch = api().watch(onFiles);
   if (S.state.caps.render) startJobsPoll();
+  const idea = session.idea;
+  session.idea = null;
+  if (idea) {
+    await actions.openProject(idea);
+    if (S.state.project?.p === idea) return actions.recordIdea();
+  }
   const last = session.stato.progetto;
   if (last && (S.state.projects || []).some((p) => p.p === last)) {
     await actions.openProject(last, session.stato.versione, { restore: true });
@@ -2516,7 +2649,11 @@ export async function boot(temporaryApi = null) {
   });
   S.on('transport', () => persistSoon());
   S.on('monitorChanged', persistSoon);
-  S.on('monitorEdited',()=>{ hist.monitorDirty=true; hist.monitorRev=(hist.monitorRev||0)+1; });
+  S.on('monitorEdited',()=>{
+    hist.monitorDirty=true;
+    hist.monitorRev=(hist.monitorRev||0)+1;
+    queueMicrotask(rememberEdit);
+  });
   renderTop();
   renderBottom();
   renderVoice();
@@ -2535,8 +2672,12 @@ export async function boot(temporaryApi = null) {
     mountView(id);
     persistSoon();
   });
+  if (!temporaryApi) document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) draft?.flush();
+  });
   if (!temporaryApi) window.addEventListener('beforeunload', (event) => {
-    if (S.state.dirty || S.state.voiceRec || voiceWrite || S.services.midi?.pending?.length || S.services.hasAudioDraft?.()) {
+    draft?.flush();
+    if (S.state.dirty || S.state.voiceRec || voiceWrite || S.services.midi?.pending?.length || S.services.hasAudioDraft?.() || S.services.ideaUnsaved?.()) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -2546,6 +2687,7 @@ export async function boot(temporaryApi = null) {
   if (!temporaryApi) loadMidi();
   const viewsReady = loadViews();
 
+  if (!temporaryApi) session.idea = takeIdea();
   let a;
   try {
     a = temporaryApi || await connect();
@@ -2597,6 +2739,7 @@ export async function boot(temporaryApi = null) {
 
 /** Stop the frame loop and every timer (tests). */
 export function shutdown() {
+  closeDraft();
   waiting=null; clearTimeout(retryUpdate);
   current?.wheel?.destroy();
   placement?.close();
@@ -2614,6 +2757,8 @@ export function shutdown() {
   if (folder) folder.hide();
   if (claudePanel && claudePanel.stop) claudePanel.stop();
   if (dock) dock.stop();
+  startPage?.remove();
+  startPage = null;
   S.services.stopKnobs?.();
 }
 

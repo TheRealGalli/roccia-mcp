@@ -27,12 +27,15 @@ CACHE  core.paths.packs_dir()/<name>-v<N>/ (unpacked) ; downloads in core.paths.
 '''
 from __future__ import annotations
 
+import errno
 import hashlib
+import http.client
 import json
 import logging
 import os
 import shutil
 import stat
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -156,7 +159,28 @@ def _sha256(path: str | Path) -> str:
     return h.hexdigest()
 
 
+def _saved(dl: Path, part: dict) -> int:
+    """Bytes of this download already on disk, complete or interrupted."""
+    name = Path(urllib.parse.urlparse(part["url"]).path).name
+    return next((f.stat().st_size for f in (dl / name, dl / (name + ".partial")) if f.exists()), 0)
+
+
 def _download(url: str, dest: Path, size: int | None, sha256: str | None, progress=None) -> Path:
+    """_fetch with errors the assistant can act on. What was downloaded stays, the next call resumes from there."""
+    again = "What was downloaded is kept. Run sounds_install again: it resumes where it stopped"
+    try:
+        return _fetch(url, dest, size, sha256, progress)
+    except urllib.error.HTTPError as e:
+        raise RocciaError(f"the download server answered {e.code} for {dest.name}", hint=f"Wait a few minutes. {again}") from e
+    except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+        raise RocciaError(f"the connection dropped while downloading {dest.name}", hint=f"Check the internet connection. {again}") from e
+    except OSError as e:
+        if e.errno != errno.ENOSPC:
+            raise
+        raise NotInstalled(f"the disk filled up while downloading {dest.name}", hint=f"Free some space. {again}") from e
+
+
+def _fetch(url: str, dest: Path, size: int | None, sha256: str | None, progress=None) -> Path:
     """Resumable download to dest (via dest.partial), verified with sha256. A corrupted file is deleted and refused."""
     _check_scheme(url)
     if dest.exists() and (size is None or dest.stat().st_size == size) and (not sha256 or _sha256(dest) == sha256):
@@ -287,15 +311,46 @@ def _installed(name: str) -> list[dict]:
     return [ix for ix in index.installed_indexes() if ix["kind"] == "pack" and ix["name"] == name]
 
 
-def install(name="all", version: str | None = None, manifest_url: str | None = None, progress=None) -> dict:
+def _absent(ix: dict) -> int:
+    con = index.connect(ix["db"], readonly=True)
+    try:
+        files = [r["path"] for r in con.execute("SELECT DISTINCT path FROM sounds")]
+    finally:
+        con.close()
+    return sum(not os.path.exists(os.path.join(ix["files_dir"], f)) for f in files)
+
+
+def missing_files(ix: dict) -> int:
+    """Indexed files of an installed pack that are no longer on disk. Search hides those sounds. Files the published
+    pack itself never had (counted right after a repair) are not missing, or a repair would never end."""
+    try:
+        never = int(json.loads((Path(ix["dir"]) / "repaired.json").read_text(encoding="utf-8"))["absent"])
+    except (OSError, ValueError, KeyError, TypeError):
+        never = 0
+    try:
+        return max(0, _absent(ix) - never)
+    except Exception as e:      # an unreadable index is reported by the search itself
+        log.warning("could not check the files of %s: %s", ix["name"], e)
+        return 0
+
+
+def damaged() -> dict[str, int]:
+    """{pack: files missing on disk}, only the packs that miss some."""
+    return {ix["name"]: n for ix in index.installed_indexes() if ix["kind"] == "pack" and (n := missing_files(ix))}
+
+
+def install(name="all", version: str | None = None, manifest_url: str | None = None, progress=None,
+            repair: bool = False) -> dict:
     """Download (resumable), verify sha256, join parts, unpack safely, register. Checks free disk first
     (needs ~2.2x pack size; refuses below that with a clear message). Returns {"name", "version", "dir", "count", "size_bytes"}.
     The default "all" installs the whole free library (core + every section), which is what users should have.
     name may also list several packs/sections ("keys,band", ["keys", "band"]) or "core": they are installed one at a
-    time (so the disk only ever holds one download) and the result is {"installed": [...], "count", "size_bytes"}."""
+    time (so the disk only ever holds one download) and the result is {"installed": [...], "count", "size_bytes"}.
+    repair=True downloads again an installed pack whose files are missing. Never on its own: the user may have removed
+    them to save space."""
     names = _names(name)
     if len(names) == 1 and names[0] != "all":
-        return _install_one(names[0], version, manifest_url, progress)
+        return _install_one(names[0], version, manifest_url, progress, repair=repair)
     avail = available_packs(manifest_url)
     if names == ["all"]:
         names = list(dict.fromkeys(p["name"] for p in sorted(avail, key=lambda p: (p.get("kind") != "core", p["name"]))))
@@ -304,12 +359,13 @@ def install(name="all", version: str | None = None, manifest_url: str | None = N
     if missing:
         raise RocciaError(f"not in the release manifest: {', '.join(missing)}",
                           hint="sounds_status(check_updates=True) lists the available packs and parts")
-    done = [_install_one(n, None, manifest_url, progress, _avail=avail) for n in names]
+    done = [_install_one(n, None, manifest_url, progress, _avail=avail, repair=repair) for n in names]
     return {"installed": done, "count": sum(int(d.get("count") or 0) for d in done),
             "size_bytes": sum(int(d.get("size_bytes") or 0) for d in done)}
 
 
-def _install_one(name: str, version: str | None, manifest_url: str | None, progress, _avail: list | None = None) -> dict:
+def _install_one(name: str, version: str | None, manifest_url: str | None, progress, _avail: list | None = None,
+                 repair: bool = False) -> dict:
     packs = [p for p in (_avail if _avail is not None else available_packs(manifest_url)) if p.get("name") == name]
     if version is not None:
         packs = [p for p in packs if str(p.get("version")) == str(version)]
@@ -320,15 +376,19 @@ def _install_one(name: str, version: str | None, manifest_url: str | None, progr
     ver = str(entry["version"])
     for ix in _installed(name):
         if ix["version"] == ver:
+            lost = missing_files(ix)
+            if lost and repair:
+                break
             fixed = apply_patches(entry, ix["dir"], progress)
+            note = (f"{lost} files are missing on disk. Ask the user: sounds_install({name!r}, repair=true) downloads "
+                    f"{int(entry.get('size') or 0) / 1e9:.1f} GB again")
             return {"name": name, "version": ver, "dir": ix["dir"], "count": ix["count"], "already_installed": True,
-                    "size_bytes": entry.get("size"), **({"patched": fixed} if fixed else {})}
+                    "size_bytes": entry.get("size"), **({"patched": fixed} if fixed else {}),
+                    **({"missing_files": lost, "note": note} if lost else {})}
     size = int(entry.get("size") or sum(int(p.get("size") or 0) for p in entry["parts"]))
     dl = paths.downloads_dir()
     pdir = paths.packs_dir()
-    already = sum((dl / Path(urllib.parse.urlparse(p["url"]).path).name).stat().st_size
-                  for p in entry["parts"] if (dl / Path(urllib.parse.urlparse(p["url"]).path).name).exists())
-    need = DISK_FACTOR * size - already
+    need = DISK_FACTOR * size - sum(_saved(dl, p) for p in entry["parts"])
     free = shutil.disk_usage(pdir).free
     if free < need:
         raise NotInstalled(f"not enough disk space for the {name} pack: needs about {need / 1e9:.1f} GB free "
@@ -366,6 +426,9 @@ def _install_one(name: str, version: str | None, manifest_url: str | None, progr
         if ix["version"] != ver:
             shutil.rmtree(ix["dir"], ignore_errors=True)
     fixed = apply_patches(entry, target, progress)
+    if repair:
+        absent = _absent({"db": str(target / "index.sqlite"), "files_dir": str(target / "files")})
+        (target / "repaired.json").write_text(json.dumps({"absent": absent}), encoding="utf-8")
     count = index._count(target / "index.sqlite")
     res = {"name": name, "version": ver, "dir": str(target), "count": count, "size_bytes": size,
            "description": pj.get("description", ""), "kind": entry.get("kind", "core"),
@@ -434,8 +497,8 @@ def list_parts(manifest_url: str | None = None, check_remote: bool = True) -> li
 def status(check_updates: bool = False) -> dict:
     """{"installed": [...], "parts": [...], "starter": {...}, "disk_free_gb", "update_available": bool|None}"""
     idx = index.installed_indexes()
-    inst = [{"name": ix["name"], "version": ix["version"], "dir": ix["dir"], "count": ix["count"]} for ix in idx
-            if ix["kind"] == "pack"]
+    inst = [{"name": ix["name"], "version": ix["version"], "dir": ix["dir"], "count": ix["count"],
+             **({"missing_files": lost} if (lost := missing_files(ix)) else {})} for ix in idx if ix["kind"] == "pack"]
     st = next((ix for ix in idx if ix["kind"] == "starter"), None)
     starter = {"count": st["count"], "dir": st["dir"], "size_mb": round(_dir_size(Path(st["dir"])) / 1e6, 1)} if st else \
         {"count": 0, "dir": str(paths.starter_dir()), "missing": True}
@@ -460,6 +523,9 @@ def status(check_updates: bool = False) -> dict:
             notes.append(str(e))
     if parts is None:
         parts = list_parts(check_remote=False)
+    if lost := {p["name"]: p["missing_files"] for p in inst if p.get("missing_files")}:
+        notes.append(f"some sound files are missing on disk ({', '.join(f'{k}: {n}' for k, n in lost.items())}): search hides them. "
+                     "They may have been removed to save space. Only if the user wants them back: sounds_install(repair=true)")
     if not inst:
         notes.append("the sound library is not installed: tell the user the size (sounds_status(check_updates=true)), "
                      "ask once, then sounds_install() downloads all of it; the starter set works meanwhile")

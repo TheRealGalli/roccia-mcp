@@ -1,15 +1,15 @@
 # Delivery
 
-The user receives a finished track, a slowed version, and a short honest note. Nothing else is required of them
-except listening.
+This starts when the user asks for the final file. They receive a finished track and a short honest note. Add a slowed
+version only if they asked for one. Until then the song is a saved version that plays live in Studio.
 
 ## 1. Files
 
 `export_track(render_dir, export_dir, title, genre, bpm, slowed_render_dir=..., wav=True, stems=..., midi_file=True,
 arrangement_path=...)` writes:
 
-- `<Title> - <genre> (<bpm>).mp3` (320 kbps) and `<Title> - <genre> (slowed <slowed bpm>).mp3`;
-- WAV 24-bit masters of both (if `wav=True`);
+- `<Title> - <genre> (<bpm>).mp3` (320 kbps) and, with `slowed_render_dir`, `<Title> - <genre> (slowed <slowed bpm>).mp3`;
+- WAV 24-bit masters (if `wav=True`);
 - stems per bus (if asked: useful for a mix engineer or a DAW);
 - a MIDI file (one track per arrangement track) for DAW users (`export_midi(...)` gives it separately too);
 - for FL Studio or any DAW: `export_track(..., daw_pack=true)` adds a DAW folder (numbered stems that all start at
@@ -69,5 +69,6 @@ Deviations and why (one line each).
 
 ## 5. After feedback
 
-- Change exactly what was asked, keep everything else, re-render normal and slowed, re-measure, redeliver as `v2`.
+- Change exactly what was asked, keep everything else and save it as the next version. Render, measure and redeliver only
+  when they want the new file.
 - Write the feedback down as taste rules for the rest of the session (and for subagents).

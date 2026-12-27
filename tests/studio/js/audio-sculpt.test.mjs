@@ -250,3 +250,20 @@ test('a later Suono strip follows the vocal print until the source, timing or AI
   t.inserts[0].params.db=3;
   assert.equal(matchingPrint(buildModel(arr),layer),null);
 });
+
+test('one saturation gesture shares a curve across all 46 rows without changing earlier parameters',async t=>{
+  const {audio, tracks, of}=await rig(t);
+  const drive=value=>({bake:{effetto:'saturate',parametri:{drive:value}}});
+  for (const row of tracks) audio.setLive(row.id,drive(3),true);
+  const shapes=of('shape').slice(1); // omit the master
+  assert.equal(shapes.length,46);
+  const original=shapes[0].curve;
+  assert.ok(shapes.every(s=>s.curve===original));
+  const sample=original[3072];
+  audio.setLive(tracks[0].id,drive(6),true);
+  assert.notEqual(shapes[0].curve,original);
+  assert.notEqual(shapes[0].curve[3072],sample);
+  assert.equal(shapes[1].curve[3072],sample);
+  audio.setLive(tracks[1].id,{bake:{effetto:'bitcrush',parametri:{bits:3}}},true);
+  assert.equal(shapes[1].curve[3072],.5);
+});

@@ -9,7 +9,7 @@ Roccia MCP is one package and nothing in it is optional. A complete installation
 | code and libraries (PyTorch, CLAP "artificial ear", Demucs stem separation, Signalsmith stretch and ffmpeg included) | ~1.2 GB | `pip install -e .` |
 | the five free plugins for this computer, with Surge XT's patches and Dexed's cartridges | ~0.35 GB (0.6 GB unpacked) | `python -m roccia_music install --apply` (or the `sounds_install` tool) |
 | the whole free sound library (core + every section) | ~5.6 GB | same command |
-| listening models (CLAP ear 0.6 GB, Demucs 0.1 GB) | ~0.7 GB | same command |
+| listening models (CLAP ear 0.6 GB, Demucs 0.1 GB, speech for voice ideas 0.5 GB) | ~1.2 GB | same command |
 
 Requirements: Python 3.10-3.13 (64-bit). For Studio constellations install Node.js 22.12 or later. Nothing has to be installed by hand: no plugin installers, no clicks, no
 admin password. The plugins exist for macOS (Apple Silicon and Intel), Windows x64 and Linux x64; on other

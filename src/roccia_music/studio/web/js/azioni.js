@@ -43,7 +43,9 @@ function firstChoices(model,selection,scope,choices,tools) {
   const {tracks} = scope;
   const row = selection?.scope === 'riga';
   const single = selection?.scope === 'colpo';
-  const order = !tracks.length ? ['diagnosis','masters','midi'] : [
+  // Nothing to diagnose or master before the first note.
+  const blank = !model.tracks.some(t=>t.parts?.length);
+  const order = !tracks.length ? (blank ? ['idea','midi'] : ['diagnosis','masters','midi']) : [
     'tune','space',
     ...(single ? ['velocity','pitch'] : []),
     ...(row ? ['alt'] : []),
@@ -134,7 +136,8 @@ export function openActions(store,{edit}={}) {
   const top = node('header',dialog);
   const title = node('div',top);
   node('small',title,['In Studio',version].filter(Boolean).join(' · '));
-  node('h2',title,tracks.length > 1 ? tracks.length+' tracce' : tracks[0]?.id || model.title || project?.titolo || 'Azioni');
+  const name = node('h2',title,tracks.length > 1 ? tracks.length+' tracce' : tracks[0]?.id || model.title || project?.titolo || 'Azioni');
+  name.title = name.textContent;
   button(top,'×',close,'az-chiudi').setAttribute('aria-label','Chiudi');
   if (tracks.length > 1) node('p',dialog,tracks.map(t=>t.id).join(' · '),'az-nomi');
   const where = node('div',dialog,null,'az-ambito');
@@ -287,6 +290,8 @@ export function openActions(store,{edit}={}) {
     if (actions.masterTrials) tools.push({key:'masters',song:true,label:'Confronta master',
       hint:'Ascolta tre prove allo stesso volume',run:()=>{close(); actions.masterTrials();}});
   }
+  if (actions.recordIdea && api?.saveIdea && !api.demo && !store.state.demo) tools.push({key:'idea',song:true,label:'Idea a voce',
+    hint:'Racconta o canticchia una nuova base per questo progetto',run:()=>{close(); actions.recordIdea();}});
   const picks = firstChoices(model,selection,scope,choices,tools);
   const items = [...choices.map(c=>({key:c.key,label:c.label,hint:hints[c.key],
     run:e=>showEdit(c.key,e?.currentTarget)})),...tools];
@@ -318,6 +323,8 @@ export function openActions(store,{edit}={}) {
   }
   handoff(panel,store,close);
   dialog.showModal();
+  // A scrolling title would take the first focus and hide its own beginning.
+  (primary.querySelector('button') || panel.querySelector('button') || dialog).focus({preventScroll:true});
   if (choices.some(c=>c.key === edit)) showEdit(edit);
   return dialog;
 }

@@ -22,6 +22,7 @@ EXPECTED_TOOLS = {
     "studio_inspect", "studio_compare", "studio_diagnose", "studio_shape", "studio_chain", "studio_automate",
     "studio_variations", "studio_masters", "studio_audition", "studio_processors",
     "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_rows", "studio_live", "cinematic_sound",
+    "studio_requests", "voice_idea",
 }
 
 
@@ -51,6 +52,31 @@ def test_tool_errors_are_structured(server):
     r = asyncio.run(server.call_tool("sound_info", {"ref": "starter:does/not/exist"}))
     assert not r.is_error
     assert r.structured_content["ok"] is False and r.structured_content["error"]
+
+
+def test_unknown_arguments_are_refused_by_name(server, tmp_path):
+    from mcp.server.mcpserver.exceptions import ToolError
+    project = asyncio.run(server.call_tool("project_new", {"name": "Args", "parent_dir": str(tmp_path)})).structured_content
+    with pytest.raises(ToolError) as e:      # without the check this answered ok and wrote a 120 BPM draft
+        asyncio.run(server.call_tool("studio_live", {"project_dir": project["project_dir"], "bpm": 92, "sections": {}}))
+    assert "'bpm', 'sections'" in str(e.value) and "inside patch" in str(e.value) and "expected_revision" in str(e.value)
+    assert not (tmp_path / "args/arrangements/live.json").exists()
+
+
+def test_every_published_argument_is_accepted(server):
+    from roccia_music.server import check_arguments
+    for tool in asyncio.run(server.list_tools()):
+        check_arguments(tool.name, server.roccia_functions[tool.name], tool.input_schema.get("properties", {}))
+
+
+def test_job_start_checks_arguments_before_starting(server):
+    def start(**arguments):
+        return asyncio.run(server.call_tool("job_start", {"tool": "render", "arguments": arguments})).structured_content
+    before = len(asyncio.run(server.call_tool("jobs_list", {})).structured_content["jobs"])
+    wrong, short = start(path="x.json"), start(arrangement_path="x.json")
+    assert not wrong["ok"] and "'path'" in wrong["error"] and "arrangement_path" in wrong["hint"]
+    assert not short["ok"] and "'out_dir'" in short["error"]
+    assert len(asyncio.run(server.call_tool("jobs_list", {})).structured_content["jobs"]) == before
 
 
 def test_project_instructions(server, tmp_path):

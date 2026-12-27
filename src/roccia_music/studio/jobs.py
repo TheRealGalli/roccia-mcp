@@ -6,6 +6,7 @@ submitted with heavy=True and runs inside heavy_job(label)."""
 from __future__ import annotations
 
 import datetime as _dt
+import errno
 import logging
 import queue
 import secrets
@@ -69,7 +70,8 @@ class JobQueue:
                 else:
                     res = fn()
             except Exception as e:   # a failed job must never stop the worker
-                msg = str(e)
+                full = getattr(e, "errno", None) == errno.ENOSPC
+                msg = "Spazio su disco esaurito. Libera spazio e riprova." if full else str(e)
                 hint = getattr(e, "hint", None)
                 error = self.scrub(f"{msg} ({hint})" if hint else msg or type(e).__name__)
                 log.warning("studio job %s (%s) failed: %s", job["id"], job["tipo"], e)

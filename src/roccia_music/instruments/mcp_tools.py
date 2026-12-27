@@ -4,16 +4,29 @@ from ..core.toolkit import tool_result
 from . import api
 
 
+def _listing(family, pack, installed_only, details) -> dict:
+    rows = api.list_instruments(family, pack, installed_only)
+    if details:
+        return {"instruments": rows}
+    keep = ("id", "family", "star", "notes") if family or pack else ("id", "family", "star")
+    here = [{**{k: r[k] for k in keep if r.get(k)}, "range": "-".join(map(str, r.get("range") or []))} for r in rows if r["installed"]]
+    absent: dict[str, list[str]] = {}
+    for r in rows:
+        if not r["installed"]:
+            absent.setdefault(r.get("pack") or "user", []).append(r["id"])
+    return {"instruments": here, **({"not_installed": absent} if absent else {}),
+            "more": "Pass family for the character of each one, details=true for licence and credit."}
+
+
 def register(server) -> None:
     @server.tool()
-    def instruments_list(family: str | None = None, pack: str | None = None, installed_only: bool = False) -> dict:
-        """List the real sampled instruments (piano, strings, brass, Rhodes, guitar, choir, percussion, vintage synths,
-        world...) with range, character notes, licence/credit, the pack that holds them and whether they are installed.
-        family: keys|strings|brass|woodwind|guitar|bass|choir|synth|percussion|drums|world|...
-        pack: "core" or an optional part ("keys", "band", "drums-plus", "winds-orch", "synths-vintage",
-        "textures-space", "world", "crate"). A missing one carries "install": e.g. "sounds_install('keys')" (ask the
-        user first: it downloads that part). installed_only=true lists only what plays right now."""
-        return tool_result(lambda: {"instruments": api.list_instruments(family, pack, installed_only)})
+    def instruments_list(family: str | None = None, pack: str | None = None, installed_only: bool = False,
+                         details: bool = False) -> dict:
+        """The real sampled instruments that play right now (piano, strings, brass, Rhodes, guitar, choir, percussion,
+        vintage synths, world...), with range. star = best of its kind. not_installed: ids by pack, unusable until the user
+        agrees to sounds_install. family: keys|strings|brass|woodwind|guitar|bass|choir|synth|percussion|drums|world|...
+        adds their character. pack: core or a section. details=true: every field, licence and credit included."""
+        return tool_result(_listing, family, pack, installed_only, details)
 
     @server.tool()
     def instrument_render(instrument: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0 · V11
+
+- Studio keeps a local recovery draft for confirmed edits to numbered versions. Reopening offers recovery.
+  Explicit saves still create a version. Tela reuses unchanged note grids and waveform analysis.
+
+- [Describe a beat with your voice](docs/v11.md): talk, hum and do the drums with your mouth. `voice_idea` records in
+  Studio or imports a voice memo, reads words, notes, hits, tempo and key locally, then drafts an editable loop.
+- New genre templates: trap, house, techno and pop. Common names without a template lead to the closest one and say so.
+- An empty project is a complete result. Studio asks where to start instead of waiting for the assistant.
+- Tools refuse unknown arguments and explain where they belong. `studio_rows(notes=true)` reads the score and
+  `studio_requests` answers requests from Studio without editing files by hand.
+- Fixes: live drafts commit after a save in the browser, failed renders can be repeated, titles without Latin letters
+  get their own folder.
+
 ## 0.10.0 · V10
 
 - [Studio](docs/v10.md) with a linear, temporary demo, project search, arrangement map and targeted Forma edits.

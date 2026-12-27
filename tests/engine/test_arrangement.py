@@ -140,6 +140,33 @@ def test_events_expansion(sounds_dir):
     assert ev[1]["vel"] == pytest.approx(0.45 * 10 ** (-6 / 20))
 
 
+def test_a_different_title_never_opens_another_song(tmp_path):
+    titles = ["夜の雨", "桜", "Ночь", "Notte?", "Notte!"]
+    made = [project.new_project(t, str(tmp_path)) for t in titles]
+    assert all(r["created"] for r in made) and len({r["project_dir"] for r in made}) == len(titles)
+    for title, first in zip(titles, made, strict=True):
+        again = project.new_project(f" {title.upper()} ", str(tmp_path))
+        assert not again["created"] and again["project_dir"] == first["project_dir"] and again["project"]["title"] == title
+    old = tmp_path / "vecchio"                  # a folder made by hand or by an older release, with no title
+    old.mkdir()
+    (old / "project.json").write_text("{}")
+    assert project.new_project("Vecchio", str(tmp_path))["project_dir"] == str(old)
+
+
+def test_new_songs_go_into_the_studio_folder(tmp_path, monkeypatch):
+    from roccia_music.server import build_server
+    root = tmp_path / "Roccia MCP"
+    monkeypatch.setenv("ROCCIA_STUDIO_DIR", str(root))
+    monkeypatch.chdir(tmp_path)
+    new = build_server().roccia_functions["project_new"]
+    default, relative, named = new("Uno"), new("Due", "progetti"), new("Tre", "album")
+    assert default["project_dir"] == str(root / "progetti/uno") and (root / "suoni-miei").is_dir()
+    assert relative["project_dir"] == str(root / "progetti/due") and named["project_dir"] == str(root / "progetti/album/tre")
+    assert default["in_studio"] and relative["in_studio"] and named["in_studio"] and "done" in default["next"]
+    outside = new("Quattro", str(tmp_path / "altrove"))
+    assert outside["ok"] and not outside["in_studio"] and "will not see it" in outside["next"]
+
+
 def test_project(tmp_path):
     r = project.new_project("My Beat 1", str(tmp_path), bpm=130, key="G minor", genre="hardtekk", language="it")
     d = r["project_dir"]

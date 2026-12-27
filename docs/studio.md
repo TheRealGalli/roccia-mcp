@@ -1,6 +1,6 @@
-# Vibe Producer · Roccia MCP V10
+# Vibe Producer · Roccia MCP V11
 
-[Primi passi nella V10](v10.md) · [Effetti sulla voce](voce-creativa.md) · [Confronta master](master-trials.md) · [Forma e interventi MCP](producer-tools.md) · [Automazioni](automazione.md) · [MIDI](midi-studio.md)
+[Novità della V11](v11.md) · [Idea a voce](idea-a-voce.md) · [Effetti sulla voce](voce-creativa.md) · [Confronta master](master-trials.md) · [Forma e interventi MCP](producer-tools.md) · [Automazioni](automazione.md) · [MIDI](midi-studio.md)
 
 [Produzione in diretta e suoni cinematografici](v7.md). Apri il progetto appena compare il titolo.
 La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della
@@ -9,6 +9,8 @@ versione puoi modificarla, registrare e salvarne una copia. Il master della vers
 Segui i [primi passi](primi-passi.md). Sul computer scegli **Scarica MCP** e autorizza la Scrivania oppure estrai lo ZIP. Apri **Roccia MCP**, la cartella che contiene `motore`. Usa **Come funziona → Copia istruzioni di installazione** per completare l’installazione e collegare il client. Se hai già una cartella, usa **Apri cartella**.
 
 Chiedi un beat alla tua AI. Il brano appare in **I tuoi progetti** appena il modello crea `project.json`. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
+
+Studio aggiorna in sottofondo una bozza delle modifiche confermate, anche quando torni da Suono alla Tela. La trovi nella cartella del brano in `.studio/bozza-vN.json`. Quando riapri la stessa versione, Studio ti propone di recuperarla. Le prove temporanee di ascolto restano fuori dalla bozza. Usa **Salva** prima di chiedere il master o di chiudere la pagina.
 
 Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. Il numero accanto al titolo apre la cronologia. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
 
@@ -117,8 +119,8 @@ and `registro_recente` (recent hand changes: do not undo them), plus the rules:
 - Write each AI proposal as a NEW `arrangements/v<N+1>.json`; never edit an old one. Do not add `meta.studio`: the studio
   marks its own versions with it, and its absence marks yours.
 - Render into `renders/<version name>/` so the studio pairs the render with its version.
-- After a request: set `stato: "fatta"`, `risposta` (one sentence, the user's language) and `versione_risposta` in
-  `.studio/richieste.json`, writing it atomically (temp file + rename) and keeping every other field.
+- After a request: close it with `studio_requests(action="done", id=..., answer=..., version=...)`. Answer in one sentence,
+  in the user's language. Do not edit `.studio/richieste.json` by hand: the user may be adding another request.
 - Do not write `.studio/stato.json` or `.studio/registro.jsonl`: they belong to the browser.
 - Tracks the studio split are the user's edits: `<id>-2`, `<id>-3`… (some hits of a track moved to their own track)
   and `<id>-fx-N` (a section of a stem with effects on the wave: a new part whose manifest has generator

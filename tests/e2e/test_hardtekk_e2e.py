@@ -96,7 +96,7 @@ def test_hardtekk_130_end_to_end(tmp_path):
 
             # a real sampled instrument (starter: cello section) for the break and the drops
             inst = (await call("instruments_list"))["instruments"]
-            usable = [i for i in inst if i.get("installed")]
+            usable = [i for i in inst if i.get("installed", True)]       # the compact list holds only what plays
             log["instruments_installed"] = [i["id"] for i in usable]
             strings_ok = False
             pick = None

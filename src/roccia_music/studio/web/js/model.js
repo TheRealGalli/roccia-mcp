@@ -143,6 +143,34 @@ function makeEvent(hb, hs, t, vel, note, choke, max_s, align_end, durSteps, part
   };
 }
 
+// History snapshots are immutable. Filter edits usually copy the same thousands
+// of notes. Share those arrays again after the edit, never during the callback.
+function sameScoreData(a,b) {
+  if (a===b) return true;
+  if (!a || !b || typeof a!=='object' || typeof b!=='object') return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length!==b.length) return false;
+    for (let i=0;i<a.length;i++) if (!sameScoreData(a[i],b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length && keys.every(k=>has(b,k) && sameScoreData(a[k],b[k]));
+}
+
+export function shareParts(arr,previous) {
+  if (!Array.isArray(arr?.tracks) || !previous?.byId) return arr;
+  let tracks;
+  arr.tracks.forEach((row,i)=>{
+    const parts=previous.byId.get(row?.id)?.parts;
+    if (parts && parts!==row?.parts && sameScoreData(parts,row.parts)) {
+      tracks ??= arr.tracks.slice();
+      tracks[i]={...row,parts};
+    }
+  });
+  return tracks ? {...arr,tracks} : arr;
+}
+
 // ---------------------------------------------------------------- the model
 
 /**
@@ -212,7 +240,16 @@ export function buildModel(arr, meta = {}) {
       loops: [],
       active: new Uint8Array(bars),
     };
-    if (kind === 'sound') {
+    const previous=meta.previous;
+    const old=previous?.byId.get(tr.id);
+    // Compare the raw defaults as trackEvents distinguishes omitted and null values.
+    const source=old && previous.arr.tracks[old.index];
+    if (old && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
+        (kind==='stem' || ['note','align_end','choke','max_s'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
+      tr.events=old.events;
+      tr.loops=old.loops;
+      tr.active=old.active;
+    } else if (kind === 'sound') {
       try {
         tr.events = trackEvents(calc, t);
       } catch (err) {
@@ -287,7 +324,9 @@ export function diffModels(base, next) {
   for (const t of next.tracks) {
     const old = b.byId.get(t.id);
     const d = { added: [], removed: [], sound: null, params: [], isNew: !old };
-    if (t.kind === 'sound' && (!old || old.kind === 'sound')) {
+    if (t.events===old?.events && t.loops===old.loops && t.active===old.active) {
+      // Only channel parameters below can differ.
+    } else if (t.kind === 'sound' && (!old || old.kind === 'sound')) {
       const count = new Map();
       for (const e of old ? old.events : []) {
         const k = evKey(e);

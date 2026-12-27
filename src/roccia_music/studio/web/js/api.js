@@ -11,13 +11,18 @@
 //
 // The registro: the server (and the folder backend) write the "versione" lines; this module also logs
 // "nuovo_brano", "registrazione", "render" and "scolpisci" after newProject/saveRecording/render/sculpt succeed,
-// so callers must NOT log those again. "tieni" and "rifiuta" are logged by app.js.
+// so callers must NOT log those again. Ideas by voice are logged by each backend. "tieni" and "rifiuta" are logged by app.js.
+//
+// Ideas by voice (references/idea-N.wav, never part of the music): saveIdea(p, wav, click) → {n, file, durata_s},
+// listIdeas(p) → {idee}, listenIdea(p, n, {bpm, tonalita, signal, onState}) → {n, analisi, stile} (null in folder mode until
+// the AI has listened), draftIdea(p, n, {genere, bpm, tonalita, ruoli}) → {versione, bozza}, server only.
 //
 // watch(cb) calls cb(changedPaths, {reset}) — reset: true for a new baseline or after a restart.
 //
 // Extras besides the contract: api.health(fn) (fn(ok, err) after every call: is the backend answering?),
 // api.first (the first /api/stato answer), api.note (why server mode was not used, if so), api.watchProject(p).
 
+import { folderDraft } from './bozza.js';
 import { importMethods } from './import-files.js';
 import { bindReviews, bindWorkspace } from './studio-locale.js';
 import { localLibrary, mergeLibrary, personalIndex, personalRef } from './libreria-locale.js';
@@ -29,6 +34,7 @@ const WATCH_MS = 350;
 const KEY_STORE = 'roccia.studio.key';
 export const SENZA_MCP = "collega l'MCP: apri lo studio con «roccia-mcp studio»";
 const AUDIO_EXT = /\.(wav|flac|mp3|ogg|aif|aiff|m4a)$/i;
+const IDEA_FILE = /^idea-([1-9]\d{0,5})\.(?:wav|json|click\.json)$/;
 const SKIP_DIRS = new Set(['.studio', 'interfaccia', 'node_modules']);
 
 export class ApiError extends Error {
@@ -113,6 +119,24 @@ export function takeKey() {
   } catch { /* odd URL */ }
   try {
     return sessionStorage.getItem(KEY_STORE);
+  } catch {
+    return null;
+  }
+}
+
+const PROJECT_PATH = /^[^/\\]+(?:\/[^/\\]+){0,4}$/;
+
+/** `?idea=progetti/<slug>`: the AI hands out a link that opens that project on the voice recorder. Read once and
+ * removed from the address like the key, so a reload goes back to the usual entrance. */
+export function takeIdea() {
+  if (typeof window === 'undefined' || typeof location === 'undefined') return null;
+  try {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('idea')) return null;
+    const p = url.searchParams.get('idea');
+    url.searchParams.delete('idea');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    return PROJECT_PATH.test(p) && !p.split('/').some((s) => s === '..' || s.startsWith('.')) ? p : null;
   } catch {
     return null;
   }
@@ -225,10 +249,39 @@ export function serverApi(key, base = '') {
     requests: () => req('GET', '/api/richieste'),
     addRequest: (o) => req('POST', '/api/richieste', { body: o }),
     updateRequest: (id, patch) => req('PATCH', '/api/richieste', { body: { ...patch, id } }),
+    draftSlot(p,versione) {
+      return {
+        read:()=>req('GET','/api/bozza',{q:{p,versione}}).then(r=>r.bozza),
+        write:(precedente,bozza)=>req('PUT','/api/bozza',{body:{p,versione,precedente,bozza}}),
+      };
+    },
     getState: () => req('GET', '/api/stato-studio'),
     putState: (s) => req('PUT', '/api/stato-studio', { body: s }),
     log: (entry) => req('POST', '/api/registro', { body: entry }),
     saveRecording: (p, nome, wav, capture) => req('POST', '/api/registrazione', { q: { p, nome, capture: JSON.stringify(capture) }, body: wav, type: 'audio/wav' }),
+    saveIdea: (p, wav, click) => req('POST', '/api/idea', { q: { p, click: click ? JSON.stringify(click) : null }, body: wav, type: 'audio/wav' }),
+    listIdeas: (p) => req('GET', '/api/idee', { q: { p } }),
+    draftIdea: (p, n, { genere, bpm, tonalita, ruoli } = {}) => req('POST', '/api/idea/bozza', { body: { p, n, genere, bpm, tonalita, ruoli } }),
+    async listenIdea(p, n, { bpm, tonalita, signal, onState, pause = 450 } = {}) {
+      let job = await req('POST', '/api/idea/ascolta', { body: { p, n, bpm, tonalita } });
+      const { id } = job;
+      for (let k = 0, missed = 0; ; k++) {
+        if (signal?.aborted) return null;
+        if (job?.stato === 'fatto') return job.risultato;
+        onState?.(job?.stato);
+        if (!id || !job || job.stato === 'errore') {
+          throw new ApiError(job?.errore || 'L’ascolto si è interrotto. La registrazione è salva.', 422, null, 'ascolto');
+        }
+        await new Promise((resolve) => setTimeout(resolve, k < 6 ? pause : pause * 3));
+        try {
+          const { lavori } = await req('GET', '/api/lavori');
+          job = lavori?.find((j) => j.id === id);
+          missed = 0;
+        } catch (err) {
+          if (++missed > 3) throw err;       // one lost poll does not lose the listening
+        }
+      }
+    },
     searchSounds: (q) => req('GET', '/api/suoni', { q: typeof q === 'string' ? { q } : q }),
     soundMap: (q) => req('GET', '/api/suoni/mappa', { q: typeof q === 'string' ? { q } : q }),
     similar: (ref, n = 12) => req('GET', '/api/suoni/simili', { q: { ref, limite: n } }),
@@ -237,7 +290,7 @@ export function serverApi(key, base = '') {
     sculpt: (p, o) => req('POST', '/api/scolpisci', { body: { ...o, p } }),
     render: (p, versione) => req('POST', '/api/render', { body: { p, versione } }),
     exportMix: (p, versione) => req('POST', '/api/esporta', { body: { p, versione } }),
-    jobs: () => req('GET', '/api/lavori'),
+    jobs: () => req('GET', '/api/lavori',{q:{senza_idee:1}}),
     copyInterface: () => req('POST', '/api/interfaccia/copia'),
     watchProject() { /* the server watches the whole folder */ },
 
@@ -465,9 +518,11 @@ export function lightValidate(arr) {
   return { errori, avvisi: ['controllo leggero: la validazione completa richiede l’MCP'] };
 }
 
-function wavSeconds(buf) {
+/** `total` = size of the whole file when buf holds only its header. */
+function wavSeconds(buf, total = null) {
   try {
     const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer);
+    const end = total ?? v.byteLength;
     let off = 12;
     let rate = 0;
     let block = 0;
@@ -478,7 +533,7 @@ function wavSeconds(buf) {
         rate = v.getUint32(off + 12, true);
         block = v.getUint16(off + 20, true);
       } else if (id === 'data' && rate && block) {
-        return Math.round((Math.min(size, v.byteLength - off - 8) / block / rate) * 10000) / 10000;
+        return Math.round((Math.min(size, end - off - 8) / block / rate) * 10000) / 10000;
       }
       off += 8 + size + (size % 2);
     }
@@ -1020,6 +1075,10 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return r;
     }),
 
+    draftSlot(p,versione) {
+      if(!/^v[1-9]\d*$/.test(versione)) throw new ApiError('Versione non valida',400);
+      return folderDraft(dirAt(p),p,versione);
+    },
     getState: () => wrap(async () => readJSONMaybe('.studio/stato.json', {})),
     putState: (s) => wrap(async () => {
       await writeFile('.studio/stato.json', JSON.stringify(s, null, 1));
@@ -1043,6 +1102,49 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       await writeFile(`${p}/parts/${name}.roccia.json`, JSON.stringify(man, null, 1));
       return { file: `parts/${name}.wav`, durata_s: wavSeconds(buf) };
     }),
+
+    saveIdea: (p, wav, click) => wrap(async () => {
+      if (!(await exists(`${p}/project.json`))) throw new ApiError('progetto non trovato', 404);
+      const taken = (await list(`${p}/references`)).map((e) => IDEA_FILE.exec(e.name)).filter(Boolean).map((m) => Number(m[1]));
+      const n = Math.max(0, ...taken) + 1;
+      const file = `references/idea-${n}.wav`;
+      await writeFile(`${p}/${file}`, wav, { overwrite: false });
+      const size = (await getFile(`${p}/${file}`)).size;
+      if (size !== wav.byteLength) throw new ApiError('la registrazione non è stata scritta per intero', 500);
+      // Only a take recorded over the click carries this file: the AI reads tempo and first beat from it.
+      if (click) await writeFile(`${p}/references/idea-${n}.click.json`, JSON.stringify(click, null, 1));
+      const res = { n, file, durata_s: wavSeconds(wav) };
+      try {
+        await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), azione: 'idea', progetto: p, ...res })}\n`);
+      } catch { /* the registro is best effort */ }
+      return res;
+    }),
+
+    listIdeas: (p) => wrap(async () => {
+      const files = await list(`${p}/references`);
+      const idee = [];
+      for (const e of files) {
+        const m = /^idea-([1-9]\d{0,5})\.wav$/.exec(e.name);
+        if (!m || e.kind !== 'file') continue;
+        const f = await e.h.getFile();
+        const saved = await readJSONMaybe(`${p}/references/idea-${m[1]}.json`, null);
+        // A report written for a recording that was replaced afterwards describes something else.
+        const fresh = saved?.analisi && saved.bytes === f.size && Math.abs(saved.mtime_ns / 1e6 - f.lastModified) < 2;
+        idee.push({
+          n: Number(m[1]), file: `references/${e.name}`, durata_s: wavSeconds(await f.slice(0, 256).arrayBuffer(), f.size),
+          quando: isoNow(new Date(f.lastModified)), click: await readJSONMaybe(`${p}/references/idea-${m[1]}.click.json`, null),
+          analisi: fresh ? saved.analisi : null, stile: fresh ? saved.stile ?? null : null,
+        });
+      }
+      return { idee: idee.sort((a, b) => a.n - b.n) };
+    }),
+
+    /** The browser has no ears of its own: it shows what the AI has already understood, or null. */
+    async listenIdea(p, n) {
+      const row = (await api.listIdeas(p)).idee.find((i) => i.n === n);
+      return row?.analisi ? { n, analisi: row.analisi, stile: row.stile } : null;
+    },
+    draftIdea: senzaMcp,
 
     ...importMethods(() => !!root && permission === 'granted', need, () => loadLibrary(true, false), slugify),
     refreshLibrary: (changed = []) => loadLibrary(changed.includes(personalIndex) || changed.includes(BUNDLED_INDEX), false),
@@ -1140,15 +1242,17 @@ export function folderApi(attached = null, catalog = null, portal = false) {
           }
         }));
         if (project) {
-          const prefix = project + '/renders/';
+          const prefix = project + '/renders/', ideas = project + '/references/idea-';
           if (project !== previousProject || every !== WATCH_MS || n % 4 === 0) {
+            await Promise.all((await list(project+'/references')).filter(e => IDEA_FILE.test(e.name))
+              .map(e => stat(project+'/references/'+e.name)));
             for (const d of await list(project+'/renders')) {
               if (d.kind !== 'directory') continue;
               await Promise.all(['mix.mp3','mix.wav','report.json','mix.roccia.json','.studio-render']
                 .map(f => stat(prefix+d.name+'/'+f)));
             }
           } else if (prev) {
-            for (const [k,v] of prev) if (k.startsWith(prefix)) m.set(k,v);
+            for (const [k,v] of prev) if (k.startsWith(prefix) || k.startsWith(ideas)) m.set(k,v);
           }
         }
         n++;
@@ -1207,4 +1311,4 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   return api;
 }
 
-export default { connect, serverApi, folderApi, ApiError, takeKey, slugify, lightValidate, emptyArrangement, isoNow, SENZA_MCP };
+export default { connect, serverApi, folderApi, ApiError, takeKey, takeIdea, slugify, lightValidate, emptyArrangement, isoNow, SENZA_MCP };

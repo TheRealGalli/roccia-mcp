@@ -96,6 +96,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     }
     extras.push({ label: 'I TASTI', hint: '?', keys: 'tasti aiuto scorciatoie', run: run(() => actions.toggleKeys(true)) });
     if (editable && st.view==='tela') focus.unshift({label:'AZIONI SULLA SELEZIONE',keys:'azioni forma taglia alternative spazio voce intensità',hint:'⇧A',run:run(()=>views.tela?.openActions?.())});
+    if (actions.recordIdea && store.services.api?.saveIdea && !store.services.api.demo && !st.voiceRec) {
+      voice.push({ label: 'IDEA A VOCE', keys: 'registra microfono parla canticchia beatbox base nuova progetto', run: run(() => actions.recordIdea()) });
+    }
     if (editable) {
       const voices = st.model?.tracks?.filter(isVoice) || [];
       if (voices.length && st.view === 'tela') {

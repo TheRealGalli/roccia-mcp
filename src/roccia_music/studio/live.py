@@ -233,10 +233,15 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
         del arr["meta"][LIVE]
         result = _validate(root, arr)
         if info["base"]:
+            if info["base"] not in folder.version_names(root):
+                raise RocciaError(f"The base {info['base']} was moved to the bin or removed. Draft preserved.",
+                                  hint=f"Ask the user to restore {info['base']} from the bin in Studio, then commit again")
             _require(_hash(_read(root, info["base"])) == info["base_hash"],
                      "The base changed. Draft preserved. Review the manual edits before starting a new branch.")
         version = folder.next_version_name(root)
-        _require(version == info["next"], "A new version appeared. Draft preserved. Review the latest work first.")
+        if version != info["next"]:   # the user saved while the AI was composing. Versions are branches: keep both
+            result["warnings"].append(f"The user saved another version meanwhile. {version} continues "
+                                      f"{info['base'] or 'the first draft'} and does not include their latest changes: tell them.")
         _require(not (root / "renders" / version).exists(), "Destination already has a render. Draft preserved.")
         path = _publish(root, version, arr, result)
         try:

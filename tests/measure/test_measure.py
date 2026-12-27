@@ -132,3 +132,14 @@ def test_measure_mix_report_and_targets(tmp_path):
     assert c["deltas"]["lufs"] == 0 and c["deltas"]["bands"] == [0] * 7
     c2 = compare(p, save(x * 0.5, str(tmp_path / "ref.wav")))
     assert c2["deltas"]["lufs"] == pytest.approx(6.0, abs=0.1) and "louder" in c2["summary"][0]
+
+
+def test_measure_mix_tool_names_the_targets_it_used(tmp_path):
+    from roccia_music.server import build_server
+    p = str(tmp_path / "x.wav")
+    save(0.2 * np.random.default_rng(0).standard_normal((2, SR * 4)), p)
+    ask = build_server().roccia_functions["measure_mix"]
+    near = ask(path=p, bpm=120, genre="rock")
+    assert near["ok"] and near["targets_from"] == "rock-pop-punk" and "no rock template" in near["target_note"]
+    unknown = ask(path=p, bpm=120, genre="zydeco")
+    assert unknown["ok"] and unknown["total"]["lufs"] and unknown["target_flags"] is None and "zydeco" in unknown["target_note"]

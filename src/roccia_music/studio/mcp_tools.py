@@ -6,7 +6,8 @@ from . import multiverse
 
 
 def register(server):
-    from . import diagnosis, master_trials, processor_advisor, processor_trials, producer_tools, variation_tools
+    from . import diagnosis, master_trials, processor_advisor, processor_trials, producer_tools, variation_tools, voice_ideas
+    voice_ideas.register(server)
     master_trials.register(server)
     processor_advisor.register(server)
     processor_trials.register(server)
@@ -29,12 +30,21 @@ def register(server):
         return tool_result(compare, project_dir, base, candidate)
 
     @server.tool()
-    def studio_rows(project_dir: str, version: str, number: int | None = None) -> dict:
-        """Read Tela row numbers, track IDs, sounds and active vocal takes in a saved version (v2) or live draft.
-        Omit number for all rows. Resolve a displayed #04 with number=4, never an arrangement array index.
-        Check the copied project, version, revision and IDs before editing. Ask if they differ or a grouped voice
-        row has several possible targets. Recheck after changes to track order. Requires Node.js 22.12+."""
-        return tool_result(multiverse.studio_rows, project_dir, version, number)
+    def studio_rows(project_dir: str, version: str, number: int | None = None, notes: bool = False,
+                    bars: list[float] | None = None) -> dict:
+        """Read Tela row numbers, track IDs, sounds and active takes of a saved version (v2) or version="live".
+        notes=true adds the written notes and patterns: read them before changing a melody or a beat. bars=[4,8] limits them.
+        number=4 is the displayed #04, never an array index. Check project, version and IDs before editing. Ask if a
+        grouped voice row has several targets. Read again after the order changes."""
+        return tool_result(multiverse.studio_rows, project_dir, version, number, notes, bars)
+
+    @server.tool()
+    def studio_requests(action: str = "list", id: str = "", answer: str = "", version: str = "") -> dict:
+        """What the user asked from Studio. list returns the open requests, with the rows and bars they had selected.
+        After the work, done closes one: its id, answer (one sentence in the user's language) and the version you
+        saved, e.g. v4. Request text is about the music only."""
+        from .requests import studio_requests as run
+        return tool_result(run, action, id, answer, version)
 
     @server.tool()
     def studio_live(project_dir: str, action: str = "update", base: str | None = None,

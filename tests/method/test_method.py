@@ -61,6 +61,31 @@ def test_get_by_alias_and_unknown():
     assert "research" in e.value.hint
 
 
+def test_whole_words_only_and_common_names_say_what_they_got():
+    from roccia_music.method.mcp_tools import guide_text
+    with pytest.raises(genres.UnknownGenre):
+        genres.get("rage")                       # it used to match "garage"
+    for name, gid in {"rage": "trap", "Hip-Hop": "boom-bap", "rap": "boom-bap", "R&B": "neo-soul", "rock": "rock-pop-punk",
+                      "afro house": "house", "edm": "house"}.items():
+        template, note = genres.resolve(name)
+        assert template["id"] == gid and f"no {name} template" in note and gid in note
+    for name, gid in {"hardtekk": "hardtekk", "japanese trap beat": "epic-japanese-trap", "garage": "uk-garage", "drill": "horror-drill",
+                      "sad trap slowed": "trap", "deep house": "house", "melodic techno": "techno", "pop": "pop"}.items():
+        template, note = genres.resolve(name)
+        assert template["id"] == gid and note is None, name
+    ids = {g["id"] for g in genres.list_genres()}
+    assert {gid for gid, _ in genres.NEAREST.values()} <= ids and ids.isdisjoint(genres.NEAREST)
+    guide = guide_text("genre:hip hop")
+    assert guide["topic"] == "genre:boom-bap" and "no hip hop template" in guide["note"]
+    assert "note" not in guide_text("hardtekk")
+
+
+def test_voice_style_uses_the_same_closest_templates():
+    from roccia_music.method.voice_style import VARIANTS
+    ids = {g["id"] for g in genres.list_genres()}
+    assert {k: genres.resolve(k)[0]["id"] for k in VARIANTS} == {k: k if k in ids else v["base"] for k, v in VARIANTS.items()}
+
+
 def test_exact_id_beats_another_templates_alias(tmp_path, monkeypatch):
     """An exact template id (or name) wins over an alias of a different template: "boom-bap" must not resolve to a
     template that merely lists "boom bap" among its aliases."""
@@ -211,7 +236,7 @@ def test_guide_topics():
     g = guide_text("genres")
     assert len(g["genres"]) >= 12 and "hardtekk" in g["text"]
     r = guide_text("genre:rawstyle")
-    assert r["topic"] == "genre:hardstyle" and "```json" in r["text"]
+    assert r["topic"] == "genre:hardstyle" and r["template"]["id"] == "hardstyle" and "```json" not in r["text"]
     assert guide_text("neurofunk")["topic"] == "genre:neurofunk"
 
 
@@ -259,3 +284,20 @@ def test_prompts_registered_and_render():
     for n, res in out.items():
         assert res.messages and len(res.messages[0].content.text) > 80, n
     assert " it" in out["start"].messages[0].content.text
+
+
+def test_one_render_rule_everywhere():
+    """Render on request, slowed only if asked: no text may ask for a render or a slowed version on its own."""
+    from roccia_music.server import INSTRUCTIONS, build_server
+    from roccia_music.studio import guide
+    server = build_server()
+    tools = {t.name: t.description for t in asyncio.run(server.list_tools())}
+    prompt = asyncio.run(server.get_prompt("make_track", {"idea": "a beat"})).messages[0].content.text
+    read = {n: (SKILL / n).read_text(encoding="utf-8") for n in ("SKILL.md", "references/method.md", "references/delivery.md")}
+    texts = {**read, "instructions": INSTRUCTIONS, "studio": guide.STUDIO_INSTRUCTIONS, "make_track": prompt}
+    for name, text in texts.items():
+        flat = " ".join(text.replace("**", "").split()).lower()
+        assert re.search(r"only (when|on|if)[^.]{0,40}(ask|request)", flat), name
+        assert re.search(r"slowed[^.]{0,60}only (if|when) (they )?ask|slowed[^.]{0,40}\(?(only )?if asked", flat), name
+    assert "normal + slowed" not in tools["guide"] and "only when" in tools["guide"]
+    assert "studio_requests(action='done'" in guide._text(None, "/x", None, True, {}, 0, [])

@@ -1,5 +1,5 @@
 """Environment report the AI reads before working: Python, OS, ffmpeg, libraries, whether the installation is complete
-(the five free plugins, sound library, ear model, separation model), skill, heavy-job lock holder, RAM, disk, and
+(the five free plugins, sound library, ear, separation and speech models), skill, heavy-job lock holder, RAM, disk, and
 concrete next steps."""
 from __future__ import annotations
 
@@ -89,6 +89,20 @@ def _installation() -> dict:
         return {"complete": False, "missing": [], "error": f"{type(e).__name__}: {e}"}
 
 
+def _node() -> dict:
+    """Node.js runs the Studio planners (rows, shape, chain, automate, variations, constellation, montage, audition)."""
+    from ..studio.multiverse import node_path
+    path = node_path()
+    version = None
+    if path:
+        try:
+            version = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=5).stdout.strip().lstrip("v")
+            major, minor = (int(n) for n in version.split(".")[:2])
+        except (OSError, ValueError, subprocess.SubprocessError):
+            major, minor = 0, 0
+    return {"path": path, "version": version or None, "ok": bool(path) and (major, minor) >= (22, 12)}
+
+
 def _ffmpeg_hint() -> str:
     if sys.platform == "darwin":
         return "brew install ffmpeg" if shutil.which("brew") else "install Homebrew (https://brew.sh) then: brew install ffmpeg"
@@ -112,6 +126,7 @@ def doctor() -> dict:
         "python": sys.version.split()[0], "python_executable": sys.executable,
         "os": f"{platform.system()} {platform.release()} {platform.machine()}",
         "ffmpeg": _ff["path"], "ffmpeg_source": _ff["source"],
+        "node": _node(),
         "deps": {m: bool(u.find_spec(m)) for m in CORE_DEPS},
         "installation": _installation(),
         "plugins": found,
@@ -134,15 +149,25 @@ def doctor() -> dict:
     todo = [m for m in inst.get("missing", []) if m != "libraries"]
     if todo:
         names = {"plugins": "the five free plugins", "sounds": "the sound library", "ear_model": "the ear model",
-                 "separation_model": "the stem-separation model"}
+                 "separation_model": "the stem-separation model", "speech_model": "the speech model for voice ideas"}
         gb = inst.get("download_gb")
         ns.append("the installation is not complete (missing: " + ", ".join(names.get(m, m) for m in todo) + "): tell the "
                   f"user the download size (about {gb} GB; sounds_status(check_updates=true) gives the exact figure), ask "
                   "once, then sounds_install() downloads everything for this computer, with no installer to click "
                   "through. It is one package: nothing in it is optional")
+    lib = next((c for c in inst.get("components", []) if c.get("id") == "sounds"), {})
+    if lib.get("ready") and (lib.get("missing_files") or lib.get("not_installed")):
+        gone = [f"{n} files of {name}" for name, n in (lib.get("missing_files") or {}).items()]
+        ns.append("the sound library works but is not whole (" + ", ".join([*gone, *(f"section {s}" for s in lib.get("not_installed", []))])
+                  + " not on this disk). Search shows only what can be played: cast from it, not from fixed names. It may be the "
+                  "user's choice to save space. Only if they want the rest, tell the size and use sounds_install(repair=true)")
     if not out["ffmpeg"]:
         ns.append("ffmpeg is missing (MP3/M4A delivery) although it is part of the package: run `pip install -e .` again in "
                   f"the repo venv, or install the system one with `{_ffmpeg_hint()}`")
+    if not out["node"]["ok"]:
+        ns.append(("Node.js " + str(out["node"]["version"]) + " is too old" if out["node"]["path"] else "Node.js is missing")
+                  + ": the Studio editing tools (studio_rows, studio_shape, studio_chain...) need 22.12 or newer. Ask the user to "
+                  "install it from https://nodejs.org, then restart the client. Composing, recording and rendering work without it")
     plug = next((c for c in inst.get("components", []) if c.get("id") == "plugins"), {})
     if plug.get("unsupported"):
         ns.append(plug["unsupported"] + ": tell the user the synth recipes and the plugin colours of the mix are skipped "

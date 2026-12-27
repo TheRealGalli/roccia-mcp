@@ -143,15 +143,37 @@ def test_simultaneous_updates(root):
     assert len(read(root / "arrangements/live.json")["tracks"][0]["parts"]) == 2
 
 
-@pytest.mark.parametrize("conflict", ["base", "version", "render"])
+def test_commit_after_the_user_saved_another_version(root):
+    source = {"schema": "roccia.arrangement/1", "title": "Luna", "bpm": 92, **loop()}
+    folder.write_new_version(root, source)
+    studio_live(str(root), base="v1", patch={"title": "Bozza"})
+    _, manual = folder.write_new_version(root, {**source, "title": "Mano"})
+    kept = manual.read_bytes()
+    done = studio_live(str(root), action="commit", expected_revision=1)
+    assert done["version"] == "v3" and not done["active"] and manual.read_bytes() == kept
+    assert read(done["path"])["title"] == "Bozza"
+    assert any("v3 continues v1" in w for w in done["warnings"])
+
+
+def test_binned_base_says_how_to_recover(root):
+    _, path = folder.write_new_version(root, {"schema": "roccia.arrangement/1", "title": "Luna", "bpm": 92, **loop()})
+    draft = Path(studio_live(str(root), base="v1", patch={"bpm": 93})["path"])
+    kept = path.read_bytes()
+    path.unlink()
+    with pytest.raises(RocciaError, match="Draft preserved") as error:
+        studio_live(str(root), action="commit", expected_revision=1)
+    assert "restore v1" in error.value.hint and draft.exists()
+    path.write_bytes(kept)
+    assert studio_live(str(root), action="commit", expected_revision=1)["version"] == "v2"
+
+
+@pytest.mark.parametrize("conflict", ["base", "render"])
 def test_conflicting_manual_work_stays_intact(root, conflict):
     source = {"schema": "roccia.arrangement/1", "title": "Luna", "bpm": 92, **loop()}
     _, path = folder.write_new_version(root, source)
     draft = Path(studio_live(str(root), base="v1")["path"])
     if conflict == "base":
         path.write_text(json.dumps({**source, "title": "Manual"}))
-    elif conflict == "version":
-        folder.write_new_version(root, source)
     else:
         (root / "renders" / "v2").mkdir()
     before = {p: p.read_bytes() for p in draft.parent.glob("*.json")}

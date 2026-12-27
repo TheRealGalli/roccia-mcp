@@ -99,8 +99,9 @@ def _preview(root: Path, final: str, base: str | None):
         watched.append(root / ".studio-final.json")
     for name in versions:
         directory = root / "renders" / name
-        if directory.is_symlink() or (directory / ".studio-render").exists():
-            raise RocciaError("Render in corso o collegamento. Pulizia sospesa.")
+        # A preview must never clean up a crashed render. Only retrying that render can recover it.
+        if directory.is_symlink() or (directory / F.RENDERING).exists():
+            raise RocciaError(f"Render in corso, interrotto o collegamento su {name}. Pulizia sospesa.")
         if name in keep:
             continue
         if f"renders/{name}/" in retained or f"arrangements/{name}.json" in retained:

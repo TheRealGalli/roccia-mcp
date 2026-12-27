@@ -17,7 +17,7 @@ function fixture(t, event, readSound = async ref => ref, soundInfo) {
     createGain = node;
     createChannelSplitter = node;
     createChannelMerger = node;
-    createAnalyser = node;
+    createAnalyser = () => ({ ...node(), frequencyBinCount:16, getFloatTimeDomainData(){}, getFloatFrequencyData(){} });
     createDynamicsCompressor = () => ({ ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} });
     createBufferSource = () => ({
       ...node(), start(time, offset) { this.time = time; this.offset = offset; starts.push(this); },
@@ -353,6 +353,10 @@ test('sustained PCM replacement stays in phase and coalesces rapid updates', asy
   audio.auditionBuffer('hit',buffer);
   const next=starts.at(-1);
   assert.equal(next.buffer,buffer);
+  assert.ok(audio.activeBuffers().has(buffer));
+  assert.ok(audio.activeBuffers().has(v.buffer));
+  v.onended();
+  assert.ok(!audio.activeBuffers().has(v.buffer));
   assert.ok(Math.abs((next.time-v.time)-next.offset)<1e-6);
   assert.ok(Math.abs(v.stopAt-next.time-.006)<1e-6);
   audio.auditionBuffer('hit',buffer);
@@ -481,4 +485,58 @@ test('unloading a paused project stops a manual hit and clears the sample cache'
   audio.update(null);
   assert.ok(starts[0].stopAt<.15);
   assert.equal(audio.sampleCached('a.wav','p'),null);
+});
+
+test('filter commits reuse a queued phrase, but new notes and part timing reschedule it', async t=>{
+  const { audio, model, starts } = fixture(t, { t:.06, durSteps:2, part:0 });
+  model.arr={tracks:[{id:'hit',parts:[{}]}]};
+  audio.ctx.createBiquadFilter=()=>({...node(),frequency:param(),Q:param()});
+  await audio.load(model);
+  await audio.play(0);
+  const anchor=audio.transport;
+  assert.equal(starts.length,1);
+  for (let i=0;i<32;i++) {
+    const next=structuredClone(model);
+    next.arr.tracks[0].eq=Array.from({length:24},(_,j)=>[150+j*100,i%9+1,.8]);
+    audio.update(next);
+  }
+  assert.equal(starts.length,1);
+  assert.deepEqual(audio.transport,anchor);
+  const next=structuredClone(model);
+  next.tracks[0].events[0].note=72;
+  audio.update(next);
+  assert.equal(starts.length,2);
+  assert.equal(starts.at(-1).playbackRate.value,2);
+  const shorter={...next,arr:{tracks:[{id:'hit',parts:[{max_s:.08}]}]}};
+  audio.update(shorter);
+  assert.equal(starts.length,3);
+  assert.ok(Math.abs(starts.at(-1).stopAt-starts.at(-1).time-.085)<1e-8);
+  assert.deepEqual(audio.transport,anchor);
+});
+
+test('filter commits share group and subset readers until the outputs change', async t=>{
+  const { audio, model }=fixture(t);
+  let count=0;
+  const create=audio.ctx.createAnalyser;
+  audio.ctx.createAnalyser=()=>{ count++; return create(); };
+  audio.ctx.createBiquadFilter=()=>({...node(),frequency:param(),Q:param()});
+  model.tracks.push({...model.tracks[0],id:'extra'});
+  await audio.load(model);
+  audio.mixPeaks();
+  const subset=audio.spectrum(['hit']);
+  const baseline=count;
+  assert.equal(baseline,4);
+  for (let i=0;i<32;i++) {
+    const next=structuredClone(model);
+    next.tracks[0].eq=[[330,i%12+1,.7]];
+    audio.update(next);
+    audio.mixPeaks();
+    assert.equal(audio.spectrum(['hit']),subset);
+  }
+  assert.equal(count,baseline);
+  const voice={id:'extra',kind:'stem',bus:'voce',ref:'v.wav',loops:[]};
+  audio.update({...model,tracks:[model.tracks[0],voice]});
+  audio.mixPeaks();
+  assert.equal(count,baseline+4);
+  assert.notEqual(audio.spectrum(['hit']),subset);
 });

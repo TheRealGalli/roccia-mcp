@@ -59,7 +59,7 @@ RULES:
 - work only inside <project dir>. Do not touch other agents' folders.
 
 DELIVER (in <project dir>):
-- normal + slowed renders and exported files (export_track), MIDI if asked;
+- the saved arrangement; if the user asked for files, the render and its export (export_track), slowed or MIDI if asked;
 - notes.md: form bar by bar, main sound and where it appears, sources + licences of new sounds,
   measurements (drop bands, bounce, LUFS per section, intro per bar, true peak, correlation),
   "what to judge by ear" (honest: you cannot hear).

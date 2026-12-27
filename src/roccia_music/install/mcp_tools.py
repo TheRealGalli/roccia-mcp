@@ -9,7 +9,7 @@ def register(server) -> None:
     @server.tool()
     def doctor() -> dict:
         """Check the environment: Python, ffmpeg, libraries, whether the installation is complete (free plugins, sound
-        library, ear and separation models), starter set, skill, heavy-job lock holder, RAM, disk. Returns next_steps.
+        library, ear, separation and speech models), starter set, skill, heavy-job lock holder, RAM, disk. Returns next_steps.
         Call it once at the start of a session."""
         return tool_result(_doctor.doctor)
 

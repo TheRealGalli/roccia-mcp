@@ -9,6 +9,7 @@ import os
 import struct
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -526,6 +527,33 @@ def test_recording_upload_writes_manifest():
         srv.stop()
 
 
+def test_recording_is_written_outside_the_studio_lock(monkeypatch):
+    from roccia_music.fx import _io
+    srv, c, root, tmp = start()
+    write, seen = _io.write_part, []
+    try:
+        d = make_project(root, "brano")
+
+        def slow(x, path, *a, **k):          # another thread must be able to save while a long take is written
+            free = threading.Thread(target=lambda: F._io_lock.acquire(timeout=1) and (seen.append(1), F._io_lock.release()))
+            free.start()
+            free.join()
+            assert Path(path).exists() and F.unique_file(d / "parts", "take", ".wav").name == "take-2.wav"
+            return write(x, path, *a, **k)
+
+        def full(x, path, *a, **k):
+            Path(path).write_bytes(b"half")
+            raise OSError(28, "No space left on device")
+        monkeypatch.setattr(_io, "write_part", slow)
+        url = "/api/registrazione?p=progetti/brano&nome=take"
+        assert c.json("POST", url, sine_wav(0.2, 44100))[0] == 200 and seen == [1]
+        monkeypatch.setattr(_io, "write_part", full)
+        assert c.json("POST", url, sine_wav(0.2, 44100))[0] == 500
+        assert sorted(f.name for f in (d / "parts").iterdir()) == ["take.roccia.json", "take.wav"]
+    finally:
+        srv.stop()
+
+
 # ---------------------------------------------------------------------------------------------- library (starter set)
 
 def test_library_routes_no_absolute_paths():
@@ -850,3 +878,32 @@ if __name__ == "__main__":
             traceback.print_exc()
     print(f"\n{len(tests) - len(failed)} passed, {len(failed)} failed ({time.time() - t0:.1f} s)")
     sys.exit(1 if failed else 0)
+
+
+def test_recovery_copy_is_version_scoped_and_conflicts_do_not_overwrite():
+    srv, c, root, tmp = start()
+    try:
+        project = make_project(root)
+        file = project / "arrangements/v1.json"
+        original = file.read_bytes()
+        key = {"p": "progetti/brano", "versione": "v1"}
+        url = "/api/bozza?p=progetti/brano&versione=v1"
+        assert c.json("GET", url) == (200, {"bozza": None})
+        draft = dict(schema="roccia.studio.draft/1", versione="v1", modificato=file.stat().st_mtime,
+                     id="one", arrangement=json.loads(original))
+        draft["arrangement"]["title"] = "Una modifica"
+        change = dict(key, precedente=None, bozza=draft)
+        assert c.json("PUT", "/api/bozza", change)[0] == 200
+        assert c.json("GET", url) == (200, {"bozza": draft})
+        assert c.json("PUT", "/api/bozza", dict(change, bozza=None))[0] == 409
+        assert c.json("PUT", "/api/bozza", dict(change, versione="live"))[0] == 400
+        assert c.json("GET", url.replace("=v1", "=../v1"))[0] == 400
+        assert c.json("GET", url.replace("=v1", "=v2"))[0] == 404
+        assert c.json("PUT", "/api/bozza", dict(change, precedente="one", bozza=None))[0] == 200
+        assert c.json("GET", url) == (200, {"bozza": None})
+        assert file.read_bytes() == original
+        assert list(file.parent.glob("*.json")) == [file]
+    finally:
+        srv.stop()
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)

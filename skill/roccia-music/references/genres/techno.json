@@ -1,0 +1,233 @@
+{
+ "id": "techno",
+ "name": "Techno",
+ "aliases": [
+  "melodic techno",
+  "hard techno",
+  "peak time techno",
+  "detroit techno",
+  "industrial techno",
+  "warehouse techno"
+ ],
+ "description": "Techno at 128-145 BPM: a heavy kick on every beat with a low rumble behind it, 16th hats, offbeat bass or a rolling low line, and one short synth figure that repeats while its filter, decay and space change. Little harmony, dark, dry, long tension.",
+ "bpm": [
+  128,
+  145
+ ],
+ "typical_bpm": 134,
+ "keys": [
+  "A minor",
+  "F minor",
+  "G minor",
+  "E minor",
+  "D phrygian"
+ ],
+ "scale_notes": "one minor centre for the whole track; root, b2, minor 3rd and fifth. A chord change is an event and not the rule",
+ "form": [
+  {
+   "name": "intro",
+   "bars": 16,
+   "notes": "kick alone or filtered, hats after eight bars"
+  },
+  {
+   "name": "groove",
+   "bars": 16,
+   "notes": "low line and 16th hats, the figure almost closed by the filter"
+  },
+  {
+   "name": "drop1",
+   "bars": 32,
+   "drop": true,
+   "notes": "figure open, clap on the last beat of the bar or on 2 and 4, a new percussion every eight bars"
+  },
+  {
+   "name": "break",
+   "bars": 16,
+   "notes": "no kick: the figure with long reverb and delay, a pad on the root, noise rising; two beats of silence at the end"
+  },
+  {
+   "name": "drop2",
+   "bars": 32,
+   "drop": true,
+   "notes": "the heaviest section: ride or open hats on every offbeat, figure at its brightest, kick saturated"
+  },
+  {
+   "name": "outro",
+   "bars": 16,
+   "notes": "the figure closes, then hats, then only the kick"
+  }
+ ],
+ "sounds": {
+  "kick": "long, saturated kick around 45-55 Hz; its reverb, low-passed and ducked, makes the rumble",
+  "bass": "offbeat sub or 16ths under the kick's tail, one note, sidechained hard",
+  "main_sound": "one or two bars of mono synth stab (short decay, resonant filter): 2-4 notes, automated and never rewritten",
+  "harmony": "a dark pad or drone on the root, mostly in the breaks",
+  "fx": "noise sweeps, metallic hits with long reverb, reversed kicks",
+  "vocals": "rare: one word or one breath, repeated with delay"
+ },
+ "drums": {
+  "kick": "x...x...x...x...",
+  "clap": "............x...",
+  "hat": "gogogogogogogogo",
+  "hat_open": "..o...o...o...o.",
+  "ride": "o.o.o.o.o.o.o.o.",
+  "rim": "...o......o..o..",
+  "snare_roll_end": "o...o.o.oooooooo",
+  "bass_rhythm": "..x...x...x...x.",
+  "stab_rhythm": "...x......x....."
+ },
+ "free_sounds": [
+  {
+   "role": "kick",
+   "search": {
+    "category": "drums",
+    "role": "kick",
+    "query": "hard kick",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "clap",
+   "search": {
+    "category": "drums",
+    "role": "clap",
+    "query": "909 clap",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "hat",
+   "search": {
+    "category": "drums",
+    "role": "hihat",
+    "query": "909",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "main_sound",
+   "search": {
+    "category": "synth",
+    "query": "jd techno",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "bass",
+   "search": {
+    "category": "bass",
+    "query": "bass",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "pad",
+   "search": {
+    "category": "synth",
+    "query": "dark pad",
+    "licence": "free"
+   }
+  },
+  {
+   "role": "plate",
+   "search": {
+    "category": "ir",
+    "query": "plate",
+    "licence": "free"
+   }
+  }
+ ],
+ "mix": {
+  "buses": {
+   "drums": {
+    "hp": 28,
+    "mono_below": 150,
+    "saturate": 1.8
+   },
+   "bass": {
+    "mono_below": 150,
+    "saturate": 1.5
+   },
+   "music": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.8,
+     "wet": 0.2,
+     "hp": 300
+    }
+   },
+   "main": {
+    "hp": 150,
+    "mono_below": 200,
+    "reverb": {
+     "room": 0.7,
+     "wet": 0.16,
+     "hp": 350
+    }
+   },
+   "fx": {
+    "hp": 80
+   }
+  },
+  "sidechain": [
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "bass"
+    ],
+    "db": -7,
+    "release_ms": 120
+   },
+   {
+    "from": [
+     "kick"
+    ],
+    "to": [
+     "music",
+     "main"
+    ],
+    "db": -4,
+    "release_ms": 140
+   }
+  ],
+  "master": {
+   "lufs": -8.5,
+   "ceiling_db": -1.0
+  }
+ },
+ "targets": {
+  "lufs": [
+   -10.0,
+   -7.5
+  ],
+  "true_peak_db": -1.0,
+  "drop_bands": [
+   -9,
+   -5,
+   -7,
+   -10,
+   -10.5,
+   -9,
+   -12.5
+  ],
+  "band_tolerance_db": 3.0,
+  "bounce": [
+   15,
+   25
+  ],
+  "intro_growth_db": 6
+ },
+ "slowed": {
+  "factor": 0.88,
+  "notes": "it becomes slow and heavy; keep kick and low line dry, longer delay on the figure"
+ },
+ "avoid": [
+  "a melody that develops: the figure repeats, the sound develops",
+  "a bass note on the kick: the low line lives between the kicks or behind a hard sidechain",
+  "big major chords and trance supersaws, unless the user asks for melodic techno",
+  "a rumble in stereo: keep everything below 150 Hz in mono"
+ ]
+}

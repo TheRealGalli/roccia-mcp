@@ -31,22 +31,25 @@ STYLES = {
     family: ids.split() for family, ids in {
         "rhythmic": "reggaeton-dembow afrobeats amapiano",
         "close": "boom-bap g-funk lofi-hip-hop",
-        "dark": "horror-drill epic-japanese-trap orchestral-hip-hop",
+        "dark": "trap horror-drill epic-japanese-trap orchestral-hip-hop",
         "intimate": "neo-soul city-pop cinematic-ballad",
         "chopped": "baile-funk drift-phonk uk-garage",
-        "club": "acid-house hardstyle hardtekk",
+        "club": "house techno acid-house hardstyle hardtekk",
         "breaks": "jungle-dnb neurofunk",
         "rock": "industrial-rock rock-pop-punk",
         "wide": "synthwave-gta film-game-cue",
+        "clear": "pop",
     }.items()
 }
 BY_GENRE = {gid: family for family, ids in STYLES.items() for gid in ids}
-ALIASES = {"pop": "clear", "rap": "close", "intimate": "intimate"}
+ALIASES = {"rap": "close", "intimate": "intimate"}
 
 
 def _profile(requested, genre):
     auto = requested.strip().lower() == "auto"
-    value = str((genre or "pop") if auto else requested).strip().lower()
+    if auto and not genre:
+        return "clear", None, None
+    value = str(genre if auto else requested).strip().lower()
     if value in ALIASES:
         return ALIASES[value], None, None
     try:

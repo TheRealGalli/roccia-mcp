@@ -8,16 +8,21 @@ from . import render as _render
 
 def register(server) -> None:
     @server.tool()
-    def project_new(name: str, parent_dir: str, bpm: float | None = None, key: str | None = None,
+    def project_new(name: str, parent_dir: str | None = None, bpm: float | None = None, key: str | None = None,
                     genre: str | None = None, language: str | None = None) -> dict:
-        """Create a music project folder (arrangements/, parts/, compose/, renders/, references/, export/, NOTES.md).
-        Call this first so the project appears immediately. Use studio_live as you compose. Follow studio_instructions
-        for the editable score, sections and static canvas in meta.roccia_scene. Reuse an existing project."""
+        """Create a music project. It appears in Studio at once: call this first. Leave parent_dir out for the Studio folder.
+        For an empty project stop here. For a beat described aloud use voice_idea(action="open"). To compose use
+        studio_live and follow studio_instructions. The same title returns that project (created=false)."""
         from ..studio.guide import STUDIO_INSTRUCTIONS
         result = tool_result(project.new_project, name, parent_dir, bpm=bpm, key=key, genre=genre, language=language)
         if result["ok"]:
             result["studio_instructions"] = STUDIO_INSTRUCTIONS
             result["live_path"] = result["paths"]["arrangements"] + "/live.json"
+            result["in_studio"] = project.in_studio(result["project_dir"])
+            result["next"] = (
+                "The project is in Studio. Empty project: done. Beat by voice: voice_idea(action='open'). To compose: studio_live."
+                if result["in_studio"] else
+                "Studio does not list this folder, so the user will not see it in the browser. Leave parent_dir out unless they chose it.")
         return result
 
     @server.tool()

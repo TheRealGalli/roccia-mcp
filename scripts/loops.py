@@ -204,11 +204,9 @@ def production(args):
     target = inside(inside(p, "renders"), version)
     if args.cmd == "render":
         from roccia_music.engine.render import render
-        target.mkdir(parents=True, exist_ok=False)
-        marker = target / ".studio-render"
-        marker.touch()
-        result = render(str(src), str(target), project_dir=str(p), stems=True)
-        marker.unlink()
+        from roccia_music.studio.folder import rendering
+        with rendering(target, fresh=True):
+            result = render(str(src), str(target), project_dir=str(p), stems=True)
         return {"versione": version, "cartella": f"renders/{version}", "avvisi": result["warnings"]}
     # Reuse the studio's audited DAW export (including unique destination selection).
     from roccia_music.studio.api import Studio

@@ -6,17 +6,21 @@ Every path that leaves this module towards the browser is RELATIVE (to the studi
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import json
 import os
 import re
 import secrets
 import stat
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
+from ..core.errors import RocciaError
+from ..lock import _lock, _unlock
 from .config import read_json, write_json_atomic
 
 LAYOUT = ("progetti", "suoni-miei", ".studio")
@@ -26,6 +30,7 @@ AUDIO_EXTS = (".wav", ".flac", ".mp3", ".ogg", ".aif", ".aiff")
 REQ_SCHEMA = "roccia.studio.requests/1"
 STATE_SCHEMA = "roccia.studio.state/1"
 _VNUM = re.compile(r"^v(\d+)$")
+IDEA_FILE = re.compile(r"idea-[1-9]\d*\.(?:wav|json)")   # a beat described by voice (voice_ideas.py)
 
 LEGGIMI = """# Roccia MCP
 
@@ -51,7 +56,8 @@ Quando la sessione è libera, lo Studio apre automaticamente la nuova versione. 
     che dice da dove vengono i suoni e con quale licenza: non cancellarla.
   - `compose/`: gli script con cui l’AI scrive le versioni.
   - `renders/`: il vinile di `vN` legge soltanto il master in `renders/vN/`. Ogni nuova versione parte senza master.
-  - `references/`: brani di riferimento, solo da ascoltare e studiare. Non finiscono mai nella musica.
+  - `references/`: brani di riferimento, solo da ascoltare e studiare. Non finiscono mai nella musica. Qui trovi anche
+    le idee registrate a voce (`idea-1.wav`) con la loro analisi.
   - `export/`: i file da consegnare (MP3, WAV, tracce, MIDI, crediti).
   - `NOTES.md`: gli appunti del brano.
 - **suoni-miei/**: i tuoi suoni. Mettili qui e chiedi all’AI di aggiungerli alla libreria: ti chiederà di chi
@@ -83,6 +89,28 @@ _io_lock = threading.RLock()     # read-modify-write of the .studio files and na
 
 def now_iso() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
+
+
+@contextlib.contextmanager
+def file_lock(path: Path, timeout_s: float = 5.0, busy: str = "Another program is writing this file. Try again."):
+    """One writer at a time across processes (browser server, MCP servers, loops.py). The system frees it on a crash."""
+    if path.is_symlink():
+        raise RocciaError("Invalid lock file")
+    with path.open("a+b") as f:
+        end = time.monotonic() + timeout_s
+        while True:
+            try:
+                _lock(f)
+                break
+            except OSError:
+                if time.monotonic() >= end:
+                    raise RocciaError(busy) from None
+                time.sleep(0.05)
+        try:
+            yield f
+        finally:
+            with contextlib.suppress(OSError):
+                _unlock(f)
 
 
 class PathError(ValueError):
@@ -162,6 +190,22 @@ def unique_file(d: Path, stem: str, ext: str) -> Path:
         if not p.exists() and not (d / (name + ".roccia.json")).exists():
             return p
         n += 1
+
+
+@contextlib.contextmanager
+def new_part(parts: Path, stem: str):
+    """Reserve parts/<stem>.wav at once, then let the body write it without holding up the rest of Studio.
+    A body that fails leaves nothing half written."""
+    with _io_lock:
+        parts.mkdir(parents=True, exist_ok=True)
+        out = unique_file(parts, stem, ".wav")
+        out.touch(exist_ok=False)
+    try:
+        yield out
+    except BaseException:
+        out.unlink(missing_ok=True)
+        out.with_suffix(".roccia.json").unlink(missing_ok=True)
+        raise
 
 
 # ------------------------------------------------------------------------------------------------ projects
@@ -316,8 +360,106 @@ def _version_fields(path: str) -> dict:
     return fields
 
 
+# ------------------------------------------------------------------------------------------------ renders being written
+
+RENDERING = ".studio-render"          # hides a render from the page until it is complete, locked while it is written
+_PARTIAL = ("mix.wav", "mix.mp3", "mix.roccia.json", "report.json", "measurements.json")
+
+
+def _discard_partial(d: Path, keep: frozenset[Path] | None = None) -> None:
+    """After a crash there is no inventory of pre-existing files. Set suspected partials aside intact."""
+    if d.parent.is_symlink() or d.is_symlink() or (d / "stems").is_symlink():
+        return
+    stems = [f for f in (d / "stems").glob("*") if f.name.endswith((".wav", ".roccia.json")) and "-slowed" not in f.name]
+    backup = None
+    for f in (*(d / n for n in _PARTIAL), *stems):
+        if f.is_symlink() or not f.is_file():
+            continue
+        if keep is None:
+            if backup is None:
+                backup = Path(tempfile.mkdtemp(prefix=f".interrotto-{d.name}-", dir=d.parent))
+            dest = backup / f.relative_to(d)
+            dest.parent.mkdir(exist_ok=True)
+            f.rename(dest)
+        elif f not in keep:
+            f.unlink(missing_ok=True)
+    for folder_ in (d / "stems", d):
+        with contextlib.suppress(OSError):          # not empty: something else lives there
+            folder_.rmdir()
+
+
+@contextlib.contextmanager
+def rendering(d: Path, fresh: bool = False):
+    """Keep a render hidden while the body writes it. If the body fails, its partial files go and the version is free."""
+    if not recover_render(d):
+        raise RocciaError("Il render di questa versione è già in corso.")
+    d.mkdir(parents=True, exist_ok=not fresh)
+    before = frozenset(d.rglob("*"))
+    marker = d / RENDERING
+    # Checking for a stale marker and reserving the name are separate operations.
+    # A writer that loses the race must never clean up the winner's files.
+    try:
+        handle = marker.open("x+b")
+    except FileExistsError:
+        raise RocciaError("Il render di questa versione è già in corso.") from None
+    try:
+        with handle:
+            _lock(handle)
+            handle.write(b"locked")
+            handle.flush()
+            yield
+    except BaseException:
+        try:
+            _discard_partial(d, before)
+        finally:
+            marker.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                d.rmdir()
+        raise
+    marker.unlink(missing_ok=True)
+
+
+def _render_running(d: Path) -> bool:
+    try:
+        with (d / RENDERING).open("r+b") as f:
+            _lock(f)
+            _unlock(f)
+            quiet_s = 5 if os.fstat(f.fileno()).st_size else 900     # V10 and older left an empty marker and no lock
+        newest = max(e.stat().st_mtime for e in (d / RENDERING, *d.iterdir()))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return time.time() - newest < quiet_s
+
+
+def recover_render(d: Path) -> bool:
+    """Free a version whose render was interrupted by a crash. A finished render only loses its marker, its files stay.
+    False: a render is still being written."""
+    if any(p.is_symlink() for p in (d.parent, d, d / "stems", d / RENDERING)):
+        raise RocciaError("Il render richiede una cartella locale senza collegamenti.")
+    if not (d / RENDERING).exists():
+        return True
+    if _render_running(d):
+        return False
+    # Two processes can notice the same crash. Recheck under a shared lock before
+    # moving files: the other process may have recovered and restarted by now.
+    with file_lock(d.parent / ".studio-recovery.lock"):
+        if not (d / RENDERING).exists():
+            return True
+        if _render_running(d):
+            return False
+        report = read_json(d / "report.json")
+        if not (isinstance(report, dict) and (d / "mix.wav").is_file() and read_json(d / "mix.roccia.json")):
+            _discard_partial(d)
+        (d / RENDERING).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            d.rmdir()
+        return True
+
+
 def _render_info(pdir: Path, d: Path) -> dict | None:
-    if (d / ".studio-render").exists():
+    if (d / RENDERING).exists():
         return None  # V5 writes the WAV and MP3 before finishing the report and manifest
     mix = next((d / n for n in ("mix.mp3", "mix.wav") if (d / n).is_file()), None)
     if mix is None:
@@ -521,8 +663,12 @@ def studio_dir(root: Path) -> Path:
     return root / ".studio"
 
 
-def read_requests(root: Path) -> dict:
-    d = read_json(studio_dir(root) / "richieste.json", None)
+def read_requests(root: Path, *, for_update: bool = False) -> dict:
+    path = studio_dir(root) / "richieste.json"
+    d = read_json(path, None)
+    if for_update and path.exists() and (not isinstance(d, dict) or not isinstance(d.get("richieste"), list)):
+        raise RocciaError("Cannot read richieste.json. Existing file preserved.",
+                          hint="Check that the file is readable and contains a list named richieste, then retry")
     if not isinstance(d, dict):
         d = {"schema": REQ_SCHEMA, "richieste": []}
     if not isinstance(d.get("richieste"), list):
@@ -539,9 +685,21 @@ def _new_request_id(existing: set[str]) -> str:
             return rid
 
 
+class RequestClosed(RocciaError):
+    """The request was already answered, or cancelled by the user."""
+
+
+@contextlib.contextmanager
+def requests_lock(root: Path):
+    """Hold richieste.json for one read and write. loops.py uses the same sidecar, because the file itself is replaced."""
+    studio_dir(root).mkdir(parents=True, exist_ok=True)
+    with _io_lock, file_lock(studio_dir(root) / ".loops-reply.lock", busy="The requests are being updated. Try again."):
+        yield
+
+
 def add_request(root: Path, progetto: Any, versione: Any, testo: str, contesto: Any) -> dict:
-    with _io_lock:
-        doc = read_requests(root)
+    with requests_lock(root):
+        doc = read_requests(root, for_update=True)
         ids = {r.get("id") for r in doc["richieste"] if isinstance(r, dict)}
         req = {"id": _new_request_id(ids), "creata": now_iso(), "progetto": progetto, "versione": versione,
                "testo": testo, "contesto": contesto if contesto is not None else {}, "stato": "aperta",
@@ -551,13 +709,15 @@ def add_request(root: Path, progetto: Any, versione: Any, testo: str, contesto: 
         return req
 
 
-def update_request(root: Path, rid: str, stato: str) -> dict | None:
-    with _io_lock:
-        doc = read_requests(root)
+def update_request(root: Path, rid: str, stato: str, **fields) -> dict | None:
+    """None: no such request. An answer never replaces another one or a cancelled request."""
+    with requests_lock(root):
+        doc = read_requests(root, for_update=True)
         for r in doc["richieste"]:
             if isinstance(r, dict) and r.get("id") == rid:
-                r["stato"] = stato
-                r["aggiornata"] = now_iso()
+                if r.get("stato") == "fatta" or (stato == "fatta" and r.get("stato") != "aperta"):
+                    raise RequestClosed(f"Request {rid} is already {r.get('stato')}")
+                r.update(stato=stato, aggiornata=now_iso(), **fields)
                 write_json_atomic(studio_dir(root) / "richieste.json", doc)
                 return r
     return None
@@ -634,7 +794,7 @@ def _add_entries(snap: dict, root: Path, d: Path, keep) -> None:
 
 def snapshot(root: Path, project_dirs: list[Path]) -> dict[str, tuple[int, ...]]:
     """Stat only, interesting files only: project.json, arrangements/*.json, renders/*/mix.*, renders/*/report.json,
-    parts/*.wav|flac of every project, .studio/*.json|jsonl, both sound indexes and LEGGIMI.md."""
+    parts/*.wav|flac and references/idea-N.wav|json of every project, .studio/*.json|jsonl, both sound indexes and LEGGIMI.md."""
     snap: dict[str, tuple[int, ...]] = {}
     for rel in ("LEGGIMI.md", "suoni-miei/loops/indice.json", "motore/libreria.json"):
         try:
@@ -652,13 +812,14 @@ def snapshot(root: Path, project_dirs: list[Path]) -> dict[str, tuple[int, ...]]
         for version, stamp in _effect_trials(root, pdir).items():
             snap[rel_of(root, pdir / "auditions" / f"latest-{version}.json")] = stamp
         _add_entries(snap, root, pdir / "parts", lambda n: n.lower().endswith((".wav", ".flac")))
+        _add_entries(snap, root, pdir / "references", IDEA_FILE.fullmatch)
         try:
             with os.scandir(pdir / "renders") as it:
                 rdirs = [e.path for e in it if not e.name.startswith(".") and e.is_dir()]
         except OSError:
             rdirs = []
         for rd in rdirs:
-            if not (Path(rd) / ".studio-render").exists():
+            if not (Path(rd) / RENDERING).exists():
                 _add_entries(snap, root, Path(rd), lambda n: n.startswith("mix.") or n == "report.json")
     return snap
 

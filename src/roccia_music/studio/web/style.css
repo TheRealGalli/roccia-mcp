@@ -867,14 +867,14 @@ body dialog.vinile[open] {
   .av-riga-versione {gap:3px}
 }
 .av-versione {
-  display:grid; grid-template-columns:52px minmax(0,1fr) 70px 96px 70px; gap:12px;
+  display:grid; grid-template-columns:52px minmax(0,1fr) 70px 96px max-content; gap:12px;
   align-items:center; border:0; border-bottom:1px solid var(--grigio4); text-align:left;
   padding:15px 4px; font:11px/1.3 var(--mono); color:var(--grigio2);
 }
 .av-versione strong { color:var(--testo); font:22px/1.3 var(--title); letter-spacing:.02em; overflow-wrap:anywhere; }
 .av-versione:is(:hover,[aria-current=true]) strong,.av-versione span:nth-child(4) { color:var(--crema); }
 .av-versione:hover { background:var(--grigio4); }
-.av-versione time { text-align:right; }
+.av-versione time { text-align:right; white-space:nowrap; }
 @media(max-width:680px) {
   .av-versione { grid-template-columns:36px 1fr 72px; gap:6px; font-size:10px; }
   .av-versione strong { font-size:17px; }

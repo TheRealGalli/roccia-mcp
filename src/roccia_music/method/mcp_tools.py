@@ -47,6 +47,11 @@ def arrangement_doc() -> str:
     return text
 
 
+def _genre(name: str) -> dict:
+    g, note = genres.resolve(name)
+    return {"topic": f"genre:{g['id']}", **({"note": note} if note else {}), "text": genres.markdown(g["id"]), "template": g}
+
+
 def guide_text(topic: str = "start") -> dict:
     t = (topic or "start").strip().lower()
     topics = loader.method_topics()
@@ -56,7 +61,7 @@ def guide_text(topic: str = "start") -> dict:
         return {"topic": t, "text": genres_index(), "genres": genres.list_genres()}
     if t.startswith("genre:") or t.startswith("genre "):
         name = t.split(":", 1)[1] if ":" in t else t.split(" ", 1)[1]
-        return {"topic": f"genre:{genres.get(name)['id']}", "text": genre_text(name), "template": genres.get(name)}
+        return _genre(name)
     if t == "arrangement-format":
         return {"topic": t, "text": arrangement_doc()}
     if t == "studio":   # starts Roccia MCP (the browser interface) if it is not running; never raises
@@ -65,8 +70,7 @@ def guide_text(topic: str = "start") -> dict:
     if t in topics:
         return {"topic": t, "text": loader.read(f"references/{t}.md")}
     try:   # a bare genre name ("hardtekk") works too
-        g = genres.get(t)
-        return {"topic": f"genre:{g['id']}", "text": genre_text(g["id"]), "template": g}
+        return _genre(t)
     except RocciaError:
         pass
     raise RocciaError(f"unknown guide topic {topic!r}",
@@ -82,12 +86,11 @@ def _text_resource(server, uri: str, name: str, description: str, fn) -> None:
 def register(server) -> None:
     @server.tool()
     def guide(topic: str = "start") -> dict:
-        """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement ->
-        render -> measure -> fix -> deliver normal + slowed), where the user decides, quality rules with numbers,
-        subagents, genre templates.
+        """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement; render only when
+        the user asks for the file), where the user decides, quality rules with numbers, subagents, genre templates.
         topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
-        synth-recipes | delivery | genres | genre:<id> (e.g. genre:hardtekk) | studio (starts Roccia MCP, the
-        browser interface, and returns its link, folder, what the user has open and their open requests).
+        synth-recipes | delivery | voice-idea (a beat described with the voice) | genres | genre:<id or common name> |
+        studio (the browser interface: link, folder, what the user has open, their open requests).
         Answer the user in THEIR language."""
         return tool_result(guide_text, topic)
 
@@ -110,8 +113,8 @@ def register(server) -> None:
     def start_prompt(language: str = "auto") -> str:
         return ("You are using the Roccia MCP. Call `guide` (topic 'start') and `doctor` first. Then introduce "
                 "yourself in a few lines: what you can make (beats, songs, film and game music, sound design, effects), "
-                "how you work (research, sound design, arrangement, render, objective measurements, fixes, a finished "
-                "track plus a slowed version), and where the user decides (genre, theme, main sound, taste, the final "
+                "how you work (research, sound design, an arrangement they hear live in Studio and can change, then the "
+                "measured final file when they ask for it), and where the user decides (genre, theme, main sound, taste, the final "
                 "listen). Offer to use subagents in parallel if the client supports them. Ask what they want to make. "
                 + _lang(language))
 
@@ -121,9 +124,19 @@ def register(server) -> None:
                 f"Genre: {genre or 'propose one (call guide topic genres) and confirm it with the user in one line'}.\n"
                 "Follow guide(topic='method') step by step and the rules of guide(topic='quality'). Read the genre "
                 "template (guide topic 'genre:<id>'). Choose the sounds yourself (measure them, judge them with "
-                "sound_listen); do not send the user lists of candidates. Deliver the finished track and a separately "
-                "rendered slowed version, measured, with short notes: form, main sound, sources and licences, "
-                "measurements, what to listen for. " + _lang(language))
+                "sound_listen); do not send the user lists of candidates. Save a version they can hear live in Studio "
+                "and tell them the form, the main sound and what to listen for. Render, measure and export only when "
+                "they ask for the final file, and make a slowed version only if they ask for one. " + _lang(language))
+
+    @server.prompt(name="voice_idea", description="Build a beat from an idea the user records with the voice")
+    def voice_idea_prompt(title: str = "", recording: str = "", language: str = "auto") -> str:
+        source = (f"The recording is {recording}. Import it with voice_idea(recording=...)." if recording else
+                  "Call voice_idea(action='open'), give the user the recorder link and wait until they say it is recorded.")
+        return ("The user wants to describe a beat with the voice: words, humming, mouth drums. Read "
+                "guide(topic='voice-idea'). Create the project first with project_new"
+                f"{' titled ' + repr(title) if title else ', choosing a short title'}. {source} "
+                "Then listen, say in two sentences what you understood, and build the first loop around their rhythm "
+                "and notes. " + _lang(language))
 
     @server.prompt(name="research_reference", description="Study a reference track (analysis only) before composing")
     def research_reference_prompt(path: str, language: str = "auto") -> str:

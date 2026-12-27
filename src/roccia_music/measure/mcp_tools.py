@@ -18,7 +18,13 @@ def register(server) -> None:
             r = report.measure_mix(path, bpm, sections=sections, intro=intro, end_bar=end_bar, speed_factor=speed_factor)
             if genre:
                 from ..method import genres
-                r["target_flags"] = report.check_targets(r, genres.get(genre)["targets"])
+                try:
+                    template, note = genres.resolve(genre)
+                    r["target_flags"], r["targets_from"] = report.check_targets(r, template["targets"]), template["id"]
+                except genres.UnknownGenre as e:
+                    r["target_flags"], note = None, f"Measured without genre targets: {e}"
+                if note:
+                    r["target_note"] = note
             return r
         return tool_result(run)
 

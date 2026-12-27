@@ -4,9 +4,11 @@ This is the workflow that produced the tracks the genre templates were measured 
 has a concrete output; do not start the next step without it. Speak the user's language throughout.
 
 ```
-brief -> research -> plan -> sound design / casting -> arrangement -> render -> measure -> fix (loop)
-      -> slowed render -> measure -> licence audit -> export -> delivery note
+brief -> research -> plan -> sound design / casting -> arrangement -> saved version, live in Studio -> feedback
+when the user asks for the file: render -> measure -> fix (loop) -> licence audit -> export -> delivery note
 ```
+
+Render only when the user asks for the final file. Make a slowed version only when they ask for one.
 
 ## 0. Set up (once per session)
 
@@ -74,8 +76,9 @@ choir, brass) -> sound design (risers, impacts, gestures) -> textures**.
 - Validate: `arrangement_validate(...)`. Fix every error; read every warning (main sound in more than 70 % of bars,
   intro that does not grow, audio after the end).
 
-## 6. Render
+## 6. Render (only when the user asks for the file)
 
+- Before that, commit the version, check it with `arrangement_validate(...)` and let the user hear it in Studio.
 - `render(arrangement_path, out_dir, variant="normal")`. It returns mix, MP3, stems per bus and a report with the bus
   levels. Renders are heavy and wait for the machine-wide lock: do not start several at once from one agent.
 
@@ -110,7 +113,7 @@ Change one thing per problem, re-render, re-measure. Typical symptoms and levers
 Stop fixing when every number is in range or every deviation is a deliberate choice you can explain in one line
 (for example "20-45 Hz is low because the tonic is at 52 Hz").
 
-## 9. Slowed version (always separate)
+## 9. Slowed version (only if asked, always a separate render)
 
 - Same arrangement, `render(..., variant="slowed")`, using the `slowed` block: longer reverbs on the characteristic
   sounds (main sound, strings, choir, FX), one shared space for music and effects, **bass and drums dry**.
@@ -121,11 +124,11 @@ Stop fixing when every number is in range or every deviation is a deliberate cho
 ## 10. Deliver
 
 - `licence_audit(...)`: every sound must be ok or credited. Blocked sounds must be replaced, not hidden.
-- `export_track(...)` with the normal and slowed render dirs, stems and MIDI if the user wants them;
+- `export_track(...)` with the render dir (and the slowed one if you made it), stems and MIDI if the user wants them;
   `export_midi(...)` for DAW users.
 - Write the delivery note (`guide(topic='delivery')`) in the user's language. Be honest about what only ears can judge.
 
 ## 11. After the user listens
 
-- Change exactly what they asked; keep the previous version; redeliver the whole track.
+- Change exactly what they asked and save it as a new version; keep the previous one. Render again only if they ask.
 - Turn their feedback into rules for the rest of the session (and for subagents' briefs).

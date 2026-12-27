@@ -34,15 +34,17 @@ def test_every_library_is_a_hard_dependency():
 
 def test_components_report_what_is_missing(home, monkeypatch):  # noqa: F811
     from roccia_music.install import complete, plugins
-    from roccia_music.research import separate
+    from roccia_music.research import separate, speech
     from roccia_music.sounds import ear
     monkeypatch.setattr(ear, "model_ready", lambda: False)
     monkeypatch.setattr(separate, "model_ready", lambda *a: False)
+    monkeypatch.setattr(speech, "model_ready", lambda: False)
     monkeypatch.setattr(plugins, "missing", lambda: ["Surge XT", "Surge XT patches"])
     c = complete.components()
-    assert [x["id"] for x in c["components"]] == ["libraries", "plugins", "sounds", "ear_model", "separation_model"]
-    assert c["complete"] is False and {"plugins", "sounds", "ear_model", "separation_model"} <= set(c["missing"])
-    assert c["download_gb"] >= 6.4                    # plugins 0.4 + sounds 5.6 + ear 0.6 + separation 0.1
+    assert [x["id"] for x in c["components"]] == ["libraries", "plugins", "sounds", "ear_model", "separation_model",
+                                                  "speech_model"]
+    assert c["complete"] is False and {"plugins", "sounds", "ear_model", "separation_model", "speech_model"} <= set(c["missing"])
+    assert c["download_gb"] >= 6.9                    # plugins 0.4 + sounds 5.6 + ear 0.6 + separation 0.1 + speech 0.5
 
     from roccia_music.install.doctor import doctor
     d = doctor()
@@ -56,7 +58,7 @@ def test_components_report_what_is_missing(home, monkeypatch):  # noqa: F811
 def test_install_all_gets_plugins_sounds_and_models(staging, tmp_path, home, monkeypatch):  # noqa: F811
     from roccia_music.core import plugins as core_plugins
     from roccia_music.install import complete
-    from roccia_music.research import separate
+    from roccia_music.research import separate, speech
     from roccia_music.sounds import ear, pack
 
     from .test_plugins import fake_plugin_release
@@ -66,9 +68,11 @@ def test_install_all_gets_plugins_sounds_and_models(staging, tmp_path, home, mon
     man["plugins"] = fake_plugin_release(out)
     (out / "roccia-sounds.json").write_text(json.dumps(man))
     url = (out / "roccia-sounds.json").as_uri()
-    got = {"ear": False, "sep": False}
+    got = {"ear": False, "sep": False, "speech": False}
     monkeypatch.setattr(ear, "model_ready", lambda: got["ear"])
     monkeypatch.setattr(separate, "model_ready", lambda *a: got["sep"])
+    monkeypatch.setattr(speech, "model_ready", lambda: got["speech"])
+    monkeypatch.setattr(speech, "download_model", lambda: got.update(speech=True) or {"ready": True, "downloaded": True})
     monkeypatch.setattr(ear, "download_model", lambda: got.update(ear=True) or {"ready": True, "downloaded": True})
     monkeypatch.setattr(separate, "download_model", lambda *a: got.update(sep=True) or {"ready": True, "downloaded": True})
 
@@ -77,7 +81,7 @@ def test_install_all_gets_plugins_sounds_and_models(staging, tmp_path, home, mon
     assert sorted(r["plugins"]["installed"]) == sorted(core_plugins.BUNDLED)
     assert all(core_plugins.bundled(core_plugins.find(n)) for n in core_plugins.BUNDLED)
     assert r["models"]["ear"]["ready"] and r["models"]["separation"]["ready"]
-    assert got == {"ear": True, "sep": True}
+    assert got == {"ear": True, "sep": True, "speech": True}
     assert pack.status()["installed"]
 
     # a model that cannot be downloaded is reported, and the sounds are still installed
@@ -88,6 +92,22 @@ def test_install_all_gets_plugins_sounds_and_models(staging, tmp_path, home, mon
     r = complete.install_all(manifest_url=url)
     assert r["models"]["ear"]["ready"] is False and "no network" in r["models"]["ear"]["error"]
     assert r["complete"] is False and "ear_model" in r["missing"] and r["installed"]
+
+
+def test_speech_model_check_reads_files_and_never_downloads(tmp_path, monkeypatch):
+    import faster_whisper.utils as fw
+
+    from roccia_music.research import speech
+    calls = []
+
+    def find(name, local_files_only=False):
+        calls.append(local_files_only)
+        return str(tmp_path)
+    monkeypatch.setattr(fw, "download_model", find)
+    assert speech.model_ready() is False and calls == [True]        # a folder left half downloaded is not a model
+    for name in speech.FILES:
+        (tmp_path / name).touch()
+    assert speech.model_ready() and speech.download_model()["downloaded"] is False and all(calls)
 
 
 def test_model_checks_read_the_caches(tmp_path, monkeypatch):
@@ -109,16 +129,19 @@ def test_sounds_install_tool_completes_the_installation(monkeypatch):
     from roccia_music.server import build_server
     from roccia_music.sounds import pack
     calls = []
-    monkeypatch.setattr(complete, "install_all", lambda version=None: calls.append("all") or {"complete": True})
-    monkeypatch.setattr(pack, "install", lambda name, version=None: calls.append(name) or {"name": name})
+    monkeypatch.setattr(complete, "install_all", lambda version=None, repair=False:
+                        calls.append("all" + "!" * repair) or {"complete": True})
+    monkeypatch.setattr(pack, "install", lambda name, version=None, repair=False: calls.append(name + "!" * repair) or {"name": name})
     server = build_server()
     r = asyncio.run(server.call_tool("sounds_install", {})).structured_content
     assert r["ok"] and r["complete"] is True
     asyncio.run(server.call_tool("sounds_install", {"name": "keys"}))
-    assert calls == ["all", "keys"]
+    asyncio.run(server.call_tool("sounds_install", {"name": "keys", "repair": True}))
+    asyncio.run(server.call_tool("sounds_install", {"repair": True}))
+    assert calls == ["all", "keys", "keys!", "all!"]          # a repair only when asked
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
-    assert len(tools) == len(names) == 56
+    assert len(tools) == len(names) == 58
     assert f"<h3>{len(names)}</h3>MCP tools" in (REPO / "README.md").read_text(encoding="utf-8")
     assert {"studio_constellation", "studio_montage", "studio_live", "studio_rows", "cinematic_sound", "project_finalize"} <= names
     doc = next(t.description for t in tools if t.name == "sounds_install")

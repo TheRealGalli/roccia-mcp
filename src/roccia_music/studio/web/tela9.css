@@ -20,10 +20,10 @@
 .t9-empty strong { font:28px/1.2 var(--title); color:var(--testo); text-transform:uppercase; }
 .t9-empty > div { display:flex; gap:8px; }
 .t9-empty button { min-height:40px; }
-.t9-picker button[type=submit],.t9-empty .t9-library {
+.t9-picker button[type=submit],.t9-empty .t9-idea,.t9-empty .t9-idea[hidden] + .t9-library {
   color:var(--nero); background:var(--crema); border-color:var(--crema);
 }
-.t9-picker button[type=submit]:hover,.t9-empty .t9-library:hover { background:var(--testo); }
+.t9-picker button[type=submit]:hover,.t9-empty .t9-idea:hover,.t9-empty .t9-idea[hidden] + .t9-library:hover { background:var(--testo); }
 
 /* Pick whole tracks or a half-open interval using the same bar numbers as Tela. */
 .t9-picker {

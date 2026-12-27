@@ -101,6 +101,7 @@ export function initFolder({ store, actions, el }) {
     if (!api()?.demo && typeof window!=='undefined' && window.history?.pushState && !window.history.state?.studioView)
       window.history.pushState({studioView:store.state.view},'');
     hide();
+    actions.offerDraft?.();
   }
 
   function hide() {
@@ -136,13 +137,18 @@ export function initFolder({ store, actions, el }) {
 
   // The same picker stays available before connection and in an empty workspace.
   // Leave the project watcher active on the latter screen.
+  function voiceButton() {
+    return !api()?.demo && actions.recordIdea
+      ? '<button class="punto-rec" data-az="voce">Idea a voce</button>' : '';
+  }
+
   function renderEntry() {
     const a=api(), c=store.state.folder || {};
     const connected=linked(c);
     const unsupported=a?.mode==='cartella' && a.supported===false;
     const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>Apri cartella ↗</button>`;
     // A remembered name without access is still the same first visit.
-    const cta=access+(connected?repository:download);
+    const cta=access+(connected?voiceButton()+repository:download);
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
     const info=unsupported?'Apri Roccia MCP in Chrome o Edge per collegare la cartella.'
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">Cartella collegata</span>`:'';
@@ -287,7 +293,7 @@ export function initFolder({ store, actions, el }) {
     const previous=searchable && el.querySelector('.king-find input');
     const selection=previous?.matches?.(':focus') ? [previous.selectionStart,previous.selectionEnd] : null;
     const scroll=el.scrollTop;
-    const cta=resumeButton+repository;
+    const cta=resumeButton+voiceButton()+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       ${searchable ? searchBox : ''}
       <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>
@@ -432,6 +438,9 @@ export function initFolder({ store, actions, el }) {
         }
         break;
       }
+      case 'voce':
+        actions.recordIdea({fresh:true});
+        break;
       case 'scarica': {
         const help=el.querySelector('.king-next [role="status"]');
         if(!help) break;

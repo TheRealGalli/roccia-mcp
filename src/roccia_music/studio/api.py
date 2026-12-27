@@ -19,6 +19,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from ..core.errors import RocciaError
 from . import folder as F
 from . import library
 from .config import read_json, save_folder
@@ -109,10 +110,16 @@ class Studio:
             ("GET", "/api/richieste"): self.r_richieste,
             ("POST", "/api/richieste"): self.r_nuova_richiesta,
             ("PATCH", "/api/richieste"): self.r_aggiorna_richiesta,
+            ("GET", "/api/bozza"): self.r_bozza,
+            ("PUT", "/api/bozza"): self.r_scrivi_bozza,
             ("GET", "/api/stato-studio"): self.r_stato_studio,
             ("PUT", "/api/stato-studio"): self.r_scrivi_stato_studio,
             ("POST", "/api/registro"): self.r_registro,
             ("POST", "/api/registrazione"): self.r_registrazione,
+            ("POST", "/api/idea"): self.r_idea,
+            ("GET", "/api/idee"): self.r_idee,
+            ("POST", "/api/idea/ascolta"): self.r_ascolta_idea,
+            ("POST", "/api/idea/bozza"): self.r_bozza_idea,
             ("GET", "/api/suoni"): self.r_suoni,
             ("GET", "/api/suoni/mappa"): self.r_mappa,
             ("GET", "/api/suoni/simili"): self.r_simili,
@@ -125,7 +132,7 @@ class Studio:
             ("GET", "/api/cambiamenti"): self.r_cambiamenti,
             ("POST", "/api/interfaccia/copia"): self.r_copia_interfaccia,
         }
-        self.raw_body = {("POST", "/api/registrazione")}
+        self.raw_body = {("POST", "/api/registrazione"), ("POST", "/api/idea")}
 
     # ------------------------------------------------------------------------------------------ plumbing
     def body_limit(self, method: str, path: str) -> int:
@@ -251,7 +258,6 @@ class Studio:
         return {"progetti": F.list_projects(self.root, self.projects.get(self.root))}
 
     def r_nuovo_progetto(self, q: dict, b: Any) -> dict:
-        from ..core.errors import RocciaError
         from ..engine.project import new_project, slugify
         b = self._obj(b)
         self._need_folder()
@@ -520,7 +526,6 @@ class Studio:
 
     # ------------------------------------------------------------------------------------------ versions
     def _validate(self, pdir: Path, arr: Any) -> tuple[list[str], list[str]]:
-        from ..core.errors import RocciaError
         from ..engine import arrangement as A
         if not isinstance(arr, dict):
             return ["l'arrangiamento deve essere un oggetto JSON"], []
@@ -576,7 +581,6 @@ class Studio:
                 "modificato": _path.stat().st_mtime}
 
     def r_finale(self, q: dict, b: Any) -> dict:
-        from ..core.errors import RocciaError
         from .revisions import project_finalize
         b = self._obj(b)
         pdir = self._project(b.get("p"))
@@ -611,7 +615,7 @@ class Studio:
         errors, warnings = self._validate(pdir, out)
         if errors:
             raise ApiError(422, "Proposta non valida", errori=errors, avvisi=warnings)
-        with F._io_lock:
+        with F.requests_lock(self.root):
             doc = F.read_requests(self.root)
             req = next((r for r in doc["richieste"] if isinstance(r, dict) and r.get("id") == b.get("id")), None)
             if not req or req.get("progetto") != p or req.get("stato") != "aperta":
@@ -639,22 +643,73 @@ class Studio:
         testo = str(b.get("testo") or "").strip()
         if not testo:
             raise ApiError(400, "Scrivi cosa chiedere all’AI")
-        return F.add_request(self.root, b.get("progetto"), b.get("versione"), testo, b.get("contesto"))
+        try:
+            return F.add_request(self.root, b.get("progetto"), b.get("versione"), testo, b.get("contesto"))
+        except RocciaError as e:
+            raise ApiError(409, "Richieste non aggiornate", self.scrub(e)) from None
 
     def r_aggiorna_richiesta(self, q: dict, b: Any) -> dict:
         b = self._obj(b)
         self._need_folder()
         if b.get("stato") != "annullata":
             raise ApiError(400, "Dal browser una richiesta si può solo annullare (stato 'annullata')")
-        with F._io_lock:
-            rid = str(b.get("id") or "")
-            if any(r.get("id") == rid and r.get("stato") == "fatta" for r in F.read_requests(self.root)["richieste"]
-                   if isinstance(r, dict)):
-                raise ApiError(409, "La richiesta ha già ricevuto risposta")
-            r = F.update_request(self.root, rid, "annullata")
+        try:
+            r = F.update_request(self.root, str(b.get("id") or ""), "annullata")
+        except F.RequestClosed:
+            raise ApiError(409, "La richiesta ha già ricevuto risposta") from None
+        except RocciaError as e:
+            raise ApiError(409, "Richieste non aggiornate", self.scrub(e)) from None
         if r is None:
             raise ApiError(404, "Richiesta non trovata")
         return r
+
+    def _draft_file(self, data: dict) -> Path:
+        version = data.get("versione")
+        if not isinstance(version, str) or not re.fullmatch(r"v[1-9][0-9]*", version):
+            raise ApiError(400, "Serve una versione numerata.")
+        project = self._project(data.get("p"))
+        target = project / ".studio" / f"bozza-{version}.json"
+        if target.is_symlink() or target.parent.is_symlink() or not project.resolve().is_relative_to(self.root.resolve()):
+            raise ApiError(403, "Percorso bozza non valido.")
+        if not (project / "arrangements" / f"{version}.json").is_file():
+            raise ApiError(404, "Versione non trovata.")
+        return target
+
+    def r_bozza(self, q: dict) -> dict:
+        path = self._draft_file(q)
+        return {"bozza": self._read_draft(path)}
+
+    @staticmethod
+    def _read_draft(path: Path) -> dict | None:
+        current = F.read_json(path) if path.exists() else None
+        if current is None and path.exists() and path.stat().st_size:
+            raise ApiError(409, "Bozza illeggibile. Conservo il file precedente.")
+        return current
+
+    def r_scrivi_bozza(self, q: dict, b: Any) -> dict:
+        data = self._obj(b)
+        if "bozza" not in data or "precedente" not in data:
+            raise ApiError(400, "Manca la bozza o il riferimento precedente.")
+        draft = data["bozza"]
+        if draft is not None:
+            draft = self._obj(draft)
+            if (draft.get("schema") != "roccia.studio.draft/1" or draft.get("versione") != data.get("versione")
+                    or not isinstance(draft.get("id"), str) or not draft["id"]
+                    or not isinstance(draft.get("modificato"), (float, int))
+                    or not isinstance(self._obj(draft.get("arrangement")).get("tracks"), list)):
+                raise ApiError(400, "Bozza non valida.")
+        with F._io_lock:
+            path = self._draft_file(data)
+            current = self._read_draft(path)
+            if current is not None and (not isinstance(current, dict) or not current.get("id")):
+                raise ApiError(409, "Conservo il file precedente.")
+            if (current or {}).get("id") != data["precedente"]:
+                raise ApiError(409, "La bozza è cambiata in un’altra sessione.")
+            if draft is None:
+                path.unlink(missing_ok=True)
+            else:
+                F.write_json_atomic(path, draft, indent=None)
+        return {"ok": True}
 
     def r_stato_studio(self, q: dict) -> dict:
         if not self.root.is_dir():
@@ -704,18 +759,75 @@ class Studio:
                                                               "frames", "sample_rate")}
             except (TypeError, KeyError, ValueError, OverflowError):
                 raise ApiError(400, "Posizione della registrazione non valida") from None
-        x = resample(to_stereo(data.T), int(sr), SR)
-        stem = params["nome"]
-        parts = pdir / "parts"
-        with F._io_lock:
-            parts.mkdir(parents=True, exist_ok=True)
-            out = F.unique_file(parts, stem, ".wav")
+        data = to_stereo(data.T)          # one copy at a time: a long take is hundreds of MB
+        x = resample(data, int(sr), SR)
+        del data
+        with F.new_part(pdir / "parts", params["nome"]) as out:
             res = write_part(x, str(out), "studio-record",
                              params,
                              [{"id": f"studio-record:{out.name}", "licence": "user-declared:own-recording",
                                "music_use": "free", "credit": "", "redistributable": True,
                                "note": "own recording, made by the user in Roccia MCP"}])
         return {"file": f"parts/{out.name}", "durata_s": res["duration_s"]}
+
+    # ------------------------------------------------------------------------------------------ ideas by voice
+    def _idea(self, b: dict) -> tuple[Path, int, float | None, str | None]:
+        pdir = self._project(b.get("p"))
+        n, bpm, key = b.get("n"), b.get("bpm"), str(b.get("tonalita") or "").strip() or None
+        if type(n) is not int or n < 1:
+            raise ApiError(400, "Scegli un’idea registrata")
+        if bpm is not None and (type(bpm) not in (int, float) or not 40 <= bpm <= 240):
+            raise ApiError(400, "Il BPM deve essere tra 40 e 240")
+        if key:
+            from ..core.notes import parse_key
+            try:
+                parse_key(key)
+            except ValueError:
+                raise ApiError(400, "Tonalità non riconosciuta. Prova A minor o G major") from None
+        return pdir, n, bpm, key
+
+    def r_idea(self, q: dict, body: bytes) -> dict:
+        from . import voice_ideas
+        pdir = self._project(q.get("p"))
+        if not body:
+            raise ApiError(400, "La registrazione è vuota")
+        try:
+            click = json.loads(q["click"]) if q.get("click") else None
+            res = voice_ideas.store(pdir, body, click)
+        except ValueError:
+            raise ApiError(400, "Dati del clic non validi") from None
+        except RocciaError as e:
+            raise ApiError(400, "Registrazione non salvata", self.scrub(e)) from None
+        F.append_log(self.root, {"azione": "idea", "progetto": F.rel_of(self.root, pdir), **res})
+        return res
+
+    def r_idee(self, q: dict) -> dict:
+        from . import voice_ideas
+        return {"idee": voice_ideas.listing(self._project(q.get("p")))}
+
+    def r_ascolta_idea(self, q: dict, b: Any) -> dict:
+        from . import voice_ideas
+        pdir, n, bpm, key = self._idea(self._obj(b))
+        # listen() takes the machine-wide lock itself, and only while it transcribes the words
+        return self.jobs.submit("idea", F.rel_of(self.root, pdir),
+                                lambda: voice_ideas.analyse(pdir, n, bpm=bpm, key=key), heavy=False, label=f"idea {n}")
+
+    def r_bozza_idea(self, q: dict, b: Any) -> dict:
+        from . import voice_ideas
+        b = self._obj(b)
+        pdir, n, bpm, key = self._idea(b)
+        roles = b.get("ruoli") or {}
+        if not isinstance(roles, dict) or not all(str(k).isdigit() and v in ("lead", "bass") for k, v in roles.items()):
+            raise ApiError(400, "Ruoli delle parti cantate non validi")
+        try:
+            res = voice_ideas.draft(pdir, n, genre=str(b.get("genere") or "").strip() or None, bpm=bpm, key=key,
+                                    choices={"roles": roles} if roles else None, save=True)
+        except RocciaError as e:
+            raise ApiError(409, "Non riesco a creare la base", self.scrub(e)) from None
+        self.projects.invalidate()
+        F.append_log(self.root, {"azione": "bozza da voce", "progetto": F.rel_of(self.root, pdir), "a": res["version"], "idea": n})
+        return {"versione": res["version"], "bozza": {k: res[k] for k in (
+            "bpm", "key", "genre", "bars", "tracks", "from_voice", "added", "assumptions", "next", "warnings")}}
 
     # ------------------------------------------------------------------------------------------ library
     def r_suoni(self, q: dict) -> dict:
@@ -820,6 +932,8 @@ class Studio:
                 raise ApiError(403, "Destinazione del master non valida.")
 
         verify()
+        if checked and not F.recover_render(out_dir):
+            raise ApiError(409, "Il render di questa versione è già in corso.")
         if checked and out_dir.exists():
             raise ApiError(409, "La cartella del master esiste già. Conserva i file e scegli una nuova versione.")
 
@@ -828,15 +942,13 @@ class Studio:
             # Only publish a complete render. The page polls while ffmpeg is still writing.
             # Keep previous mixes intact, even if the same version was queued twice.
             verify()
+            F.recover_render(out_dir)
             previous = F._render_info(pdir, out_dir)
             if previous:
                 return {"versione": v, "render": previous, "avvisi": ["Il mix di questa versione è già pronto."]}
-            out_dir.mkdir(parents=True, exist_ok=not checked)
-            marker = out_dir / ".studio-render"
-            marker.touch()
-            r = render(str(arr_path), str(out_dir), variant="normal", project_dir=str(pdir), stems=True)
-            verify()
-            marker.unlink(missing_ok=True)
+            with F.rendering(out_dir, fresh=checked):
+                r = render(str(arr_path), str(out_dir), variant="normal", project_dir=str(pdir), stems=True)
+                verify()
             return {"versione": v, "render": F._render_info(pdir, out_dir),
                     "avvisi": [self.scrub(w) for w in (r.get("warnings") or [])]}
         # engine.render.render takes heavy_job("render") itself
@@ -877,23 +989,17 @@ class Studio:
         p = F.rel_of(self.root, pdir)
 
         def job() -> dict:
-            parts = pdir / "parts"
-            with F._io_lock:                   # reserve the name now: the effects may take a while
-                parts.mkdir(parents=True, exist_ok=True)
-                out = F.unique_file(parts, stem, ".wav")
-                out.touch()
-            try:
+            with F.new_part(pdir / "parts", stem) as out:      # the effects may take a while
                 r = SC.sculpt(source, label, catena, taglio, bpm, str(out))
-            except BaseException:
-                if out.exists() and out.stat().st_size == 0:
-                    out.unlink()
-                raise
             return {"file": f"parts/{out.name}", "durata_s": r.get("duration_s")}
         # the effects run in memory (not through fx_apply), so the queue takes heavy_job for the whole job
         return self.jobs.submit("scolpisci", p, job, heavy=True, label=f"scolpisci {first}")
 
     def r_lavori(self, q: dict) -> dict:
-        return {"lavori": self.jobs.list()}
+        jobs = self.jobs.list()
+        if q.get("senza_idee") == "1":
+            jobs = [job for job in jobs if job.get("tipo") != "idea"]
+        return {"lavori": jobs}
 
     # ------------------------------------------------------------------------------------------ changes
     def r_cambiamenti(self, q: dict) -> dict:

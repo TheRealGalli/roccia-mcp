@@ -11,13 +11,30 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+from collections import OrderedDict
 
 import numpy as np
 
 from .errors import NotInstalled
 
 SR = 48000
-_cache: dict[tuple, np.ndarray] = {}
+CACHE_BYTES = 256 * 1024 * 1024          # decoded audio kept between calls: the server stays open for days on 8 GB
+_cache: OrderedDict[tuple, np.ndarray] = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def _remember(key: tuple, x: np.ndarray) -> None:
+    """Keep the most recently used files up to CACHE_BYTES. An older copy of the same file goes at once."""
+    if x.nbytes > CACHE_BYTES:
+        return
+    with _cache_lock:
+        for old in [k for k in _cache if k[0] == key[0] and k[2] == key[2]]:
+            del _cache[old]
+        _cache[key] = x
+        used = sum(a.nbytes for a in _cache.values())
+        while used > CACHE_BYTES:
+            used -= _cache.popitem(last=False)[1].nbytes
 
 
 def ffmpeg_info() -> dict:
@@ -68,11 +85,14 @@ def resample(x: np.ndarray, sr_in: int, sr_out: int = SR) -> np.ndarray:
 
 
 def load(path: str, sr: int = SR, cache: bool = True) -> np.ndarray:
-    """File -> float64 (2, n) at `sr`. Cached by (path, mtime, sr)."""
+    """File -> float64 (2, n) at `sr`. Cached by (path, mtime, sr), up to CACHE_BYTES in all."""
     path = os.path.abspath(os.path.expanduser(path))
     key = (path, os.path.getmtime(path), sr)
-    if cache and key in _cache:
-        return _cache[key]
+    if cache:
+        with _cache_lock:
+            if key in _cache:
+                _cache.move_to_end(key)
+                return _cache[key]
     try:
         import soundfile as sf
         data, sr_in = sf.read(path, dtype="float64", always_2d=True)
@@ -82,7 +102,7 @@ def load(path: str, sr: int = SR, cache: bool = True) -> np.ndarray:
                            capture_output=True, check=True)
         x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).T.astype(np.float64).copy()
     if cache:
-        _cache[key] = x
+        _remember(key, x)
     return x
 
 
