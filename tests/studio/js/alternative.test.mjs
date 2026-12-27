@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
 import { orchestra, palette } from '../../../src/roccia_music/studio/web/js/orchestra.js';
+import { soundPreferences } from '../../../src/roccia_music/studio/web/js/preferenze-suoni.js';
 import { openAlternatives } from '../../../src/roccia_music/studio/web/js/alternative.js';
 import { instrumentFromVersion, setProtections, startingRange, trialPlan } from '../../../src/roccia_music/studio/web/js/alternative-plan.js';
 import { installDom } from './dom-stub.mjs';
@@ -74,7 +75,7 @@ test('half-open cuts inherit protections and preserve exact microtiming',()=>{
   assert.deepEqual(startingRange({hits:[{bar:1,step:8}]},8),[1.46875,1.53125]);
 });
 
-async function setup() {
+async function setup({items=catalog,demo=false,initialize}={}) {
   const {El}=installDom();
   El.prototype.setAttribute=function(k,v){ this[k]=v; };
   El.prototype.showModal=function(){ this.open=true; };
@@ -96,13 +97,17 @@ async function setup() {
     async prepareHover(){ return true; },
   };
   const actions={apply(name,change,options){ commits.push([name,change(),options]); }};
-  const services={audio,api:{async soundMap(){return {punti:catalog};}},actions};
-  openAlternatives({state,services,on(){return ()=>{};}});
+  const services={audio,api:{demo,async soundMap(){return {punti:items};}},actions};
+  const store={state,services,on(){return ()=>{};}};
+  const preferences=soundPreferences(store);
+  initialize?.(preferences);
+  openAlternatives(store);
   await Promise.resolve();
   const dialog=document.body.children[0];
   const flatten=el=>[el,...el.children.flatMap(flatten)];
   const click=name=>flatten(dialog).find(e=>e.textContent===name).onclick();
-  return {audio,updates,commits,plays,dialog,click,state};
+  const control=label=>flatten(dialog).find(e=>e['aria-label']===label);
+  return {audio,updates,commits,plays,dialog,click,state,store,control,preferences};
 }
 
 test('A/B in one running loop, cancellation restores audio, original position and loop',async ()=>{
@@ -138,12 +143,12 @@ test('B needs an audition and commits a single undoable edit with split parents'
 
 test('closing a dialog retires a pending local sample load',async ()=>{
   const {audio,updates,commits,dialog,click}=await setup();
-  let resolve;
-  audio.prepareHover=()=>new Promise(r=>resolve=r);
+  const decodes=[];
+  audio.prepareHover=()=>new Promise(resolve=>decodes.push(resolve));
   click('Proponi');
   const pending=click('B · Prova');
   dialog.oncancel({preventDefault(){}});
-  resolve(true);
+  for (const resolve of decodes) resolve(true);
   await pending;
   assert.equal(updates.length,0);
   assert.equal(commits.length,0);
@@ -166,4 +171,113 @@ test('mode changes reorder suggestions while leaving the exact audition ready fo
   assert.ok(flatten(dialog).find(e=>e.className==='alt-why').textContent);
   click('Applica B');
   assert.deepEqual(commits[0][1],heard);
+});
+
+const items=[...catalog,{ref:'kick-c',category:'drums',role:'kick'}];
+
+test('one-click B, explicit stars and recent recalls keep suggestions neutral and preserve playback',async ()=>{
+  const {control,click,preferences,plays,updates}=await setup({items,initialize(prefs){
+    prefs.toggle('kick-c');
+    prefs.remember('kick-c');
+  }});
+  const star=control('Preferito B · kick');
+  const select=control('Timbro B · kick');
+  assert.equal(star.disabled,true);
+  click('Proponi');
+  assert.equal(select.value,'kick-b');
+  assert.equal(star.disabled,true);
+  await click('B · Prova');
+  assert.equal(star.disabled,false);
+  const count=updates.length;
+  click('Preferiti');
+  assert.equal(select.value,'kick-b');
+  assert.equal(updates.length,count);
+  await control('Ascolta il timbro successivo · kick').onclick();
+  assert.equal(select.value,'kick-c');
+  assert.equal(star['aria-pressed'],'true');
+  assert.equal(plays.length,1);
+  star.onclick();
+  assert.equal(preferences.favorite('kick-c'),false);
+  assert.equal(control('Preferiti').disabled,true);
+  assert.equal(select.value,'kick-c');
+  click('Recenti');
+  click('Suggeriti');
+  await control('Ascolta il timbro precedente · kick').onclick();
+  assert.equal(select.value,'kick-b');
+  star.onclick();
+  assert.equal(preferences.favorite('kick-b'),true);
+  assert.deepEqual(preferences.refs('recent',['kick-b','kick-c']),['kick-c']);
+  assert.equal(plays.length,1);
+});
+
+test('recent list changes only on a successful exact arrangement commit',async ()=>{
+  const {control,click,store,state,preferences}=await setup();
+  await control('Ascolta il timbro successivo · kick').onclick();
+  store.services.actions.apply=()=>null;
+  click('Applica B');
+  assert.deepEqual(preferences.refs('recent',['kick-b']),[]);
+  store.services.actions.apply=(_,fn)=>state.model=buildModel(fn());
+  click('Applica B');
+  assert.deepEqual(preferences.refs('recent',['kick-b']),['kick-b']);
+});
+
+test('rapid skips retire late sample loads, stale and closed choices cannot persist',async ()=>{
+  const {control,click,audio,updates,state,preferences,commits}=await setup({items});
+  const step=control('Ascolta il timbro successivo · kick');
+  const star=control('Preferito B · kick');
+  let done;
+  audio.prepareHover=ref=>ref==='kick-b' ? new Promise(resolve=>{done=resolve;}) : true;
+  const first=step.onclick();
+  star.onclick();
+  assert.equal(preferences.favorite('kick-b'),false);
+  await step.onclick();
+  done(true);
+  await first;
+  assert.equal(updates.length,1);
+  assert.equal(updates[0][0].byId.get('kick-2').ref,'kick-c');
+  state.version='v3';
+  star.onclick();
+  click('Applica B');
+  assert.equal(commits.length,0);
+  assert.deepEqual(preferences.refs('favorites',['kick-b','kick-c']),[]);
+  assert.deepEqual(preferences.refs('recent',['kick-b','kick-c']),[]);
+});
+
+test('demo keeps A/B available without writing preference or recent data',async ()=>{
+  const {control,click,store,state,preferences}=await setup({demo:true});
+  assert.equal(control('Preferito B · kick'),undefined);
+  assert.equal(control('Recenti'),undefined);
+  await control('Ascolta il timbro successivo · kick').onclick();
+  store.services.actions.apply=(_,fn)=>state.model=buildModel(fn());
+  click('Applica B');
+  assert.deepEqual(preferences.refs('recent',['kick-b']),[]);
+});
+
+test('recall crosses shortlist boundary in saved order without bypassing fit, privacy, duplicates or locks',()=>{
+  const {model}=song();
+  const extra=Array.from({length:90},(_,i)=>({ref:'extra-'+i,role:'kick',category:'drums'}));
+  const engine=orchestra(model,palette([...catalog,...extra]),null,null,null,'simili');
+  const top=engine.ranked('kick');
+  assert.ok(!top.some(x=>x.d.item.ref==='kick-b'));
+  const refs=['kick-b','kick-a','private','hat','kick-b','missing','extra-0'];
+  assert.deepEqual(engine.recall('kick',refs).map(x=>x.d.item.ref),['kick-b','extra-0']);
+  assert.deepEqual(engine.recall('other',refs),[]);
+  assert.deepEqual(engine.ranked('kick'),top);
+});
+
+test('pause during a rapid audition cancels the queued playback and leaves no stale favorite',async ()=>{
+  const {control,click,audio,plays,state,preferences}=await setup({items});
+  const step=control('Ascolta il timbro successivo · kick');
+  await step.onclick();
+  assert.equal(state.playing,true);
+  let resolve;
+  audio.prepareHover=ref=>ref==='kick-c' ? new Promise(done=>{resolve=done;}) : true;
+  const waiting=step.onclick();
+  click('Pausa');
+  resolve(true);
+  await waiting;
+  control('Preferito B · kick').onclick();
+  assert.equal(state.playing,false);
+  assert.equal(plays.length,1);
+  assert.equal(preferences.favorite('kick-c'),false);
 });

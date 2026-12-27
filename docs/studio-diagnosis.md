@@ -8,6 +8,22 @@ Dopo `studio_inspect`, chiedi all'agente di controllare una versione salvata. Co
 
 Usa gli ID di traccia restituiti da `studio_inspect`. Ometti `tracks` per esaminare tutte le sorgenti. Il rapporto del mix riguarda sempre il brano intero.
 
+## Riepilogo in Studio
+
+Su una versione salvata, **Diagnosi del mix** mostra fino a tre punti da riascoltare. Dà precedenza a eventuali problemi del master e alle sorgenti mancanti o con picchi elevati. Per evitare ripetizioni mostra un solo esempio per tipo di problema. L'agente conserva nell'output completo anche gli altri rilievi.
+
+Ogni voce indica il motivo, una prova di ascolto e le tracce interessate. Per le coppie trovi le battute, i secondi, la banda e la durata stimata della sovrapposizione. Per una sorgente singola il punto compare solo se la finestra misurata rientra interamente in una delle sue posizioni nel brano. Le indicazioni sul master riguardano il mix intero. I blocchi e i trattamenti esistenti restano invariati.
+
+Con il server locale il pannello usa `POST /api/diagnosi` con `p`, `versione` e `sha256` dei byte di `arrangements/vN.json`. Il server ricontrolla l'impronta dopo le misure e risponde con HTTP 409 se la versione è cambiata. Il pannello non salva alcun file.
+
+In modalità cartella, per pubblicare il riepilogo chiedi all'agente di chiamare `studio_diagnose` sull'intera versione senza selezionare singole tracce.
+
+```json
+{"project_dir": "/percorso/progetto", "version": "v4", "publish": true}
+```
+
+Il solo file pubblicato è `.studio/diagnosi/v4.json` nel progetto. Una seconda pubblicazione sostituisce atomicamente il rapporto precedente della stessa versione. Senza `publish` il riepilogo rimane nel campo `review` della risposta MCP. L'impronta riguarda il file di arrangiamento. Dopo la sostituzione di un audio con lo stesso nome o un nuovo render, ripeti l'analisi per aggiornare le misure.
+
 ## Dove una parte rischia di coprirne un'altra
 
 Per capire se il basso copre la cassa, includi **entrambe** le tracce in `tracks`. Lo stesso vale per voce principale e accompagnamento. `context.pairs` riporta le coppie esaminate in base ai ruoli e ai nomi di tracce, suoni e bus. `windows` indica quante finestre sono state controllate. Zero significa che le parti scritte non si incontrano o che il confronto è rimasto parziale.

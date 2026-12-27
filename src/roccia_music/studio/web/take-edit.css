@@ -102,3 +102,40 @@
   .voice-tune .vc-listen button { flex:1; min-width:110px; }
   .voice-tune .vt-auto:not([hidden]) { margin-top:10px; }
 }
+
+/* Take timing uses the active voice, independent of the microphone test. */
+.voice-input-pop button.voice-align { margin:8px 0; width:100%; color:var(--crema); }
+.take-alignment.sc-report { width:min(476px,calc(100vw - 20px)); max-height:calc(100dvh - 24px); }
+.take-alignment :is(p,label,summary) { font:14px/1.45 var(--sans); }
+.take-alignment [data-row] { color:var(--crema); font:12px var(--mono); overflow-wrap:anywhere; }
+.take-alignment fieldset { margin:14px 0; padding:12px; min-width:0; border:1px solid #49433c; }
+.take-alignment legend { padding:0 6px; color:var(--arancio); text-transform:uppercase; }
+.take-alignment :is(button,select) { min-height:40px; padding:8px; letter-spacing:.03em; }
+.take-alignment :is(button,input,select):focus-visible { outline:2px solid var(--crema); outline-offset:2px; }
+.take-alignment .ta-scale { display:flex; align-items:center; justify-content:space-between; }
+.take-alignment output { color:var(--crema); font:19px var(--mono); }
+.take-alignment input { width:100%; margin:0; accent-color:var(--arancio); height:42px; cursor:pointer; }
+.take-alignment :is(.ta-nudges,.ta-listen,footer) { display:grid; gap:6px; }
+.take-alignment .ta-nudges { grid-template-columns:repeat(4,1fr); }
+.take-alignment .ta-listen { grid-template-columns:1fr 1fr auto; margin:12px 0; }
+.take-alignment [aria-pressed=true] { border-color:var(--arancio); color:var(--arancio); }
+.take-alignment [data-zero] { margin-top:6px; width:100%; border-color:transparent; color:var(--crema); }
+.take-alignment [data-boundary] { color:var(--arancio); }
+.take-alignment [data-boundary]:empty { display:none; }
+.take-alignment .ta-from { display:grid; gap:5px; }
+.take-alignment select { width:100%; background-color:var(--nero); color:var(--crema); font:12px var(--mono); border:1px solid var(--grigio3); }
+.take-alignment [role=status] { color:var(--crema); }
+.take-alignment footer { grid-template-columns:1fr 1fr; margin-top:14px; }
+@media (max-width:400px) {
+  .take-alignment.sc-report { padding-inline:12px; }
+  .take-alignment :is(button,select) { min-height:44px; padding-inline:4px; font-size:11px; }
+  .take-alignment .ta-nudges { gap:3px; }
+  .take-alignment fieldset { padding:8px; }
+}
+@media (max-height:680px) {
+  .take-alignment.sc-report header { padding-block:4px; }
+  .take-alignment p { margin-block:7px; font-size:13px; }
+  .take-alignment fieldset { margin-block:6px; padding-block:4px; }
+  .take-alignment [data-zero] { margin:0; }
+  .take-alignment .ta-listen { margin:6px 0; }
+}

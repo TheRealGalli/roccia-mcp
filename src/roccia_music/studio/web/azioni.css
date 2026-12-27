@@ -3,20 +3,37 @@
 
 dialog.azioni {
   background:#080807; color:var(--testo); border:1px solid var(--grigio3);
-  width:min(440px,94vw); max-height:90dvh; padding:22px 24px 12px; overflow:auto;
+  width:min(440px,94vw); max-height:90dvh; padding:0 24px 12px; overflow:auto; scroll-padding-top:100px;
   font:14px/1.45 var(--sans); overflow-wrap:anywhere; color-scheme:dark; scrollbar-width:thin;
 }
 .azioni::backdrop { background:#000a; }
-.azioni header { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:15px; }
+.azioni header {
+  display:flex; justify-content:space-between; gap:12px; align-items:flex-start; padding:22px 0 2px;
+  position:sticky; top:0; z-index:1; background:#080807;
+}
 .azioni header div { min-width:0; }
 .azioni header small { color:var(--crema); font:11px/1.5 var(--mono); letter-spacing:.12em; text-transform:uppercase; }
-.azioni h2 { margin:5px 0 0; text-transform:uppercase; font:400 34px/1.16 var(--title); }
+.azioni h2 { margin:5px 0 0; max-height:2.4em; overflow:auto; text-transform:uppercase; font:400 34px/1.16 var(--title); }
 .azioni button { min-height:38px; letter-spacing:.07em; }
 .azioni .az-chiudi { padding:0; flex:0 0 38px; font:22px/1 var(--sans); }
 .azioni p { margin:8px 0 12px; color:var(--testo2); font-size:13px; }
 .azioni p:empty, .azioni .az-prime:empty { display:none; }
 .azioni .az-nomi { max-height:5em; overflow:auto; font:12px/1.5 var(--mono); }
 .azioni [role=status] { color:var(--arancio); }
+.azioni h3 { margin:0 0 10px; font:11px/1.45 var(--mono); letter-spacing:.1em; text-transform:uppercase; }
+.az-ambito {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 6px;
+  min-height:38px; margin-bottom:8px; color:var(--testo2); font:12px/1.45 var(--mono);
+}
+.az-ambito button { border:0; padding:2px 0; color:var(--crema); letter-spacing:.02em; text-decoration:underline; text-underline-offset:3px; }
+.az-brano { border-top:1px solid var(--grigio3); padding:14px 0 4px; }
+.az-brano h3 { color:var(--crema); }
+.az-brano button { flex:1 1 150px; }
+.azioni .az-ai summary, .azioni .az-ai[open] summary, .az-ai h3 { color:var(--blu); }
+.azioni .az-ai summary small { display:block; margin-top:4px; font:13px/1.4 var(--sans); color:var(--testo2); text-transform:none; letter-spacing:0; }
+.azioni .az-ai[open] summary small { display:none; }
+.az-ai h3 { margin:14px 0 6px; }
+.az-ai button:hover { border-color:var(--blu); }
 
 .az-prime { display:grid; gap:7px; margin-bottom:16px; }
 .az-prime button {
@@ -49,15 +66,27 @@ dialog.azioni {
 .az-campi span { font:12px var(--mono); }
 .az-campi input { color:var(--crema); }
 .az-riga { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-.az-editor .az-riga button { flex:auto; }
+.az-editor .az-riga button, .az-rapida button { flex:auto; }
+.az-rapida button { padding:7px; letter-spacing:.03em; }
 .azioni textarea { margin-bottom:12px; width:100%; min-height:115px; }
 .az-copia { display:grid; gap:6px; margin-bottom:15px; }
-.az-copia button { text-align:left; }
+.az-copia button { text-align:left; letter-spacing:.03em; }
 .az-copia button::after { content:""; float:right; width:8px; height:10px; border:1px solid var(--crema); box-shadow:-3px 3px 0 -1px #080807,-3px 3px 0 var(--crema); }
 .az-salva { border-top:1px solid var(--grigio3); padding:6px 0; }
 @media (max-width:430px) {
-  dialog.azioni { padding:17px 16px 8px; }
+  dialog.azioni { padding:0 16px 8px; }
+  .azioni header { padding-top:17px; }
+  .az-rapida button { font-size:10px; padding:6px; }
   .az-campi { grid-template-columns:80px auto; }
   .az-campi select { grid-column:1/-1; }
   .azioni :is(input,select) { font-size:16px; }
 }
+.az-prova-voce {
+  display:grid; gap:7px; grid-template-columns:minmax(0,1fr);
+  border-left:2px solid var(--blu); padding:0 0 0 12px; margin:15px 0 20px;
+}
+.az-prova-voce label { color:var(--blu); font:11px/1.45 var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.az-prova-voce select { display:block; width:100%; margin-top:7px; }
+.azioni .az-prova-voce p { margin:0; color:var(--testo); }
+.az-prova-voce small { color:var(--testo2); font:12px/1.45 var(--sans); }
+.az-prova-voce button { color:var(--blu); min-height:42px; }

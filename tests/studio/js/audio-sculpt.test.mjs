@@ -71,8 +71,10 @@ test('46 idle strips allocate no inserts, sounding strips share two rooms after 
   assert.equal(compressor.threshold.value,-23);
   assert.equal(compressor.attack.value,.012);
   assert.equal(compressor.release.value,.15);
-  assert.equal(next(compressor).gain.value,10**(-2/20));
-  const output=next(next(next(compressor)));
+  const trim=next(compressor);
+  assert.equal(trim.gain.value,10**(.6*-23*(1-1/4)/20));
+  assert.equal(next(trim).gain.value,10**(-2/20));
+  const output=next(next(next(trim)));
   const hp=[...output.outputs].find(n=>n.type==='highpass');
   assert.equal(hp.frequency.value,245);
   const lp=next(hp);
@@ -97,7 +99,7 @@ test('46 idle strips allocate no inserts, sounding strips share two rooms after 
   audio.setLive('s0',null);
   audio.setLive('s1',null);
   t.mock.timers.tick(150);
-  for (const n of [short,long,pre,shaper,post,compressor,hp,lp]) assert.equal(n.outputs.size,0);
+  for (const n of [short,long,pre,shaper,post,compressor,trim,hp,lp]) assert.equal(n.outputs.size,0);
   assert.equal(next(of('merge')[0]),output);
 });
 

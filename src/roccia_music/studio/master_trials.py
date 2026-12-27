@@ -131,7 +131,7 @@ def _auditions(arr, window):
     _require(SR <= j - i <= 30 * SR, "Choose a 1 to 30 second window")
     before = mix[:, i:j].copy()
     details = {}
-    variants = master_variants(arr, before, details=details)
+    variants = master_variants(arr, before, details=details, whole_mix=mix)
     context = mix[:, start:stop].copy()
     del mix
     versions, notes = {}, {}
@@ -158,12 +158,16 @@ def _auditions(arr, window):
     return result, versions
 
 
-def _preview(root, version, raw, arr, window):
+def _preview(root, version, raw, arr, window, verify):
     with heavy_job("studio_masters"):
+        if verify:
+            verify()
         source, files = _hash(raw), _audio_hash(root, arr)
         result, versions = _auditions(arr, window)
         result.update(schema=SCHEMA, created_at=datetime.now(timezone.utc).isoformat(), version=version,
                       source_hash=source, source_bytes_sha256=_score_digest(root, version, source), audio_hash=files)
+        if verify:
+            verify()
         parent = _directory(root, create=True)
         with tempfile.TemporaryDirectory(dir=parent) as work:
             for row in result["candidates"]:
@@ -179,11 +183,13 @@ def _preview(root, version, raw, arr, window):
             (Path(work) / "manifest.json").write_bytes(encoded)
             _require(_audio_hash(root, arr) == files and _score_digest(root, version, source) == result["source_bytes_sha256"], STALE)
             _require(not out.exists() and not out.is_symlink(), "Audition folder already exists")
+            if verify:
+                verify()
             Path(work).rename(out)
     return {**result, "saved": False, "manifest": str(out / "manifest.json")}
 
 
-def _select(root, version, raw, arr, preview_id, choice, title):
+def _select(root, version, raw, arr, preview_id, choice, title, verify):
     from ..engine.master_profiles import master_baseline
 
     _require(isinstance(preview_id, str) and re.fullmatch("[0-9a-f]{24}", preview_id), "Supply the reviewed preview_id")
@@ -211,29 +217,35 @@ def _select(root, version, raw, arr, preview_id, choice, title):
             meta[name].pop("print", None)
     meta["roccia_master_profile"] = dict(base_master=master_baseline(arr), applied=row["master"], id=choice,
                                          base=version, preview_id=preview_id)
+    # A local manifest can be edited and rehashed. Validate the selected chain against the original settings.
+    master_baseline(branch)
     assert_locks(raw, branch)
     check = A.validate(A.load(branch, str(root)), str(root))
     _require(not check["errors"], "; ".join(check["errors"][:8]))
     _require(_audio_hash(root, arr) == report["audio_hash"], STALE)
+    if verify:
+        verify()
     with _writer(root):
         _require(_score_digest(root, version, report["source_hash"]) == report["source_bytes_sha256"], STALE)
+        if verify:
+            verify()
         name, path = folder.write_new_version(root, branch)
     return dict(base=version, saved=True, version=name, path=str(path), preview_id=preview_id, choice=choice,
                 master=row["master"], warnings=check["warnings"] + row["warnings"] + row["metrics"]["warnings"])
 
 
-def masters(project_dir, version, from_bar=None, to_bar=None, preview_id=None, choice=None, save=False, title=""):
+def masters(project_dir, version, from_bar=None, to_bar=None, preview_id=None, choice=None, save=False, title="", *, verify=None):
     root = _project(project_dir)
     raw = _read(root, version)
     arr = A.load(raw, str(root))
     _require(type(save) is bool and isinstance(title, str), "Use a boolean save flag and a text title")
     if save:
         _require(from_bar is None and to_bar is None, "Select a preview_id without changing its window")
-        return _select(root, version, raw, arr, preview_id, choice, title)
+        return _select(root, version, raw, arr, preview_id, choice, title, verify)
     _require(preview_id is None and choice is None, "To branch a reviewed candidate use save=true, preview_id and choice")
     errors = A.validate(arr, str(root))["errors"]
     _require(not errors, "; ".join(errors[:8]))
-    return _preview(root, version, raw, arr, _window(arr, from_bar, to_bar))
+    return _preview(root, version, raw, arr, _window(arr, from_bar, to_bar), verify)
 
 
 def register(server):

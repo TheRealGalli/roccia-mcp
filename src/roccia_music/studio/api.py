@@ -94,7 +94,9 @@ class Studio:
             ("GET", "/api/progetti"): self.r_progetti,
             ("POST", "/api/progetti"): self.r_nuovo_progetto,
             ("GET", "/api/progetto"): self.r_progetto,
+            ("POST", "/api/diagnosi"): self.r_diagnosi,
             ("GET", "/api/prove-master"): self.r_prove_master,
+            ("POST", "/api/prove-master"): self.r_prepara_master,
             ("POST", "/api/titolo"): self.r_titolo,
             ("POST", "/api/cestino"): self.r_cestino,
             ("GET", "/api/file"): self.r_file,
@@ -296,9 +298,32 @@ class Studio:
     def r_progetto(self, q: dict) -> dict:
         return F.project_info(self.root, self._project(q.get("p")))
 
+    def r_diagnosi(self, q: dict, b: Any) -> dict:
+        from .mix_review import review_request
+        return review_request(self.root, self._obj(b))
+
+    def _master_project(self, p: Any) -> Path:
+        # The general project browser permits linked folders. Native auditions must stay inside this Studio.
+        root = self.root
+        try:
+            project = F.safe_path(root, p)
+        except F.PathError as exc:
+            raise ApiError(403, str(exc)) from None
+        current = root
+        for part in project.relative_to(root).parts:
+            current /= part
+            if current.is_symlink():
+                raise ApiError(403, "Le prove di master richiedono un progetto locale.")
+        if not project.resolve().is_relative_to(root.resolve()) or any(
+                (project / name).is_symlink() for name in ("project.json", "arrangements", "auditions", "auditions/masters")):
+            raise ApiError(403, "Percorso delle prove di master non valido.")
+        if not (project / "project.json").is_file():
+            raise ApiError(404, "Brano non trovato.")
+        return project
+
     def r_prove_master(self, q: dict):
         from .master_files import read_trial
-        project = self._project(q.get("p"))
+        project = self._master_project(q.get("p"))
         try:
             candidate = read_trial(project, q.get("version"), q.get("preview"), q.get("key"))
         except ValueError as exc:
@@ -308,6 +333,60 @@ class Studio:
         if not candidate:
             raise ApiError(404, "Prova scaduta o incompleta. Chiedi un nuovo confronto.")
         return FileReply(candidate)
+
+    def r_prepara_master(self, q: dict, b: Any) -> dict:
+        from .jobs import ProjectBusy
+        from .master_files import PROFILES, _digest, read_trial
+
+        b = self._obj(b)
+        version, source, save = b.get("version"), b.get("source_bytes_sha256"), b.get("save", False)
+        if not isinstance(version, str) or not re.fullmatch(r"v[1-9][0-9]*", version):
+            raise ApiError(400, "Seleziona una versione numerata.")
+        if not isinstance(source, str) or not re.fullmatch("[0-9a-f]{64}", source):
+            raise ApiError(400, "Manca l’impronta della versione aperta.")
+        fields = {"preview_id", "choice", "title"} if save else {"from_bar", "to_bar"}
+        if type(save) is not bool or set(b) - fields - {"p", "version", "source_bytes_sha256", "save"}:
+            raise ApiError(400, "Usa solo i parametri della prova o quelli della conferma.")
+        if save:
+            preview, choice, title = b.get("preview_id"), b.get("choice"), b.get("title", "")
+            if not isinstance(preview, str) or not re.fullmatch("[0-9a-f]{24}", preview) or choice not in PROFILES:
+                raise ApiError(400, "Conferma una delle tre prove ascoltate.")
+            if not isinstance(title, str) or len(title) > 120 or (title and not title.isprintable()):
+                raise ApiError(400, "Titolo non valido.")
+        else:
+            lo, hi = b.get("from_bar"), b.get("to_bar")
+            if lo is not None or hi is not None:
+                if not all(type(v) in (float, int) and 0 <= v < math.inf for v in (lo, hi)) or hi <= lo:
+                    raise ApiError(400, "Scegli un intervallo di battute valido.")
+
+        root = self.root
+        project = self._master_project(b.get("p"))
+        p = F.rel_of(root, project)
+        workspace, original = root.resolve(), project.stat()
+        score = project / "arrangements" / f"{version}.json"
+
+        def verify():
+            if self.root is not root or root.resolve() != workspace or not os.path.samestat(original, self._master_project(p).stat()):
+                raise ApiError(409, "La cartella di Studio è cambiata. Riapri il progetto.")
+            if score.is_symlink() or not score.is_file() or _digest(score) != source:
+                raise ApiError(409, "La versione è cambiata. Riaprila prima di preparare o salvare il master.")
+
+        verify()
+        if save and not read_trial(project, version, preview, choice):
+            raise ApiError(409, "La prova è scaduta o incompleta. Richiedi un nuovo confronto.")
+        options = {k: b[k] for k in fields if k in b}
+
+        def job():
+            from .master_trials import masters
+            verify()
+            result = masters(str(project), version, save=save, verify=verify, **options)
+            return {key: result[key] for key in ("version", "preview_id", "saved")}
+
+        try:
+            # The native audition already holds heavy_job. A second lock here would deadlock.
+            return self.jobs.submit("prove-master", p, job, require_idle=True)
+        except ProjectBusy:
+            raise ApiError(409, "Attendi la fine del lavoro in corso su questo brano.") from None
 
     def r_cestino(self, q: dict, b: Any) -> dict:
         """Move one score. Keep recordings, shared assets and renders in place for recovery."""
@@ -367,12 +446,20 @@ class Studio:
 
     def r_file(self, q: dict) -> FileReply:
         self._need_folder()
+        root = self.root
         try:
-            path = F.safe_path(self.root, q.get("p"))
+            path = F.safe_path(root, q.get("p"))
         except F.PathError as e:
             raise ApiError(403, f"Percorso non permesso: {e}") from None
+        if any(part.casefold() == "auditions" for part in path.relative_to(root).parts) and not F.local_audition_path(root, path):
+            raise ApiError(403, "Le prove devono essere file locali del progetto.")
         if not path.is_file():
             raise ApiError(404, "File non trovato", self.scrub(q.get("p")))
+        if path.parent.name == "auditions" and re.fullmatch(r"latest-v[0-9]+\.json", path.name) and path.stat().st_size > 16384:
+            raise ApiError(422, "Indice delle prove troppo grande.")
+        if (path.parent.parent.name == "auditions" and path.parent.name.startswith("ab-")
+                and path.suffix == ".wav" and path.stat().st_size > 3 * 1024 * 1024):
+            raise ApiError(422, "File di confronto troppo grande.")
         return FileReply(path)
 
     def _sound_path(self, q: dict) -> str:
@@ -717,23 +804,47 @@ class Studio:
             raise ApiError(404, "Versione non trovata")
         out_dir = pdir / "renders" / v
         p = F.rel_of(self.root, pdir)
+        root = self.root
+        checked = "source_bytes_sha256" in b
+
+        def verify():
+            if not checked:
+                return
+            from .master_files import _digest
+            source = b["source_bytes_sha256"]
+            if not isinstance(source, str) or not re.fullmatch(r"[a-f0-9]{64}", source) or not re.fullmatch(r"v[1-9][0-9]*", v):
+                raise ApiError(400, "Verifica la versione scelta.")
+            if root != self.root or self._master_project(p) != pdir or arr_path.is_symlink() or _digest(arr_path) != source:
+                raise ApiError(409, "Il progetto è cambiato. Riapri la versione.")
+            if out_dir.parent.is_symlink() or out_dir.is_symlink():
+                raise ApiError(403, "Destinazione del master non valida.")
+
+        verify()
+        if checked and out_dir.exists():
+            raise ApiError(409, "La cartella del master esiste già. Conserva i file e scegli una nuova versione.")
 
         def job() -> dict:
             from ..engine.render import render
             # Only publish a complete render. The page polls while ffmpeg is still writing.
             # Keep previous mixes intact, even if the same version was queued twice.
+            verify()
             previous = F._render_info(pdir, out_dir)
             if previous:
                 return {"versione": v, "render": previous, "avvisi": ["Il mix di questa versione è già pronto."]}
-            out_dir.mkdir(parents=True, exist_ok=True)
+            out_dir.mkdir(parents=True, exist_ok=not checked)
             marker = out_dir / ".studio-render"
             marker.touch()
             r = render(str(arr_path), str(out_dir), variant="normal", project_dir=str(pdir), stems=True)
+            verify()
             marker.unlink(missing_ok=True)
             return {"versione": v, "render": F._render_info(pdir, out_dir),
                     "avvisi": [self.scrub(w) for w in (r.get("warnings") or [])]}
         # engine.render.render takes heavy_job("render") itself
-        return self.jobs.submit("render", p, job, heavy=False, label=f"render {v}")
+        from .jobs import ProjectBusy
+        try:
+            return self.jobs.submit("render", p, job, heavy=False, label=f"render {v}", require_idle=checked)
+        except ProjectBusy:
+            raise ApiError(409, "Attendi la fine del lavoro in corso su questo brano.") from None
 
     def r_scolpisci(self, q: dict, b: Any) -> dict:
         """Effects on the wave: {"p", "ref", "nome", "taglio"?: {"inizio_s", "fine_s"}, "catena"?: [{"effetto",

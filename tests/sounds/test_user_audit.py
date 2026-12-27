@@ -112,3 +112,28 @@ def test_audit_blocks_stem_from_unknown_instrument_source(home, tmp_path):
     write_manifest(str(part), "instrument_render", sources=[
         {"id": "instrument:mystery", "licence": "user-declared:unknown", "music_use": "free"}])
     assert licences.audit(_arr(proj / "arr3.json", {}, stems=["parts/lead.wav"]))["ok"] is False
+
+
+def test_single_file_never_extends_licence_to_siblings(home, tmp_path, monkeypatch):
+    import pytest
+
+    from roccia_music.core.errors import MissingSound, RocciaError
+    from roccia_music.sounds import index, licences, user
+
+    folder = _folder(tmp_path, "downloads")
+    clip = folder / "bass_808_G1.wav"
+    monkeypatch.setattr(user.os, "walk", lambda *_: pytest.fail("must not scan downloads"))
+    result = user.add_folder(str(clip), alias="sample", licence="kit", music_use="personal-only")
+    ref = result["ref_example"]
+    assert result["count"] == 1 and index.resolve(ref) == str(clip)
+    assert not licences.audit(_arr(tmp_path / "a.json", {"s": ref}))["ok"]
+    assert user.rescan("sample")["count"] == 1
+    assert not index.user_folder("sample")["redistributable"]
+    with pytest.raises(MissingSound):
+        index.resolve("user:sample/Kicks/kick_hard.wav")
+    with pytest.raises(RocciaError):
+        user.add_folder(str(folder / "Kicks/kick_hard.wav"), alias="sample")
+    clip.rename(folder / "renamed.wav")
+    with pytest.raises(RocciaError):
+        user.rescan("sample")
+    assert index.user_folder("sample")["single_file"] == clip.name

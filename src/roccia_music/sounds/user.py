@@ -1,4 +1,4 @@
-"""User sample folders. The user declares the licence; we never guess it. Files stay where they are (only indexed).
+"""User sample folders and individual files. The user declares the licence; we never guess it. Files stay where they are (only indexed).
 
 Registration record (in core.paths.user_index_path(), table `folders`):
   alias, path, licence (declared), music_use ("free"|"attribution"|"share-alike"|"personal-only"|"unknown"), author, credit,
@@ -26,7 +26,7 @@ AUDIO_EXT = {".wav", ".flac", ".aif", ".aiff", ".ogg", ".mp3"}
 
 _FOLDERS_DDL = """CREATE TABLE IF NOT EXISTS folders (alias TEXT PRIMARY KEY, path TEXT NOT NULL, licence TEXT NOT NULL,
 music_use TEXT NOT NULL, author TEXT, credit TEXT, redistributable INTEGER NOT NULL DEFAULT 0, added REAL, last_scan REAL,
-count INTEGER DEFAULT 0)"""
+count INTEGER DEFAULT 0, single_file TEXT)"""
 
 # (regex on the lower-case relative path, category, subcategory, role). First match wins.
 _RULES = [
@@ -121,7 +121,10 @@ def _db() -> str:
     index.create(str(p), {"name": "user", "kind": "user"})
     con = index.connect(p)
     try:
+        con.execute("BEGIN IMMEDIATE")
         con.execute(_FOLDERS_DDL)
+        if "single_file" not in {c[1] for c in con.execute("PRAGMA table_info(folders)")}:
+            con.execute("ALTER TABLE folders ADD COLUMN single_file TEXT")
         con.commit()
     finally:
         con.close()
@@ -134,10 +137,11 @@ def _slug(s: str) -> str:
 
 
 def _scan(alias: str, root: str, licence: str, music_use: str, author: str, credit: str, redistributable: bool,
-          analyze: bool) -> tuple[list[dict], dict]:
+          analyze: bool, single_file: str | None = None) -> tuple[list[dict], dict]:
     rows, by_cat = [], {}
-    n = 0
-    for dp, dns, fns in os.walk(root):
+    # An individual download never authorizes indexing its neighbours.
+    paths_to_scan = [(root, [], [single_file])] if single_file else os.walk(root)
+    for dp, dns, fns in paths_to_scan:
         dns[:] = sorted(d for d in dns if not d.startswith("."))
         for fn in sorted(fns):
             if fn.startswith(".") or os.path.splitext(fn)[1].lower() not in AUDIO_EXT:
@@ -156,7 +160,6 @@ def _scan(alias: str, root: str, licence: str, music_use: str, author: str, cred
                 row.update(quick_analysis(full))
             rows.append(row)
             by_cat[cat] = by_cat.get(cat, 0) + 1
-            n += 1
     return rows, by_cat
 
 
@@ -179,37 +182,42 @@ def add_folder(path: str, alias: str | None = None, licence: str = "unknown", mu
                author: str = "", credit: str = "", redistributable: bool = False, analyze: bool = True) -> dict:
     """Returns {"alias", "count", "by_category": {...}, "warnings": [...]}."""
     root = os.path.abspath(os.path.expanduser(path))
-    if not os.path.isdir(root):
-        raise RocciaError(f"not a folder: {path}", hint="pass the folder that contains the samples")
+    single = None
+    if os.path.isfile(root):
+        root, single = os.path.split(root)
+        if (single.startswith(".") or "\\" in single or os.path.splitext(single)[1].lower() not in AUDIO_EXT
+                or os.path.islink(os.path.join(root, single))):
+            raise RocciaError("Choose an individual audio file (wav, flac, aif, aiff, ogg or mp3), not a shortcut")
+    elif not os.path.isdir(root):
+        raise RocciaError(f"not a folder or file: {path}", hint="pass the folder or the individual audio file")
     music_use = normalize_music_use(music_use)
     licence = (licence or "unknown").strip()
-    alias = _slug(alias or os.path.basename(root))
+    alias = _slug(alias or single or os.path.basename(root))
     db = _db()
+    rows, by_cat = _scan(alias, root, licence, music_use, author, credit, redistributable, analyze, single)
     con = index.connect(db)
     try:
-        old = con.execute("SELECT path, licence FROM folders WHERE alias = ?", (alias,)).fetchone()
+        con.execute("BEGIN IMMEDIATE")
+        old = con.execute("SELECT path, licence, single_file FROM folders WHERE alias = ?", (alias,)).fetchone()
         if old and old["licence"] == index.GENERATED_FOLDER:
             raise RocciaError("Generated sounds have individual licences. Choose a different alias.")
-        if old and os.path.normcase(old["path"]) != os.path.normcase(root):
-            raise RocciaError(f"alias {alias!r} is already used for another folder", hint="pass a different alias")
-    finally:
-        con.close()
-    rows, by_cat = _scan(alias, root, licence, music_use, author, credit, redistributable, analyze)
-    index.delete_where(db, "id LIKE ?", (alias + "/%",))
-    index.add(db, rows)
-    con = index.connect(db)
-    try:
+        if old and (os.path.normcase(old["path"]) != os.path.normcase(root) or old["single_file"] != single):
+            raise RocciaError(f"alias {alias!r} is already used for another folder or file", hint="pass a different alias")
+        con.execute("DELETE FROM sounds WHERE id LIKE ?", (alias + "/%",))
+        index.insert_rows(con, rows)
         now = time.time()
         con.execute("INSERT OR REPLACE INTO folders(alias, path, licence, music_use, author, credit, redistributable, added, "
-                    "last_scan, count) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT added FROM folders WHERE alias = ?), ?), ?, ?)",
-                    (alias, root, licence, music_use, author, credit, int(bool(redistributable)), alias, now, now, len(rows)))
+                    "last_scan, count, single_file) VALUES (?, ?, ?, ?, ?, ?, ?, "
+                    "COALESCE((SELECT added FROM folders WHERE alias = ?), ?), ?, ?, ?)",
+                    (alias, root, licence, music_use, author, credit, int(bool(redistributable)), alias, now, now, len(rows), single))
         con.commit()
     finally:
         con.close()
     w = _warnings(licence, music_use, credit)
     if not rows:
         w.append("no audio files found (wav, flac, aif, ogg, mp3)")
-    return {"alias": alias, "path": root, "count": len(rows), "by_category": by_cat, "licence": f"user-declared:{licence}",
+    return {"alias": alias, "path": os.path.join(root, single) if single else root, "count": len(rows),
+            "by_category": by_cat, "licence": f"user-declared:{licence}",
             "music_use": music_use, "ref_example": f"user:{rows[0]['id']}" if rows else None, "warnings": w}
 
 
@@ -217,7 +225,12 @@ def rescan(alias: str) -> dict:
     f = index.user_folder(alias)
     if not f:
         raise RocciaError(f"user folder {alias!r} is not registered", hint="user_samples_add first")
-    return add_folder(f["path"], alias=alias, licence=f["licence"], music_use=f["music_use"], author=f.get("author") or "",
+    path = f["path"]
+    if f.get("single_file"):
+        path = os.path.join(path, f["single_file"])
+        if not os.path.isfile(path):
+            raise RocciaError("Registered audio file missing. Restore the original file before rescanning.")
+    return add_folder(path, alias=alias, licence=f["licence"], music_use=f["music_use"], author=f.get("author") or "",
                       credit=f.get("credit") or "", redistributable=bool(f.get("redistributable")))
 
 

@@ -4,7 +4,10 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import tempfile
+from contextlib import contextmanager
 from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 
 from ..core.audio import SR
@@ -69,14 +72,156 @@ def _validate(arr, op, options):
                     inserts.chain([{**step, "bypass": False, "mix": 1}], bpm, frames)
 
 
+def _source_windows(arr, row, bars, rate, frames):
+    """Union of raw file intervals used in the song window, before track gain or FX."""
+    duration = frames / rate
+    bar = arrangement.bars_to_seconds(arr, 1)
+    end = (arr.get("end") or {}).get("bar", arr["bars"])
+    lo, hi = (value * bar for value in (bars or (0, end)))
+    if not bars:
+        hi += (arr.get("end") or {}).get("tail_s", arrangement.DEFAULT_TAIL_S)
+    windows = []
+
+    def add(start, until, offset=0, speed=1):
+        a, b = max(start, lo), min(hi, until) if until is not None else hi
+        if b <= a:
+            return
+        left = max(0, round((offset + (a - start) * speed) * rate))
+        right = min(frames, round((offset + (b - start) * speed) * rate))
+        if left < right:
+            windows.append((left, right))
+
+    if "stem" in row:
+        for part in row.get("parts") or ():
+            length = part.get("length_bars")
+            _require(length is None or length > 0, "Invalid stem loop length")
+        for loop in arrangement.stem_loops(arr, row, duration):
+            add(loop["t"], loop["cut_at"], loop.get("offset_s", 0))
+    else:
+        root = arr["sounds"][row["sound"]].get("root_midi")
+        events = arrangement.track_events(arr, row)
+        for i, event in enumerate(events):
+            if not event["vel"]:
+                continue
+            note = event["note"]
+            speed = 2 ** ((note - root) / 12) if note is not None and root is not None else 1
+            start = event["t"] - (duration / speed if event["align_end"] else 0)
+            stop = min(hi, events[i + 1]["t"]) if event["choke"] and i + 1 < len(events) else hi
+            if event["max_s"]:
+                stop = min(stop, start + event["max_s"])
+            add(max(0, start), stop, speed=speed)
+
+    merged = []
+    for a, b in sorted(windows):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    return tuple(merged)
+
+
+@contextmanager
+def _open_source(path):
+    import soundfile as sf
+    try:
+        audio = sf.SoundFile(path)
+    except sf.LibsndfileError:
+        # Keep the engine fallback seekable for offset stems. No project files.
+        from ..core.audio import ffmpeg
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = str(Path(tmp) / "source.wav")
+            subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-i", path, "-vn", "-ac", "2",
+                            "-ar", str(SR), "-c:a", "pcm_f32le", wav], timeout=60, check=True, capture_output=True)
+            with sf.SoundFile(wav) as audio:
+                yield audio
+        return
+    with audio:
+        yield audio
+
+
+_BLOCK = 16384
+
+
+@lru_cache(maxsize=12)
+def _band_weights(rate):
+    """Squared frequency responses of the four Studio bands in profilo.js."""
+    import numpy as np
+    z = np.exp(-2j * np.pi * np.fft.rfftfreq(_BLOCK))
+    g = np.tan(np.pi * np.minimum(.45, np.array([200, 1000, 4000]) / rate))[:, None]
+    low, middle, high = g * (1 + z) / (1 - z + g * (1 + z))
+    weights = np.abs(np.array([low, middle - low, high - middle, 1 - high])) ** 2
+    weights[:, 1:-1] *= 2
+    return weights
+
+
+def _measure_source(audio, windows):
+    """Read each selected frame once. Return only aggregate features to Node."""
+    import numpy as np
+    rate = audio.samplerate
+    count = sum(b - a for a, b in windows)
+    info = dict(source_seconds=count / rate, source_windows=len(windows))
+    if not count:
+        return dict(**info, status="no_events")
+    weights = _band_weights(rate)
+    bands = np.zeros(4)
+    power = side = peak = 0.
+    peak_frame = 0
+    channels = min(audio.channels, 2)
+    for start, end in windows:
+        audio.seek(start)
+        for pos in range(start, end, _BLOCK):
+            size = min(_BLOCK, end - pos)
+            x = audio.read(size, dtype="float64", always_2d=True)[:, :channels].T
+            _require(x.shape[1] == size and np.isfinite(x).all(), "Unreadable audio in selected interval")
+            absolute = np.abs(x)
+            level = float(absolute.max())
+            if not level:
+                continue
+            if level > peak:
+                peak, peak_frame = level, pos + int(absolute.argmax()) % size
+            power += float((x * x).sum())
+            if channels == 2:
+                side += float(np.square(x[0] - x[1]).sum())
+            energy = np.square(np.abs(np.fft.rfft(x, n=_BLOCK, axis=1))).sum(axis=0)
+            bands += (weights * energy).sum(axis=1)
+    if peak <= 1e-6:
+        return dict(**info, status="silent")
+    return dict(**info, status="measured", peak=peak, peak_at_s=peak_frame / rate,
+                rms=(power / (count * channels)) ** .5, width=min(1., side / (2 * power)),
+                bands=(bands / bands.sum()).tolist())
+
+
+def _measure_tracks(root, arr, tracks, bars):
+    loaded = arrangement.load(arr, str(root))
+    by_ref = {}
+    for row in loaded["tracks"]:
+        if row["id"] in tracks:
+            ref = row.get("stem") or loaded["sounds"][row["sound"]]["file"]
+            by_ref.setdefault(ref, []).append(row)
+    result = {}
+    for ref, rows in by_ref.items():
+        path = arrangement.resolve_ref(ref, str(root))
+        with _open_source(path) as audio:
+            _require(audio.frames > 0, f"Empty audio: {ref}")
+            cache = {}
+            for row in rows:
+                windows = _source_windows(loaded, row, bars, audio.samplerate, audio.frames)
+                if windows not in cache:
+                    cache[windows] = _measure_source(audio, windows)
+                result[row["id"]] = cache[windows]
+    return result
+
+
 def _plan(root, arr, rows, tracks, op, options):
     node = shutil.which("node")
     _require(node, "Install Node.js 22.12+ on the Studio machine and restart the MCP client")
-    buffers = {}
-    if op == "shape" and (len(tracks) > 1 or options.get("adaptive", True)):
+    buffers, measurements = {}, {}
+    if op == "shape" and options.get("adaptive", True):
+        measurements = _measure_tracks(root, arr, tracks, options.get("bars"))
+    elif op == "shape" and len(tracks) > 1:
         refs = {tid: (rows[tid].get("stem") or arr["sounds"][rows[tid]["sound"]]["file"]) for tid in tracks}
         buffers = _buffers(root, refs.values())
-    payload = dict(arr=arr, op=op, tracks=tracks, options=options, buffers=buffers)
+    payload = dict(arr=arr, op=op, tracks=tracks, options=options, buffers=buffers, measurements=measurements)
     run = subprocess.run([node, str(Path(__file__).with_name("producer.mjs"))],
                          input=json.dumps(payload, allow_nan=False), capture_output=True, timeout=60, encoding="utf-8")
     _require(run.returncode == 0, run.stderr.strip()[:1000] or "Studio edit failed")
@@ -128,7 +273,15 @@ def _edit(project_dir, base, tracks, op, options, title, save, preview_id):
             check["warnings"].append("Filter curves are joined at the cuts. A new lane runs continuously at its rest cutoff outside.")
         elif parameter == "reverb":
             check["warnings"].append("Only the send is automated. Reverb tails can continue after the selection.")
-    token = _hash([str(root), target, arr, options])
+    fingerprint = [str(root), target, arr, options]
+    if op == "shape" and options.get("adaptive", True):
+        for change in changes:
+            status = change.get("measurement", {}).get("status")
+            if status in ("no_events", "silent"):
+                why = "No active source" if status == "no_events" else "No measurable signal"
+                check["warnings"].append(f"{change['id']}: {why} in selection. Using standard response.")
+        fingerprint.append(changes)
+    token = _hash(fingerprint)
     response = dict(base=base, title=arr["title"], saved=False, preview_id=token, changes=changes,
                     summary=check["summary"], warnings=check["warnings"])
     if not save:
@@ -155,8 +308,9 @@ def register(server):
                      adaptive: bool = True) -> dict:
         """Preview Forma EQ and dynamics on explicit track IDs in a numbered vN. Preserve sources, notes and locked stages.
         band 0 bass, 1 warmth, 2 attack, 3 air. x shifts tone and y cuts/boosts (-1..1), width and energy 0..1.
-        Adaptive mode uses the first 1.5 s of each raw source for peak, crest and spectral balance, even for
-        a bars window. Set adaptive=false for the original response. This is not a master loudness measurement.
+        Adaptive mode measures the raw source intervals played in bars (or the song), counting repeated audio
+        once. Review measurement.status for silent or absent events. With no signal the default response still
+        applies. Set adaptive=false for the legacy response. These are dry sample levels, not master loudness.
         Small gestures or eq_only only change EQ. Optional zero-based bars [from,to) append native-only windowed
         inserts instead of changing the whole rack. Review changes, then repeat identical arguments with save=true
         and preview_id to create a new editable version. No render. Requires Node.js 22.12+."""

@@ -326,13 +326,31 @@ export function orchestra(model,bank,notes,scope=null,loop=null,initialMode=null
     if (!choices.size) return null;
     return {id:anchor.t.id,choices,variation,arr:edit.setSounds(model.arr,choices.values()),base:model};
   }
-  function instrument(id,ref) {
-    const row=rows.find(r=>r.t.id===id), d=bank.byRef.get(ref);
-    if (!row || !d || row.source.item.ref===d.item.ref || !bank.pools.get(d.family)?.includes(d) ||
-        !Number.isFinite(fit(row,d))) return null;
-    return assignment(row,d);
+  // Explicit recalls use the user's order and the full eligible bank. They
+  // never rewrite a shortlist, affect a score or grant a private sample access.
+  const allowed=new Map();
+  function recalled(row,ref) {
+    const d=bank.byRef.get(ref);
+    if (!row || !d || row.source.item.ref===d.item.ref || !Number.isFinite(fit(row,d))) return null;
+    if (!allowed.has(d.family)) allowed.set(d.family,new Set(bank.pools.get(d.family)));
+    return allowed.get(d.family).has(d) ? d : null;
   }
-  return {rows,plan,accepts,instrument,ranked,setMode,get mode(){return mode;}};
+  function instrument(id,ref) {
+    const row=rows.find(r=>r.t.id===id), d=recalled(row,ref);
+    return d ? assignment(row,d) : null;
+  }
+  function recall(id,refs) {
+    const row=rows.find(r=>r.t.id===id);
+    const list=[], seen=new Set();
+    for (const ref of refs) {
+      const d=recalled(row,ref);
+      if (!d || seen.has(d.item.ref)) continue;
+      seen.add(d.item.ref);
+      list.push({d,reason:mode ? explainCandidate(row,d,mode) : ''});
+    }
+    return list;
+  }
+  return {rows,plan,accepts,instrument,ranked,recall,setMode,get mode(){return mode;}};
 }
 
 // Cache a bounded attack + sustain estimate per decoded instrument. Ignore

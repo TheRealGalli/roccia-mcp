@@ -13,12 +13,23 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install "ruff>=0.6"
       - run: ruff check src tests scripts
+
+  studio:
+    name: Studio JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      # Node's built-in runner and the Studio DOM stub require no browser or npm packages.
+      - run: node --test tests/studio/js/*.test.mjs
 
   test:
     name: light tests (${{ matrix.os }}, py${{ matrix.python }})
@@ -39,11 +50,15 @@ jobs:
       # the CPU build of PyTorch is enough for the tests and much smaller than the default Linux (CUDA) build
       PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
           cache: pip
+      # Exercise the MCP-to-Studio bridge on every OS, even when the image ships an older Node.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
       - name: Install system audio library (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsndfile1
@@ -61,8 +76,8 @@ jobs:
   wheel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install build

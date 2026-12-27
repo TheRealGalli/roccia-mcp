@@ -24,7 +24,7 @@ async function run(page) {
     const actions={
       toast(message){window.toast=message;},
       async setupFolder(){
-        store.state.folder={configurata:true,esiste:true,path:'/Users/private/Custom path/Roccia MCP'};
+        store.state.folder={configurata:true,esiste:true,path:'/Users/private/Musica/Roccia MCP'};
         store.state.status={browser:'ok'};
       },
       async afterFolder(){welcome.showProjects();},
@@ -39,6 +39,16 @@ async function run(page) {
       store.state.projects=[{p:'progetti/sole',titolo:'Sole',schema:'roccia.project/1',versioni:0}];
       change(['projects']);
     };
+    window.populate=(latest=false)=>{
+      const titles=['Stelle di carta', 'Città di notte', 'Nero opaco', 'Luci sul porto', 'Storie di strada',
+        'Via di qui', 'La stanza vuota', 'Fermata 44', 'Una lunga domenica', 'Aria', 'Seta', 'Partenze'];
+      store.state.projects=titles.map((titolo,i)=>({
+        p:'progetti/brano-'+i,titolo,versioni:i%3+1,modificato:1684490400-i*86400,
+        genere:['Soul','Hip Hop','Trap','House'][i%4],bpm:[88,92,134,126][i%4],tonalita:'Am',live:i===2
+      }));
+      if(latest) store.state.projects.push({p:'nuovo',titolo:'Città <img id="unsafe">',genere:'Hip Hop',versioni:1});
+      change(['projects']);
+    };
     window.welcome=initFolder({store,actions,el:document.querySelector('#avvio')});
     welcome.showFolder();
     await document.fonts.ready;
@@ -46,13 +56,27 @@ async function run(page) {
   const control=az=>page.locator('[data-az="'+az+'"]').first();
   const current=page.locator('.king-steps [aria-current=step]');
   const checkWidth=async()=>{
-    assert(await page.locator('#avvio').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const overflow=await page.locator('#avvio').evaluate(el=>el.scrollWidth<=el.clientWidth+1 ? [] :
+      [...el.querySelectorAll('*')].filter(n=>n.getBoundingClientRect().right>el.clientWidth+1)
+        .map(n=>[n.tagName,n.className,n.getBoundingClientRect().right]));
+    assert.deepEqual(overflow,[],String(page.viewportSize().width));
   };
   const capture=async name=>{
-    if(process.env.WELCOME_SCREENSHOTS) await page.screenshot({path:'build/welcome9-'+name+'.png'});
+    if(process.env.WELCOME_SCREENSHOTS) await page.screenshot({path:'build/welcome10-'+name+'.jpg',quality:78});
   };
   await checkWidth();
   await capture('initial');
+  assert.match(await control('demo').textContent(),/senza installare/);
+  const onScreen=async locator=>{
+    const rect=await locator.boundingBox();
+    assert(rect && rect.y>=0 && rect.y+rect.height<=page.viewportSize().height,await locator.innerText());
+  };
+  await onScreen(control('copia-idea'));
+  await onScreen(control('demo'));
+  await page.setViewportSize({width:390,height:780});
+  await capture('start-mobile');
+  await onScreen(control('copia-idea'));
+  await onScreen(control('demo'));
   for(const width of [320,390,691,850,1024,1440,1920,1280]) {
     await page.setViewportSize({width,height:800});
     await checkWidth();
@@ -76,7 +100,7 @@ async function run(page) {
   assert.equal(await page.evaluate(()=>window.refreshed),true);
   assert.match(await page.locator('.king-start [role=status]').textContent(),/Nessun progetto/);
   await control('installa').click();
-  assert.doesNotMatch(await page.evaluate(()=>window.written),/project_new|private|Custom path/);
+  assert.doesNotMatch(await page.evaluate(()=>window.written),/project_new|private|Musica/);
   assert.match(await current.textContent(),/Copia idea/);
 
   await control('scrivi').click();
@@ -90,7 +114,7 @@ async function run(page) {
   await page.locator('.king-writer summary').click();
   const preview=await page.locator('.king-writer pre').textContent();
   assert(preview.startsWith(draft));
-  assert.doesNotMatch(preview,/undefined|private|Custom path/);
+  assert.doesNotMatch(preview,/undefined|private|Musica/);
   await capture('writer');
   await apply.click();
   assert.equal(await page.evaluate(()=>window.written),preview);
@@ -121,13 +145,58 @@ async function run(page) {
   await capture('recent');
   await page.locator('.av-brano').click();
   assert.equal(await page.evaluate(()=>window.opened),'progetti/sole');
+  assert.equal(await page.locator('.king-find').count(),0);
+  await page.setViewportSize({width:1280,height:720});
+  await page.evaluate(()=>window.populate());
+  await page.evaluate(()=>document.querySelector('#avvio').scrollTop=0);
+  await capture('projects');
+  await onScreen(page.locator('.av-brano').nth(2));
+  assert.match(await control('apri').textContent(),/Stelle di carta/);
+  await control('apri').click();
+  assert.equal(await page.evaluate(()=>window.opened),'progetti/brano-0');
+  const fieldSearch=page.getByRole('searchbox');
+  const visible=page.locator('.av-brano:visible');
+  await fieldSearch.fill('hip CITTA');
+  assert.equal(await visible.count(),1);
+  assert.match(await visible.first().textContent(),/CITTÀ DI NOTTE/);
+  await fieldSearch.press('Enter');
+  assert.equal(await page.evaluate(()=>window.opened),'progetti/brano-1');
+  await capture('filtered');
+  await fieldSearch.evaluate(node=>node.setSelectionRange(2,4));
+  await page.evaluate(()=>window.populate(true));
+  assert.equal(await fieldSearch.inputValue(),'hip CITTA');
+  assert.deepEqual(await fieldSearch.evaluate(node=>[node===document.activeElement,node.selectionStart,node.selectionEnd]),[true,2,4]);
+  assert.equal(await visible.count(),2);
+  assert.equal(await page.locator('#unsafe').count(),0);
+  await fieldSearch.fill('nessun progetto');
+  assert.equal(await visible.count(),0);
+  assert.match(await page.locator('.king-results').textContent(),/Nessun risultato/);
+  await fieldSearch.press('Escape');
+  assert.equal(await visible.count(),13);
+  await page.evaluate(()=>document.querySelector('#avvio').scrollTop=10000);
+  await fieldSearch.fill('i');
+  assert(await visible.first().evaluate(row=>row.getBoundingClientRect().top>=
+    document.querySelector('.king-location').getBoundingClientRect().bottom-1));
+  await fieldSearch.fill('trap');
+  await page.getByRole('button',{name:'Cancella ricerca'}).click();
+  assert.equal(await visible.count(),13);
+  await page.evaluate(()=>window.populate());
+  for(const width of [320,390,691,850,1024,1440,1920,1280]) {
+    await page.setViewportSize({width,height:780});
+    await checkWidth();
+    if(width===390) {
+      await page.evaluate(()=>document.querySelector('#avvio').scrollTop=0);
+      await onScreen(visible.first());
+      await capture('projects-mobile');
+    }
+  }
   await page.evaluate(()=>window.welcome.hide());
   assert.deepEqual(errors,[]);
-  console.log('Welcome • navigation, first steps, custom draft, clipboard fallback, project updates and narrow layout OK');
+  console.log('Welcome • navigation, first steps, custom draft, clipboard fallback, project updates, instant search, resume and narrow layout OK');
 }
 
 (async()=>{
   const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
-  try {await run(await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'}));}
+  try {await run(await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'}));}
   finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

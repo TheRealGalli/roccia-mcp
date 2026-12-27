@@ -14,10 +14,11 @@ from . import _dsp, _io, design, pitched, space, time
 from . import stretch as _st
 from .edits import edit_audio
 from .vocal import PROCESSORS as VOCAL
+from .vocoder import vocoder
 
-PROCESSORS = [*VOCAL, "edit_audio", "tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular", "convolution_reverb",
-              "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen", "mono_below",
-              "stretch", "pitch_shift", "paulstretch", "multiband"]
+PROCESSORS = [*VOCAL, "vocoder", "edit_audio", "tape_stop", "stutter", "reverse", "reverse_swell", "echo_throw", "granular",
+              "convolution_reverb", "gated_reverb", "underwater", "radio", "tune_to", "saturate", "filter_sweep", "bitcrush", "widen",
+              "mono_below", "stretch", "pitch_shift", "paulstretch", "multiband"]
 GENERATORS = ["riser", "downlifter", "impact", "sub_drop", "drone"]
 
 
@@ -97,7 +98,7 @@ def _multiband(x, preset: str = "ott", depth: float | None = None, upward: float
 
 
 _PROC = {
-    **VOCAL, "edit_audio": edit_audio,
+    **VOCAL, "vocoder": vocoder, "edit_audio": edit_audio,
     "tape_stop": time.tape_stop, "stutter": time.stutter, "reverse": time.reverse, "reverse_swell": time.reverse_swell,
     "echo_throw": time.echo_throw, "granular": time.granular, "convolution_reverb": space.convolution_reverb,
     "gated_reverb": space.gated_reverb, "underwater": space.underwater, "radio": design.radio, "tune_to": _tune_to,
@@ -135,7 +136,7 @@ def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = 
     """Returns {"path", "manifest", "duration_s", "peak_db"}. Unknown effect -> error listing PROCESSORS."""
     if effect not in _PROC:
         raise RocciaError(f"unknown effect {effect!r}", hint=f"effects: {PROCESSORS}; generators via sound_design: {GENERATORS}")
-    if effect in VOCAL or effect == "edit_audio":
+    if effect in VOCAL or effect in ("edit_audio", "vocoder"):
         _fresh_output(out_path)
     x, sources = _io.load_sound(input_path)
     kw = dict(params or {})
@@ -153,13 +154,17 @@ def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = 
 def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | float | None = None,
                  source: str | None = None, params: dict | None = None) -> dict:
     """Generators (+ the processors that make sense from a source). source = sound id or file path."""
-    if kind in VOCAL or kind == "edit_audio":
+    if kind in VOCAL or kind in ("edit_audio", "vocoder"):
         _fresh_output(out_path)
     params = dict(params or {})
     src, sources = (None, [])
     if source:
         src, sources = _io.load_sound(source)
     midi = None if note is None else float(note_to_midi(note))
+    if kind == "vocoder" and midi is not None:
+        if "midi" in params and params["midi"] != midi:
+            raise RocciaError("Choose one vocoder pitch using note or params.midi.")
+        params["midi"] = midi
     with heavy_job(f"sound_design:{kind}"):
         if kind in GENERATORS:
             fn = getattr(design, kind)

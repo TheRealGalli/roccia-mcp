@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spotlight, steps, positionCard, chapterFor, chapters } from '../../../src/roccia_music/studio/web/js/demo-tour.js';
+import { spotlight, steps, positionCard } from '../../../src/roccia_music/studio/web/js/demo-tour.js';
 
 test('desktop spotlight follows both canvas and DOM controls within the viewport', () => {
   assert.deepEqual(spotlight({left:38,top:15,width:32,height:18},1440,900),
@@ -45,23 +45,8 @@ test('the guide points to the live controls without covering them', () => {
   assert.ok(small.x >= 12 && small.y >= 12 && small.x+366 <= 556 && small.y+270 <= 318);
 });
 
-test('chapters begin at a real step and cover the whole manual walkthrough', () => {
-  const starts = chapters.map(([id]) => id);
-  assert.deepEqual(starts, ['project','kick','lines','library','voice','doubles','mix','master','finale']);
-  let active;
-  steps.forEach(([id],index) => {
-    if (starts.includes(id)) active=id;
-    assert.equal(chapterFor(index),active,id);
-  });
-});
-
-test('chat examples are reusable outside the temporary Studio folder', () => {
-  const asks = new Map(steps.filter(s => s[3]).map(([id,,,request]) => [id,request]));
-  for (const id of ['setup','kick','chat','library','comp','vocalchat','mix','stems','daw','finale']) {
-    assert.ok(asks.get(id)?.length > 40,id);
-    assert.doesNotMatch(asks.get(id),/demo-supercastle|progetti\/|#0[478]/i);
-  }
-  assert.match(asks.get('setup'),/github.com/);
-  assert.match(asks.get('comp'),/take 1.*take 2/);
-  assert.match(asks.get('daw'),/MIDI.*REAPER/);
+test('the demo has a single path and explains installation at the end', () => {
+  assert.ok(steps.every(step => step.length === 3));
+  assert.match(steps[0][2], /Non ti serve una cartella/);
+  assert.match(steps.at(-1)[2], /Fine.*Scarica Roccia MCP.*Claude.*primo brano.*Apri cartella/);
 });

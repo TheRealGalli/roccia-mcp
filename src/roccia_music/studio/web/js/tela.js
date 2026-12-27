@@ -14,9 +14,10 @@ import * as V from './vista-geo.js';
 import { openActions } from './azioni.js';
 import {rowLabel,studioRows} from './row-refs.js';
 import {editableChoices} from './azioni-edit.js';
+import { createOverview, namedSections, wantsOverview } from './tela-mappa.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = '⇧T scegli tracce e battute · CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = '⇧T scegli tracce e battute · MAPPA ⇧G vai a · ⇧← → sezione · CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -136,6 +137,7 @@ function ensure(m) {
     S.voiceRowsKey = null;
     S.model = m;
     S.grid = V.songGrid(m);
+    S.mapEligible = wantsOverview(m) && (S.grid.totalHits > 0 || S.grid.stems > 0);
     S.paused=new Map();
     for (const {id,cell,part} of m.arr?.meta?.roccia_pauses || []) {
       if (!S.paused.has(id)) S.paused.set(id,new Map());
@@ -163,11 +165,15 @@ function ensure(m) {
   // the *canvas* short while the actual transport still has two lines.
   const tallFooter = sheet && G.w >= 540 && G.h - sheet <= 450 && S.order.some(ti => V.isVoice(m.tracks[ti]));
   const height = G.h - sheet - (tallFooter ? 36 : 0);
-  const key = `${G.w}x${height}x${inset}x${recording ? recording.slot ?? 'rec' : '-'}:${recording?.trackId ?? ''}:${voiceDrafts.map(d => d.slot).join(',')}`;
+  const st = S.store.state;
+  S.mapVisible = !!(S.guide && S.mapEligible && st.project && height >= 300 && !recording &&
+    !services().api?.demo && st.version !== 'live' && !services().actions?.placingSound?.());
+  const topInset = S.mapVisible ? 38 : 0;
+  const key = `${G.w}x${height}x${inset}x${topInset}x${recording ? recording.slot ?? 'rec' : '-'}:${recording?.trackId ?? ''}:${voiceDrafts.map(d => d.slot).join(',')}`;
   if (key !== S.Lkey || !S.L) {
     const prevTotal = S.L ? S.L.total : null;
     // Alternative takes replace the waveform in place, never adding a third lane.
-    S.L = V.telaLayout(m, G.w, height, S.order, { right: inset, recording: recording?.trackId ? null : recording, voiceDrafts });
+    S.L = V.telaLayout(m, G.w, height, S.order, { right: inset, topInset, recording: recording?.trackId ? null : recording, voiceDrafts });
     publishVoiceRows(S.L);
     S.Lkey = key;
     if (!S.cam || prevTotal !== S.L.total) {
@@ -382,6 +388,9 @@ function drawLayer(cs, ctx) {
   const G = S.G;
   const cw = p * cs;
   const size = V.glyphSize(L.rowH, cw);
+  // Keep a sparse onset legible even when a sixteenth takes less than a
+  // pixel. Timing and hit tests still use the original ungrouped cells.
+  const hitSize = p >= 3 ? size : S.mapVisible && L.rowH >= 6 ? Math.max(1.25,p) : p;
   const c0 = Math.max(0, Math.floor(cam.s0 / cs));
   const c1 = Math.min(Math.ceil(L.total / cs), Math.ceil((cam.s0 + cam.span) / cs) + 1);
   const compact = drumGrid(S.model) && cs === 1;
@@ -418,7 +427,7 @@ function drawLayer(cs, ctx) {
         const blue = allBlue || (dag && dag.added[c]);
         const a = ra * tg.alpha * V.countAlpha(agg.cnt[c], cs);
         const ink = blue ? T.blu : hitColor(v);
-        G.hit(x,y,v,ink,p<3?p:size,a);
+        G.hit(x,y,v,ink,hitSize,a);
       } else if (dag && dag.removed[c] > 0) {
         G.glyph(x, y, '·', T.blu, size, 0.35 * ra);
       } else if (compact && track.kind === 'sound') {
@@ -933,8 +942,7 @@ function openSelection() {
   from.value = span ? Math.floor(span[0]) : 0;
   to.value = span ? Math.ceil(span[1]) : bars;
   const section = find('select');
-  const sections = (model.sections || []).filter(s => Number.isInteger(s.from) && Number.isInteger(s.to)
-    && s.from >= 0 && s.to <= bars && s.from < s.to);
+  const sections = namedSections(model);
   section.hidden = !sections.length;
   sections.forEach((s,i) => {
     const option = document.createElement('option');
@@ -1030,7 +1038,9 @@ function mountGuide() {
   const guide = document.createElement('div');
   guide.className = 't9-guide';
   guide.hidden = true;
-  guide.onkeydown = e => { if (e.key === ' ') e.stopPropagation(); };
+  guide.onkeydown = e => {
+    if (e.key === 'Tab' || e.key === ' ' && e.target.tagName === 'BUTTON') e.stopPropagation();
+  };
   guide.innerHTML = `
     <button class="t9-rows" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+T" title="Scegli tracce e battute (⇧T)">Righe ▾</button>
     <div class="t9-help">
@@ -1041,6 +1051,7 @@ function mountGuide() {
       <div><button type="button" class="t9-library">Libreria suoni</button>
         <button type="button" class="t9-voice">+ Voce</button></div>
     </div>`;
+  const overview = createOverview(guide,S.store,setTarget);
   const rows = guide.querySelector('.t9-rows');
   const tip = guide.querySelector('.t9-help');
   const empty = guide.querySelector('.t9-empty');
@@ -1058,11 +1069,14 @@ function mountGuide() {
   let prevLayout = null;
   let prevTip = '';
   S.guide = {
-    hide() { guide.hidden = true; },
-    remove() { guide.remove(); },
-    draw(st,L,blank,placement) {
+    hide() { overview.hide(); guide.hidden = true; },
+    remove() { overview.hide(); guide.remove(); },
+    key: overview.key,
+    draw(st,L,blank,placement,now) {
       const hide = !!(placement || st.voiceRec || S.drag || S.move || !st.model || !st.project);
       if (guide.hidden !== hide) guide.hidden = hide;
+      if (!hide && S.mapVisible) overview.draw(L,S.grid,S.cam,S.target,now);
+      else overview.hide();
       if (hide) return;
       if (prevLayout !== L) {
         rows.style.left = (L.gridL - 90)+'px';
@@ -1078,7 +1092,7 @@ function mountGuide() {
       }
       if (!done && st.selection?.scope && !services().api?.demo) dismiss();
       const showTip = !done && !blank && !st.playing && !services().api?.demo &&
-        !st.quickSolo && !L.drafts.length && st.version !== 'live' && L.gridT >= 153;
+        !st.quickSolo && !L.drafts.length && st.version !== 'live' && L.gridT >= (S.mapVisible ? 191 : 153);
       if (tip.hidden !== !showTip) tip.hidden = !showTip;
       if (showTip) {
         const text = S.grid.totalHits ? 'Tocca un punto per ascoltarlo e modificarlo.' : 'Tocca un’onda per selezionare la traccia.';
@@ -1096,6 +1110,16 @@ const tela = {
   tasto: '1',
   movingHit: () => !!S.move,
   openSelection,
+  canFrameSelection(model,sel) {
+    return !!(S.guide && !services().api?.demo && S.store.state.version !== 'live' &&
+      wantsOverview(model) && V.selBarsSpan(sel,model));
+  },
+  frameSelection() {
+    if (S.move || S.down || S.drag || !S.L || S.model !== S.store.state.model) return;
+    const span = V.selBarsSpan(selection(), S.model);
+    if (span) zoomToBars(span[0], span[1]);
+    else setTarget(V.fitCam(S.L.total));
+  },
   canAdjustIntensity: (model,sel) => editableChoices(model,sel).some(c => c.key === 'velocity'),
   openActions: options => openActions(S.store,options),
 
@@ -1194,7 +1218,7 @@ const tela = {
     drawPlayhead(now, ctx, CELL);
     const placement = services().actions?.placingSound?.();
     const blank = grid.totalHits === 0 && grid.stems === 0 && !L.live && !L.drafts.length;
-    S.guide?.draw(st,L,blank,placement);
+    S.guide?.draw(st,L,blank,placement,now);
     drawRowHandles(ctx);
     if (placement) {
       finishMove();
@@ -1402,6 +1426,7 @@ const tela = {
       }
       if (['Delete', 'Backspace', '+', '=', '-', '_', '−', '0', 'f', 'F'].includes(k)) return true;
     }
+    if (!S.move && !S.down && !S.drag && S.guide?.key(e)) return true;
     if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 't') {
       if (!e.repeat && S.guide?.hasRows()) openSelection();
       return true;
@@ -1430,9 +1455,7 @@ const tela = {
       return true;
     }
     if (k === 'f' || k === 'F') {
-      const span = V.selBarsSpan(selection(), S.model);
-      if (span) zoomToBars(span[0], span[1]);
-      else setTarget(V.fitCam(S.L.total));
+      tela.frameSelection();
       return true;
     }
     return false;

@@ -133,3 +133,75 @@ def test_native_profiles_are_distinct_after_loudness_matching(stereo):
             presence[key] = band_balance(matched, [(2000, 4600)])[0]
     assert presence["definito"] > presence["naturale"] + 1
     assert plr["naturale"] > plr["potente"] + .3
+
+
+def test_full_mix_peak_outside_the_audition_guards_compression(stereo):
+    arr = {"bpm": 120}
+    quiet = stereo / 10
+    full = np.pad(quiet, ((0, 0), (0, 7 * SR + 1)))
+    full[1, -1] = -.7
+    snapshot = full.copy()
+    details = {}
+    assert "glue" in master_variants(arr, quiet)["potente"]
+    proposals = master_variants(arr, quiet, details, whole_mix=full)
+    assert "glue" not in proposals["potente"]
+    assert details["metrics"]["mix_sample_peak_s"] == 9
+    assert details["metrics"]["peak_gap_db"] > 8
+    for reasons in details["reasons"].values():
+        assert any("0:09" in text for text in reasons)
+    np.testing.assert_array_equal(full, snapshot)
+    full[1, -1] = np.abs(quiet).max() * 2.2
+    glue = master_variants(arr, quiet, details, whole_mix=full)["potente"]["glue"]
+    over = details["metrics"]["mix_sample_peak_dbfs"] - glue["threshold_db"]
+    assert 0 < over * (1 - 1 / glue["ratio"]) <= 3
+    full[1, -1] = np.nan
+    with pytest.raises(RocciaError):
+        master_variants(arr, quiet, whole_mix=full)
+
+
+def test_profile_metadata_cannot_override_user_controls_or_repeat_an_effect(stereo):
+    original = {"master": {"inserts": [{"effect": "gain", "params": {"db": -3}}]}}
+    choices = master_variants(original, stereo)
+    trial = choices["potente"]
+
+    def reject(settings, base):
+        record = {"id": "potente", "base_master": base, "applied": settings}
+        with pytest.raises(RocciaError, match="changed"):
+            master_baseline({"master": settings, "meta": {"roccia_master_profile": record}})
+
+    for patch in ({"lufs": -65}, {"ceiling_db": 0}, {"console": False}, {"inserts": trial["inserts"][1:]},
+                  {"inserts": trial["inserts"] + trial["inserts"][1:]}):
+        reject({**trial, **patch}, original["master"])
+    for step in ({"effect": "compressor", "bypass": True},
+                 {"effect": "plugin", "params": {"name": "ZL Equalizer 2"}, "bypass": True}):
+        base = {"inserts": [step]}
+        reject({**trial, "inserts": [step, *trial["inserts"][1:]]}, base)
+
+
+@pytest.mark.heavy
+def test_when_context_covers_whole_song_replayed_selection_matches_export(tmp_path, stereo):
+    import json
+
+    import soundfile as sf
+
+    from roccia_music.engine.render import render
+    from roccia_music.studio import folder, master_trials
+
+    (tmp_path / "project.json").write_text("{}")
+    sf.write(tmp_path / "probe.wav", stereo.T, SR, subtype="FLOAT")
+    arr = dict(schema="roccia.arrangement/1", title="Profile test", bpm=120, bars=1, end=dict(bar=1, tail_s=.25),
+               tracks=[dict(id="probe", bus="music", stem="probe.wav", parts=[{"from": 0, "to": 1}])],
+               buses={"music": {}}, master=dict(console=False, inserts=[dict(effect="gain", params={"db": -3}, bars=[.25, .75])]),
+               meta={"roccia_locks": {"probe": ["gain"]}})
+    folder.write_new_version(tmp_path, arr)
+    audition = master_trials.masters(tmp_path, "v1", from_bar=.25, to_bar=.75)
+    row = next(c for c in audition["candidates"] if c["id"] == "definito")
+    assert len(row["master"]["inserts"]) > 1
+    branch = master_trials.masters(tmp_path, "v1", preview_id=audition["preview_id"], choice=row["id"], save=True)
+    master_cfg = json.loads((tmp_path / "arrangements/v2.json").read_text())["master"]
+    assert master_cfg == row["master"]
+    report = render(branch["path"], str(tmp_path / "render"), mp3=False, measure=False)
+    final, _ = sf.read(report["mix"])
+    clip, _ = sf.read(tmp_path / "auditions" / "masters" / audition["preview_id"] / row["file"])
+    reference = final[SR // 2:3 * SR // 2] * 10 ** (row["metrics"]["trim_db"] / 20)
+    np.testing.assert_allclose(clip, reference, rtol=0, atol=3e-7)

@@ -137,3 +137,30 @@ def test_removing_noise_in_quiet_gaps_does_not_trigger_dropout_guard():
     row = audit_masters(x, {"a": cleaned}, sections={"active": [0, 1], "tail": [1, 2]})["candidates"]["a"]
     assert not row["blocked"] and not row["warnings"]
     assert "relative_gain_db" not in row["sections"]["tail"]
+
+
+def test_unaligned_half_second_failures_are_detected_inside_a_long_section():
+    x = source()
+    muted, inverted = x.copy(), x.copy()
+    span = slice(round(.633 * SR), round(1.133 * SR))
+    muted[:, span] = 0
+    inverted[1, span] *= -1
+    rows = audit_masters(x, {"lost": muted, "phase": inverted}, sections={"all": [0, 2]})["candidates"]
+    lost, phase = rows.values()
+    assert lost["blocked"] == ["section_dropout"]
+    assert phase["blocked"] == ["mono_cancellation"]
+    assert "mono_cancellation_intervals_s" not in lost
+    for intervals in [lost["dropout_intervals_s"], phase["mono_cancellation_intervals_s"]]:
+        assert len(intervals) == 1
+        assert intervals[0] == pytest.approx([.633, 1.133], abs=.03)
+
+
+def test_quiet_or_preexisting_phase_issue_stays_reviewable():
+    x = source()
+    x[1, :SR // 2] *= -1
+    x[:, SR:] *= .001
+    y = x * 2
+    y[1, SR:] *= -1
+    row = audit_masters(x, {"same": y}, sections={"partial": [0, .3]})["candidates"]["same"]
+    assert not row["blocked"]
+    assert "mono_cancellation_intervals_s" not in row

@@ -245,9 +245,10 @@ function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
   const palette=layers.length===1 && spectralMap(sources[0]);
   const traces=layers.map(l=>peakTrace(l.source || l.rings,l.values.sporco));
   const inks=layers.map((layer,index)=>({
-    index, accent:index===focus, pending:layer.loaded===false,
+    index:index%4, accent:index===focus, pending:layer.loaded===false,
     alpha:layer.muted ? .28 : focus!=null && focus!==index ? .52 : 1,
   }));
+  const audible=layers.map((l,i)=>l.muted ? -1 : i).filter(i=>i>=0);
   const regions=Array.from({length:4},(_,index)=>({...inks[0],index}));
   const accent={index:0,accent:true,alpha:1};
   drawVolume(ctx,nodes,{
@@ -269,7 +270,7 @@ function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
     detail(j,t) {
       const a=mesh[j], b=mesh[j+1], u=a.u+(b.u-a.u)*t;
       let energy=0, upper=0, lower=0, twist=0, hot=false;
-      for (let k=0;k<layers.length;k++) {
+      for (const k of audible) {
         const {rings}=layers[k];
         const time=sampleTime(rings,u);
         const bin=Math.min(rings.length-1,Math.floor(time*rings.length));
@@ -284,7 +285,7 @@ function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
         upper+=Math.sqrt(trace.positive[idx]/trace.peak);
         lower+=Math.sqrt(-trace.negative[idx]/trace.peak);
       }
-      const n=layers.length;
+      const n=audible.length || 1;
       return {energy:energy/n,upper:.83+.19*upper/n,lower:.83+.19*lower/n,twist:twist/n,hot};
     },
   });

@@ -280,7 +280,7 @@ export function versionToOpen(proj, requested, restore=false) {
 async function readArr(proj, name) {
   const v = name==='live' ? proj.live : proj.versioni.find((x) => x.nome === name);
   if (!v) throw new Error(`versione ${name} non trovata`);
-  const arr = await api().readJSON(v.file, proj.p);
+  const {arr,pin}=api().readScore ? await api().readScore(proj.p,v) : {arr:await api().readJSON(v.file,proj.p)};
   if (name==='live' && (arr?.schema!=='roccia.arrangement/1' || !Array.isArray(arr.tracks)))
     throw new Error('Bozza in scrittura');
   // Legacy drafts tagged V5 predate the change to filter automation.
@@ -290,7 +290,7 @@ async function readArr(proj, name) {
       if (a.type === 'lp' || a.type === 'hp') a.v5_window ??= true;
     }
   }
-  return { arr, v };
+  return { arr, v, pin };
 }
 
 // A master belongs only to its own saved arrangement, never to its descendants.
@@ -300,11 +300,27 @@ export function masterRecord(project,version) {
   return v?.render?.mix && (v.render.report || v.nome===project.finale) ? v : null;
 }
 
+async function openReview(kind) {
+  const {project,version,model}=S.state;
+  if (!project || !model || livePreview() || S.state.demo || api()?.demo) return;
+  const ready=()=>S.state.project?.p===project.p && S.state.version===version && S.state.model===model &&
+    !updateBlocked() && !folder?.isShown();
+  if (S.state.dirty || S.services.midi?.pending?.length || !/^v[1-9]\d*$/.test(version))
+    return toast('Salva la versione per analizzare il mix o confrontare i master.');
+  if (!ready()) return toast('Completa prima la modifica in corso.');
+  try {
+    const open=kind==='masters' ? (await import('./master-prove.js')).openMasters :
+      (await import('./diagnosi.js')).openDiagnosis;
+    if (ready()) return await open(S);
+  } catch(e) { toast(e.message,'errore'); }
+}
+
 export function finalRequest({project,version,model},monitor) {
   const path=project.p+'/arrangements/'+version+'.json';
   return [
     'Con Roccia MCP leggi guide(topic="studio") e prepara il file finale da '+JSON.stringify(path)+
       ' nella cartella Roccia MCP. Verifica progetto, versione e take prima di lavorare.',
+    'Verifica se esiste un profilo scelto in meta.roccia_master_profile. Se esiste parti da quello. Controlla meta.roccia_monitor e i livelli allegati prima di preparare il file completo.',
     'Prima del master chiama studio_inspect e studio_diagnose sulla versione salvata. Verifica plugin nativi, sintetizzatori e suoni locali disponibili. '+
       'Il browser approssima parte della catena. Rispetta Forma, blocchi e take, evita di rielaborare ciò che è già nel WAV. '+
       'Usa i processori locali solo dove servono. Per modifiche crea una versione separata e verifica con studio_compare. '+
@@ -370,7 +386,7 @@ async function showVersion(name, keepMonitor=false, automatic=false) {
   const monitorRev=hist.monitorRev;
   const proj = S.state.project;
   if (!proj) return;
-  const { arr, v } = await readArr(proj, name);
+  const { arr, v, pin } = await readArr(proj, name);
   const spec=bakedMix(arr);
   if (spec && !spec.changes && spec.from && spec.from!==name) {
     try {
@@ -382,6 +398,7 @@ async function showVersion(name, keepMonitor=false, automatic=false) {
   if (request !== versionLoad || S.state.project?.p !== proj.p || before !== S.state.model || monitorRev!==hist.monitorRev) return;
   if (automatic && updateBlocked()) return;
   if (pendingMidi() || S.state.voiceRec || session.startingVoice) return;
+  pin?.();
   resetHistory();
   hist.saved = arr;
   hist.monitorDirty = false;
@@ -791,7 +808,7 @@ function workingCopy(arr,modifiche) {
   const copy=snapshot(arr);
   const monitor=S.services.monitorState?.();
   const meta={...copy.meta,roccia_preview:{backend:S.state.backend || 'folder',
-    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:9}};
+    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:10}};
   if (monitor) meta.roccia_monitor=monitor;
   const print=S.services.audio?.vocalPrint?.();
   const spec=bakedMix(arr);
@@ -1489,29 +1506,36 @@ export const actions = {
     au('setMode','anteprima');
   },
 
-  async diagnose() {
-    const {requests}=await import('./azioni-mcp.js');
-    if (session.saving || S.state.voiceRec || session.startingVoice || voiceWrite || current?.mod.editing || telaTrial())
+  async mixFinale() {
+    const {model,version}=S.state;
+    const {openMix}=await import('./mix-finale.js');
+    if (!model || S.state.model!==model || version!==S.state.version || folder?.isShown()) return;
+    if (telaTrial() || current?.mod.editing || voiceWrite || session.startingVoice || session.saving)
       return toast('Completa prima la modifica in corso.');
-    const entry=requests(S.state).find(r=>r.key==='diagnosis');
-    if (!entry || S.services.midi?.pending?.length) return toast('Salva la versione per chiedere una diagnosi.');
-    try {
-      await navigator.clipboard.writeText(entry.text);
-      toast('Diagnosi copiata · Incolla la richiesta nella chat con l’AI.','ok');
-    } catch { window.prompt('Copia la richiesta e incollala nella chat con l’AI.',entry.text); }
+    openMix(S);
   },
-
-  async masterTrials() {
-    const {project,version,model,voiceRec,dirty}=S.state;
-    if (!project || !model || livePreview()) return;
-    if (session.saving || voiceRec || voiceWrite || session.startingVoice) return toast('Attendi la fine della registrazione e del salvataggio.');
-    if (telaTrial() || current?.mod.editing) return toast('Prima conferma o scarta la prova aperta.');
-    if (dirty || S.services.midi?.pending?.length || !/^v[1-9]\d*$/.test(version)) return toast('Salva la versione per confrontare i master.');
+  async renderSelected() {
+    const {project,version,model}=S.state;
+    const {mixOptions}=await import('./mix-finale.js');
+    if(!project || !model || model!==S.state.model || version!==S.state.version || updateBlocked() ||
+       !mixOptions(S).ready || !api()?.renderSelected) return toast('Ricontrolla la versione e le impostazioni del mix.');
     try {
-      const {openMasters}=await import('./master-prove.js');
-      if (project!==S.state.project || model!==S.state.model || version!==S.state.version || session.saving || voiceWrite || current?.mod.editing || telaTrial()) return;
-      return await openMasters(S);
+      const job=await api().renderSelected(project.p,version);
+      session.jobVersion.set(job.id,version);
+      S.set({jobs:[...(S.state.jobs || []).filter(j=>j.id!==job.id),{...job,versione:version}]});
+      startJobsPoll();
+      toast('Elaborazione del brano intero · '+version);
     } catch (e) { toast(e.message,'errore'); }
+  },
+  diagnose() { return openReview('diagnosis'); },
+  masterTrials() { return openReview('masters'); },
+  async masterSaved(p,base,name) {
+    toast('Master salvato in '+name+' · originale conservato.','ok');
+    refreshProjects();
+    if (S.state.project?.p!==p) return;
+    await reloadProject();
+    if (S.state.project?.p!==p || S.state.version!==base || updateBlocked() || folder?.isShown()) return;
+    if (S.state.project.versioni.some(v=>v.nome===name)) await actions.openVersion(name);
   },
 
   async finalRender() {
@@ -1767,6 +1791,11 @@ function buildHud() {
       <span aria-hidden="true">–</span>
       <span class="hud-vnome">Roccia MCP</span>
     </button>
+    <button type="button" class="hud-finale" aria-label="Mix e master" aria-haspopup="dialog" title="Mix e master" hidden>
+      <svg viewBox="0 0 18 16" width="18" height="16" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" aria-hidden="true">
+        <path d="M1 7v2M5 4v8M9 1v14M13 5v6M17 7v2"/>
+      </svg><span>Mix e master</span>
+    </button>
     <div class="hud-versione">
       <button type="button" class="hud-vinile" aria-label="Ascolta il master" hidden></button>
       <button type="button" class="hud-salva" aria-label="Salva nuova versione" title="Salva nuova versione · ⌘S"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12l4 4v12H2zM6 2v6h7V2M6 18v-6h8v6"/></svg></button>
@@ -1807,6 +1836,7 @@ function buildHud() {
     </div>`;
   hud = {
     paintLogo: makeLogo(alto.querySelector('.hud-brand svg')),
+    finale: alto.querySelector('.hud-finale'),
     vinile: alto.querySelector('.hud-vinile'),
     titolo: alto.querySelector('.hud-titolo'),
     versione: alto.querySelector('.hud-versione'),
@@ -1847,6 +1877,7 @@ function buildHud() {
   hud.voice.addEventListener('click', () => actions.addVoice());
   hud.recStop.addEventListener('click', () => actions.voice());
   hud.recCancel.addEventListener('click', cancelVoice);
+  hud.finale.addEventListener('click',()=>actions.mixFinale());
   hud.vinile.addEventListener('click', () => actions.vinyl());
   alto.querySelector('.hud-brand')?.addEventListener('click',()=>actions.showProjects());
   hud.salva=alto.querySelector('.hud-salva');
@@ -1946,6 +1977,8 @@ function renderTop() {
     hud.vinile.title='Ascolta il master · '+record.nome+' · senza modifiche in corso';
     hud.vinile.setAttribute?.('aria-label',hud.vinile.title);
   }
+  hud.finale.hidden=!m || live || !!S.state.demo || !!api()?.demo;
+  hud.finale.disabled=!!S.state.voiceRec;
   hud.salva.hidden=!m || live;
   hud.salva.disabled=!!S.state.voiceRec;
   hud.salva.title='Salva nuova versione · ⌘S';

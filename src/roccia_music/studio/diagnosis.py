@@ -1,4 +1,4 @@
-"""Read-only checks on bounded source excerpts and the saved normal render report."""
+"""Bounded source and render checks. Only explicit MCP publication writes a short review."""
 from __future__ import annotations
 
 import json
@@ -15,18 +15,34 @@ from ..engine.vocal_finish import _diagnostics, _spectra
 from ..engine.vocal_layers import printed_layer, vocal_stem
 from ..measure.loudness import SILENCE, integrated_lufs, true_peak_db
 from ..measure.stereo import correlation
+from . import mix_review
 from .inspection import _mapping, handoff
-from .masking import context
-from .multiverse import _hash, _project, _read, _require, _scope
+from .masking import _clips, context
+from .multiverse import _hash, _project, _require, _scope
 
 
-def _source(root, ref):
+def _source(root, ref, studio_root=None):
     """Only project audio, Studio loops and registered library references."""
     indexed = ref.startswith(("pack:", "starter:", "user:"))
-    if indexed and ".." in Path(ref.split(":", 1)[1]).parts:
+    loop = arrangement.LOOP_REF.fullmatch(ref)
+    if indexed and (".." in Path(ref.split(":", 1)[1]).parts or "\\" in ref):
         return None
-    path = Path(arrangement.resolve_ref(ref, str(root)))
-    if not indexed and not arrangement.LOOP_REF.fullmatch(ref) and not path.resolve().is_relative_to(root):
+    if loop and studio_root is not None and root.parent != studio_root / "progetti":
+        return None
+    if not indexed and not loop:
+        path = (root / Path(ref).expanduser()).resolve()
+        if not path.is_relative_to(root):
+            return None
+    else:
+        path = Path(arrangement.resolve_ref(ref, str(root)))
+        if path.is_symlink():
+            return None
+        if ref.startswith("user:"):
+            from ..sounds.index import user_folder
+            registration = user_folder(ref[5:].split("/", 1)[0])
+            if not registration or not path.resolve().is_relative_to(Path(registration["path"]).resolve()):
+                return None
+    if path.suffix.lower() not in {".wav", ".flac", ".ogg", ".opus", ".mp3", ".aif", ".aiff", ".m4a"}:
         return None
     return path if path.is_file() else None
 
@@ -136,7 +152,7 @@ def _audition(goal, role, stats, bpm):
     return dict(audition={k: proposal[k] for k in ("processor", "native", "reason", "pitfall")})
 
 
-def _review(track, row, state, stats, layered, bpm):
+def _review(track, row, state, stats, layered, bpm, advise):
     """At most one listening test for an untreated vocal. Never generate an insert chain."""
     tid = row["id"]
     rack = _mapping(row["rack"])
@@ -158,6 +174,8 @@ def _review(track, row, state, stats, layered, bpm):
     flags = stats.get("flags", [])
     if set(flags) & {"possible_clipping", "intersample_peak", "mono_loss", "low_correlation"}:
         return dict(hold="check_source_first")
+    if not advise:
+        return {}
     if "vocal_level_range" in flags:
         return _audition("dynamics", "vocal", stats, bpm)
     if "possible_resonance" in flags:
@@ -165,8 +183,10 @@ def _review(track, row, state, stats, layered, bpm):
     return {}
 
 
-def _context(arr, paths, rows):
+def _context(arr, paths, rows, advise):
     result = context(arr, paths, rows)
+    if not advise:
+        return result
     proposed = {r["id"] for r in rows if r.get("audition")}
     for finding in result["findings"]:
         target = finding["competing"]
@@ -229,9 +249,25 @@ def _report(directory, fingerprint, master, sources):
         return dict(status="invalid")
 
 
-def diagnose(project_dir, version, tracks=None):
+def _location(arr, track, path, stats):
+    """Only mark a passage if the full measured excerpt occurs in a single placement."""
+    try:
+        bar = arrangement.bars_to_seconds(arr, 1)
+        clips = sorted(_clips(arr, track, sf.info(path).duration))
+        for start, stop, skip, speed, _gain in clips:
+            a = start + (stats["start_s"] - skip) / speed
+            b = a + stats["duration_s"] / speed
+            if b - a > .0001 * max(bar, 1) and a >= start - .0001 and b <= min(stop, arr["end"]["bar"] * bar) + .0001:
+                return dict(seconds=[round(max(0, v), 4) for v in (a, b)], bars=[round(max(0, v) / bar, 4) for v in (a, b)])
+    except (OSError, ValueError, RuntimeError, RocciaError, OverflowError):
+        return None
+
+
+def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha256=None, studio_root=None):
+    _require(type(publish) is bool and not (publish and tracks is not None), "To publish a full review, omit tracks and set publish=true")
     root = _project(project_dir)
-    raw = _read(root, version)
+    advise = studio_root is None
+    raw, digest = mix_review.snapshot(root, version, expected_sha256)
     fingerprint = _hash(raw)
     arr = arrangement.load(raw, str(root))
     _scope(tracks)
@@ -247,30 +283,40 @@ def diagnose(project_dir, version, tracks=None):
             rows.append(dict(id=tid, status="muted" if row["muted"] else "empty"))
             continue
         try:
-            path = _source(root, row["source"])
+            path = _source(root, row["source"], studio_root)
             sources.append(path)
             excerpt = _excerpt(path, track, arr) if path else None
             stats = _measure(excerpt, vocal_stem(track)) if excerpt else dict(status="unavailable")
             if excerpt:
                 paths[tid] = path
+                if stats.get("flags"):
+                    stats["location"] = _location(arr, track, path, stats)
         except (OSError, RocciaError, RuntimeError, ValueError):
             stats = dict(status="unavailable")
-        review = _review(track, row, state, stats, tid in layers, arr["bpm"])
+        review = _review(track, row, state, stats, tid in layers, arr["bpm"], advise)
         if tid in layers:
             review["same_source_and_parts"] = [other for other in layers[tid] if other != tid]
         rows.append(dict(id=tid, **stats, **review))
     report = _report(root / "renders" / version, fingerprint, state["master"], sources)
-    return dict(version=version, fingerprint=fingerprint, sources=rows, render=report, context=_context(arr, paths, rows),
+    result = dict(version=version, fingerprint=fingerprint, sources=rows, render=report, context=_context(arr, paths, rows, advise),
                 scope="One high-energy source excerpt per active track before mix processing. "
                       "Render values describe the stored full mix report only. The fingerprint covers the score, not audio bytes.",
                 guidance="Check full-scale peaks on the original and fold stereo to mono before changing width. "
                          "Respect holds and compare one change at matched volume. Verify the final WAV with measure_mix.")
+    review = result["review"] = mix_review.summarize(result, digest)
+    result["published"] = publish
+    if publish:
+        result["review_file"] = mix_review.publish_review(root, review)
+    elif expected_sha256 is not None:
+        mix_review.verify(root, review)
+    return result
 
 
 def register(server):
     @server.tool()
-    def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None) -> dict:
+    def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None, publish: bool = False) -> dict:
         """After studio_inspect, check saved vN source excerpts for peaks, mono cancellation and dynamics.
         Locate possible kick/bass and voice/backing masking by section. Include both track IDs for a scoped comparison.
-        Reads the full mix report if matched. No edits, plugins loaded or render."""
-        return tool_result(diagnose, project_dir, version, tracks)
+        Reads a matching mix report. No audio edits, plugin loading or render. Read only by default.
+        For folder mode, omit tracks and set publish=true to atomically save only .studio/diagnosi/vN.json in the project."""
+        return tool_result(diagnose, project_dir, version, tracks, publish)

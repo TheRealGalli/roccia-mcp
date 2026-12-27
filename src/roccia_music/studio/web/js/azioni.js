@@ -1,6 +1,7 @@
 import { buildModel } from './model.js';
 import { isVoice, printedVoice } from './vista-geo.js';
 import { canSuggest, editableChoices, editSelection, targets } from './azioni-edit.js';
+import { voiceControl, voiceTrial } from './effetti-voce.js';
 import { requests } from './azioni-mcp.js';
 
 function node(tag, parent, text, css) {
@@ -21,7 +22,7 @@ function button(parent, label, action, css) {
 function scopeLabel(selection) {
   switch (selection?.scope) {
     case 'riga': return selection.tracks.length === 1 ? 'Riga intera' : 'Righe intere';
-    case 'zona': return 'Battute ' + selection.bars.join('–');
+    case 'zona': return 'Battute ' + selection.bars.join('–') + ' · fine esclusa';
     case 'colpo': return 'Battuta ' + selection.hits[0].bar + ' · passo ' + selection.hits[0].step;
     case 'colpi': return selection.hits.length + ' celle';
     default: return 'Intero brano';
@@ -42,7 +43,7 @@ function firstChoices(model,selection,scope,choices,tools) {
   const {tracks} = scope;
   const row = selection?.scope === 'riga';
   const single = selection?.scope === 'colpo';
-  const order = !tracks.length ? ['masters','midi'] : [
+  const order = !tracks.length ? ['diagnosis','masters','midi'] : [
     'tune','space',
     ...(single ? ['velocity','pitch'] : []),
     ...(row ? ['alt'] : []),
@@ -57,9 +58,14 @@ function firstChoices(model,selection,scope,choices,tools) {
   return picks;
 }
 
-function drawer(panel,label) {
+function drawer(panel,label,help) {
   const details = node('details',panel);
-  node('summary',details,label);
+  details.name = 'az-sezioni';
+  const summary = node('summary',details,label);
+  if (help) node('small',summary,help);
+  details.ontoggle = () => {
+    if (details.open) details.scrollIntoView({block:'nearest'});
+  };
   return details;
 }
 
@@ -68,35 +74,49 @@ function handoff(panel,store,close) {
   const {actions} = store.services;
   if (store.state.dirty || store.services.midi?.pending?.length) {
     const save = node('section',panel,null,'az-salva');
-    node('p',save,'Salva una versione per confrontare i master o copiare una richiesta per l’AI.');
+    node('p',save,'Salva una versione per la diagnosi del mix, le prove di master e le richieste per l’AI.');
     button(save,'Salva versione', () => { close(); actions.save(); });
     return;
   }
-  const prompts = requests(store.state);
+  // Diagnosis now opens the report directly. Its own panel can copy the
+  // request when the folder does not yet contain a published report.
+  const prompts = requests(store.state).filter(r=>r.key !== 'diagnosis');
   if (!prompts.length) return;
-  const section = drawer(panel,'Copia per l’AI');
-  const help = node('p',section,'Scegli una richiesta e incollala nella chat con Roccia MCP.');
-  const list = node('div',section,null,'az-copia');
+  const vocal=voiceTrial(store.state);
+  const section = drawer(panel,'Copia per l’AI',vocal ? 'Effetti voce e altre richieste per la chat' : 'Prepara un testo da incollare in chat');
+  section.className = 'az-ai';
+  const help = node('p',section,'Ogni pulsante copia solo il testo. Per avviare il lavoro, invialo nella chat collegata a Roccia MCP.');
   const fallback = node('textarea',section);
   fallback.hidden = true;
   fallback.readOnly = true;
   fallback.setAttribute('aria-label','Richiesta da copiare');
-  for (const {label,text} of prompts) {
-    button(list,label,async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        if (!panel.isConnected) return;
-        close();
-        actions.toast('Richiesta copiata · Incollala in chat.');
-      } catch {
-        if (!panel.isConnected) return;
-        fallback.value = text;
-        fallback.hidden = false;
-        fallback.focus();
-        fallback.select();
-        help.textContent = 'Copia il testo selezionato e incollalo in chat.';
-      }
-    });
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (!panel.isConnected) return;
+      close();
+      actions.toast('Richiesta copiata · Incollala in chat.');
+    } catch {
+      if (!panel.isConnected) return;
+      fallback.value = text;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+      help.textContent = 'Copia il testo selezionato e incollalo in chat.';
+    }
+  }
+  if (vocal) voiceControl(section,vocal,copy);
+  const groups = [
+    ['selection','Sulla selezione'],
+    ['source','Sul file sorgente intero'],
+    ['song','Sul brano intero'],
+  ];
+  for (const [scope,name] of groups) {
+    const group = prompts.filter(r=>r.scope === scope);
+    if (!group.length) continue;
+    node('h3',section,name);
+    const list = node('div',section,null,'az-copia');
+    for (const {label,text} of group) button(list,label,()=>copy(text));
   }
 }
 
@@ -113,11 +133,19 @@ export function openActions(store,{edit}={}) {
   dialog.setAttribute('aria-label','Azioni in Tela');
   const top = node('header',dialog);
   const title = node('div',top);
-  node('small',title,[version,scopeLabel(selection)].filter(Boolean).join(' · '));
-  node('h2',title,tracks.length > 1 ? tracks.length+' tracce' : tracks[0]?.id || model.title || 'Brano');
+  node('small',title,['In Studio',version].filter(Boolean).join(' · '));
+  node('h2',title,tracks.length > 1 ? tracks.length+' tracce' : tracks[0]?.id || model.title || project?.titolo || 'Azioni');
   button(top,'×',close,'az-chiudi').setAttribute('aria-label','Chiudi');
   if (tracks.length > 1) node('p',dialog,tracks.map(t=>t.id).join(' · '),'az-nomi');
+  const where = node('div',dialog,null,'az-ambito');
+  node('span',where,tracks.length ? 'Selezione · '+scopeLabel(selection) : 'Brano intero');
   const panel = node('div',dialog);
+  const picker = model.tracks.length && views?.tela?.openSelection;
+  const pick = picker && button(where,tracks.length ? 'Cambia' : 'Scegli tracce e battute',()=>{
+    close();
+    picker();
+  });
+  if (pick) pick.setAttribute('aria-label',tracks.length ? 'Cambia selezione' : 'Scegli tracce e battute');
   const message = node('p',dialog);
   message.setAttribute('role','status');
 
@@ -150,6 +178,7 @@ export function openActions(store,{edit}={}) {
       clear();
       section.hidden = true;
       panel.hidden = false;
+      if (pick) pick.hidden = false;
       (origin || panel.querySelector('button'))?.focus();
     },'az-torna');
     if (active.length < tracks.length) node('p',section,'Solo i colpi di ' + active.map(t => t.id).join(', '));
@@ -211,6 +240,7 @@ export function openActions(store,{edit}={}) {
       choose();
       section.hidden = false;
       panel.hidden = true;
+      if (pick) pick.hidden = true;
       value.focus();
     };
   }
@@ -234,6 +264,14 @@ export function openActions(store,{edit}={}) {
     const {openVoiceTune} = await import('./voice-tune.js');
     return () => openVoiceTune(store,voices[0].id,selection.bars || null);
   });
+  const take = tracks.length === 1 && voices[0];
+  const timingLocked = take && model.arr.meta?.roccia_locks?.[take.id]?.includes('timing');
+  if (take?.parts?.length && take.ref && !timingLocked) {
+    launch('align','Allinea voce','Sposta la take intera rispetto alla base',async () => {
+      const {openTakeAlignment} = await import('./take-edit.js');
+      return () => openTakeAlignment(store,take.id);
+    });
+  }
   if (voices.length) launch('space','Spazio voce','Fai spazio al cantato nella base',async () => {
     const {openSpace} = await import('./spazio-voce.js');
     return () => openSpace(store);
@@ -243,8 +281,11 @@ export function openActions(store,{edit}={}) {
     return () => openAlternatives(store);
   });
   if (midi?.openPanel) tools.push({key:'midi',label:'MIDI',hint:'Suona e registra dalla tastiera',run:()=>{close(); midi.openPanel();}});
-  if (!api?.demo && !store.state.demo && !dirty && !midi?.pending?.length && /^v[1-9]\d*$/.test(version) && actions.masterTrials) {
-    tools.push({key:'masters',label:'Confronta master',hint:'Ascolta tre prove allo stesso volume',run:()=>{close(); actions.masterTrials();}});
+  if (!api?.demo && !store.state.demo && !dirty && !midi?.pending?.length && /^v[1-9]\d*$/.test(version)) {
+    if (actions.diagnose) tools.push({key:'diagnosis',song:true,label:'Diagnosi del mix',
+      hint:'Trova i punti da riascoltare nel brano',run:()=>{close(); actions.diagnose();}});
+    if (actions.masterTrials) tools.push({key:'masters',song:true,label:'Confronta master',
+      hint:'Ascolta tre prove allo stesso volume',run:()=>{close(); actions.masterTrials();}});
   }
   const picks = firstChoices(model,selection,scope,choices,tools);
   const items = [...choices.map(c=>({key:c.key,label:c.label,hint:hints[c.key],
@@ -257,14 +298,23 @@ export function openActions(store,{edit}={}) {
     b.setAttribute('aria-label',item.label);
     node('small',b,item.hint);
   }
-  if (active.some(t=>model.arr.meta?.roccia_locks?.[t.id]?.some(key=>key === 'notes' || key === 'timing'))) {
+  if (timingLocked || active.some(t=>model.arr.meta?.roccia_locks?.[t.id]?.some(key=>key === 'notes' || key === 'timing'))) {
     node('p',panel,'Alcune modifiche sono protette. Gestiscile in Alternative e blocchi.');
   }
-  const extra = items.filter(t=>!picks.includes(t.key));
+  const extra = items.filter(t=>!t.song && !picks.includes(t.key));
   if (extra.length) {
-    const more = drawer(panel,'Altri strumenti');
-    const list = node('div',more,null,'az-riga');
-    for (const item of extra) button(list,item.label,item.run);
+    // Voice tools get a short, visible second row next to Intona voce.
+    const compact = !tracks.length || extra.some(t=>t.key === 'align');
+    const list = node('div',compact ? panel : drawer(panel,'Altri strumenti'),null,compact ? 'az-riga az-rapida' : 'az-riga');
+    for (const item of extra) button(list,item.label,item.run).title = item.hint;
+    if (selection?.bars && extra.some(t=>t.key === 'align')) node('p',panel,'Allinea voce sposta l’intera take.');
+  }
+  const whole = tools.filter(t=>t.song && !picks.includes(t.key));
+  if (whole.length) {
+    const song = node('section',panel,null,'az-brano');
+    node('h3',song,'Sul brano intero');
+    const list = node('div',song,null,'az-riga');
+    for (const tool of whole) button(list,tool.label,tool.run);
   }
   handoff(panel,store,close);
   dialog.showModal();

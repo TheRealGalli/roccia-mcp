@@ -22,6 +22,10 @@ def _now() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
 
 
+class ProjectBusy(Exception):
+    """The project already has a queued or running job."""
+
+
 class JobQueue:
     def __init__(self, on_done: Callable[[dict], None] | None = None, keep: int = 40,
                  scrub: Callable[[str], str] | None = None):
@@ -34,10 +38,13 @@ class JobQueue:
         self._worker: threading.Thread | None = None
 
     def submit(self, tipo: str, p: str | None, fn: Callable[[], Any], *, heavy: bool = False,
-               label: str | None = None) -> dict:
+               label: str | None = None, require_idle: bool = False) -> dict:
         job = {"id": f"j-{secrets.token_hex(4)}", "tipo": tipo, "p": p, "stato": "in coda", "creato": _now(),
                "inizio": None, "fine": None, "risultato": None, "errore": None}
         with self._lock:
+            if require_idle and any(other["p"] == p and other["stato"] in ("in coda", "in corso")
+                                    for other in self._jobs.values()):
+                raise ProjectBusy
             self._jobs[job["id"]] = job
             done = [j for j in self._jobs.values() if j["stato"] in ("fatto", "errore")]
             for old in done[:max(0, len(self._jobs) - self.keep)]:
@@ -45,13 +52,15 @@ class JobQueue:
             if self._worker is None or not self._worker.is_alive():
                 self._worker = threading.Thread(target=self._run, name="roccia-studio-jobs", daemon=True)
                 self._worker.start()
-        self._q.put((job, fn, heavy, label or tipo))
-        return dict(job)
+            self._q.put((job, fn, heavy, label or tipo))
+            return dict(job)
 
     def _run(self) -> None:
         while True:
             job, fn, heavy, label = self._q.get()
-            job["stato"], job["inizio"] = "in corso", _now()
+            with self._lock:
+                job["stato"], job["inizio"] = "in corso", _now()
+            res, error = None, None
             try:
                 if heavy:
                     from ..lock import heavy_job
@@ -59,14 +68,13 @@ class JobQueue:
                         res = fn()
                 else:
                     res = fn()
-                job["risultato"], job["stato"] = res, "fatto"
             except Exception as e:   # a failed job must never stop the worker
                 msg = str(e)
                 hint = getattr(e, "hint", None)
-                job["errore"] = self.scrub(f"{msg} ({hint})" if hint else msg or type(e).__name__)
-                job["stato"] = "errore"
+                error = self.scrub(f"{msg} ({hint})" if hint else msg or type(e).__name__)
                 log.warning("studio job %s (%s) failed: %s", job["id"], job["tipo"], e)
-            job["fine"] = _now()
+            with self._lock:
+                job.update(risultato=res, errore=error, stato="errore" if error is not None else "fatto", fine=_now())
             if self.on_done:
                 try:
                     self.on_done(job)
@@ -79,8 +87,9 @@ class JobQueue:
             return [dict(j) for j in reversed(list(self._jobs.values()))]
 
     def get(self, jid: str) -> dict | None:
-        j = self._jobs.get(jid)
-        return dict(j) if j else None
+        with self._lock:
+            j = self._jobs.get(jid)
+            return dict(j) if j else None
 
     def wait(self, timeout: float | None = None) -> None:
         """Block until the queue is empty (tests)."""

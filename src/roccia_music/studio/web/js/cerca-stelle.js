@@ -1,93 +1,41 @@
 // Local index of the constellation metadata. Nothing here resolves a path or decodes audio.
-import { displayName, noteTerm, packName, personal, roleWord, shortName } from './costellazione-geo.js';
-import { generatedTerms } from './libreria-locale.js';
+import { displayName, generatedTerms, noteTerm, packName, personal, roleWord, shortName } from './nomi-suoni.js';
+import language from './termini-suoni.js';
 
 // Whole words only: "archi" isn't marching, and hats aren't "that".
 const concepts = new Map();
-for (const group of [
-  'kick kicks cassa casse grancassa bassdrum bd', 'snare snares rullante rullanti',
-  'hat hats hihat charleston hh', 'cymbal cymbals piatto piatti', 'clap claps palmas battimani',
-  'drums batteria batterie', 'perc percussion percussione percussioni', 'shaker sonagli maracas',
-  'bass basses basso bassi', 'synth synths sintetizzatore sintetizzatori',
-  'keys keyboard keyboards tastiera tastiere', 'piano pianoforte pianoforti', 'organ organo',
-  'strings string arco archi', 'guitar guitars chitarra chitarre', 'violin violino violini',
-  'cello violoncello violoncelli', 'brass ottone ottoni', 'winds woodwinds woodwind fiati fiato',
-  'flute flauto flauti', 'trumpet tromba trombe', 'bell bells campana campane', 'pad pads tappeto tappeti',
-  'arp arpeggio arpeggi', 'lead leads', 'pluck plucks pizzicato pizzicati', 'chord chords accordo accordi',
-  'vocal vocals voice voices vox voce voci vocale vocali vowel vowels', 'choir choirs coro cori corale',
-  'phrase phrases frase frasi', 'formant formante formanti', 'pitched intonato intonata',
-  'shout shouts scream screams shouty screaming yell yelling urlo urla urli grido gridi grida gridato urlato',
-  'whisper sussurro sussurri sussurrato sussurrata', 'trill trillo trilli', 'slide portamento',
-  'gliss glissando', 'harmonic armonico armonici', 'roll rullata rullate',
-  'fx sfx effect effects effetto effetti', 'impact impacts impatto impatti botto botta esplosione boom',
-  'riser risers rise rising salita sale crescendo build', 'downlifter falling discesa scende',
-  'whoosh swoosh swish sibilo', 'reverse reversed rovescio inverso inversa contrario',
-  'reverb riverbero riverberi riverberato riverberata', 'echo eco delay ritardo',
-  'noise rumore rumori foley', 'ambience ambient ambiente ambienti atmosfera atmosferico atmosphere atmosferica atmosfere',
-  'fast faster veloce veloci rapido rapida', 'slow slower lento lenta lenti lente rallentato rallentata',
-  'wind vento', 'footsteps footstep passi', 'applause applausi applauso', 'crowd folla pubblico', 'rain pioggia', 'storm temporale', 'thunder tuono tuoni', 'water acqua',
-  'air airy aria arioso ariosa ariosi ariose breath breathy respiro soffio soffiato soffiata',
-  'bright brighter brilliant brillante brillanti luminoso luminosa chiaro chiara luce shimmer',
-  'dark darker scuro scura scuri scure cupo cupa', 'warm warmer warmth caldo calda caldi calde calore',
-  'deep deeper profondo profonda profondi profonde profondita', 'fat grasso grassa pieno piena grosso grossa',
-  'short shorter breve brevi corto corta corti corte', 'long longer lungo lunga lunghi lunghe',
-  'hard harder duro dura duri dure aggressivo aggressiva cattivo cattiva',
-  'soft softer dolce delicato delicata morbido morbida morbidi morbide',
-  'punch punchy incisivo incisiva potente potenti', 'tight dry secco secca secchi secche asciutto asciutta',
-  'dirty distorted distortion distorto distorta distorsione sporco sporca', 'clean pulito pulita',
-  'saturated saturation saturo satura saturazione', 'metal metallico metallica metallic',
-  'wood wooden legno', 'analog analogue analogico analogica', 'acoustic acustico acustica',
-  'electronic elettronico elettronica', 'vintage retro', 'closed chiuso chiusa', 'open aperto aperta',
-  'upload uploads importato importati caricati caricato miei mio personal personali',
-  'preset presets', 'loop loops',
-  'cat cats kitten kittens kitty gatto gatti gatta gatte gattino gattina gattini felino felini',
-  'meow meows miau miaou miaow miao miagolio miagolii miagola miagolare miagolato meowing',
-  'purr purring fusa', 'dog dogs puppy cane cani cagnolino', 'bark barking abbaio abbaiare abbaia bau',
-  'bird birds uccello uccelli uccellini cinguettio chirp chirping', 'wolf lupo ululato howl',
-  'horse cavallo nitrito neigh', 'lion leone', 'roar roaring ruggito', 'animal animals animale animali',
-  'glass vetro vetri', 'door porta porte', 'creak cigolio scricchiolio', 'can lattina lattine',
-  'cutlery posate', 'hum ronzio buzz', 'car auto macchina automobile', 'engine motore motori',
-  'sea ocean mare onde waves', 'fire fuoco fiamme', 'phone telefono squillo ringtone',
-  'laugh laughter risata risate ridere', 'cry crying pianto', 'whistle fischio fischi',
-  'snap snaps schiocco', 'finger dita', 'heartbeat battito cuore', 'hand mani mano',
-  'drum tamburo tamburi', 'cowbell campanaccio campanacci', 'tambourine tamburello tamburelli',
-  'timbale timbales timbal', 'conga congas', 'bongo bongos', 'rim rimshot bordo',
-  'sax saxophone sassofono saxofono', 'clarinet clarinetto', 'oboe oboi', 'harp arpa arpe',
-  'horn horns corno corni', 'trombone tromboni', 'accordion fisarmonica', 'viola viole',
-  'electric elettrico elettrica elettrici elettriche', 'sub subbass subbasso', 'poly polifonico polifonici',
-  'melody melodies melodic melodia melodie melodico melodica', 'transition transizione passaggio',
-  'texture textures trama trame', 'soundscape paesaggio',
-  'sad triste tristi malinconico malinconica', 'happy allegro allegra felice', 'horror paura spaventoso terrore',
-  'epic epico epica epici epiche', 'dream dreamy sogno sognante', 'space spaziale spazio',
-  'reggaeton reggaetton reggeton regeton regueton', 'hiphop rap', 'boombap', 'lofi', 'dnb drumandbass',
-  'rnb', 'afro afrobeats afrobeat africano africana', 'latin latino latina latini latine latinoamericano',
-  'cinematic cinema cinematografico cinematografici cinematografica cinematografiche film soundtrack',
-  'generated generato generata generati generate generazione', 'fracture frattura fratture', 'growl ringhio',
-  'swarm sciame', 'freeze congelato congelata', 'signal segnale segnali',
-  'orchestral orchestra orchestrale orchestrali',
-  'middleeastern arabo araba arabi arabe mediorientale arabic', 'brazilian brasiliano brasiliana brasil',
-  'techno tecno', 'house', 'trap', 'drill', 'phonk', 'pop', 'rock', 'jazz', 'funk', 'soul',
-  'edm', 'tech', 'hardstyle', 'trance', 'garage', 'dubstep', 'synthwave', 'indie',
-  'psychedelic psichedelica psichedelico', 'industrial industriale', 'experimental sperimentale',
-]) {
+for (const group of language.groups) {
   const words = group.split(' ');
   for (const word of words) concepts.set(word,words[0]);
 }
 
-const filler = new Set(('un una uno il lo la gli le i a e o ed di del della delle dello dei degli da con al alla ' +
-  'nel nella per che piu molto po mi serve servono suono suoni cerco cerca voglio vorrei dammi fammi trova qualcosa ' +
-  'an the of with more sound sounds give me some please genere generi stile tipo musica musicale style genre ' +
-  'simile come ad dal dalla nei nelle l d fai sentire fa verso strumento strumenti').split(' '));
-const opposite = new Map([['bright','dark'],['dark','bright'],['short','long'],['long','short'],
-  ['hard','soft'],['soft','hard'],['dirty','clean'],['slow','fast'],['fast','slow']]);
+const filler = new Set(language.filler.split(' '));
+const families = new Set(language.families.split(' '));
+const opposite = new Map(Object.entries(language.opposites));
 const vowels = new Set(['a','e','i','o','u']);
 const concept = word => concepts.get(word) || word;
+const {shape} = language;
+
+export function hasFamily(text) {
+  return clean(text).split(' ').some(word => families.has(concept(word)));
+}
+
+// Keep literal refs, titles, ordinary single English tags and their existing
+// catalog order. Opt in to the constellation's search for musical phrases.
+export function musicalQuery(text) {
+  if (/[:/\\]|^\S+[._-]\S+$/.test(text.trim())) return false;
+  const words = clean(text).split(' ');
+  return words.some(w => families.has(concept(w))) &&
+    words.some(w => concept(w) !== w || filler.has(w) || Object.hasOwn(shape,w) ||
+      w === 'short' || w === 'long' || w === 'warm' || noteTerm(w) != null);
+}
+
 function clean(text) {
   if (!text) return '';
   return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/\b([dr])\s*&\s*b\b/g,'$1nb')
     .replace(/♯/g,'#').replace(/♭/g,'b').replace(/[^\p{L}\p{N}#]+/gu,' ').trim()
-    .replace(/\b(hi hat|lo fi|hip hop|boom bap|synth wave|middle eastern|reggae ton|hard style)\b/g, m => m.replace(' ',''))
+    .replace(/\b(hi hat|gran cassa|lo fi|hip hop|boom bap|synth wave|middle eastern|reggae ton|hard style)\b/g, m => m.replace(' ',''))
     .replace(/\bdrum (?:and |n )?bass\b/g,'dnb').replace(/\br (?:and |n )?b\b/g,'rnb')
     .replace(/\b(afro|tech|deep)house\b/g,'$1 house').replace(/\btrapdrill\b/g,'trap drill')
     .replace(/\b(?:anni |years )([789]0)\b/g,'$1s').replace(/\bbattito (?:di )?mani\b/g,'clap');
@@ -97,9 +45,21 @@ const animalCalls = [
   ['cat',['meow','purr']], ['dog',['bark']], ['bird',[]], ['wolf',[]], ['horse',[]], ['lion',[]],
 ];
 
+// Only the folder bank's read-only projections are shared between the
+// constellation and searchSounds. Renames get their own uncached row.
+const shared = new WeakMap();
+export function catalogPoint(point) {
+  shared.set(point,null);
+  return point;
+}
+
 function index(item, names) {
   const ref = item.ref || '';
-  const label = clean(displayName(item));
+  const cached = shared.get(item);
+  const custom = names?.get(ref);
+  if (cached && (!custom || custom === cached.original)) return cached;
+  const original = displayName(item);
+  const label = clean(original);
   const titles = [...new Set([names?.get(ref), item.alias, item.aliases, item.displayName, item.name, shortName(ref)]
     .filter(Boolean).map(clean).concat(label))];
   const title = ' ' + titles.join(' ') + ' ';
@@ -138,21 +98,23 @@ function index(item, names) {
     if (calls.length && !calls.some(call=>words.has(call))) words.set(calls[0],8);
   }
   const pitch = Number.isFinite(item.root_midi) ? Math.round(item.root_midi) : noteTerm(clean(item.root_note));
-  return {item,titles,title,words,pitch,label:' '+label+' ',text:title+tagsText+' '+details+' '};
+  const row = {item,original,titles,title,words,pitch,label:' '+label+' ',text:title+tagsText+' '+details+' '};
+  if (cached === null && (!custom || custom === original)) shared.set(item,row);
+  return row;
 }
 
 // Only infer properties measured for this sound. A bright point can be a
 // candidate for "più aria", but brightness cannot establish that it's a shout.
 function measured({item:{x,y,duration_s:duration},words}, key) {
   if (Number.isFinite(x)) {
-    if (key === 'air' && x >= .88 && !words.has('dark')) return 4 + 8*x;
-    if (key === 'bright' && x >= .7 && !words.has('dark')) return 4 + 8*x;
-    if ((key === 'dark' || key === 'warm') && x <= .25 && !words.has('bright')) return 4 + 8*(1-x);
+    if (key === 'air' && x >= shape.air && !words.has('dark')) return 4 + 8*x;
+    if (key === 'bright' && x >= shape.bright && !words.has('dark')) return 4 + 8*x;
+    if ((key === 'dark' || key === 'warm') && x <= shape.dark && !words.has('bright')) return 4 + 8*(1-x);
   }
   const seconds = Number.isFinite(duration) && duration > 0;
-  if (key === 'short' && !words.has('long') && (seconds ? duration <= .45 : Number.isFinite(y) && y < .25))
+  if (key === 'short' && !words.has('long') && (seconds ? duration <= shape.shortSeconds : Number.isFinite(y) && y < .25))
     return 12 - (seconds ? duration*10 : y*16);
-  if (key === 'long' && !words.has('short') && (seconds ? duration >= 2.5 : Number.isFinite(y) && y > .75))
+  if (key === 'long' && !words.has('short') && (seconds ? duration >= shape.longSeconds : Number.isFinite(y) && y > .75))
     return 4 + (seconds ? Math.min(duration,8) : y*8);
   return 0;
 }
@@ -160,7 +122,7 @@ function measured({item:{x,y,duration_s:duration},words}, key) {
 function termsFor(query) {
   const raw = query.replace(/\b(?:rumore|effetto|verso) (?:di |del |della |dell )/g,'').split(' ');
   const choir = raw.some(w => concept(w)==='choir');
-  const terms = raw.filter((word,i) => !filler.has(word) ||
+  const terms = raw.filter((word,i) => (!filler.has(word) && !(word==='in' && noteTerm(raw[i+1]) != null)) ||
     (choir && i > 0 && vowels.has(word)) || (i > 0 && i === raw.length-1 && word === 'a'));
   const keys = [];
   for (const word of terms) {

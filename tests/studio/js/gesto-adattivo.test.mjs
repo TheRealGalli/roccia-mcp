@@ -87,3 +87,33 @@ test('Interactive gestures respect rack ordering, gain locks, bypass, stale inse
   const eq=[[12,3,1]];
   assert.deepEqual(appendBells(arr,'one',eq,[[80,1,1]]),[[80,1,1],...eq]);
 });
+
+test('A tiny silent selection ignores adjacent attacks and grouped overlaps follow the touched material',()=>{
+  const pcm=signal(i=>i===sr/2?.9:0);
+  assert.equal(sourceTraits(pcm,.501,.0002),null);
+  const a=sourceTraits(pcm,.5,.0002);
+  assert.ok(a && !a.sampled && a.durationMs<1);
+  const before=groupTraits([{id:'here',traits:a},{id:'rest',traits:null,buffer:pcm}]);
+  assert.equal(before.size,1);
+  assert.deepEqual(before.get('here').overlap,[0,0,0,0]);
+});
+
+test('Mix gesture measures active placements at contact, respecting stem offset, transposition, silence and mute',async()=>{
+  const {mixContext}=await import('../../../src/roccia_music/studio/web/js/mix-live.js');
+  const {buildModel}=await import('../../../src/roccia_music/studio/web/js/model.js');
+  const model=buildModel({bpm:120,bars:2,sounds:{pad:{file:'x.wav',root_midi:60}},tracks:[
+    {id:'stem',stem:'s.wav',parts:[{from:0,to:2,offset_s:.5}]},
+    {id:'pitch',sound:'pad',parts:[{hits:[[0,0,1,72]]}]},
+  ]});
+  const records=model.tracks.map(track=>({track,id:track.id,buffer:{
+    ...signal(i=>i===Math.round((track.id==='pitch'?.42:.71)*sr)?.8:0),duration:1,
+  }}));
+  assert.equal(mixContext(records,{model},0).size,0);
+  const heard=mixContext(records,{model},.2);
+  assert.equal(heard.size,2);
+  assert.equal(heard.get('stem').traits.durationMs,125);
+  assert.equal(heard.get('pitch').traits.durationMs,250);
+  assert.equal(mixContext(records,{model,playing:true},.2).size,0);
+  assert.deepEqual([...mixContext(records,{model,mute:['stem']},.2).keys()],['pitch']);
+  assert.deepEqual([...mixContext(records,{model,solo:['stem']},.2).keys()],['stem']);
+});

@@ -119,6 +119,29 @@ export function brush(rings, at, duration, family, x, y) {
   return {band, energy:clamp(energy/5,0,1), width, radius:Math.min(width,seconds/Math.max(.01,duration))};
 }
 
+// Shared by preview and edit. With time alignment, the first source sets
+// the clock even if it is muted. A fixed local centre takes precedence.
+export function focusRegion(rings,duration,family,column,settings,params,{tone=0,y=0,time}={}) {
+  if (!(duration>0)) return null;
+  let at=params?.at, radius=params?.radius, stroke;
+  if (!params) {
+    if (settings.tool!=='auto' && Number.isFinite(settings.centerMs)) {
+      at=settings.centerMs/(duration*1000);
+    } else if (settings.align==='time' && time!=null) {
+      at=time/duration;
+    } else if (settings.align==='peak') {
+      let peak=0;
+      for (let k=1;k<rings.length;k++) if (rings[k].strength>rings[peak].strength) peak=k;
+      at=(peak+.5)/rings.length;
+    } else at=sampleTime(rings,column.u);
+    if (at>1 || at<0) return null;
+    stroke=brush(rings,at,duration,family,tone,y);
+    radius=settings.radius ? Math.min(1,settings.radius/(duration*1000)) : stroke.radius;
+  }
+  if (!(radius>0) || !Number.isFinite(at)) return null;
+  return {...stroke,at,radius,from:Math.max(0,at-radius),to:Math.min(1,at+radius)};
+}
+
 // Shape only the touched part of the recording. Smooth compact support keeps
 // both ends at the original sample, including when a stroke changes width.
 // The transient shelf, gain and soft knee are applied together in one pass.

@@ -283,6 +283,8 @@ def _lookup(ref: str) -> tuple[dict, str, dict]:
             raise MissingSound(f"user folder {alias!r} is not registered", hint="user_samples_add(path, licence, music_use)")
         row = _row(str(paths.user_index_path()), f"{alias}/{rel}")
         p = os.path.join(folder["path"], *rel.split("/"))
+        if folder.get("single_file") and (row is None or rel != folder["single_file"] or os.path.islink(p)):
+            raise MissingSound(f"{ref!r} is not the registered audio file")
         if row is None:
             if folder.get("licence") == GENERATED_FOLDER:
                 raise MissingSound(f"{ref!r} is not a published sound")

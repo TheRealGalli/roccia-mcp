@@ -145,3 +145,21 @@ def test_registered_tool():
     assert call(name="DeBess")["detail"]["available"]
     assert call(goal="dynamics", role="vocal", limit=1)["candidates"][0]["label"] == "ZL Compressor"
     assert not call(name="/private/path")["ok"]
+
+
+@pytest.mark.parametrize("evidence", [
+    {"monitor": {"incorporato": True}}, {"production": {"monitor_reference_db": 0}}, {"sidechain": [{"to": ["bass"]}]},
+    {"correlation": -.8}, {"mono_vs_stereo_db": -6}, {"true_peak_db": float("nan")}, {"partial": True},
+])
+def test_hold_unsafe_inspection_fields_without_discovery(evidence, monkeypatch):
+    monkeypatch.setattr(advisor, "available", lambda name: pytest.fail("No discovery for a held source"))
+    assert advisor.recommend("dynamics", evidence=evidence)["hold"]
+
+
+def test_advisor_pair_requires_distinct_ids_and_an_explicit_valid_passage():
+    e = dict(goal="voice_backing", focus="lead", competing="pad", flags=["possible_masking"], band_hz=[1500, 2200],
+             overlap_ms=500, spectral_overlap=.9, focus_dbfs=-18, competing_dbfs=-16, bars=[0, .25])
+    result = advisor.recommend(evidence=e)
+    assert result["track"] == "pad" and result["masking"] == e
+    for extra in ({"bars": [1, 1]}, {"bars": None}, {"focus": "pad"}, {"competing": ""}, {"spectral_overlap": .1}):
+        assert advisor.recommend(evidence={**e, **extra})["hold"] == "check_pair_in_context"

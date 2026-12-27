@@ -1,4 +1,5 @@
 """Measure trials with synthetic test noise only. No user project, sound library or external host."""
+import hashlib
 import json
 import shutil
 import subprocess
@@ -209,3 +210,155 @@ def test_local_plan_is_distinct_from_file_seconds(song):
     assert "bars" not in LOW["steps"][0]
     with pytest.raises(RocciaError):
         trials.audition(song, "v1", "lead", [LOW], apply_bars=[7, 9])
+
+
+@pytest.fixture()
+def pair(song):
+    """The bass only competes after its source is pitched down an octave and placed with the kick."""
+    from roccia_music.studio.diagnosis import diagnose
+
+    arr = raw(song)
+    arr.update(bars=3, end={"bar": 3}, sections={"before": [0, 1], "collision": [1, 2], "after": [2, 3]})
+    arr["sounds"] = {"bd": {"file": "kick.wav", "role": "kick"}, "sub": {"file": "bass.wav", "root_midi": 48}}
+    arr["tracks"] = [
+        dict(id="bd", bus="drums", sound="bd", parts=[{"hits": [[0, 0, 1], [1, 4, 1], [2, 0, 1]]}]),
+        dict(id="sub", bus="bass", sound="sub", parts=[{"hits": [[0, 8, 1, 36], [1, 4, 1, 36], [2, 0, 1, 48]]}]),
+    ]
+    t = np.arange(SR // 2) / SR
+    sf.write(song / "kick.wav", np.sin(2*np.pi*60*t) * .18, SR)
+    sf.write(song / "bass.wav", np.sin(2*np.pi*120*t) * .2 + np.sin(2*np.pi*260*t) * .04, SR)
+    folder.write_new_version(song, arr)
+    finding, = diagnose(song, "v2")["context"]["findings"]
+    return song, arr, finding
+
+
+def test_masking_handoff_measures_both_parts_and_limits_the_preview(pair):
+    from roccia_music.studio.processor_advisor import advise
+
+    project, _, finding = pair
+    proposal = advise(evidence=finding, limit=1)
+    assert proposal["track"] == "sub" and proposal["apply_bars"] == finding["bars"]
+    assert proposal["masking"] == finding
+    hot = {"label": "Boost", "steps": [{"effect": "eq", "params": {"hz": 60, "db": 3, "q": .8}}]}
+    report = trials.audition(project, "v2", proposal["track"], [*proposal["candidates"], hot],
+                             publish=True, masking=proposal["masking"])
+    assert report["source_seconds"] is None and report["published"], report
+    pointer = json.loads((project / "auditions/latest-v2.json").read_text())
+    assert pointer["scope"] == "pair" and pointer["track"] == "sub"
+    assert [clip["id"] for clip in pointer["clips"]] == ["A", "B1"]
+    assert report["masking"]["section"] == "collision"
+    assert report["apply_bars"] == finding["bars"] and report["comparable"] == 1
+    a = report["reference"]
+    cut, boost = report["candidates"]
+    assert cut["margin_delta_db"] > .5 and boost["margin_delta_db"] < -1
+    assert a["band"]["focus_dbfs"] == cut["band"]["focus_dbfs"] == boost["band"]["focus_dbfs"]
+    assert abs(a["band"]["competing_dbfs"] - finding["competing_dbfs"]) <= .2
+    assert cut["preview"]["checked"] and not cut["preview"]["saved"]
+    assert cut["studio_chain"]["track"] == "sub" and not cut["studio_chain"]["save"]
+    assert cut["studio_chain"]["edits"][0]["step"]["bars"] == finding["bars"]
+    assert "wav" not in boost and "studio_chain" not in boost
+    assert sf.info(a["wav"]).duration == pytest.approx(finding["seconds"][1] - finding["seconds"][0], abs=.001)
+    assert folder.version_names(project) == ["v1", "v2"]
+
+
+def test_masking_holds_and_scope_cannot_be_bypassed(pair, monkeypatch):
+    project, arr, finding = pair
+    monkeypatch.setattr(trials, "_trial", lambda *args: pytest.fail("No processing for an unconfirmed pair"))
+    for entry, tid, options in [
+        (finding, "bd", {}), (finding, "sub", {"source_seconds": [0, .1]}), (finding, "sub", {"apply_bars": [0, 1]}),
+        ({**finding, "hold": "prior review"}, "sub", {}), ({**finding, "competing_dbfs": -50}, "sub", {}),
+        ({**finding, "band_hz": [75, 125]}, "sub", {}), ({**finding, "section": "before"}, "sub", {}),
+    ]:
+        with pytest.raises(RocciaError):
+            trials.audition(project, "v2", tid, [LOW], masking=entry, publish=True, **options)
+    arr["meta"]["roccia_locks"] = {"bd": ["gain"]}
+    folder.write_new_version(project, arr)
+    with pytest.raises(RocciaError, match="hold"):
+        trials.audition(project, "v3", "sub", [LOW], masking=finding)
+    arr["meta"].pop("roccia_locks")
+    arr["sidechain"] = [{"from": ["bd"], "to": ["bass"], "db": -3}]
+    folder.write_new_version(project, arr)
+    with pytest.raises(RocciaError, match="hold"):
+        trials.audition(project, "v4", "sub", [LOW], masking=finding)
+    assert not (project / "auditions").exists()
+
+
+def test_checked_preview_must_match_tested_stages(song, monkeypatch):
+    monkeypatch.setattr(producer_tools, "_edit", lambda *args: dict(saved=False, changes=[{"id": "lead", "after": {"inserts": []}}]))
+    report = trials.audition(song, "v1", "lead", [LOW], publish=True)
+    assert report["comparable"] == 0 and not report["published"]
+    assert "Preview differs" in report["candidates"][0]["reason"]
+
+
+def test_suspect_source_and_candidate_mono_loss_are_held(song, monkeypatch):
+    x = np.random.default_rng(42).standard_normal(SR) * .1
+    sf.write(song / "click.wav", np.column_stack([x, -x]), SR)
+    with pytest.raises(RocciaError, match="mono"):
+        trials.audition(song, "v1", "click", [LOW])
+
+    def phase_flip(*args):
+        changed = args[4].copy()
+        changed[1] *= -1
+        return changed, {}, {}
+
+    monkeypatch.setattr(trials, "_trial", phase_flip)
+    report = trials.audition(song, "v1", "lead", [LOW], publish=True)
+    item, = report["candidates"]
+    assert item["delta"]["mono_vs_stereo_db"] < -80 and "mono" in item["reason"]
+    assert not report["published"] and "studio_chain" not in item
+
+
+def test_latest_pointer_hashes_exact_files_and_only_lists_accepted_clips(song):
+    score = song / "arrangements/v1.json"
+    score.write_bytes(score.read_bytes() + b"  ")
+    noop = {"label": "Trim", "steps": [{"effect": "gain", "params": {"db": -3}}]}
+    report = trials.audition(song, "v1", "lead", [noop, LOW], publish=True)
+    pointer = song / "auditions/latest-v1.json"
+    directory = Path(report["directory"])
+    assert json.loads(pointer.read_text()) == dict(
+        schema="roccia.audition/1", base="v1", source_bytes_sha256=hashlib.sha256(score.read_bytes()).hexdigest(),
+        track="lead", folder=directory.name, scope="source",
+        clips=[dict(id=k, label=label, sha256=hashlib.sha256((directory / f"{k}.wav").read_bytes()).hexdigest())
+               for k, label in [("A", "Originale"), ("B2", LOW["label"])]])
+    before = pointer.read_bytes()
+    trials.audition(song, "v1", "lead", [noop], publish=True)
+    trials.audition(song, "v1", "lead", [DYN])
+    assert pointer.read_bytes() == before
+    latest = trials.audition(song, "v1", "click", [{**LOW, "label": "/private/recording.wav"}], publish=True)
+    assert "/private" not in pointer.read_text()
+    assert json.loads(pointer.read_text())["folder"] == Path(latest["directory"]).name
+    assert directory.exists() and directory != Path(latest["directory"])
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_foreign_latest_pointer_is_never_replaced(song, linked):
+    directory = song / "auditions"
+    directory.mkdir()
+    target = directory / "latest-v1.json"
+    if linked:
+        target.symlink_to(song / "project.json")
+    else:
+        target.write_text('{"schema":"other","base":"v1"}')
+    before = snapshot(song)
+    with pytest.raises(RocciaError, match="pointer"):
+        trials.audition(song, "v1", "lead", [LOW], publish=True)
+    assert target.is_symlink() == linked and snapshot(song) == before
+    assert list(directory.iterdir()) == [target]
+
+
+def test_score_whitespace_change_during_export_keeps_previous_index(song, monkeypatch):
+    trials.audition(song, "v1", "lead", [LOW], publish=True)
+    directory = song / "auditions"
+    before = snapshot(directory)
+    source = song / "arrangements/v1.json"
+    write = trials.publish_json
+
+    def change_file(path, data):
+        write(path, data)
+        if path.name == "audition.json":
+            source.write_bytes(source.read_bytes() + b"  ")
+
+    monkeypatch.setattr(trials, "publish_json", change_file)
+    with pytest.raises(RocciaError, match="changed"):
+        trials.audition(song, "v1", "lead", [DYN], publish=True)
+    assert snapshot(directory) == before

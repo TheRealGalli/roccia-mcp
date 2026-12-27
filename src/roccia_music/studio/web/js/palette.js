@@ -118,7 +118,8 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       }
       if (sel.scope && st.view === 'tela') play.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
       play.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
-      if (editable && actions.diagnose && !st.demo) mix.push({label:'DIAGNOSI DEL MIX · COPIA PER L’AI',keys:'analisi plugin problemi voce basso conflitti processori',run:run(()=>actions.diagnose())});
+      if (editable && actions.mixFinale && !st.demo) mix.push({label:'MIX E MASTER',keys:'motore locale diagnosi profili livelli consegna',run:run(()=>actions.mixFinale())});
+      if (editable && actions.diagnose && !st.demo) mix.push({label:'DIAGNOSI DEL MIX',keys:'analisi plugin problemi voce basso conflitti processori',run:run(()=>actions.diagnose())});
       if (editable && actions.masterTrials && !st.demo) mix.push({label:'CONFRONTA MASTER',keys:'naturale definito potente prove ascolta finale abc',run:run(()=>actions.masterTrials())});
       if (editable) mix.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
       if (proj?.versioni?.some(v=>v.nome===st.version && v.render?.mix && (v.render.report || v.nome===proj.finale))) {

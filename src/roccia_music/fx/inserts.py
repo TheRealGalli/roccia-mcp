@@ -16,6 +16,7 @@ CONTROLS = {
     "widen": {"db": (2, -18, 12), "above_hz": (1500, 30, 20000)},
     "mono_below": {"hz": (150, 20, 5000)},
     "bitcrush": {"bits": (10, 2, 16), "decimate": (3, 1, 64), "mix": (.25, 0, 1)},
+    "vocoder": {"midi": (48, 24, 84), "bands": (24, 12, 48), "clarity": (.6, 0, 1)},
 }
 VST = {
     "CHOWTapeModel": {"drive": (.4, 0, 1), "saturation": (.4, 0, 1), "mix": (.25, 0, 1)},
@@ -30,7 +31,9 @@ def _settings(name, params, controls):
     values = {}
     for key, (default, low, high) in controls.items():
         v = params.get(key, default)
-        if type(v) not in (int, float) or not low <= v <= high or (key == "decimate" and type(v) is not int):
+        if key in ("decimate", "bands") and type(v) is not int:
+            raise RocciaError(f"{name}.{key} must be an integer in {low}..{high}")
+        if type(v) not in (int, float) or not low <= v <= high:
             raise RocciaError(f"{name}.{key} must be in {low}..{high}")
         values[key] = v
     return values

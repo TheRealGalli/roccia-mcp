@@ -17,6 +17,21 @@ from ..measure.spectrum import power_spectrum
 from .arrangement import DEFAULT_MASTER, GLUE_KEYS, MASTER_KEYS
 
 _PROFILES = ("naturale", "definito", "potente")
+_EQ = {"eq", "ZL Equalizer 2"}
+_DYNAMICS = {"compressor", "ZL Compressor", "saturate", "CHOWTapeModel", "Airwindows Consolidated", "BYOD"}
+
+
+def _processors(steps):
+    # Respect even bypassed controls. Adding another instance would reverse
+    # a user's choice to remove the processor from audition.
+    names = set()
+    for step in steps:
+        name = step.get("effect")
+        if name == "plugin" and isinstance(step.get("params"), dict):
+            name = step["params"].get("name")
+        if isinstance(name, str):
+            names.add(name)
+    return names
 
 
 def _settings(cfg):
@@ -55,6 +70,16 @@ def _is_profile_eq(step, profile):
     return False
 
 
+def _targets(base, plr):
+    # Reserve more room for transients as peak-to-loudness ratio increases.
+    # Limit the contribution of single outliers to this planning estimate.
+    plr = min(19, max(6, plr))
+    strongest = min(-8., base["lufs"], base["ceiling_db"] - max(4.5, plr - 5))
+    separation = min(2., max(.9, (plr - 2) / 6))
+    return {key: min(base["lufs"], round(strongest - offset * separation, 2))
+            for key, offset in zip(_PROFILES, [2, 1, 0], strict=True)}
+
+
 def master_baseline(arr: dict) -> dict:
     """Return the user's settings, backing out a prior pristine profile exactly once."""
     current = _settings(arr.get("master", {}))
@@ -73,18 +98,42 @@ def master_baseline(arr: dict) -> dict:
     original = base.get("inserts", [])
     steps = current.get("inserts", [])
     extra = steps[len(original):]
-    if any(current[k] != base[k] for k in ("console", "ceiling_db")) or base["lufs"] < current["lufs"]:
+    profile = prior["id"]
+    names = _processors(original)
+    if any(current[k] != base[k] for k in ("console", "ceiling_db")):
         raise stale
-    if original != steps[:len(original)] or len(extra) > 2 or not all(_is_profile_eq(s, prior["id"]) for s in extra):
+    if not _targets(base, 19)[profile] <= current["lufs"] <= _targets(base, 6)[profile]:
+        raise stale
+    if original != steps[:len(original)] or not all(_is_profile_eq(s, profile) for s in extra):
+        raise stale
+    bands = [s["params"]["hz"] for s in extra]
+    if (extra and names & _EQ) or bands != sorted(set(bands)):
         raise stale
     if "glue" in base and ("glue" not in current or current["glue"] != base["glue"]):
         raise stale
     if "glue" not in base and "glue" in current:
         g = current["glue"]
-        if (prior["id"] != "potente" or not g or set(g) != GLUE_KEYS or not -80 <= g["threshold_db"] <= 0
+        if (profile != "potente" or names & _DYNAMICS or not g or set(g) != GLUE_KEYS or not -80 <= g["threshold_db"] <= 0
                 or not 1.3 <= g["ratio"] <= 1.55 or not 14 <= g["attack_ms"] <= 28 or not 75 <= g["release_ms"] <= 180):
             raise stale
     return base
+
+
+def _peak_reference(x):
+    """Whole-song sample peaks in bounded memory, including any fractional final block."""
+    x = np.asarray(x)
+    if x.ndim != 2 or x.shape[0] != 2 or not x.shape[1] or x.dtype.kind not in "fi":
+        raise RocciaError("Invalid premaster reference.")
+    peak, position = 0., 0
+    for start in range(0, x.shape[1], 8 * SR):
+        chunk = np.abs(x[:, start:start + 8 * SR].astype(np.float64, copy=False))
+        idx = int(np.argmax(chunk))
+        value = float(chunk.flat[idx])
+        if not math.isfinite(value) or value > 1e6:
+            raise RocciaError("Invalid master signal. Check levels and plugin output.")
+        if value > peak:
+            peak, position = value, start + idx % chunk.shape[1]
+    return round(20 * math.log10(max(peak, 1e-12)), 2), round(position / SR, 4)
 
 
 def _metrics(x):
@@ -131,7 +180,7 @@ def _tone(cfg, reasons, hz, db, q, observation):
 def _glue(metrics, bpm):
     # Limit static reduction to around 3 dB at the measured peak, even with
     # rare, large hits. Let attacks through and recover on a sixteenth note.
-    peak = metrics["true_peak_db"]
+    peak = max(metrics["true_peak_db"], metrics.get("mix_sample_peak_dbfs", -120))
     threshold = max(peak - 8, min(peak - 3, metrics["peak_p90_db"] - 3))
     strength = max(0., min(1., (metrics["plr_db"] - 7) / 9))
     return dict(threshold_db=round(max(-80., min(0., threshold)), 2),
@@ -139,41 +188,34 @@ def _glue(metrics, bpm):
                 release_ms=round(max(75, min(180, 15000 / bpm))))
 
 
-def master_variants(arr: dict, premaster: np.ndarray, details: dict | None = None) -> dict[str, dict]:
+def master_variants(arr: dict, premaster: np.ndarray, details: dict | None = None,
+                    *, whole_mix: np.ndarray | None = None) -> dict[str, dict]:
     """Return three independent master configs. The original target is an upper bound.
 
     premaster is 48 kHz stereo (2, N) after baseline inserts, before master().
+    whole_mix is the aligned full song after those same inserts. Its peak protects
+    the compressor from being set too low when the excerpt is a quiet passage.
     details optionally receives display text and the measurements behind it.
     """
     base = master_baseline(arr)
     m = _metrics(premaster)
     profiles = {key: deepcopy(base) for key in _PROFILES}
     reasons = {key: [] for key in _PROFILES}
-    # Reserve more room for transients as peak-to-loudness ratio increases.
-    # Limit the contribution of single outliers to this *planning* estimate.
-    plr = min(19, max(6, m["plr_db"]))
-    strongest = min(-8., base["lufs"], base["ceiling_db"] - max(4.5, plr - 5))
-    separation = min(2., max(.9, (plr - 2) / 6))
-    if round(strongest - 2 * separation, 2) <= -70:
+    if whole_mix is not None:
+        m["mix_sample_peak_dbfs"], m["mix_sample_peak_s"] = _peak_reference(whole_mix)
+        m["peak_gap_db"] = round(max(0., m["mix_sample_peak_dbfs"] - _peak_reference(premaster)[0]), 2)
+    targets = _targets(base, m["plr_db"])
+    if targets["naturale"] <= -70:
         raise RocciaError("Master targets fall below the loudness meter gate. Check the target and ceiling.")
-    for key, offset in zip(_PROFILES, [2, 1, 0], strict=True):
-        target = min(base["lufs"], round(strongest - offset * separation, 2))
+    for key, target in targets.items():
         profiles[key]["lufs"] = target
         reasons[key].append(f"Obiettivo {target:g} LUFS, tetto {base['ceiling_db']:g} dBTP.")
     reasons["naturale"].append("Catena originale, più margine per gli attacchi.")
 
     steps = base.get("inserts", [])
-    # Respect even bypassed controls. If the user removed a processor from
-    # audition, adding another instance would reverse their choice.
-    names = set()
-    for step in steps:
-        name = step.get("effect")
-        if name == "plugin" and isinstance(step.get("params"), dict):
-            name = step["params"].get("name")
-        if isinstance(name, str):
-            names.add(name)
+    names = _processors(steps)
     defined, powerful = profiles["definito"], profiles["potente"]
-    if names & {"eq", "ZL Equalizer 2"}:
+    if names & _EQ:
         for key in ("definito", "potente"):
             reasons[key].append("EQ del master già impostato. Nessuna sovrapposizione.")
     else:
@@ -189,9 +231,11 @@ def master_variants(arr: dict, premaster: np.ndarray, details: dict | None = Non
         if -27 < body < -12:
             _tone(powerful, reasons["potente"], 90, min(.65, .25 + (-12 - body) * .05), .75, "Bassi leggeri")
 
-    if "glue" in base or names & {"compressor", "ZL Compressor", "saturate", "CHOWTapeModel", "Airwindows Consolidated", "BYOD"}:
+    if "glue" in base or names & _DYNAMICS:
         reasons["potente"].append("Dinamica del master già impostata. Nessun compressore aggiunto.")
-    elif m["plr_db"] >= 7 and m["peak_spread_db"] >= 2 and m["true_peak_db"] <= 3:
+    elif m.get("peak_gap_db", 0) >= 8:
+        reasons["potente"].append("Passaggio troppo quieto per regolare il compressore. Nessuna aggiunta.")
+    elif m["plr_db"] >= 7 and m["peak_spread_db"] >= 2 and max(m["true_peak_db"], m.get("mix_sample_peak_dbfs", -120)) <= 3:
         bpm = arr.get("bpm", 120)
         if type(bpm) not in (int, float) or not math.isfinite(bpm) or bpm <= 0:
             raise RocciaError("Master compression needs a positive BPM.")
@@ -199,6 +243,10 @@ def master_variants(arr: dict, premaster: np.ndarray, details: dict | None = Non
         reasons["potente"].append(f"Picchi variabili, compressione {glue['ratio']:g}∶1 con attacco di {glue['attack_ms']} ms.")
     else:
         reasons["potente"].append("Nessuna compressione aggiuntiva sui picchi.")
+    if m.get("peak_gap_db", 0) >= 6:
+        minutes, seconds = divmod(int(m["mix_sample_peak_s"]), 60)
+        for lines in reasons.values():
+            lines.append(f"Picco più alto di {m['peak_gap_db']:g} dB a {minutes}:{seconds:02d}. Prova anche quel passaggio.")
     if details is not None:
         details.update(metrics=m, reasons=reasons)
     return profiles

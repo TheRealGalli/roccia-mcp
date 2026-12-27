@@ -97,6 +97,70 @@ async function exercise(page) {
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>[saved.tracks[0].inserts.length,trial]),[1,null]);
+  await page.evaluate(async()=>{
+    const {showChain}=await import('/js/catena-suono.js');
+    const {brushSettings,localEdit}=await import('/js/forma.js');
+    const ctx=new AudioContext(), masterIn=ctx.createGain();
+    masterIn.gain.value=0;
+    masterIn.connect(ctx.destination);
+    const rows=['lead','bass'].map(id=>({id,track:{bus:'music',sound:id}}));
+    const state={version:'v2',playing:true,model:{arr:{tracks:rows.map(r=>({id:r.id,...r.track}))}}};
+    const parts=new Map(rows.map(({id},index)=>{
+      const source=ctx.createBuffer(1,index?8000:16000,16000);
+      const data=source.getChannelData(0);
+      for(let i=0;i<data.length;i++) data[i]=.25*Math.sin(.22*i);
+      const params={tool:'volume',at:.25,radius:.05,tone:0,db:5,channel:'stereo',fadePct:60,mixPct:100};
+      const buffer=localEdit(source,ctx.createBuffer(1,source.length,source.sampleRate),params);
+      return [id,{params,buffer,history:[{key:1},params],origin:{buffer:source}}];
+    }));
+    const point={...parts.get('lead'),parts};
+    const audio={engine:'anteprima',ctx,masterIn,unlock:()=>ctx.resume(),
+      stripAt:()=>({eq:[],vol:1,gdb:0,pa:[1,1],enabled:true}),
+      stop:()=>{state.playing=false;},play:()=>{state.playing=true;}};
+    const store={state,services:{audio}};
+    const stroke={store,audio,id:'lead',point,replace:(next,expected)=>{
+      if(expected!==point) return false;
+      window.zoneState.updated=next;
+      return true;
+    }};
+    const options={wave:true,stroke,change:()=>{},sourceBuffer:id=>parts.get(id).origin.buffer};
+    window.zoneState={state,point,ctx};
+    window.openRegion=()=>showChain(rows,audio,0,state.model.arr,true,point,{store,settings:brushSettings(),options});
+    openRegion();
+  });
+  const modify=()=>page.getByText('Modifica ultimo gesto',{exact:true}).click();
+  const number=async(label,v)=>{
+    const el=page.getByLabel(label,{exact:true});
+    await el.fill(String(v));
+    await el.blur();
+  };
+  await click('Loop zona');
+  assert.equal(await page.evaluate(()=>zoneState.state.playing),false);
+  assert.match(await page.locator('.forma-zone-info').textContent(),/Correzione B −?-/);
+  await click('A · Prima');
+  assert.equal(await page.getByRole('button',{name:'A · Prima'}).getAttribute('aria-pressed'),'true');
+  await click('B · Dopo');
+  await page.getByLabel('Pareggia volume').uncheck();
+  assert.match(await page.locator('.forma-zone-info').textContent(),/Livelli reali/);
+  await modify();
+  await number('Centro attuale · ms',700);
+  assert.match(await page.locator('.forma-zone-info').textContent(),/durata/);
+  await number('Centro attuale · ms',300);
+  await number('Raggio attuale · ms',35);
+  await page.getByRole('button',{name:'Riga successiva'}).click();
+  assert.match(await page.locator('.forma-zone-editor > strong').textContent(),/bass.*265–335/);
+  assert.ok(await fit());
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>[zoneState.state.playing,!!zoneState.updated]),[true,false]);
+  await page.evaluate(()=>{openRegion();});
+  await modify();
+  await number('Livello al centro · dB',-6);
+  await click('Aggiorna gesto');
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>[zoneState.point.params.db,...[...zoneState.updated.parts.values()].map(p=>[p.params.db,p.history.length])]),
+    [5,[-6,2],[-6,2]]);
+  await page.evaluate(()=>zoneState.ctx.close());
   assert.deepEqual(issues,[]);
 }
 (async()=>{

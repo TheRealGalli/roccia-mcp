@@ -23,12 +23,14 @@ async function exercise(page) {
     const {createAudio}=await import('/js/audio.js');
     const {buildModel}=await import('/js/model.js');
     const {openAlternatives}=await import('/js/alternative.js');
+    const {soundPreferences}=await import('/js/preferenze-suoni.js');
     const {assertLocks}=await import('/js/protezioni.js');
     const arr={bars:8,bpm:120,sounds:{one:{file:'one.wav',role:'kick'}},
       tracks:[{id:'kick',sound:'one',bus:'drums',parts:[{hits:[[0,1,.9],[1,8,.7],[2,0,1]]}]}]};
     const project={p:'projects/mock',versioni:[{nome:'v1',file:'v1.json'}]};
     const model=buildModel(arr,{project,version:'v2'});
     const api={
+      soundWorkspace:'synthetic-fixture',
       async readSound(){
         const data=new ArrayBuffer(9644), view=new DataView(data);
         for (const [k,v] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) {
@@ -52,12 +54,16 @@ async function exercise(page) {
     }}});
     createAudio(store);
     window.session=store;
+    window.recent=()=>soundPreferences(store).refs('recent',['two.wav','three.wav']);
     window.ask=()=>openAlternatives(store);
     window.ask();
   });
   const click=name=>page.getByRole('button',{name,exact:true}).click();
   const dialog=page.locator('dialog.alternative');
   const selected=page.getByLabel('Timbro B · kick');
+  const star=page.getByRole('button',{name:'Preferito B · kick'});
+  const nextSound=page.getByRole('button',{name:'Ascolta il timbro successivo · kick'});
+  assert.equal(await star.isDisabled(),true);
   await click('Simili');
   await click('Proponi');
   assert.equal(await selected.inputValue(),'two.wav');
@@ -70,6 +76,16 @@ async function exercise(page) {
   await click('B · Prova');
   await page.waitForFunction(()=>window.session.state.playing);
   assert.deepEqual(await page.evaluate(()=>window.session.state.loop),[1.5,2]);
+  await star.click();
+  assert.equal(await star.getAttribute('aria-pressed'),'true');
+  await click('Preferiti');
+  assert.equal(await selected.inputValue(),'three.wav');
+  await page.keyboard.press('a');
+  assert.equal(await page.getByRole('button',{name:'A · Originale'}).getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('b');
+  assert.equal(await page.getByRole('button',{name:'B · Prova'}).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await page.evaluate(()=>window.recent()),[]);
+  await click('Suggeriti');
   await click('Compatibili');
   assert.equal(await selected.inputValue(),'three.wav');
   assert.equal(await page.getByRole('button',{name:'Applica B'}).isEnabled(),true);
@@ -79,11 +95,20 @@ async function exercise(page) {
   assert.equal(await page.evaluate(()=>window.session.state.playing),false);
   assert.equal(await page.evaluate(()=>window.session.state.dirty),false);
   await page.evaluate(()=>window.ask());
+  await click('Preferiti');
+  await nextSound.click();
+  await page.waitForFunction(()=>window.session.state.playing);
+  assert.equal(await selected.inputValue(),'three.wav');
+  await click('Suggeriti');
+  await nextSound.click();
+  assert.equal(await selected.inputValue(),'two.wav');
+  assert.equal(await page.evaluate(()=>window.session.state.playing),true);
   await page.getByLabel('Prendi i suoni da una versione').selectOption('v1');
   await page.getByText('Blocchi · 0').click();
   await page.getByRole('checkbox',{name:'Sorgente'}).check();
   await click('B · Prova');
   await click('Applica B');
+  assert.deepEqual(await page.evaluate(()=>window.recent()),['three.wav']);
   const next=await page.evaluate(()=>window.session.state.model.arr);
   assert.equal(next.sounds[next.tracks[1].sound].file,'three.wav');
   assert.deepEqual(next.tracks[1].parts[0].hits,[[1,8,.7]]);
@@ -94,6 +119,13 @@ async function exercise(page) {
   await page.getByRole('checkbox',{name:'Sorgente'}).uncheck();
   await click('Applica blocchi');
   assert.deepEqual(await page.evaluate(()=>window.session.state.model.arr.meta.roccia_locks),{'kick-2':['source']});
+  await page.evaluate(()=>window.ask());
+  await click('Righe intere');
+  await click('Recenti');
+  await nextSound.click();
+  await page.waitForFunction(()=>window.session.state.playing);
+  assert.equal(await selected.inputValue(),'three.wav');
+  await page.keyboard.press('Escape');
   assert.deepEqual(errors,[]);
 }
 

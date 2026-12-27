@@ -1,6 +1,11 @@
 import {trackEvents} from './model.js';
 import {savedSculpt, equal} from './gesto.js';
 
+export function changesPitch(step) {
+  return ['pitch_correct','harmony','vocoder'].includes(step.effect) ||
+    (step.effect==='plugin' && ['Quackapella','Signalsmith Stretch'].includes(step.params?.name));
+}
+
 function value(arr,t,k) {
   const {gain_db=0,...sound}=arr.sounds?.[t.sound] || {};
   if(k==='source') return [t.stem,t.sound,sound];
@@ -10,10 +15,11 @@ function value(arr,t,k) {
   if(k==='eq') return [t.eq||[],curves('hp','lp'),stages('eq','highpass','lowpass')];
   if(k==='inserts') return [t.inserts||[],arr.buses?.[t.bus]?.compressor];
   if(k==='notes' || k==='timing') {
-    if(t.stem) return k==='timing'?[t.parts,arr.bpm]:null;
+    const pitched=(t.inserts || []).filter(changesPitch);
+    if(t.stem) return k==='timing'?[t.parts,arr.bpm]:pitched;
     const ev=trackEvents(arr,t);
     if(k==='notes') return [Object.hasOwn(t,'tuning')?t.tuning:arr.tuning,t.tuning_root??arr.tuning_root,
-      ev.map(e=>[e.note,e.vel])];
+      ev.map(e=>[e.note,e.vel]),pitched];
     return ev.map(e=>[e.t,e.max_s,e.choke,e.align_end]);
   }
   return t[k] || [];

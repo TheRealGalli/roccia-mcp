@@ -262,3 +262,58 @@ def test_shape_adaptive_single_analysis_and_opt_out(song, tools):
     assert "Preview again" in reject(shape, *args, y=.9, adaptive=False, save=True, preview_id=adjusted["preview_id"])
     assert "boolean" in reject(shape, *args, y=.9, adaptive=1)
     assert folder.version_names(song) == ["v1"]
+
+
+def test_shape_samples_the_requested_song_window_including_late_impulses(song, tools):
+    shape = tools.studio_shape
+    x = np.zeros((4 * SR, 2))
+    peak = 3 * SR + 8127
+    x[peak] = [.875, -.875]
+    sf.write(song / "voice.wav", x, SR)
+    args = (song, "v1", ["voice"], 2)
+    quiet = shape(*args, y=.8, bars=[0, .75])
+    assert quiet["ok"], quiet
+    q = quiet["changes"][0]
+    assert q["measurement"] == {"status": "silent", "source_seconds": 1.5, "source_windows": 1}
+    assert "adaptive" not in q and q["balance"] is None
+    selected = shape(*args, y=.8, bars=[1.5, 1.9])
+    assert selected["ok"], selected
+    change = selected["changes"][0]
+    assert change["measurement"]["peak_at_s"] == pytest.approx(peak / SR)
+    assert change["adaptive"]["source_seconds"] == pytest.approx(.8)
+    assert change["adaptive"]["peakDb"] == pytest.approx(20 * np.log10(.875), abs=.001)
+    assert change["adaptive"]["crestDb"] > 40
+    assert change["adaptive"]["sampled"] is False
+    assert sum(change["balance"]) == pytest.approx(1)
+    whole = shape(*args, y=.8)
+    assert whole["changes"][0]["adaptive"]["source_seconds"] == 4
+    absent = shape(*args, y=.8, bars=[3, 3.5])
+    assert absent["ok"], absent
+    assert absent["changes"][0]["measurement"]["status"] == "no_events"
+
+
+def test_shape_source_windows_follow_offsets_loops_and_pitch(song):
+    arr = read(song)
+    kick, voice = arr["tracks"]
+    voice["parts"] = [dict(offset_s=4, length_bars=1, **{"from": 1, "to": 3})]
+    windows = producer_tools._source_windows
+    # The same 4–6 s passage plays twice. Analyse each source frame once.
+    assert windows(arr, voice, [1, 3], 1000, 6000) == ((4000, 6000),)
+    assert windows(arr, voice, [1.75, 2.25], 1000, 6000) == ((4000, 4500), (5500, 6000))
+    arr["sounds"]["kick"]["root_midi"] = 60
+    kick["parts"] = [{"hits": [[0, 0, 1, 72], [0, 4, 1, 60]], "choke": True}]
+    assert windows(arr, kick, [.125, .25], 1000, 4000) == ((500, 1000),)
+    kick["parts"] = [{"hits": [[1, 0, 1, 72]], "align_end": True, "max_s": .75}]
+    assert windows(arr, kick, [.25, 1], 1000, 4000) == ((1000, 1500),)
+    assert not windows(arr, kick, [.5, 1], 1000, 4000)
+
+
+def test_shape_silent_measurement_cannot_save_after_audio_changes(song, tools):
+    # A pure cut can leave identical EQ values even if the source changed.
+    sf.write(song / "voice.wav", np.zeros(SR), SR)
+    shape = tools.studio_shape
+    args = (song, "v1", ["voice"], 1)
+    first = shape(*args, y=-.2, eq_only=True)
+    assert first["ok"]
+    sf.write(song / "voice.wav", np.full(SR, .15), SR)
+    assert "Preview again" in reject(shape, *args, y=-.2, eq_only=True, save=True, preview_id=first["preview_id"])

@@ -134,7 +134,7 @@ export async function levelProbe(ctx, media, id, mode, signal) {
   }
 }
 
-export function chooseInput(button, slot, choices, services={}, record) {
+export function chooseInput(button, slot, choices, services={}, record, align) {
   const media = globalThis.navigator?.mediaDevices;
   const previous = choices.get(slot) || {};
   const enabled = !!media?.getUserMedia && !services.api?.demo;
@@ -146,6 +146,7 @@ export function chooseInput(button, slot, choices, services={}, record) {
   panel.setAttribute('aria-label', 'Ingresso · ' + voiceLabel(slot));
   panel.innerHTML = `
     <header>Audio · ${voiceLabel(slot)}<button type="button" aria-label="Chiudi">×</button></header>
+    <button class="voice-align" type="button" hidden>Allinea voce · take attiva</button>
     <p>Indossa le cuffie. Prova il microfono per 10 secondi senza registrare né inviare la voce alle casse.</p>
     <label>Microfono o interfaccia<select name="device"><option value="">Predefinito del sistema</option></select></label>
     <label>Canale<select name="mode"></select></label>
@@ -171,6 +172,13 @@ export function chooseInput(button, slot, choices, services={}, record) {
   const apply = panel.querySelector('.apply');
   const start = panel.querySelector('.record');
   start.hidden = !record || !enabled;
+  const timing = panel.querySelector('.voice-align');
+  timing.hidden = !align;
+  timing.onclick = () => {
+    stopCheck();
+    panel.close();
+    align?.();
+  };
   panel.querySelector('.routing').textContent = ctx?.setSinkId
     ? 'L’uscita vale per tutto il brano. Per sentirti usa il monitor diretto della scheda.'
     : 'Questo browser usa l’uscita del sistema. Puoi cambiarla nelle impostazioni audio.';
@@ -312,11 +320,11 @@ export function chooseInput(button, slot, choices, services={}, record) {
     stopCheck();
     const input = { id: device.value, name: device.selectedOptions[0]?.text || 'Predefinito', mode: mode.value };
     const sink=output.value;
-    device.disabled=output.disabled=mode.disabled=apply.disabled=start.disabled=check.disabled=true;
+    timing.disabled=device.disabled=output.disabled=mode.disabled=apply.disabled=start.disabled=check.disabled=true;
     try { await setOutput(ctx,sink); }
     catch (e) {
       message.textContent=e.message;
-      device.disabled=mode.disabled=false;
+      timing.disabled=device.disabled=mode.disabled=false;
       output.disabled = !ctx?.setSinkId;
       checkChoice();
       return;

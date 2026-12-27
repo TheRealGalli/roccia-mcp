@@ -68,27 +68,44 @@ def _measure(x, windows, sr):
                           for name, (a, b) in windows.items()})
 
 
-def _dropouts(source, candidate, before, row, sr):
-    """Catch missing half-second passages even when a score contains just one long section."""
-    gain = row["lufs"] - before["lufs"]
-    floor = max(-70, before["rms_db"] - 30)
+def _rolling_failures(source, candidate, before, row, sr):
+    """Check inside long sections and unlabelled gaps, independent of the bar grid."""
     width = round(.5 * sr)
     last = source.shape[1] - width
-    gaps = []
     if last < 0:
-        return gaps
-    for start in [*range(0, last, width // 2), last]:
-        end = start + width
-        old = float(np.mean(source[:, start:end] ** 2))
-        if old < 10 ** (floor / 10):
-            continue
-        new = float(np.mean(candidate[:, start:end] ** 2))
-        if new < old * 10 ** ((gain - 15) / 10):
-            if gaps and gaps[-1][1] >= start:
-                gaps[-1][1] = end
+        return [], []
+    starts = np.r_[np.arange(0, last, round(.025 * sr)), last]
+    # Reduce each signal only once. The last window may be off the normal grid.
+    edges = np.union1d(starts, starts + width)
+    a, b = np.searchsorted(edges, starts), np.searchsorted(edges, starts + width)
+
+    def power(x):
+        sums = np.add.reduceat(x * x, edges[:-1])
+        cumulative = np.r_[0., sums.cumsum()]
+        return np.maximum(0., (cumulative[b] - cumulative[a]) / width)
+
+    def levels(x):
+        stereo = (power(x[0]) + power(x[1])) * .5
+        mono = power((x[0] + x[1]) * .5)
+        return stereo, np.maximum(1e-12, mono / np.maximum(stereo, 1e-20))
+
+    def intervals(mask):
+        merged = []
+        for start in starts[mask].tolist():
+            if merged and merged[-1][1] >= start:
+                merged[-1][1] = start + width
             else:
-                gaps.append([start, end])
-    return [[round(a / sr, 4), round(b / sr, 4)] for a, b in gaps]
+                merged.append([start, start + width])
+        return [[round(lo / sr, 4), round(hi / sr, 4)] for lo, hi in merged]
+
+    old, old_mono = levels(source)
+    new, new_mono = levels(candidate)
+    active = old >= 10 ** (max(-70, before["rms_db"] - 30) / 10)
+    gain = row["lufs"] - before["lufs"]
+    lost = active & (new < old * 10 ** ((gain - 15) / 10))
+    # A muted passage has no measurable stereo phase, so report it only once.
+    cancelled = active & ~lost & (new_mono < 10 ** (-12 / 10)) & (new_mono < old_mono * 10 ** (-6 / 10))
+    return intervals(lost), intervals(cancelled)
 
 
 def _check(before, row, ceiling):
@@ -169,10 +186,13 @@ def audit_masters(premaster, previews, *, sections=None, ceilings=None, sr=SR):
         row = _measure(x, windows, sr)
         warnings, blocked = _check(before, row, ceiling)
         if row["lufs"] != SILENCE:
-            gaps = _dropouts(source, x, before, row, sr)
+            gaps, cancellations = _rolling_failures(source, x, before, row, sr)
             if gaps:
                 blocked.add("section_dropout")
                 row["dropout_intervals_s"] = gaps
+            if cancellations:
+                blocked.add("mono_cancellation")
+                row["mono_cancellation_intervals_s"] = cancellations
         candidates[key] = {**row, "ceiling_db": ceiling, "warnings": sorted(warnings), "blocked": sorted(blocked)}
 
     # Never boost quieter candidates or let an invalid one set all the gains.

@@ -8,6 +8,13 @@ def _map(obj):
     return obj if isinstance(obj, dict) else {}
 
 
+def changes_pitch(step):
+    """Note locks also protect pitched vocal inserts on recorded stems."""
+    return step.get("effect") in ("pitch_correct", "harmony", "vocoder") or (
+        step.get("effect") == "plugin" and _map(step.get("params")).get("name") in ("Quackapella", "Signalsmith Stretch")
+    )
+
+
 def _value(arr, t, key):
     sound = _map(_map(arr.get("sounds")).get(t.get("sound")))
     if key == "source":
@@ -25,12 +32,13 @@ def _value(arr, t, key):
     if key == "inserts":
         return t.get("inserts") or [], _map(_map(arr.get("buses")).get(t.get("bus"))).get("compressor")
     if key in ("notes", "timing"):
+        pitched = [s for s in t.get("inserts") or [] if changes_pitch(s)]
         if t.get("stem"):
-            return (t.get("parts"), arr.get("bpm")) if key == "timing" else None
+            return (t.get("parts"), arr.get("bpm")) if key == "timing" else pitched
         events = track_events({**arr, "tuning": None}, {**t, "tuning": None})
         if key == "notes":
             return (t.get("tuning", arr.get("tuning")), t.get("tuning_root", arr.get("tuning_root")),
-                    [(e["note"], e["vel"]) for e in events])
+                    [(e["note"], e["vel"]) for e in events], pitched)
         return [(e["t"], e["max_s"], e["choke"], e["align_end"]) for e in events]
     return t.get(key) or []
 

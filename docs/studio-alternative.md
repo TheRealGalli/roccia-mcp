@@ -21,6 +21,18 @@ La prova cambia il timbro e stima il livello relativo del nuovo campione. Sul tr
 
 Sotto la riga trovi una breve spiegazione del suggerimento. Queste preferenze ordinano i candidati usando partitura e dati indicizzati. Se mancano misure, alcune proposte possono coincidere. Cambiare criterio lascia intatta la prova B. Premi **Proponi** per seguire il nuovo ordine, poi ascolta di nuovo **B · Prova**. Puoi usare **Azzera B** per ripartire dalla prima proposta.
 
+## Cambiare timbro mentre il loop suona
+
+Usa **‹** o **›** accanto al timbro della riga. Il pannello prepara il candidato precedente o successivo e lo fa ascoltare in B. Puoi poi premere **A** e **B** sulla tastiera per confrontare i due ascolti. Con il cursore in un campo o un menu usa i pulsanti del pannello. Se cambi rapidamente scelta, conta l’ultimo timbro caricato.
+
+Dopo l’ascolto di B, premi **☆** sulla riga per ricordare quel timbro. **★** lo rimuove dai preferiti. La stella riguarda il timbro anche se stai ascoltando A o decidi di uscire senza applicare B.
+
+- **Suggeriti** mostra l’ordine musicale del criterio scelto, indipendente dalle preferenze.
+- **Preferiti** mostra i timbri segnati in Alternative o in Libreria che puoi usare sulla riga.
+- **Recenti** ricorda gli ultimi 24 timbri confermati. L’ascolto di una prova da solo lascia intatto l’elenco.
+
+Scegli un elenco e usa le frecce della riga per richiamare uno dei suoi timbri. La scelta dell’elenco mantiene la prova B corrente. Preferiti e recenti sono condivisi con Costellazione sul dispositivo e separati per spazio di lavoro. Quando manca uno spazio persistente, rimangono in memoria per la sessione. Nella demo le preferenze sono disattivate.
+
 ## Blocchi
 
 Espandi **Blocchi** sotto la riga, spunta le decisioni da conservare e premi **Applica blocchi**. Puoi anche proteggere il risultato di una prova mentre confermi B. Il blocco riguarda la riga intera. Per rimuoverlo togli la spunta, applica e riapri il pannello.

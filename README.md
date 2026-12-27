@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · V9
+# Roccia MCP · V10
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,11 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in V9](docs/v9.md)** · Hear three level-matched masters of the same passage. Find where a vocal competes
+**[New in V10](docs/v10.md)** · Try Studio without a folder. Shape a recorded vocal with seven editable chains,
+including a local synth vocoder. Compare alternatives on the same phrase. Inspect mix issues, audition a
+master and render a confirmed version. [Studio guide](docs/studio.md)
+
+**[V9](docs/v9.md)** · Hear three level-matched masters of the same passage. Find where a vocal competes
 with its backing and make room just in those bars. Explore replacements that fit the other instruments,
 compare processors on your own audio and edit the attack, width or dynamics of a single region.
 

@@ -66,9 +66,18 @@ function firstSteps({connected,copied,permission,unsupported}) {
   ).join('')}</ol><span role="status">${hint}</span>`;
 }
 
+// Build the index only when the project list changes. The search stays local.
+const searchText=value=>String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const searchBox=`<div class="king-find" role="search">
+  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+  <input type="search" placeholder="Titolo o genere" aria-label="Cerca per titolo o genere"
+    aria-description="Premi Invio per riprendere il primo risultato." autocomplete="off" spellcheck="false">
+  <button type="button" aria-label="Cancella ricerca" hidden>×</button></div>`;
+
 export function initFolder({ store, actions, el }) {
   if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
-  let screen = null, browsing, lastProject, request=0;
+  let screen = null, browsing, lastProject, request=0, query='';
   let poll = null;
   let busy = false, demo=0, stopArt, openingTour=false;
   let custom=null, ownIdea=false, manual=false, copied=null;
@@ -111,8 +120,8 @@ export function initFolder({ store, actions, el }) {
     const box=el.querySelector('.king-demo');
     showIdea();
     const timer=setInterval(()=>{
-      if (manual || document.hidden || el.hidden || box.matches(':hover, :focus-within') ||
-          el.querySelector('.king-actions:hover, .king-actions:focus-within, dialog[open]') ||
+      if (manual || document.hidden || el.hidden || el.scrollTop>0 || box.matches(':hover, :focus-within') ||
+          el.querySelector(':is(.king-actions,.king-location,.av-lista):is(:hover,:focus-within),dialog[open]') ||
           window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       demo=(demo+1)%ideas.length;
       showIdea();
@@ -155,6 +164,7 @@ export function initFolder({ store, actions, el }) {
 
   function showFolder() {
     lastProject=null;
+    query='';
     show('cartella');
     const a = api();
     const server = a && a.mode === 'server';
@@ -207,7 +217,9 @@ export function initFolder({ store, actions, el }) {
       r.className = `av-riga ${k} ${st[k] || 'attesa'}`;
       if (k === 'browser') {
         const label = r.querySelector('span');
-        const text = st.browser === 'ok' ? 'cartella aperta' : 'accesso alla cartella';
+        const text = st.browser === 'ok' ? 'cartella aperta'
+          : api()?.supported===false ? 'browser non supportato'
+          : store.state.folder?.permesso==='prompt' ? 'accesso da confermare' : 'cartella da aprire';
         if (label && label.textContent !== text) label.textContent = text;
       }
     }
@@ -250,6 +262,71 @@ export function initFolder({ store, actions, el }) {
     renderProjects();
   }
 
+  async function reopen(path) {
+    if (store.state.project?.p===path) resume();
+    else await actions.openProject(path);
+  }
+
+  function bindSearch(list,previous) {
+    const field=el.querySelector('.king-find input');
+    if(!field?.addEventListener) return;
+    const clear=el.querySelector('.king-find button');
+    const count=el.querySelector('.king-location h2 small');
+    const note=el.querySelector('.king-results');
+    const rows=el.querySelectorAll('.av-brano');
+    const names=list.map(p=>searchText((p.titolo || p.p)+' '+(p.genere || '')));
+    let first;
+    function filter() {
+      query=field.value;
+      const terms=searchText(query).trim().split(/\s+/).filter(Boolean);
+      let total=0;
+      first=null;
+      rows.forEach((row,i)=>{
+        row.hidden=!terms.every(t=>names[i].includes(t));
+        if(row.hidden) return;
+        first??=list[i];
+        total++;
+      });
+      clear.hidden=!query;
+      count.textContent=terms.length ? total+'/'+list.length : String(list.length).padStart(2,'0');
+      note.hidden=!terms.length;
+      note.textContent=!first?'Nessun risultato. Prova un altro titolo o genere.'
+        :'Invio per riprendere «'+(first.titolo || first.p)+'»';
+    }
+    function search() {
+      filter();
+      // When the search bar is pinned, Enter must target a visible first row.
+      if(el.scrollTop>0) {
+        const top=el.querySelector('.av-lista').getBoundingClientRect().top;
+        const edge=el.querySelector('.king-location').getBoundingClientRect().bottom;
+        if(top<edge) el.scrollTop+=top-edge;
+      }
+    }
+    function reset() {
+      field.value='';
+      search();
+      field.focus();
+    }
+    field.value=query;
+    filter();
+    field.addEventListener('input',search);
+    clear.addEventListener('click',reset);
+    field.addEventListener('keydown',async event=>{
+      if(event.isComposing || event.repeat) return;
+      if(event.key==='Escape') {
+        event.preventDefault();
+        reset();
+      } else if(event.key==='Enter' && first && query.trim()) {
+        event.preventDefault();
+        await reopen(first.p);
+      }
+    });
+    if(previous) {
+      field.focus({preventScroll:true});
+      field.setSelectionRange(...previous);
+    }
+  }
+
   function renderProjects() {
     if (screen !== 'brani') return;
     // The local watcher can announce a new score while a draft is being
@@ -263,13 +340,21 @@ export function initFolder({ store, actions, el }) {
     const open = store.state.project;
     const c = store.state.folder || {};
     const recent=c.esiste===false ? null : list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
-    const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:'';
     const tour=!!api()?.demo;
+    const name=recent && !tour ? esc(recent.titolo || recent.p) : '';
+    const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi${name?'<span title="'+name+'">'+name+'</span>':''}</button>`:'';
+    if (!list.length) query='';
+    const searchable=!tour && (list.length>=4 || !!query);
+    const previous=searchable && el.querySelector('.king-find input');
+    const selection=previous?.matches?.(':focus') ? [previous.selectionStart,previous.selectionEnd] : null;
+    const scroll=el.scrollTop;
     const cta=linked(c)
       ? (resumeButton || `<button class="pieno" data-az="copia-idea"${tour?'':' data-first'}>Copia la prima idea ↗</button>`)+repository
       : resumeButton+download(!recent)+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
-      <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
+      ${searchable ? searchBox : ''}
+      <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>
+      ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
     const firstUse=linked(c) && !recent && !tour
       ? `<div class="king-next"><div class="king-start">${firstSteps({connected:true,copied:copied===idea()})}</div>
           ${setupButton}</div>` : '';
@@ -279,13 +364,15 @@ export function initFolder({ store, actions, el }) {
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
           <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
-          <span class="b-v">${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
+          <span class="b-v"${p.live && !tour?' data-live':''}>${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
         </button>`).join('')}</div>`
     : tour ? '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena crea il progetto puoi aprirlo e seguire il lavoro sulla Tela.</p>'
     : '<div class="av-vuoto"><span role="status">Qui apparirà il tuo primo progetto. Aprilo per seguire le note in diretta.</span><button data-az="aggiorna">Aggiorna elenco ↻</button></div>'}
     </div>`;
+    if(searchable) bindSearch(list,selection);
     mountArt();
+    el.scrollTop=scroll;
   }
 
   // Read only the chosen project's titles. Older servers expose the
@@ -453,6 +540,7 @@ export function initFolder({ store, actions, el }) {
       case 'demo': {
         if (openingTour || busy || api()?.demo || store.state.voiceRec) return;
         openingTour=true;
+        b.setAttribute('aria-busy','true');
         const token=request;
         try {
           const { openDemo }=await import('./demo-host.js');
@@ -462,7 +550,10 @@ export function initFolder({ store, actions, el }) {
           }
         } catch (error) {
           actions.toast('Demo non disponibile. '+(error.message || 'Riprova.'), 'errore');
-        } finally { openingTour=false; }
+        } finally {
+          b.removeAttribute('aria-busy');
+          openingTour=false;
+        }
         break;
       }
       case 'scarica': {
@@ -546,8 +637,7 @@ export function initFolder({ store, actions, el }) {
         else await actions.openProject(b.dataset.p);
         break;
       case 'apri':
-        if (store.state.project && store.state.project.p === b.dataset.p) resume();
-        else await actions.openProject(b.dataset.p);
+        await reopen(b.dataset.p);
         break;
       case 'cartella':
         actions.changeFolder();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {signalPath,renderLines,strokeLevels,chainLines} from '../../../src/roccia_music/studio/web/js/catena-suono.js';
+import {signalPath,renderLines,strokeLevels,chainLines,rackChanges} from '../../../src/roccia_music/studio/web/js/catena-suono.js';
 import {compareRackBuffers,liveStage,rackLevel} from '../../../src/roccia_music/studio/web/js/sculpt-live.js';
 import {saveSculpt} from '../../../src/roccia_music/studio/web/js/gesto.js';
 
@@ -74,4 +74,18 @@ test('audition trim observes the positive peak margin, limits, silence and unava
   assert.equal(compareRackBuffers(tone,pcm([1,0])).trim_db,0);
   assert.ok(Math.abs(compareRackBuffers(pcm([.1]),pcm([.2])).trim_db+6.0206)<.0001);
   assert.equal(await rackLevel([],[],tone),null);
+});
+
+test('rack change list distinguishes bypass, reorder, edits and removals',()=>{
+  const gain={effect:'gain',params:{db:-2}}, room={effect:'reverb',params:{wet:.1}};
+  const comp={effect:'compressor',params:{threshold_db:-18}}, sat={effect:'saturate',params:{drive:2}};
+  const a=[gain,comp,room,sat], b=[comp,{...gain,params:{db:-4}},{...sat,bypass:true}];
+  assert.deepEqual(rackChanges(a,b),['ordine modificato','Livello ≠ A','− Riverbero','bypass Saturazione']);
+  assert.deepEqual(rackChanges(a,structuredClone(a)),[]);
+});
+
+test('default values in active rack are visible even when params were omitted',()=>{
+  const lines=chainLines({sculpt:[{effect:'saturate'},{effect:'reverb'}]});
+  assert.match(lines.at(-2).value,/1,3/);
+  assert.match(lines.at(-1).value,/mandata 10 %/);
 });

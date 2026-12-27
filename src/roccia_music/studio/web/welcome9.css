@@ -65,12 +65,105 @@
   #avvio:has(.king-write) .king-head nav {gap:6px}
   #avvio:has(.king-write) .king-head img {width:24px;height:24px}
   #avvio:has(.king-write) .king-head button {text-transform:none;letter-spacing:0}
-  #avvio .king:has(.king-write) .king-art canvas {height:120px}
-  #avvio .king:has(.king-write) h1 {font-size:min(19vw,84px)}
-  .king-recent .king-art canvas {display:none}
 }
 @media (max-width:365px) {
   .king-steps {letter-spacing:0;font-size:9px}
   .king-steps li:not(:last-child)::after {margin:0 3px}
   .king-start ~ :is(button,a) {letter-spacing:0;font-size:10px}
+}
+
+/* The demo opens an isolated session. Keep its only entry next to the guide. */
+#avvio:has(.king-write) .king-head nav>span {display:none}
+#avvio:has(.king-write) .king-head [data-az=demo] {
+  display:flex;align-items:center;gap:.5em;min-height:36px;padding:0 12px;
+  background:#ff6a1a0d;border:1px solid #94491f;color:var(--crema)
+}
+#avvio .king-head [data-az=demo]::before {content:"";border-block:4px solid transparent;
+  border-left:6px solid var(--arancio)}
+#avvio .king-head [data-az=demo] small {font:inherit;text-transform:none;letter-spacing:normal;color:var(--testo2)}
+#avvio .king-head [data-az=demo]:is(:focus-visible,:hover) {border-color:var(--crema)}
+#avvio .king-head [data-az=demo][aria-busy] {cursor:wait}
+#avvio .king-demo:has(.king-write) .king-copy-idea {color:var(--crema);background:#ff6a1a1c;
+  border-color:#c25f26;min-height:44px}
+#avvio .king-demo:has(.king-write) .king-copy-idea:is(:hover,:focus-visible) {background:var(--crema);color:var(--nero)}
+
+.king-recent .king-copy {min-width:0}
+.king-recent [data-az=apri] {min-width:0;max-width:calc(100% - 96px)}
+.king-recent [data-az=apri] span {margin-left:12px;padding-left:12px;max-width:23ch;border-left:1px solid #b9a97d;
+  letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis}
+.king-recent .av-nome {overflow:hidden;white-space:nowrap;max-width:25vw;text-overflow:ellipsis}
+.king-recent .av-brano {align-items:center;padding:15px 0}
+.king-recent .av-brano>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.king-recent .b-v {color:var(--testo2);letter-spacing:.07em}
+.king-recent .b-v[data-live] {color:var(--arancio)}
+.king-recent .b-data {letter-spacing:.05em}
+.king-recent .king-find~.av-nome {margin-left:auto}
+.king-location:has(.king-find) h2 small {display:inline-block;min-width:5ch;letter-spacing:0}
+.king-recent .king-location:has(.king-find) {position:sticky;top:var(--site-bar);z-index:3;gap:8px 20px;
+  padding:12px 0;background:var(--nero);border-bottom:1px solid var(--grigio3)}
+.king-location:has(.king-find)+.av-lista {border-top:0}
+.king-location:has(.king-find)+.av-lista button {scroll-margin-top:calc(var(--site-bar) + 115px)}
+.king-find {display:flex;align-items:center;gap:8px;min-height:40px;padding-left:12px;color:var(--testo2);
+  width:clamp(204px,20vw,314px);border:1px solid var(--grigio3);background:#0b0a09}
+.king-find:focus-within {border-color:var(--crema)}
+.king-find svg {flex:none}
+.king-find input {flex:1;min-width:0;font:500 14px/1.5 var(--sans);min-height:38px;outline:none}
+.king-find input::placeholder {color:#b4ada1}
+.king-find input::-webkit-search-cancel-button {display:none}
+.king-find button {flex:none;height:38px;width:38px;padding:0;font-size:20px}
+.king-results {flex-basis:100%;text-transform:none;letter-spacing:0;font:500 13px/1.5 var(--sans);
+  white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--crema)}
+@media (min-width:691px) {
+  #avvio .king-recent:has(.king-find) .king-stage {padding:2vh 0}
+  .king-recent:has(.king-find) .king-art canvas {height:clamp(120px,20vh,260px)}
+  .king-recent:has(.king-find) h1 {font-size:clamp(64px,min(8.7vw,12vh),144px)}
+  .king-recent:has(.king-find) .king-demo [data-az=esempio] {min-height:3.1em}
+  .king-recent:has(.king-find) .king-outcome:empty {display:none}
+  .king-recent:has(.king-find) .king-actions {margin-top:16px}
+}
+@media (max-width:1150px) {
+  .king-recent .king-find~.av-nome {flex:1;min-width:0}
+  .king-recent .av-brano {gap:12px}
+}
+@media (max-width:920px) {
+  .king-recent .king-find~.av-nome {display:none}
+  .king-recent .king-find~button {margin-left:auto}
+}
+@media (min-width:691px) and (max-width:900px) {
+  .king-recent .av-brano {grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) 64px 93px 84px}
+  .king-recent :is(.b-genere,.b-v) {display:block}
+}
+@media (max-width:690px) {
+  #avvio .king-head [data-az=demo] small {display:none}
+  #avvio:has(.king-write) .king-head [data-az=demo] {padding:0 8px;min-height:34px}
+  #avvio .king:has(.king-write) .king-stage {display:grid;grid-template-columns:60% 40%;gap:10px 0;padding:16px 0}
+  #avvio .king:has(.king-write) :is(.king-copy,.king-art) {display:contents}
+  #avvio .king:has(.king-write) :is(.king-credit,.king-copy p,.king-actions,.king-next,.king-demo) {grid-column:1/-1}
+  #avvio .king:has(.king-write) h1 {grid-column:1;grid-row:2;font-size:13.6vw;margin:0}
+  #avvio .king:has(.king-write) .king-art canvas {display:block;grid-column:2;grid-row:2;height:25vw;align-self:center}
+  #avvio .king:has(.king-write) .king-actions {gap:8px;margin-top:4px}
+  #avvio .king:has(.king-write) .king-actions :is(a,button) {min-height:44px;padding:9px 10px;letter-spacing:.06em}
+  #avvio .king:has(.king-write) .king-actions .king-repo {padding:6px}
+  #avvio .king:has(.king-write) .king-next {margin:0}
+  #avvio .king:has(.king-write) .king-demo {border-top:1px solid var(--grigio3);margin:0 auto}
+  #avvio .king:has(.king-write) .king-demo [data-az=esempio] {min-height:3.1em}
+  #avvio .king:has(.king-write) .king-outcome:empty {display:none}
+  .king-recent .king-copy p {display:none}
+  .king-recent .av-brano {grid-template-columns:minmax(0,1fr) 92px;gap:3px 8px;padding:12px 0}
+  .king-recent .b-genere {display:block;grid-area:2/1;font-size:12px}
+  .king-recent .b-bpm {text-align:right;letter-spacing:.04em}
+  .king-recent .b-v {display:block;grid-area:2/2;text-align:right;font-size:10px}
+  .king-recent .king-location:has(.king-find) {padding:8px 0;gap:4px 8px}
+  .king-location:has(.king-find) h2 small {min-width:0}
+  .king-find {order:1;width:100%}
+  .king-find input {font-size:16px}
+  .king-results {order:2}
+  .king-location:has(.king-find)+.av-lista button {scroll-margin-top:calc(var(--site-bar) + 140px)}
+}
+@media (max-width:370px) {
+  #avvio:has(.king-write) .king-head {gap:3px;padding-inline:8px}
+  #avvio:has(.king-write) .king-head strong {font-size:12px}
+  #avvio:has(.king-write) .king-head a {width:34px;margin-right:-5px}
+  #avvio:has(.king-write) .king-head [data-az=demo] {padding-inline:6px}
+  #avvio .king:has(.king-write) .king-actions :is(a,button) {padding-inline:6px;font-size:10px}
 }

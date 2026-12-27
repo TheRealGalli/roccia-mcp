@@ -3,11 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { checkMovement, changeMovement } from './web/js/automazione-curve.js';
 import { controls } from './web/js/forma.js';
-import { adaptGesture, groupTraits } from './web/js/adatta-gesto.js';
+import { adaptGesture, groupTraits, measuredTraits } from './web/js/adatta-gesto.js';
 import { appendBells, appliedReport, equal, gesture, protectSteps, saveSculpt, sculptBlock } from './web/js/gesto.js';
 import { profile } from './web/js/macros.js';
 import { buildModel } from './web/js/model.js';
 import { bandBalance } from './web/js/profilo.js';
+import { changesPitch } from './web/js/protezioni.js';
 import { voiceSlot } from './web/js/vista-geo.js';
 
 function check(value, message) {
@@ -29,17 +30,21 @@ function guardBlock(arr, id) {
   return block;
 }
 
-function shape(arr, row, track, options, scope, buffer, context, locks, locked) {
+function shape(arr, row, track, options, scope, buffer, context, measurement, locks, locked) {
   const {id} = row;
   const {band, x, y, width, energy, eq_only, bars} = options;
   check(!locks.includes('eq'), 'EQ locked on '+id);
   const family = profile(track);
-  const measured = buffer ? bandBalance(buffer) : null;
+  const measured = context?.traits.bands ?? (buffer ? bandBalance(buffer) : null);
   const fx = gesture({family, band, x, y, width, energy, scope, balance:measured, lane:voiceSlot(track)});
   const adapted = adaptGesture(fx,context?.traits,{band,overlap:context?.overlap[band],rack:!eq_only});
   const steps = eq_only ? [] : fx.steps;
   const eq = fx.eq.filter(([,db]) => db);
   const info = {family, scope, label:eq_only ? 'EQ' : fx.label, strength:fx.strength, balance:measured};
+  if (measurement) {
+    const {status,source_seconds,source_windows,peak_at_s}=measurement;
+    info.measurement={status,source_seconds,source_windows,peak_at_s};
+  }
   if (bars || steps.length) {
     check(!locks.includes('inserts'), 'Inserts locked on '+id+'. For full rows use eq_only=true.');
     guardBlock(arr, id);
@@ -63,7 +68,7 @@ function shape(arr, row, track, options, scope, buffer, context, locks, locked) 
   const block = bars || steps.length ? guardBlock(arr, id) : null;
   if (adapted) {
     const report=appliedReport(arr,id,bars ? steps : block?.steps,adapted.report);
-    info.adaptive={...report,source_seconds:buffer.length/buffer.sampleRate};
+    info.adaptive={...report,source_seconds:measurement?.source_seconds ?? buffer.length/buffer.sampleRate};
   }
   return info;
 }
@@ -86,6 +91,7 @@ function editable(step, locks, locked) {
   const {effect} = step;
   check(!locked.includes(effect), 'Locked Forma effect '+effect);
   if (effect === 'edit_audio') check(!locks.length, 'Audio edit on a protected row');
+  if (changesPitch(step)) check(!locks.includes('notes'), 'Notes locked');
   if (effect === 'gain') check(!locks.includes('gain'), 'Gain locked');
   if (['eq','highpass','lowpass'].includes(effect)) check(!locks.includes('eq'), 'EQ locked');
 }
@@ -170,13 +176,15 @@ function chain(arr, row, {edits}, locks, locked) {
   return {native_only:native};
 }
 
-function plan({arr, op, tracks, options, buffers}) {
+function plan({arr, op, tracks, options, buffers, measurements={}}) {
   const model = op==='shape' ? buildModel(arr) : null;
   const scope = tracks.length===1 ? 'single' : tracks.length===arr.tracks.length ? 'mix' : 'group';
   const decoded = new Map(Object.entries(buffers || {}).map(([ref,data])=>[ref,decode(data)]));
+  const analysis = new Map(Object.entries(measurements));
   const context = model && options.adaptive!==false ? groupTraits(tracks.map(id=>{
-    const track=model.byId.get(id);
-    return {id,family:profile(track),buffer:decoded.get(track.ref)};
+    const track=model.byId.get(id), m=analysis.get(id);
+    const traits=m ? measuredTraits({...m,durationMs:m.source_seconds*1000}) : undefined;
+    return {id,family:profile(track),buffer:decoded.get(track.ref),traits};
   })) : null;
   return tracks.map(id => {
     const row = arr.tracks.find(t => t.id===id);
@@ -185,7 +193,7 @@ function plan({arr, op, tracks, options, buffers}) {
     check([locks,locked].every(a => Array.isArray(a) && a.every(s => typeof s==='string')), 'Invalid locks on '+id);
     const track = model?.byId.get(id);
     const buffer = decoded.get(track?.ref);
-    const info = op==='shape' ? shape(arr,row,track,options,scope,buffer,context?.get(id),locks,locked)
+    const info = op==='shape' ? shape(arr,row,track,options,scope,buffer,context?.get(id),analysis.get(id),locks,locked)
       : op==='automate' ? automate(arr,row,options) : chain(arr,row,options,locks,locked);
     const patch = op==='automate' ? {automation:row.automation} : {
       eq:row.eq, inserts:row.inserts,

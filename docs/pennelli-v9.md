@@ -4,6 +4,17 @@ Per ridurre la brillantezza di un singolo colpo, selezionalo in **Tela**, apri *
 
 **Modella** mantiene la sorgente. Con **Forma completa** possono cambiare anche EQ e processori della riga. In **Impostazioni del gesto** puoi disattivare **Adatta al suono** per escludere l’adattamento alla dinamica della sorgente. **Esplora** autorizza variazioni della sorgente e riattiva Forma completa. Quando scegli un pennello specifico torni a Modella.
 
+## Riascoltare e correggere l’ultimo gesto
+
+Prima di premere **Tab**, riapri **Catena → Ultimo gesto**. Se hai toccato il punto giusto con troppa forza, scegli **Modifica ultimo gesto**, riduci **Intensità attuale** e premi **Aggiorna gesto**. Lo Studio ricalcola l’ultima pennellata dal suono che avevi prima di quel gesto. Le pennellate precedenti restano intatte. Puoi cambiare anche centro, raggio, sfumatura e il parametro del pennello. **Ripristina gesto** azzera le correzioni aperte. Chiudendo Catena senza aggiornarle mantieni la prova precedente.
+
+- Premi **Loop zona** per isolare il file nella regione modificata, prima dell’EQ e della catena. Il brano si mette in pausa e riprende quando fermi la zona o chiudi Catena. Per una zona più breve di 400 ms senti una pausa tra i giri.
+- Passa tra **A · Prima** e **B · Dopo** nello stesso istante del loop. **Pareggia volume** stima la differenza di livello con la ponderazione K e compensa fino a 12 dB. Per giudicare un cambio di volume, togli la spunta. Le correzioni di ascolto e le brevi sfumature ai bordi del loop restano escluse dal file.
+- Su un gruppo scegli la riga da ascoltare in alto. I campi modificati si applicano a tutte le righe collegate. Se cambi solo l’intensità, ciascun file conserva la posizione e il raggio del proprio gesto. Lo Studio segnala quando un centro richiesto cade oltre la fine di una sorgente.
+- Per ascoltare nel mix usa **Nel brano → A · Originale** oppure **B · Prova**. Questo confronto riguarda il campione intero e la prova in Suono. Aggiorna il gesto prima di giudicare nel brano le correzioni fatte nella finestra.
+
+**Aggiorna gesto** torna a Suono con la prova corretta. **Tab** la conferma, **Esc** scarta la prova. La correzione diretta riguarda l’ultimo pennello locale ancora in prova. Per Forma completa puoi ascoltare la zona ma le correzioni di EQ e catena richiedono un nuovo gesto. Una volta confermata l’elaborazione, l’audio risultante è la nuova sorgente.
+
 ## Precisione e stereo
 
 Scegli un pennello specifico e apri **Precisione e stereo**. Il grafico resta lo strumento per dosare l’intervento. Le impostazioni descrivono il prossimo gesto.

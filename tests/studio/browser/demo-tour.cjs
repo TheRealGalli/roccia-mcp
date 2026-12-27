@@ -35,6 +35,7 @@ async function test(page) {
   async function check(n) {
     await panel.locator('.dt-index').getByText(String(n).padStart(2,'0')+' / 26').waitFor();
     assert.equal(await frame.locator('[data-tour=auto], [data-tour=pause]').count(),0);
+    assert.deepEqual(await panel.locator('button,select,textarea').evaluateAll(nodes=>nodes.map(el=>el.dataset.tour)),['exit','back','next']);
     const rect=await panel.boundingBox();
     assert(rect && rect.x>=-1 && rect.y>=-1 && rect.x+rect.width<=page.viewportSize().width+1 &&
       rect.y+rect.height<=page.viewportSize().height+1,'guide outside viewport on step '+n);
@@ -66,12 +67,6 @@ async function test(page) {
         return [r.toJSON(),document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,160)];
       }));
       assert.match(copied||'',/temporaneo/);
-      await action('read').click();
-      const request=await frame.locator('#dt-example').inputValue();
-      assert(request.startsWith(copied+'\n\n'));
-      await action('copy').click();
-      assert.equal(await spot.evaluate(()=>window.copied),request);
-      await action('read').click();
       assert.match(copied||'',n===8?/#04 .*ID "bass"/:/#08 .*ID "voce-2".*take [12]\/2/);
     }
     if(process.env.DEMO_CAPTURE) {
@@ -98,10 +93,17 @@ async function test(page) {
     assert.equal(await page.evaluate(()=>window.history.length),history);
     await demo.click();
     await check(1);
-    await action('chapter').selectOption('doubles');
-    await check(17);
-    await action('chapter').selectOption('lines');
-    await check(7);
+    await action('next').click();
+    await check(2);
+    await action('next').click();
+    await check(3);
+    await action('exit').click();
+    await page.locator('.studio-demo-frame').waitFor({state:'detached'});
+    assert(await demo.isVisible());
+    assert.equal(await page.locator('.studio-demo-host').count(),0);
+    assert.equal(await demo.evaluate(el=>el===document.activeElement),true);
+    await demo.click();
+    await check(1);
     await page.keyboard.press('Escape');
     await page.locator('.studio-demo-frame').waitFor({state:'detached'});
     assert.deepEqual(issues,[]);

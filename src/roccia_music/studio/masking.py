@@ -123,8 +123,8 @@ def _windows(left, right, lo, hi):
             yield last - length, length
 
 
-def _audio(path, track, clips, start, duration):
-    out = np.zeros((round(duration * SR), 2))
+def _audio(path, track, clips, start, duration, sr=SR):
+    out = np.zeros((round(duration * sr), 2))
     budget, reads = MAX_READ, 0
     with sf.SoundFile(path) as f:
         if not (8000 <= f.samplerate <= 192000 and 1 <= f.channels <= 2):
@@ -141,8 +141,8 @@ def _audio(path, track, clips, start, duration):
             x = f.read(round((hi - lo) * speed * f.samplerate), dtype="float32", always_2d=True)
             if not len(x):
                 continue
-            x = soxr.resample(x, f.samplerate * speed, SR)
-            pos = round((lo - start) * SR)
+            x = soxr.resample(x, f.samplerate * speed, sr)
+            pos = round((lo - start) * sr)
             dest = out[pos:pos + len(x)]
             dest += gain * x[:len(dest)]
     if not np.isfinite(out).all():

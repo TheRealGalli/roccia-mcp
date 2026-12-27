@@ -15,8 +15,8 @@ import { drawFocus } from './forma-visual.js';
 import { sourceTraits, groupTraits, adaptGesture, adaptControls, guardPeaks } from './adatta-gesto.js';
 import { choosePatch } from './tavolozza.js';
 import { profileOf, previewProfile, bandBalance } from './profilo.js';
-import { sampleTime, pickSurface, surfaceGesture, drawSurfaceGrip } from './solido.js';
-import { createCloud, cloudLayout, shapePoint, shapeRegion, timbreParams, grabColumn, brush } from './nuvola.js';
+import { pickSurface, surfaceGesture, drawSurfaceGrip } from './solido.js';
+import { createCloud, cloudLayout, shapePoint, shapeRegion, timbreParams, grabColumn, focusRegion } from './nuvola.js';
 import { createGlyphs } from './glyph.js';
 import { initMacros, profile } from './macros.js';
 import { songSurface } from './sorgenti.js';
@@ -642,39 +642,41 @@ function moveRegion(d,dx,dy) {
   const local=settings.tool!=='auto';
   if (local && settings.mixPct===0) return restoreStroke(d);
   const adaptive=!local && settings.adaptive!==false;
-  if (adaptive && d.sources.length>1) d.context ??= groupTraits(d.sources.map(r=>({
-    id:r.id,family:r.family,buffer:d.point?.parts?.get(r.id)?.buffer || r.buffer
-  })));
+  // Resolve every interval first. Linked strokes either all fit or none of
+  // them are auditioned. The overlay uses the same mapping and time origin.
   let time;
+  const windows=[];
+  const layers=S.crystal?.mesh?.[0]?.layers;
+  const audible=r=>!r.track?.mute && !layers?.[r.index]?.muted && layers?.[r.index]?.loaded!==false;
+  const count=Math.max(1,d.sources.filter(audible).length);
   for (const r of d.sources) {
     const prev=d.point?.parts?.get(r.id) || d.point;
     const source=prev?.buffer || r.buffer;
     const original=profileOf(source);
-    let at=sampleTime(original,d.column.u);
-    const precise=local && Number.isFinite(settings.centerMs);
-    if (precise) time=settings.centerMs/1000;
-    if (precise || settings.align==='time') {
-      time ??= at*source.duration;
-      if (time>source.duration || time<0) {
-        if (!d.warned) toast('Una sorgente finisce prima · sposta il gesto verso l’inizio.');
-        d.warned=true;
-        return restoreStroke(d);
-      }
-      at=time/source.duration;
-    } else if (settings.align==='peak') {
-      let peak=0;
-      for(let k=1;k<original.length;k++) if(original[k].strength>original[peak].strength) peak=k;
-      at=(peak+.5)/original.length;
+    const zone=focusRegion(original,source.duration,r.family,d.column,settings,null,{tone,y,time});
+    if (!zone) {
+      if (!d.warned) toast('Una sorgente finisce prima · sposta il gesto verso l’inizio.');
+      d.warned=true;
+      return restoreStroke(d);
     }
-    const stroke=brush(original,at,source.duration,r.family,tone,y);
-    const {band,width,energy}=stroke;
-    const radius=settings.radius?Math.min(1,settings.radius/(1000*source.duration)):stroke.radius;
+    time ??= zone.at*source.duration;
+    const traits=adaptive ? sourceTraits(source,zone.at,zone.radius,count) : null;
+    windows.push({r,id:r.id,family:r.family,prev,source,original,zone,traits});
+  }
+  const context=adaptive && count>1 ? groupTraits(windows.filter(({r})=>audible(r))) : null;
+  if (adaptive && !d.quietNotice && windows.every(w=>!w.traits)) {
+    toast('Nessun segnale rilevato nella zona · risposta standard della traccia.');
+    d.quietNotice=true;
+  }
+  for (const {r,prev,source,original,zone,traits} of windows) {
+    const {at,radius,width,energy}=zone;
+    const band=traits ? traits.bands.indexOf(Math.max(...traits.bands)) : zone.band;
     const locks=d.plan.meta?.roccia_locks?.[r.id] || [];
     const eqAllowed=!local && !locks.includes('eq');
     const fx=local ? {steps:[],eq:[]} : gesture({id:r.id,family:r.family,x:tone,y,band,width,energy,
-      balance:bandBalance(source),scope:d.sources.length>1?'group':'single'});
-    const adjustment=adaptive && adaptGesture(fx,sourceTraits(source,at,radius),{
-      band,db,overlap:d.context?.get(r.id)?.overlap[band],eq:eqAllowed,rack:!locks.includes('inserts'),
+      balance:adaptive ? traits?.bands : bandBalance(source),scope:d.sources.length>1?'group':'single'});
+    const adjustment=adaptive && adaptGesture(fx,traits,{
+      band,db,overlap:context?.get(r.id)?.overlap[band],eq:eqAllowed,rack:!locks.includes('inserts'),
     });
     // Previous strokes belong to the same trial. Refine the EQ without
     // discarding an earlier compressor just because this move is small.
@@ -711,7 +713,7 @@ function moveRegion(d,dx,dy) {
     if (!local) guardPeaks(source,buffer,params);
     const rings=previewProfile(buffer,original,prev?.rings,params);
     r.previewRings=rings;
-    parts.set(r.id,{buffer,params,rings,fx:local?prev?.fx:fx,eq,history:[...history,params],ref:r.base.ref});
+    parts.set(r.id,{buffer,params,rings,origin:local?{buffer:source,rings:prev?.rings}:null,fx:local?prev?.fx:fx,eq,history:[...history,params],ref:r.base.ref});
   }
   S.point={...parts.values().next().value,parts};
   d.control=true;
@@ -1876,7 +1878,22 @@ function openChain(id) {
   const trial=mix ? mix.pending : hasTrial();
   closeReport();
   const options={wave:!mix,native:!!svc().api?.caps?.timbro,
+    selection:store.state.selection,selectionLabel:selectionLabel(store.state.selection),
     sourceBuffer:id=>S.group?.get(id)?.buffer || S.D?.buffer,
+    stroke:!mix && S.point?.parts && !S.point.rendering && !S.curve && !S.job ? {
+      point:S.point, audio:svc().audio, store, id,
+      replace(point,expected) {
+        if (S.point!==expected || S.job) return false;
+        restoreTrial();
+        const before=checkpoint();
+        S.point=point;
+        if (S.group) for (const [k,row] of S.group) row.previewRings=point.parts.get(k)?.rings;
+        remember(before);
+        pushLive();
+        S.nextFrame=0;
+        return true;
+      },
+    }:null,
     durationMs:(S.point?.buffer || S.D?.buffer)?.duration*1000,
     channels:(S.point?.buffer || S.D?.buffer)?.numberOfChannels,
     change:()=>{chain.textContent=S.brush.explore?'Esplora':'· Catena';},

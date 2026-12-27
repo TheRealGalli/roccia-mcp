@@ -412,9 +412,38 @@ def list_projects(root: Path, dirs: list[Path]) -> list[dict]:
     return out
 
 
+def local_audition_path(root: Path, path: Path) -> bool:
+    """Audition pointers and media are local even when the general browser allows linked projects."""
+    current = root
+    for part in path.relative_to(root).parts:
+        current /= part
+        if current.is_symlink():
+            return False
+    return path.resolve().is_relative_to(root.resolve())
+
+
+def _effect_trials(root: Path, project: Path) -> dict[str, tuple[int, ...]]:
+    directory = project / "auditions"
+    stamps = {}
+    try:
+        if not directory.is_dir() or not local_audition_path(root, directory):
+            return {}
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                match = re.fullmatch(r"latest-(v[1-9][0-9]*)\.json", entry.name)
+                if match and entry.is_file(follow_symlinks=False):
+                    stamps[match[1]] = _stamp(entry.stat(follow_symlinks=False))
+    except OSError:
+        pass
+    return stamps
+
+
 def project_info(root: Path, pdir: Path) -> dict:
     meta = read_json(pdir / "project.json", {})
     versions = list_versions(pdir)
+    trials = _effect_trials(root, pdir)
+    for version in versions:
+        version["prove_effetti"] = version["nome"] in trials
     notes = None
     try:
         notes = (pdir / "NOTES.md").read_text(encoding="utf-8")
@@ -620,6 +649,8 @@ def snapshot(root: Path, project_dirs: list[Path]) -> dict[str, tuple[int, ...]]
         except OSError:
             continue
         _add_entries(snap, root, pdir / "arrangements", lambda n: n.endswith(".json"))
+        for version, stamp in _effect_trials(root, pdir).items():
+            snap[rel_of(root, pdir / "auditions" / f"latest-{version}.json")] = stamp
         _add_entries(snap, root, pdir / "parts", lambda n: n.lower().endswith((".wav", ".flac")))
         try:
             with os.scandir(pdir / "renders") as it:

@@ -58,6 +58,8 @@ _GUIDE = {
     "pitch_correct": ("Guide sustained solo notes with a limited correction.", "Check slides and expressive pitch."),
     "vocal_double": ("Add a quiet delayed, detuned copy.", "Check mono and consonant timing."),
     "harmony": ("Blend a specified fixed interval into a vocal.", "Check each chord. A fixed interval can clash."),
+    "vocoder": ("Shape a pitched synth with a vocal's moving spectral envelope.",
+                "Set MIDI to a note in the song. Check consonants and reduce the wet mix if words become unclear."),
 }
 
 GOALS = ("auto", "dynamics", "resonance", "kick_bass", "voice_backing", "sibilance", "warmth", "density",
@@ -98,6 +100,8 @@ def describe(name):
         controls["beats"]["max_delay_ms"] = 10000
     elif name == "bitcrush":
         controls["decimate"]["integer"] = True
+    elif name == "vocoder":
+        controls["bands"]["integer"] = True
     elif name == "pitch_correct":
         controls.update(key=dict(default="C", format="tonic"), scale=dict(default="chromatic", format="mode or 1–12 offsets in 0..11"))
     return dict(processor=name, native=name in NATIVE, available=available(name), use=use, pitfall=pitfall, controls=controls)
@@ -110,20 +114,27 @@ def _number(value):
 def _decision(goal, role, evidence, protected):
     # Refuse to stack effects even when a caller pastes a whole inspection row.
     guarded = ("protected", "hold", "holds", "locks", "locked", "muted", "printed", "inserts", "automation", "eq", "auto",
-               "auto_incorporated", "auto_master", "stale_forma", "baked_forma", "edited_take", "baked_take_steps", "same_source_and_parts")
+               "auto_incorporated", "auto_master", "stale_forma", "baked_forma", "edited_take", "baked_take_steps",
+               "same_source_and_parts", "baked_tracks", "sidechain", "mute", "partial")
     rack = evidence.get("rack")
     monitor = evidence.get("monitor")
+    production = evidence.get("production")
     if (protected or role in {"vocal_double", "vocal_fx"} or evidence.get("role") in ("vocal_double", "vocal_fx")
             or any(evidence.get(k) for k in guarded)
-            or isinstance(rack, dict) and rack.get("locked") or isinstance(monitor, dict) and monitor.get("auto")):
+            or rack and (not isinstance(rack, dict) or rack.get("locked"))
+            or monitor and (not isinstance(monitor, dict) or monitor.get("auto") or monitor.get("incorporato"))
+            or isinstance(production, dict) and production.get("monitor_reference_db") is not None):
         return goal, "protected_or_already_processed"
     flags = evidence.get("flags", [])
     if not isinstance(flags, list) or not all(isinstance(f, str) for f in flags):
         raise RocciaError("evidence.flags must be a list of strings")
     if evidence.get("status", "measured") not in ("measured", "matched_score"):
         return goal, "check_source_first"
-    if any(_number(evidence.get(k)) and evidence[k] > threshold
+    if any(evidence.get(k) is not None and (not _number(evidence[k]) or evidence[k] > threshold)
            for k, threshold in (("sample_peak_dbfs", 0), ("true_peak_db", .05), ("full_scale_frames", 2))):
+        return goal, "check_source_first"
+    if any(evidence.get(k) is not None and (not _number(evidence[k]) or evidence[k] < threshold)
+           for k, threshold in (("mono_vs_stereo_db", -4), ("correlation", .2))):
         return goal, "check_source_first"
     if set(flags) & {"possible_clipping", "intersample_peak", "mono_loss", "low_correlation", "gated_or_silent", "above_ceiling"}:
         return goal, "check_source_first"
@@ -156,6 +167,16 @@ def _decision(goal, role, evidence, protected):
             return goal, "specify_semitones"
     if goal in _PAIR:
         target, low, high, min_overlap = _PAIR[goal]
+        bars = evidence.get("bars")
+        if "bars" in evidence and not (isinstance(bars, list) and len(bars) == 2 and all(_number(v) for v in bars)
+                                        and 0 <= bars[0] < bars[1] <= 1e6):
+            return goal, "check_pair_in_context"
+        if "focus" in evidence or "competing" in evidence:
+            if not (bars and all(isinstance(evidence.get(k), str) and evidence[k].strip() for k in ("focus", "competing"))
+                    and evidence["focus"] != evidence["competing"]):
+                return goal, "check_pair_in_context"
+        if "spectral_overlap" in evidence and not (_number(evidence["spectral_overlap"]) and .45 <= evidence["spectral_overlap"] <= 1):
+            return goal, "check_pair_in_context"
         band = evidence.get("band_hz")
         if not (role == target and evidence.get("goal", goal) == goal and "possible_masking" in flags
                 and isinstance(band, list) and len(band) == 2
@@ -251,6 +272,8 @@ def _options(goal, role, e, bpm):
     }
     if goal == "width" and not mix:
         choices[goal].append(("chorus", dict(mix=.06)))
+    if goal == "texture" and voice:
+        choices[goal].append(("vocoder", dict(midi=e.get("midi", 48), bands=24, clarity=.7)))
     return "Check input headroom." if goal == "trim" else "Compare against bypass at matched volume.", choices[goal]
 
 
@@ -269,6 +292,8 @@ def recommend(goal="auto", *, role="track", evidence=None, protected=False, bpm=
             raise RocciaError("Provide a concise source role")
     if role == "track" and isinstance(evidence.get("flags"), list) and "vocal_level_range" in evidence["flags"]:
         role = "vocal"
+    if role == "track" and evidence.get("goal") in ("kick_bass", "voice_backing") and evidence.get("competing"):
+        role = _PAIR[evidence["goal"]][0]
     goal, hold = _decision(goal, role, evidence, protected)
     ranked, candidates = [], []
     result = dict(goal=goal, role=role, rendered=False, hold=hold, recommendations=ranked, candidates=candidates)
@@ -278,8 +303,10 @@ def recommend(goal="auto", *, role="track", evidence=None, protected=False, bpm=
         bars = evidence.get("bars")
         if isinstance(bars, list) and len(bars) == 2 and all(_number(v) for v in bars) and 0 <= bars[0] < bars[1] <= 1e6:
             result["apply_bars"] = list(bars)
-        result["scope"] = ("Test the competing track in the flagged passage only. Pass apply_bars separately to studio_audition. "
-                           "Song bars are not source-file seconds. Check both parts together before saving.")
+        if evidence.get("competing") and evidence.get("focus"):
+            result.update(track=evidence["competing"], masking=evidence)
+        result["scope"] = ("Use the complete studio_diagnose finding as masking in studio_audition on the competing track. "
+                           "Check the flagged bars with both parts audible before saving.")
     context, choices = _options(goal, role, evidence, bpm)
     for name, params in choices:
         if not available(name):
@@ -288,6 +315,8 @@ def recommend(goal="auto", *, role="track", evidence=None, protected=False, bpm=
         step = dict(effect="plugin", params=dict(name=name, **params)) if native else dict(effect=name, params=params)
         if name == "RNNoise":
             step["mix"] = .35
+        elif name == "vocoder":
+            step["mix"] = .5
         elif goal == "harmony" and name == "Signalsmith Stretch":
             step["mix"] = .15
         try:
@@ -325,6 +354,7 @@ def register(server):
                           protected: bool = False, bpm: float = 120, limit: int = 3, name: str | None = None) -> dict:
         """List local processors. Pass name for controls and caveats. Pass a goal and source role for ranked
         alternatives, or auto with a studio_diagnose row. Set protected for locked/printed material.
-        For masking use role bass or backing. Uses supplied context only. No audio or edits.
+        For masking pass the complete context.findings entry. Reuse its returned track and masking in studio_audition.
+        Uses supplied context only. No audio or edits.
         Pass candidates directly to studio_audition."""
         return tool_result(advise, goal, role, evidence, protected, bpm, limit, name)

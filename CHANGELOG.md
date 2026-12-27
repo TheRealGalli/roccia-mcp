@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 · V10
+
+- [Studio](docs/v10.md) with a linear, temporary demo, project search, arrangement map and targeted Forma edits.
+- Seven editable vocal recipes via `vocal_plugins`, local multiband vocoder, take alignment and listening trials.
+- Mix diagnosis with bar and track navigation. Local Studio can run master trials and render a checked version.
+- Better Italian sound search and local favorites. `user_samples_add` can index a single licensed audio file.
+
 ## 0.9.0 · V9
 
 - [Producer controls](docs/v9.md) for precise Forma edits, contextual sound choices, voice automation,

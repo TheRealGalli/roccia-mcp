@@ -97,7 +97,8 @@
 @media (max-width:680px) and (min-height:451px), (max-width:539px) {
   #pannello.con-dock:not(.con-voce) { left:8px; right:8px; top:auto; bottom:56px; width:auto; }
   body:has(.hud-manopole:not([hidden])) #pannello.con-dock:not(.con-voce) { bottom:110px; }
-  #pannello.con-dock .dock:not(.dock-voce) {
+  /* Match the mixer selector even when its disclosure is expanded. */
+  #pannello.con-dock:not(.con-voce) > .dock:not(.dock-voce) {
     max-height:min(224px,36dvh); padding:6px 10px 12px; gap:6px;
     background:#090908; border:1px solid var(--grigio3);
   }
@@ -108,4 +109,67 @@
   .dock:not(.dock-voce) .dock-lettere { gap:8px; }
   .dock:not(.dock-voce) .dock-lettere button { min-height:34px; }
   .t9-scope button { height:32px; }
+}
+
+/* The song map shares the same left margin and time axis as Righe. */
+.t10-map {
+  position:absolute; display:grid; grid-template-columns:80px minmax(0,1fr);
+  gap:10px; height:34px; align-items:center;
+}
+.t10-map > button {
+  height:32px; padding:0; color:var(--crema); border-color:var(--grigio3);
+  font-size:10px; letter-spacing:.11em; white-space:nowrap;
+}
+.t10-map > button:hover { border-color:var(--crema); }
+.t10-ruler {
+  position:relative; height:34px; cursor:ew-resize; pointer-events:auto;
+  touch-action:none; background:#100f0e;
+}
+.t10-ruler:focus-visible { outline:1px solid var(--crema); outline-offset:2px; }
+.t10-ruler canvas { display:block; width:100%; height:100%; }
+.t10-ruler > * { pointer-events:none; }
+.t10-window,.t10-head,.t10-point {
+  position:absolute; top:0; bottom:0; width:1px; background:var(--arancio);
+}
+.t10-window { border:1px solid var(--crema); background:#fff3c414; min-width:2px; }
+.t10-point { background:var(--crema); }
+.t10-tip {
+  position:absolute; top:100%; padding:6px; max-width:100%;
+  white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  color:var(--crema); background:var(--grigio4); font:11px/1.3 var(--mono);
+}
+.t10-number { display:flex; align-items:center; gap:10px; }
+.t10-number label { flex:none; font:12px/1.4 var(--mono); color:var(--testo2); }
+.t10-number input { flex:1; text-align:center; }
+.t10-parts {
+  max-height:clamp(110px,47dvh,394px); overflow:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--grigio3) transparent;
+}
+.t10-parts button {
+  display:flex; align-items:center; width:100%; gap:10px; min-height:44px;
+  font:500 14px/1.4 var(--sans); text-transform:none; letter-spacing:0;
+  text-align:left; border:0; border-top:1px solid var(--grigio4);
+}
+.t10-parts button::before { content:''; width:3px; height:18px; flex:none; background:var(--ink); }
+.t10-parts span { overflow-wrap:anywhere; }
+.t10-parts small { margin-left:auto; color:var(--testo2); font:12px/1 var(--mono); white-space:nowrap; }
+.t10-parts button[aria-current] { color:var(--crema); background:#221d15; }
+.t10-parts button[aria-current] span::after {
+  content:''; display:inline-block; width:6px; height:6px; margin:0 0 2px 8px;
+  background:var(--arancio); border-radius:50%;
+}
+.t10-parts button:hover { background:#272421; }
+.t10-parts button:focus-visible { outline-offset:-2px; }
+@media (max-width:380px) {
+  .t10-number label { font-size:11px; }
+  .t10-number { gap:5px; }
+}
+/* Fit a single track and the collapsed mixer into the reserved sheet.
+   Keep the same touch targets, including the bottom row of actions. */
+@media (max-width:680px) and (min-height:624px) {
+  #pannello.con-dock:not(.con-voce) > .dock:not(.dock-voce) {
+    padding-block:2px 3px; gap:3px;
+  }
+  .dock:not(.dock-voce) .dock-testa { top:-2px; }
+  .dock:not(.dock-voce) .dock-mixer summary { padding-block:6px; }
 }

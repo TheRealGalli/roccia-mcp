@@ -1,6 +1,6 @@
-# Vibe Producer · Roccia MCP V9
+# Vibe Producer · Roccia MCP V10
 
-[Primi passi nella V9](v9.md) · [Confronta master](master-trials.md) · [Forma e interventi MCP](producer-tools.md) · [Automazioni](automazione.md) · [MIDI](midi-studio.md)
+[Primi passi nella V10](v10.md) · [Effetti sulla voce](voce-creativa.md) · [Confronta master](master-trials.md) · [Forma e interventi MCP](producer-tools.md) · [Automazioni](automazione.md) · [MIDI](midi-studio.md)
 
 [Produzione in diretta e suoni cinematografici](v7.md). Apri il progetto appena compare il titolo.
 La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della
@@ -18,7 +18,8 @@ Quando hai scelto la versione definitiva, con il motore collegato apri **⌘K �
 
 ## Prova guidata
 
-Su computer, scegli **Demo** accanto a **Come funziona**. Avanza a mano o scegli uno dei nove capitoli.
+Su computer, scegli **Demo** accanto a **Come funziona**. Non serve una cartella. Usa **Indietro** e **Avanti** per seguire i passaggi.
+**×**, **Esc** e **Fine** chiudono tutta la demo. Ritrovi la schermata di partenza e il progetto di prova viene eliminato dalla memoria.
 Puoi ascoltare le take, confrontare le doppie e provare i controlli in un progetto temporaneo.
 Gli interventi dell’AI e il montaggio sono preparati. Le voci sintetiche permettono di provare senza microfono.
 I comandi per registrare ed esportare si eseguono sul proprio progetto. Le richieste si copiano in chat solo se lo decidi tu.

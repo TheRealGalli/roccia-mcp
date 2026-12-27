@@ -634,3 +634,28 @@ test('Tela flags a gap between capture timestamps on the doubles track',async t=
   assert.deepEqual(arr.meta.capture_gaps['parts/voce-3.wav'].gaps,[{frame:2048,frames:128}]);
   assert.equal(parseWav(s.files[0]).channels[0].length,4224);
 });
+
+test('the take records the compensated browser latency without a device identifier or a second offset', async t => {
+  const mic = stream();
+  mic.track.getSettings = () => ({ channelCount:1, latency:.012, deviceId:'never-store-this' });
+  const s = inline(t, async () => mic);
+  let arr;
+  store.services.audio.latency = () => .018;
+  store.services.actions.apply = (_,fn) => { arr = fn({}); };
+  await s.rec.start({slot:1,from:0});
+  // 8 kHz, 240 pre-roll samples, then exactly half a second on the song clock.
+  const samples = new Float32Array(4240).fill(.25);
+  samples.fill(-.5,0,240);
+  store.services.audio.ctx.currentTime = 1.638;
+  s.processor.onaudioprocess({ playbackTime:1.65, inputBuffer:{
+    length:samples.length, numberOfChannels:1, getChannelData: () => samples,
+  } });
+  await s.rec.stop();
+  const data = parseWav(s.files[0]).channels[0];
+  assert.equal(data.length,4000);
+  assert.ok(Math.abs(data[0]-.25)<1e-6);
+  assert.deepEqual(arr.meta.capture_latency['parts/voce-3.wav'], { input_ms:12, output_ms:18 });
+  assert.equal(arr.tracks[0].parts[0].from,0);
+  assert.equal(arr.tracks[0].parts[0].offset_s,undefined);
+  assert.equal(JSON.stringify(arr).includes('never-store-this'),false);
+});

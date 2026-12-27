@@ -96,7 +96,9 @@ def register(server) -> None:
     @server.tool()
     def user_samples_add(path: str, licence: str, music_use: str, alias: str | None = None, author: str = "",
                          credit: str = "", redistributable: bool = False) -> dict:
-        """Register a folder of the user's own samples (files stay in place). ASK the user for the licence first:
+        """Index one authorized local audio file or a whole folder in place. Pass the file itself for a download
+        or external voice. Only register a folder if all its samples share the same rights. Keep redistributable=false
+        unless standalone redistribution is explicitly allowed. Confirm the licence with the user first.
         licence e.g. "own-recording", "CC0-1.0", "royalty-free-kit"; music_use: free | attribution | personal-only | unknown."""
         return tool_result(user.add_folder, path, alias=alias, licence=licence, music_use=music_use, author=author,
                            credit=credit, redistributable=redistributable)

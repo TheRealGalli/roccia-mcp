@@ -19,6 +19,7 @@
 // api.first (the first /api/stato answer), api.note (why server mode was not used, if so), api.watchProject(p).
 
 import { importMethods } from './import-files.js';
+import { bindReviews, bindWorkspace } from './studio-locale.js';
 import { localLibrary, mergeLibrary, personalIndex, personalRef } from './libreria-locale.js';
 import { nextVersionName, sortVersionNames, clone, VELOCITY } from './model.js';
 
@@ -343,9 +344,17 @@ export function serverApi(key, base = '') {
     const local = folderApi(dir, bank);
     return local.saveProcessed(...args);
   };
+  bindReviews(api,ApiError,{post:(path,body)=>req('POST',path,{body})});
+  const identify=bindWorkspace(api);
+  api.status=async()=>{
+    const result=await server.status();
+    await identify(result.cartella?.path || null);
+    return result;
+  };
   const setup = api.setupFolder;
   api.setupFolder = async options => {
     const result = await setup(options);
+    await identify(result.cartella?.path || null);
     ++libraryRun;
     bundled = bank = lastPersonal = picked = undefined;
     return result;
@@ -518,6 +527,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   let stamps, libraryRun = 0;
   async function loadLibrary(force = true, reset = force) {
     const current = root, run = ++libraryRun;
+    await identify(current);
+    if (current!==root || run!==libraryRun) return false;
     const files = await Promise.all([BUNDLED_INDEX,personalIndex].map(async path => {
       try { return await getFile(path); } catch { return null; }
     }));
@@ -1178,6 +1189,21 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       };
     },
   };
+  bindReviews(api,ApiError,{
+    readLimited:(path,p,max)=>wrap(async()=>{
+      const file=await getFile(join(path,p));
+      if(file.size>max) throw new ApiError('File di confronto troppo grande.',422);
+      return file.arrayBuffer();
+    }),
+    report:(p,v)=>wrap(async()=>{
+      let file;
+      try { file=await getFile(p+'/.studio/diagnosi/'+v+'.json'); }
+      catch(e) { if(e.name==='NotFoundError') return null; throw e; }
+      if(file.size>2*1024*1024) throw new ApiError('Rapporto di diagnosi troppo grande.',422);
+      return JSON.parse(await file.text());
+    })
+  });
+  const identify=bindWorkspace(api);
   return api;
 }
 

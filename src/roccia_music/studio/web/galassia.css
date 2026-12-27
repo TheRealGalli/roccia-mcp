@@ -52,3 +52,61 @@
   .cielo .cs-discovery [role=group] button { font-size:10px; }
   .cielo .cs-bar:has(.cs-discover) .cs-recent { max-width:18vw; }
 }
+
+/* Saved sounds are a quick audition menu. Opening it leaves the map in place. */
+.cielo .cs-bookmarks { display:grid; place-items:center; width:34px; min-height:38px; }
+.cielo .cs .cs-bookmarks[aria-expanded=true],
+.cielo .cs .cs-favorite[aria-pressed=true] { color:var(--arancio); }
+.cielo .cs .cs-favorite {
+  display:grid; place-items:center; flex:none; cursor:pointer; padding:0;
+  width:36px; height:36px; color:var(--crema); font:21px/1 var(--sans);
+}
+.cielo .cs-shelf {
+  position:absolute; top:44px; right:0; z-index:2; width:min(340px,100%); pointer-events:auto;
+  display:flex; flex-direction:column; max-height:min(480px,calc(100% - 190px));
+  background:var(--nero); border-bottom:1px solid var(--grigio3);
+}
+.cielo .cs-shelf [role=group], .cielo .cs-saved-row, .cielo .cs-shelf footer {
+  display:flex; gap:4px; align-items:center;
+}
+.cielo .cs-shelf button { cursor:pointer; min-height:36px; color:var(--testo2); }
+.cielo .cs-shelf [role=group] button { flex:1; border-bottom:1px solid var(--grigio3); }
+.cielo .cs-shelf [role=group] [aria-pressed=true] { color:var(--arancio); border-color:currentColor; }
+.cielo .cs-shelf [role=group] [data-act="shelf"] { flex:0 0 36px; font-size:18px; }
+.cielo .cs-saved-list { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.cielo .cs-saved-row { border-bottom:1px solid var(--grigio4); }
+.cielo .cs-saved-row [data-act="recall"] {
+  display:flex; align-items:center; gap:9px; flex:1; min-width:0; padding:0 8px; min-height:40px;
+  font:550 14px/1.35 var(--sans); text-transform:none; letter-spacing:0;
+}
+.cielo .cs-saved-row [data-act="recall"] span { color:var(--arancio); font-size:11px; }
+.cielo .cs-saved-row :is(strong,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cielo .cs-saved-row small { max-width:32%; margin-left:auto; font:10px var(--mono); color:var(--grigio2); }
+.cielo .cs-shelf p, .cielo .cs-shelf footer {
+  padding:7px; color:var(--testo2); text-transform:none; font:500 13px/1.5 var(--sans); letter-spacing:0;
+}
+.cielo .cs-shelf footer { justify-content:space-between; color:var(--grigio2); font-size:12px; }
+.cielo .cs-shelf footer button { color:var(--crema); }
+.cielo .cs :is(.cs-bookmarks, .cs-favorite, .cs-shelf button):hover { background:var(--grigio4); color:var(--crema); }
+.cielo .cs :is(.cs-bookmarks, .cs-favorite, .cs-shelf button):focus-visible {
+  outline:1px solid var(--crema); outline-offset:-2px;
+}
+@media (min-width:1101px) {
+  .cielo:has(.cs-bookmarks) .cs-trial { right:270px; }
+  .cielo:has(.cs-shelf) .cs-trial { top:auto; bottom:54px; right:0; max-width:100%; }
+}
+@media (max-width:480px) {
+  .cielo .cs-bookmarks { width:32px; }
+  .cielo .cs-bar:has(.cs-bookmarks) .cs-recent { flex:0 1 auto; }
+}
+@media (max-height:520px) {
+  .cielo .cs-shelf { max-height:calc(100% - 45px); }
+  .cielo .cs-shelf footer { padding-block:0; }
+}
+@media (max-height:520px) and (min-width:700px) {
+  .cielo:has(.cs-shelf) .cs-trial:not([hidden]) { right:352px; max-width:calc(100% - 352px); }
+}
+@media (max-height:520px) and (max-width:699px) {
+  .cielo:has(.cs-shelf) .cs-trial { visibility:hidden; }
+}
+.cielo .cs-saved-row [aria-current=true] strong { color:var(--crema); }

@@ -107,7 +107,7 @@ test('MCP requests use numbered versions and actual row and take IDs, no paths, 
   for (const patch of [{demo:true},{dirty:true},{version:'live'}]) assert.deepEqual(requests({...state,...patch}),[]);
   const all = requests({...state,selection:null});
   assert.equal(all.length,2);
-  assert.match(all[0].text,/studio_diagnose.*studio_processors.*studio_audition.*publish=false/);
+  assert.match(all[0].text,/studio_diagnose.*version="v9", publish=true.*studio_processors.*studio_audition.*publish=false/);
   assert.match(all[1].text,/tutta la versione v9/);
   const diag=requests({...state,selection:snare}).find(r=>r.key==='diagnosis');
   assert.match(diag.text,/base zero \[0,1\]/);
@@ -230,7 +230,7 @@ test('master comparison uses the whole saved version, pending edits prompt to sa
   let count=0;
   store.services.actions={...actions,masterTrials(){ count++; }};
   let dialog=openActions(store);
-  assert.deepEqual(primary(dialog),['Confronta master']);
+  assert.deepEqual(primary(dialog),['Diagnosi del mix','Confronta master']);
   click(dialog,'Confronta master');
   assert.equal(dialog.open,false);
   assert.equal(count,1);
@@ -239,8 +239,68 @@ test('master comparison uses the whole saved version, pending edits prompt to sa
     store.services.midi={pending:dirty?[]:[{}]};
     store.set({dirty});
     dialog=openActions(store);
-    assert.ok(!elements(dialog).some(e=>e.textContent==='Confronta master'));
+    assert.ok(!elements(dialog).some(e=>['Diagnosi del mix','Confronta master'].includes(e.textContent)));
     assert.ok(elements(dialog).some(e=>e.textContent==='Salva versione'));
     dialog.oncancel({preventDefault(){}});
   }
+});
+
+test('diagnosis opens once as a whole-song tool and its folder prompt carries no selection', t => {
+  setup(t,snare);
+  let count=0;
+  store.services.actions={...actions,diagnose(){ count++; }};
+  const dialog=openActions(store);
+  const buttons=elements(dialog).filter(e=>e.tagName==='BUTTON' && e.textContent==='Diagnosi del mix');
+  assert.equal(buttons.length,1);
+  assert.equal(buttons[0].parentNode.parentNode.className,'az-brano');
+  const folder=requests({...store.state,selection:{tracks:[],bars:null}}).find(r=>r.key==='diagnosis');
+  assert.equal(folder.scope,'song');
+  assert.match(folder.text,/studio_diagnose.*publish=true/);
+  assert.doesNotMatch(folder.text,/snare|studio_rows|progetti\/|traccia #|\.wav|save=true/);
+  click(dialog,'Diagnosi del mix');
+  assert.equal(count,1);
+  assert.equal(dialog.open,false);
+  assert.equal(store.state.selection,snare);
+});
+
+test('AI commands distinguish complete files, selected passages and whole version', t => {
+  setup(t,{scope:'zona',tracks:['take'],bars:[0,1]});
+  const suggestions=requests(store.state);
+  assert.equal(suggestions.find(r=>r.text.includes('sample_chop')).scope,'source');
+  assert.equal(suggestions.find(r=>r.text.includes('vocal_finish')).scope,'selection');
+  assert.equal(suggestions.find(r=>r.text.includes('export_track')).scope,'song');
+  const dialog=openActions(store);
+  const ai=elements(dialog).find(e=>e.className==='az-ai');
+  assert.deepEqual(elements(ai).filter(e=>e.tagName==='H3').map(e=>e.textContent),
+    ['Sulla selezione','Sul file sorgente intero','Sul brano intero']);
+  assert.ok(elements(dialog).some(e=>e.textContent==='Allinea voce'));
+});
+
+test('alignment is only available for one original vocal take with timing unlocked', t => {
+  const {model}=setup(t,selRows(['take']));
+  function available() {
+    const dlg=openActions(store);
+    const count=elements(dlg).filter(e=>e.textContent==='Allinea voce').length;
+    dlg.oncancel({preventDefault(){}});
+    return count>0;
+  }
+  assert.equal(available(),true);
+  model.arr.meta.roccia_locks={take:['timing']};
+  assert.equal(available(),false);
+  delete model.arr.meta.roccia_locks;
+  store.set({selection:selRows(['take','snare'])});
+  assert.equal(available(),false);
+  store.set({selection:selRows(['take'])});
+  model.byId.get('take').role='vocal_double';
+  assert.equal(available(),false);
+});
+
+test('the scope button opens the track picker with the existing selection', t => {
+  setup(t,snare);
+  let old;
+  store.services.views={tela:{openSelection(){old=store.state.selection;}}};
+  const dialog=openActions(store);
+  click(dialog,'Cambia');
+  assert.equal(dialog.open,false);
+  assert.equal(old,snare);
 });

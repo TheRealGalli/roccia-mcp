@@ -135,7 +135,7 @@ def _load() -> dict:
                 by_ref[snd["ref"]] = row
                 if identity is not None and ix["name"] == "live":
                     linked[identity] = row
-        _cache.update(key=key, rows=rows, by_ref=by_ref, cats=cats)
+        _cache.update(key=key, rows=rows, by_ref=by_ref, cats=cats, music=None)
         return _cache
 
 
@@ -188,9 +188,7 @@ def capabilities() -> dict:
 def search(q: str | None, categoria: str | None, ruolo: str | None, tipo: str | None, genere: str | None,
            limite: int) -> dict:
     # Apply the limit after checking files. Partial packs can fill a whole page with unavailable rows.
-    ids = _fts_ids(q) if q and q.strip() else None
-    rows = [r for r in _load()["rows"] if _match(r, categoria, ruolo)
-            and (ids is None or (r["ix"], r["id"]) in ids)
+    rows = [r for r in _query(_load()["rows"], q) if _match(r, categoria, ruolo)
             and (not tipo or r["sound"]["kind"] == tipo)
             and (not genere or genere.lower() in [str(g).lower() for g in r["sound"].get("genre_tags") or []])]
     rows.sort(key=lambda r: (not r["star"], r["h"]))
@@ -208,6 +206,27 @@ def _match(row: dict, categoria: str | None, ruolo: str | None) -> bool:
         if not (row["role"] == r or row["subcategory"] == r or r in row["role"]):
             return False
     return True
+
+
+def _query(rows, q):
+    if not q or not q.strip():
+        return rows
+    from . import music_terms
+
+    terms = music_terms.query(q)
+    if not terms:
+        ids = _fts_ids(q)
+        return [r for r in rows if (r["ix"], r["id"]) in ids]
+    # Compute brightness once against the full map, before filters and limits.
+    # The next catalog revision drops this derived index with the old rows.
+    with _lock:
+        music = _cache.get("music") if rows is _cache["rows"] else None
+        if music is None:
+            xs = _spread([r["b"] for r in rows])
+            music = [music_terms.labels(r["sound"], x) for r, x in zip(rows, xs, strict=True)]
+            if rows is _cache["rows"]:
+                _cache["music"] = music
+    return [r for r, tags in zip(rows, music, strict=True) if terms <= tags]
 
 
 def _fts_ids(q: str) -> set[tuple[str, str]]:
@@ -262,10 +281,7 @@ def _spread(values: list[float | None]) -> list[float]:
 
 def sound_map(categoria: str | None, ruolo: str | None, q: str | None, limite: int, *, include_bands: bool = False) -> dict:
     c = _load()
-    rows = [r for r in c["rows"] if _match(r, categoria, ruolo)]
-    if q and q.strip():
-        ids = _fts_ids(q)
-        rows = [r for r in rows if (r["ix"], r["id"]) in ids]
+    rows = [r for r in _query(c["rows"], q) if _match(r, categoria, ruolo)]
     total = len(rows)
     if len(rows) > limite:            # stars first, then a stable spread over every source (not alphabetical)
         rows = sorted(rows, key=lambda r: (not r["star"], r["h"]))[:limite]

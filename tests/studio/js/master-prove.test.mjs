@@ -20,6 +20,9 @@ test('native master request uses only the project name and the exact selected in
   assert.match(text,/"from_bar":4.25,"to_bar":4.875,"save":false/);
   assert.match(text,/studio_inspect.*studio_diagnose.*plugin e suoni locali/);
   assert.match(text,/studio_masters/);
+  assert.match(text,/roccia_monitor.*non impressi nel mix/);
+  assert.doesNotMatch(text,/differisce dalla versione/);
+  assert.match(masterRequest(project,'v2',null,null,null,true),/differisce dalla versione/);
   assert.doesNotMatch(text,/\/Users|\.wav|preview_id/);
   assert.doesNotMatch(masterRequest(project,'v2'),/from_bar|to_bar/);
   for(const range of [[1,-1],[0,0],[1],[NaN,2]]) assert.throws(()=>masterRequest(project,'v2',range));
