@@ -1,4 +1,4 @@
-// "Idea a voce" from the first press to the first version, with a synthetic microphone.
+// "Idea a voce" from the first press to the handoff to Claude, with a synthetic microphone.
 // The real page runs against an in-memory Studio that follows the HTTP contract, then against a browser-private folder.
 //   CHROMIUM=<executable> IDEA_SCREENSHOTS=<folder> node tests/studio/browser/idea-voce.cjs
 const {chromium} = require('playwright');
@@ -26,24 +26,6 @@ function microphone() {
   return file;
 }
 
-function report(bpm=92, key='A minor') {
-  return {
-    schema:'roccia.voice-idea/1', source:{duration_s:3.2,sample_rate:48000}, quality:{peak_db:-6,snr_db:30,clipped:false,warnings:[]},
-    segments:[
-      {id:1,kind:'speech',start_s:.1,end_s:.9,confidence:.9,text:'una base lenta e cupa',cue:null,role:null,role_from:null},
-      {id:2,kind:'melody',start_s:1,end_s:2,confidence:.8,text:null,cue:'il basso fa così',role:'bass',role_from:'words'},
-      {id:3,kind:'beatbox',start_s:2,end_s:3.1,confidence:.8,text:null,cue:null,role:'drums',role_from:'sound'},
-    ],
-    words:{available:true,language:'it',text:'Una base lenta e cupa, il basso fa così.',phrases:[],warning:null},
-    tempo:{bpm,confidence:.8,source:'beatbox',alternatives:[bpm*2],beat1_s:.1},
-    key:{key,confidence:.7,source:'melody',alternatives:['C major']},
-    melodies:[{segment:2,role:'bass',start_beat:1,notes:[[0,45,.5,.8],[.5,48,.5,.8],[1,50,.4,.7]],low:45,high:50,transposed_octaves:0,confidence:.7}],
-    drums:[{segment:3,start_beat:3,bars:2,hits:[],swing:0,confidence:.7,
-      pattern16:{kick:['x...x...x...x...','x...x...x..ox...'],snare:['....x.......x...','....x.......x.g.'],hat:['x.x.x.x.x.x.x.x.','x.x.x.x.x.x.x.x.']}}],
-    feel:{energy:.4,density:2,articulation:'legato',contour:'flat'}, uncertain:[],
-  };
-}
-const style = {candidates:[{genre:'boom-bap',name:'Boom bap',score:.7,evidence:[]},{genre:'lofi-hip-hop',name:'Lo-fi hip hop',score:.5,evidence:[]}],directives:{},spoken:{}};
 const arrangement = title => ({schema:'roccia.arrangement/1',title,bpm:92,key:'A minor',bars:8,sounds:{kick:{file:'starter:drums/kick.wav',role:'kick'}},
   tracks:[{id:'kick',bus:'drums',sound:'kick',parts:[{from:0,to:8,pattern16:'x...x...x...x...'}],description:'From your voice: kick'},
     {id:'clap',bus:'drums',sound:'kick',parts:[{from:0,to:8,pattern16:'....x.......x...'}],description:'Added: clap'}],end:{bar:8,tail_s:1}});
@@ -89,20 +71,10 @@ function studio() {
         return row;
       }
       case 'GET /idee': return {idee:s.projects[q.p].ideas};
-      case 'POST /idea/ascolta': {
-        const b = json(), res = {n:b.n,analisi:report(b.bpm,b.tonalita),stile:style,cached:false};
-        s.log.push(['ascolta',b]);
-        Object.assign(s.projects[b.p].ideas[b.n-1],{analisi:res.analisi,stile:style});
-        const job = {id:'j-'+(s.jobs.length+1),tipo:'idea',p:b.p,stato:'in coda',risultato:res,errore:null};
-        s.jobs.push(job);
-        return structuredClone(job);
-      }
-      case 'POST /idea/bozza': {
-        const b = json(), x = s.projects[b.p], versione = 'v'+(Object.keys(x.versions).length+1);
-        s.log.push(['bozza',b]);
-        x.versions[versione] = arrangement(x.title);
-        return {versione,bozza:{bpm:92,key:'A minor',genre:'boom-bap',bars:8,tracks:3,from_voice:['Drums: kick, 2 bars'],added:['Clap'],assumptions:[],next:[],warnings:[]}};
-      }
+      case 'POST /idea/ascolta':
+      case 'POST /idea/bozza':
+        s.log.push(['unexpected',url.pathname]);
+        return {status:400,errore:'automatic processing not requested'};
       case 'GET /file': {
         const p = Object.keys(s.projects).find(k=>q.p.startsWith(k+'/')), rel = p && q.p.slice(p.length+1);
         const version = rel?.match(/^arrangements\/(v\d+)\.json$/)?.[1];
@@ -145,12 +117,6 @@ async function exercise(browser) {
   const shots = process.env.IDEA_SCREENSHOTS;
   async function open(s, {viewport={width:1440,height:900}, url='/?k=prova', init, reducedMotion}={}) {
     const context = await browser.newContext({viewport,reducedMotion,permissions:['microphone']});
-    await context.addInitScript(()=>{
-      let copied = '';
-      Object.defineProperty(navigator,'clipboard',{value:{
-        writeText:async text=>{copied=text;},readText:async()=>copied,
-      }});
-    });
     await serve(context,s);
     const page = last = await context.newPage();
     page.errors = [];
@@ -166,7 +132,7 @@ async function exercise(browser) {
   }
   const fits = page => page.evaluate(()=>{
     const d = document.querySelector('.idea-voce');
-    const out = [...d.querySelectorAll('button,select,input')].filter(b=>b.offsetParent && !b.closest('main')).filter(b=>{
+    const out = [...d.querySelectorAll('button,select,input')].filter(b=>b.offsetParent).filter(b=>{
       const r = b.getBoundingClientRect();
       return r.left<0 || r.right>innerWidth+1 || r.top<0 || r.bottom>innerHeight+1;
     });
@@ -206,88 +172,49 @@ async function exercise(browser) {
     done.push(name);
   };
 
-  await step('empty project to first version',async()=>{
+  const expectSaved = async page => {
+    await page.locator('.idea-voce').waitFor({state:'detached'});
+    await page.locator('.idea-inizio strong').filter({hasText:'Idea salvata'}).waitFor();
+    assert.equal(await page.locator('.idea-inizio button').count(),0);
+    return page.locator('.idea-inizio p').textContent();
+  };
+
+  await step('empty project, delayed save, no processing',async()=>{
     const s = studio(), page = await open(s);
     await page.locator('.av-brano').click();
     const start = page.locator('.idea-inizio');
-    await start.waitFor();
-    assert.deepEqual(await start.locator('button').allTextContents(),['Registra l’idea','Chiedi in chat','Inizia vuoto']);
-    await page.shot('1-progetto-vuoto');
-    await page.press1('Chiedi in chat');
-    assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/progetti\/vuota[\s\S]*La base che voglio: $/);
-
-    // R records: with no notes there is nothing else to record on.
-    await page.keyboard.press('r');
+    await start.getByRole('button',{name:'Registra l’idea'}).click();
     await page.phase('pronto');
-    await page.shot('2-pronto');
-    await page.keyboard.press('Space');
-    await page.phase('registro');
-    // None of the shortcuts of Tela may act on the song behind.
-    for (const key of ['s','m','l','2','3','Enter','ArrowRight']) if (key!=='Enter') await page.keyboard.press(key);
-    await page.waitForTimeout(2600);
-    assert.equal(await page.locator('.idea-voce').getAttribute('data-fase'),'registro');
-    assert.match(await page.locator('.iv-registra time').textContent(),/0:0[2-4]/);
-    assert.ok(await page.evaluate(()=>{
-      const c = document.querySelector('.iv-onda'), d = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-      let red = 0;
-      for (let i=0;i<d.length;i+=4) if (d[i]>200 && d[i+1]<130 && d[i+3]>200) red++;
-      return red;
-    })>500,'the live voice is drawn');
-    await page.shot('3-registro');
-    await page.keyboard.press('Space');
-    await page.phase('presa');
-    await page.shot('4-presa');
-
-    // The take stays in memory through a failed save and through Esc.
-    s.fail = 1;
-    await page.press1('Tieni');
-    await page.getByRole('button',{name:'Riprova'}).waitFor();
-    assert.match(await page.says(),/disco pieno.*ancora qui/);
-    await page.keyboard.press('Escape');
-    await page.getByRole('button',{name:'Chiudi senza tenerla'}).waitFor();
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.idea-voce').count(),1);
-    const saving = blockWrite(s,'/api/idea');
-    await page.press1('Tieni');
-    await saving(page,'salvo');
-    await page.phase('partitura');
-    assert.equal(s.log.filter(l=>l[0]==='idea').length,1);
-    const wav = s.log.find(l=>l[0]==='idea')[3];
-    assert.equal(wav.readUInt16LE(22),1);
-    assert.equal(wav.readUInt32LE(24),48000);
-    assert.equal(wav.readUInt16LE(34),24);
-    assert.ok(wav.length/144000>2 && wav.length/144000<5);
-
-    const bpm = page.getByRole('spinbutton',{name:'Tempo in BPM'});
-    assert.equal(await bpm.inputValue(),'92');
-    assert.match(await page.locator('.iv-parole').textContent(),/lenta e cupa/);
-    assert.match(await page.locator('.iv-onda').getAttribute('aria-label'),/0:00 Parole, 0:01 Melodia, 0:02 Batteria/);
-    assert.equal(await page.locator('.iv-passi').count(),3);
-    assert.deepEqual(await page.locator('.iv-stile button').allTextContents(),['Boom bap','Lo-fi hip hop']);
-    await page.shot('5-partitura');
+    assert.equal(await page.locator('.idea-voce button:visible').count(),2);
+    await page.shot('1-ready');
+    await record(page,1100);
+    assert.deepEqual(await page.locator('.idea-voce button:visible').allTextContents(),['×','Salva','Rifai']);
     assert.deepEqual(await fits(page),{wide:false,out:[]});
+    await page.shot('2-review');
+    const pending = blockWrite(s,'/api/idea');
+    await page.press1('Salva');
+    await pending(page,'salvo');
+    assert.match(await expectSaved(page),/Claude.*Vuota.*progetti.vuota.*idea 1/);
+    assert.deepEqual(s.log.map(l=>l[0]),['idea']);
+    assert.deepEqual(s.projects[P].versions,{});
+    assert.equal(s.log[0][2],null);
+    assert.equal(s.log[0][3].toString('ascii',0,4),'RIFF');
+    assert.deepEqual(page.errors,[]);
+    await page.context().close();
+  });
 
-    await page.getByRole('button',{name:'Raddoppia il tempo'}).click();
-    assert.equal(await bpm.inputValue(),'184');
-    await page.getByRole('button',{name:'Dimezza il tempo'}).click();
-    await page.getByRole('combobox',{name:'Tonalità'}).selectOption('C major');
-    await page.press1('Lo-fi hip hop');
-    // The ear took the tune for a bass line: one press swaps it.
-    assert.equal(await page.locator('.iv-note button').textContent(),'basso');
-    await page.locator('.iv-note button').click();
-    assert.equal(await page.locator('.iv-note button').textContent(),'melodia');
-    const building = blockWrite(s,'/api/idea/bozza');
-    await page.press1('Costruisci la base');
-    await building(page,'costruisco');
-    await page.locator('.idea-voce').waitFor({state:'detached'});
-    assert.equal(s.log.filter(l=>l[0]==='bozza').length,1);
-    await page.waitForFunction(()=>document.querySelector('.hud-numero')?.textContent.trim().toLowerCase()==='v1');
-    const [,body] = s.log.findLast(l=>l[0]==='ascolta');
-    assert.deepEqual([body.bpm,body.tonalita],[92,'C major']);
-    assert.deepEqual(s.log.findLast(l=>l[0]==='bozza')[1],{p:P,n:1,genere:'lofi-hip-hop',bpm:92,tonalita:'C major',ruoli:{2:'lead'}});
-    assert.match(await page.locator('#avvisi').textContent(),/Dalla tua voce: cassa · Aggiunti: clap/);
-    assert.equal(await page.locator('.idea-inizio').isVisible(),false);
-    await page.shot('6-prima-versione');
+  await step('a project with music keeps its version',async()=>{
+    const s = studio();
+    s.projects[P].versions.v1 = arrangement('Vuota');
+    const page = await open(s,{url:'/?k=prova&idea='+P});
+    await page.phase('pronto');
+    await record(page,1000);
+    await page.press1('Salva');
+    await page.phase('salvata');
+    assert.match(await page.locator('.iv-invito').textContent(),/Idea salvata.*Claude.*Vuota.*idea 1/);
+    assert.deepEqual(s.log.map(l=>l[0]),['idea']);
+    assert.deepEqual(s.projects[P].versions,{v1:arrangement('Vuota')});
+    await page.locator('.iv-chiudi').click();
     assert.deepEqual(page.errors,[]);
     await page.context().close();
   });
@@ -309,41 +236,36 @@ async function exercise(browser) {
     await page.context().close();
   });
 
-  await step('from the home, with the click',async()=>{
+  await step('new project only on save, retake, retry without duplication',async()=>{
     const s = studio();
-    delete s.projects[P];
+    s.projects[P].title = 'Idea';
     const page = await open(s,{viewport:{width:1100,height:700},reducedMotion:'reduce'});
-    await page.locator('#avvio .king-linked').waitFor();
-    assert.equal(await page.locator('#avvio .king-location').count(),0);
     await page.press1('Idea a voce');
     await page.phase('pronto');
-    assert.match(await page.locator('#iv-titolo').textContent(),/^Idea del \d+ [a-z]+$/);
-    await page.press1('Clic spento');
-    const clickBpm = page.getByRole('spinbutton',{name:'BPM del clic'});
-    assert.equal(await clickBpm.inputValue(),'90');
-    await clickBpm.fill('150');
-    await page.keyboard.press('Tab');
-    await page.locator('.iv-rec').click();
-    await page.phase('conto');
-    await page.shot('8-conto');
+    await page.locator('.iv-chiudi').click();
+    assert.deepEqual(s.log,[]);
+    await page.press1('Idea a voce');
+    await page.phase('pronto');
+    await record(page,900);
+    await page.press1('Rifai');
     await page.phase('registro');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1000);
+    await page.shot('3-live');
     await page.locator('.iv-rec').click();
     await page.phase('presa');
-    assert.equal(s.log.length,0,'nothing is created before the take is kept');
-    // Do it again, then change your mind: the first take is still there.
-    await page.press1('Rifai');
-    await page.getByRole('button',{name:/^Torna alla registrazione/}).click();
-    await page.press1('Tieni');
-    await page.phase('partitura');
-    assert.deepEqual(s.log.slice(0,2).map(l=>l[0]),['nuovo','idea']);
-    assert.deepEqual(s.log[1][2],{click_bpm:150,count_in_beats:4,first_beat_s:0});
-    assert.deepEqual(await fits(page),{wide:false,out:[]});
-    await page.shot('9-partitura-1100');
-    // Leaving now lands on the new project, with the idea one press away.
-    await page.press1('Chiudi');
-    await page.locator('.idea-inizio').getByRole('button',{name:'Apri l’idea'}).click();
-    await page.phase('partitura');
+    assert.deepEqual(s.log,[]);
+    s.fail = 1;
+    await page.press1('Salva');
+    await page.locator('.iv-dice.errore').waitFor();
+    await page.phase('presa');
+    assert.match(await page.says(),/ancora qui/);
+    await page.press1('Salva');
+    assert.match(await expectSaved(page),/Claude.*Idea 2.*progetti.idea-2.*idea 1.*rinomina.*prima base/);
+    assert.deepEqual(s.log[0],['nuovo',{nome:'Idea 2',inizio:'claude'}]);
+    assert.deepEqual(s.log.map(l=>l[0]),['nuovo','idea']);
+    assert.deepEqual(s.projects['progetti/idea-2'].versions,{});
+    assert.deepEqual(s.requests,[]);
+    await page.shot('4-saved');
     assert.deepEqual(page.errors,[]);
     await page.context().close();
   });
@@ -372,6 +294,57 @@ async function exercise(browser) {
     await page.phase('presa');
     assert.match(await page.says(),/scollegato.*Ho tenuto/);
     assert.equal(await page.evaluate(()=>window.stream.getTracks()[0].readyState),'ended');
+    await page.evaluate(()=>{window.refuse=true;});
+    await page.press1('Rifai');
+    await page.locator('.iv-dice.errore').waitFor();
+    await page.phase('presa');
+    await page.press1('Salva');
+    await expectSaved(page);
+    assert.deepEqual(s.log.map(l=>l[0]),['idea']);
+    await page.context().close();
+  });
+
+  await step('new idea in a private folder, no arrangement or request created',async()=>{
+    const page = await open(studio(),{url:'/',init:()=>{
+      window.showDirectoryPicker = ()=>navigator.storage.getDirectory();
+    }});
+    await page.evaluate(async ()=>{
+      const dir = await navigator.storage.getDirectory();
+      await dir.getFileHandle('LEGGIMI.md',{create:true});
+    });
+    await page.locator('#avvio [data-az=usa]').first().click();
+    await page.press1('Idea a voce');
+    await page.phase('pronto');
+    await page.locator('.iv-rec').click();
+    await page.phase('registro');
+    await page.setViewportSize({width:390,height:745});
+    await page.waitForTimeout(1100);
+    assert.equal(await page.locator('#presentazione').isVisible(),false);
+    assert.deepEqual(await fits(page),{wide:false,out:[]});
+    await page.locator('.iv-rec').click();
+    await page.phase('presa');
+    assert.deepEqual(await fits(page),{wide:false,out:[]});
+    await page.shot('6-small');
+    await page.setViewportSize({width:1200,height:768});
+    await page.press1('Salva');
+    assert.match(await expectSaved(page),/Claude.*“Idea”.*progetti.idea.*idea 1.*rinomina.*prima base/);
+    await page.setViewportSize({width:390,height:745});
+    await page.waitForTimeout(180);
+    assert.equal(await page.locator('#presentazione').isVisible(),false);
+    await page.locator('.idea-inizio').waitFor();
+    await page.shot('7-small-saved');
+    const files = await page.evaluate(async ()=>{
+      const root = await navigator.storage.getDirectory();
+      const p = await (await root.getDirectoryHandle('progetti')).getDirectoryHandle('idea');
+      const names = async dir => Array.fromAsync(dir.keys());
+      return {
+        refs:await names(await p.getDirectoryHandle('references')),
+        versions:await names(await p.getDirectoryHandle('arrangements')),
+        requests:(await names(await root.getDirectoryHandle('.studio'))).includes('richieste.json'),
+      };
+    });
+    assert.deepEqual(files,{refs:['idea-1.wav'],versions:[],requests:false});
+    assert.deepEqual(page.errors,[]);
     await page.context().close();
   });
 
@@ -404,36 +377,19 @@ async function exercise(browser) {
     await page.locator('.idea-inizio').getByRole('button',{name:'Registra l’idea'}).click();
     await page.phase('pronto');
     await record(page,1600);
-    await page.press1('Tieni');
-    await page.phase('chat');
-    await page.shot('10-cartella');
-    await page.press1('Copia per la chat');
-    await page.locator('.idea-voce').waitFor({state:'detached'});
-    const text = await page.evaluate(()=>navigator.clipboard.readText());
-    assert.match(text,/progetti\/vuota/);
-    assert.match(text,/voice_idea, action="listen" e idea=1/);
+    await page.press1('Salva');
+    assert.match(await expectSaved(page),/Claude.*progetti.vuota.*idea 1/);
     const saved = await page.evaluate(async p=>({
       wav:(await take(p+'/references/idea-1.wav')).size,
-      requests:JSON.parse(await (await take('.studio/richieste.json')).text()).richieste,
+      requests:await take('.studio/richieste.json').then(f=>f.text()).then(t=>JSON.parse(t).richieste).catch(()=>[]),
       log:(await (await take('.studio/registro.jsonl')).text()).trim().split('\n').map(JSON.parse),
     }),P);
-    assert.ok(saved.wav>144000);
-    assert.equal(saved.requests[0].progetto,P);
+    assert.ok(saved.wav>90000);
+    assert.deepEqual(saved.requests,[]);
     assert.equal(saved.log.filter(l=>l.azione==='idea').length,1);
-    await page.locator('.idea-inizio strong').filter({hasText:'Idea 1 registrata'}).waitFor();
-    await page.shot('11-cartella-attesa');
+    await page.shot('5-folder');
 
-    // The AI listens in chat and writes its report beside the recording.
-    await page.evaluate(async ({p,analisi,stile})=>{
-      const f = await take(p+'/references/idea-1.wav');
-      await put(p+'/references/idea-1.json',JSON.stringify({file:'idea-1.wav',bytes:f.size,mtime_ns:f.lastModified*1e6,analisi,stile}));
-    },{p:P,analisi:report(),stile:style});
-    await page.locator('.idea-inizio p').filter({hasText:'l’ha ascoltata'}).waitFor();
-    await page.press1('Apri l’idea');
-    await page.phase('partitura');
-    assert.equal(await page.getByRole('button',{name:'Costruisci la base'}).count(),0);
-    await page.press1('Chiudi');
-    // Its first version opens by itself.
+    // A version written by Claude opens by itself.
     await page.evaluate(async ({p,arr})=>put(p+'/arrangements/v1.json',JSON.stringify(arr)),{p:P,arr:arrangement('Vuota')});
     await page.waitForFunction(()=>document.querySelector('.hud-numero')?.textContent.trim().toLowerCase()==='v1');
     assert.deepEqual(page.errors,[]);

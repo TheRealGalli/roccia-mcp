@@ -1,17 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import * as T from '../../../src/roccia_music/studio/web/js/idea-testo.js';
 import { createIdeaRecorder, encodeIdea, takeSamples } from '../../../src/roccia_music/studio/web/js/idea-rec.js';
 import { RawRecording, encodeWav } from '../../../src/roccia_music/studio/web/js/wav.js';
 import { folderApi, serverApi, takeIdea } from '../../../src/roccia_music/studio/web/js/api.js';
-
-const genres = new URL('../../../skill/roccia-music/references/genres/', import.meta.url);
-
-test('every style offered by hand has a template in the engine, and none is missing', () => {
-  const ids = readdirSync(genres).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, genres))).id);
-  assert.deepEqual(T.STYLES.map(([id]) => id).sort(), ids.sort());
-});
 
 test('the drawing fills from the left and doubles, up to five minutes', () => {
   assert.deepEqual([0, 15, 16, 61, 290, 300].map(T.visibleSpan), [15, 15, 30, 120, 300, 300]);
@@ -25,54 +17,16 @@ test('the drawing fills from the left and doubles, up to five minutes', () => {
   assert.equal(T.clock(61.9), '1:01');
 });
 
-test('tempo: half, double and tapping stay in the range of the engine', () => {
-  assert.equal(T.scaleTempo(92, 2), 184);
-  assert.equal(T.scaleTempo(92.5, .5), 46.3);
-  assert.equal(T.scaleTempo(62, .5), 62);
-  assert.equal(T.scaleTempo(150, 2), 150);
-  const tap = T.tapTempo();
-  assert.equal(tap(0), null);
-  assert.equal(tap(500), null);
-  assert.equal(tap(1000), 120);
-  assert.equal(tap(1510), 120, 'one late tap does not move it');
-  assert.equal(tap(9000), null, 'a pause starts again');
+test('new ideas get a distinct, readable title, ignoring case and whitespace', () => {
+  assert.equal(T.ideaTitle(), 'Idea');
+  assert.equal(T.ideaTitle(['IDEA', ' Idea 2 ', 'Idea 4'].map(titolo => ({ titolo }))), 'Idea 3');
 });
 
-test('the report becomes keys, styles, a drum grid and notes placed on the recording', () => {
-  const report = {
-    segments: [{ id: 1, kind: 'speech', start_s: 0, end_s: 1 }, { id: 2, kind: 'melody', start_s: 2, end_s: 4 }],
-    quality: { snr_db: 30 }, tempo: { bpm: 120, confidence: .8, beat1_s: 1 }, key: { key: 'D dorian', alternatives: ['A minor'] },
-    melodies: [{ segment: 2, role: 'bass', start_beat: 2, notes: [[0, 45, 1, .8], [1, 45, 1, .8], [2, 48, 9, .8]] }],
-    drums: [{ bars: 1, pattern16: { kick: ['x...............'] } }, { bars: 2, pattern16: { hat: ['x.x.', 'g...'], kick: ['x...', '....'], clap: ['....', '....'] } }],
-  };
-  assert.deepEqual(T.keyChoices(report).first, [['D dorian', 'RE DORICO'], ['A minor', 'La minore']]);
-  assert.equal(T.keyChoices(report).rest.length, 23);
-  assert.deepEqual(T.drumGrid(report).rows.map((r) => r.id), ['kick', 'hat']);
-  assert.equal(T.drumGrid({ drums: [] }), null);
-  assert.deepEqual(T.noteMarks(report), [{ from: 2, to: 2.5, midi: 45 }, { from: 2.5, to: 3, midi: 45 }, { from: 3, to: 4, midi: 48 }]);
-  assert.deepEqual(T.melodyLines(report), [{ segment: 2, role: 'bass', notes: 'La Do' }]);
-  assert.deepEqual([T.roleName('bass'), T.roleName(null)], ['basso', 'melodia']);
-  const { first, rest } = T.styleChoices({ candidates: [{ genre: 'g-funk', name: 'West Coast G-funk' }, { genre: 'g-funk' }, { genre: 'nuovo', name: 'Nuovo' }] });
-  assert.deepEqual(first, [['g-funk', 'G-funk'], ['nuovo', 'Nuovo']]);
-  assert.equal(rest.length, T.STYLES.length - 1);
-  assert.deepEqual(T.styleChoices({ candidates: [{ genre: 'lofi-hip-hop', score: .05 }] }).first, [], 'silence suggests no style');
-  assert.equal(T.doubt(report), null);
-  assert.match(T.doubt({ ...report, tempo: { bpm: null } }), /tempo/);
-  assert.match(T.doubt({ segments: [] }), /microfono/);
-  // An empty report must not break the page.
-  assert.deepEqual([T.noteMarks({}), T.melodyLines({}), T.drumGrid({}), T.styleChoices(null).first], [[], [], null, []]);
-});
-
-test('the text for the chat names the project, the idea and only what was confirmed', () => {
-  const base = { folder: 'Roccia MCP', p: 'progetti/notte', title: 'Notte', n: 2, seconds: 21 };
-  const text = T.chatRequest(base);
-  assert.match(text, /“Notte” \(progetti\/notte\).*l’idea 2, 0:21: references\/idea-2\.wav/);
-  assert.match(text, /voice_idea, action="listen" e idea=2/);
-  assert.doesNotMatch(text, /confermato|!/);
-  assert.match(T.chatRequest({ ...base, bpm: 92.5, key: 'A minor', style: 'boom-bap' }), /Ho già confermato: 92,5 BPM, LA MIN, Boom bap\./);
-  const tracks = [['kick', 'From your voice: kick'], ['bass', 'From your voice: bass'], ['hat', 'Added: closed hat'], ['crash', 'Added: soft cymbal'], ['x', undefined]];
-  assert.equal(T.draftNote({ tracks: tracks.map(([id, description]) => ({ id, description })) }), 'Dalla tua voce: cassa, basso · Aggiunti: hi-hat, piatto');
-  assert.equal(T.draftNote(null), '');
+test('the handoff names the project and take, preserving existing work', () => {
+  const idea = { p: 'progetti/idea-3', title: 'Idea 3', n: 2 };
+  assert.match(T.chatRequest(idea), /Claude.*“Idea 3”.*progetti.idea-3.*idea 2.*rinomina.*prima base modificabile/);
+  assert.doesNotMatch(T.chatRequest({ ...idea, title: 'Vuota' }), /rinomina/);
+  assert.doesNotMatch(T.chatRequest({ ...idea, existing: true }), /rinomina|prima base/);
 });
 
 test('closing before audio unlock never opens a microphone afterwards', async () => {

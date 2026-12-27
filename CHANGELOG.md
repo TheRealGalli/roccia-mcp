@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1 · Studio
+
+- **Idea a voce** saves a WAV on demand. New ideas start with an empty project. Ask the assistant to
+  listen and optionally rename the project before writing the first version.
+- Slide a project left or open its options to move the entire folder to the recoverable Studio trash.
+  A separate confirmation also works inside the project, even with zero versions.
+
 ## 0.11.0 · V11
 
 - Studio keeps a local recovery draft for confirmed edits to numbered versions. Reopening offers recovery.

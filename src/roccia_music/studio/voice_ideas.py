@@ -313,12 +313,38 @@ def recorder_link(project: Path) -> dict:
                              "A voice memo from the phone works too: ask for the file path."}
 
 
+def _rename_idea(project: Path, idea: int | None, title: str | None, expected_title: str | None) -> dict:
+    """Change only the display name. The folder is also the address used by Studio and requests."""
+    from ..engine.project import SCHEMA
+    from . import live
+
+    _require(isinstance(title, str) and 0 < len(title.strip()) <= 160 and title.isprintable(),
+             "Use a short, single-line project title")
+    path = project / "project.json"
+    with live._writer(project):
+        n = _pick(project, idea)
+        _require(not path.is_symlink(), "Use a local project manifest")
+        meta = read_json(path)
+        _require(isinstance(meta, dict) and meta.get("schema") == SCHEMA, "Choose a Studio project")
+        _require(isinstance(expected_title, str) and expected_title and meta.get("title") == expected_title,
+                 "Check the current project name and pass it as expected_title")
+        _require(not any(f.suffix.lower() == ".json" for f in (project / "arrangements").iterdir()),
+                 "Rename the idea before starting a live draft or saving the first version")
+        write_json_atomic(path, {**meta, "title": title.strip()})
+    return {"project_dir": str(project), "title": title.strip(), "idea": n}
+
+
 def voice_idea(project_dir: str, action: str = "listen", recording: str | None = None, idea: int | None = None,
                bpm: float | None = None, key: str | None = None, language: str = "auto", genre: str | None = None,
-               bars: int = 8, choices: dict | None = None, save: bool = False, again: bool = False) -> dict:
+               bars: int = 8, choices: dict | None = None, save: bool = False, again: bool = False,
+               title: str | None = None, expected_title: str | None = None) -> dict:
     project = _project(project_dir)
+    if action == "rename":
+        _require(not recording and not save, "Rename a saved idea in a separate call")
+        return _rename_idea(project, idea, title, expected_title)
+    _require(title is None and expected_title is None, "Use action='rename' to change the title before drafting")
     if action not in ("open", "list", "listen", "draft"):
-        raise RocciaError("Use action open, list, listen or draft")
+        raise RocciaError("Use action open, list, listen, rename or draft")
     if bpm is not None and not (isinstance(bpm, (int, float)) and 40 <= bpm <= 240):
         raise RocciaError("bpm must be between 40 and 240")
     if action == "open":
@@ -344,9 +370,12 @@ def register(server) -> None:
     @server.tool(name="voice_idea")
     def voice_idea_tool(project_dir: str, action: str = "listen", recording: str | None = None, idea: int | None = None,
                         bpm: float | None = None, key: str | None = None, language: str = "auto", genre: str | None = None,
-                        bars: int = 8, choices: dict | None = None, save: bool = False, again: bool = False) -> dict:
+                        bars: int = 8, choices: dict | None = None, save: bool = False, again: bool = False,
+                        title: str | None = None, expected_title: str | None = None) -> dict:
         """Build a beat from the user's voice: they talk, hum or do the drums with the mouth and you get the idea.
-        action="open": link to the recorder for this project (after project_new). Give it to the user and wait.
+        Reuse the saved idea's project_dir. Only create a project if there is none.
+        action="open": link to the recorder for this project. Give it to the user and wait.
+        action="rename": only on request, before composing. Pass expected_title and title. Keeps the same folder.
         action="listen": analyse the newest recording, or idea=N, or import recording=<path> (phone memo, m4a, mp3, wav).
         Returns the words with times, the sung notes, the mouth-drum pattern, tempo, key, probable genre and what is
         uncertain. Local only. Correct a wrong reading with bpm, key or language.
@@ -355,4 +384,5 @@ def register(server) -> None:
         parts: {"roles": {"2": "bass"}, "without": "hat", "lead": "piano"} (2 is a segment id).
         action="list": the recordings of the project. For a finished vocal take use the voice lanes in Studio instead.
         First listen may take a minute: use job_start if your client has a short timeout."""
-        return tool_result(voice_idea, project_dir, action, recording, idea, bpm, key, language, genre, bars, choices, save, again)
+        return tool_result(voice_idea, project_dir, action, recording, idea, bpm, key, language, genre, bars, choices,
+                           save, again, title, expected_title)

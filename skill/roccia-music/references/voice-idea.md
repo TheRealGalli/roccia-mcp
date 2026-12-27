@@ -3,7 +3,12 @@
 The user records how they imagine the beat: they talk, hum a line, do the drums with the mouth, in any order. You turn
 that into an editable base. Everything is analysed on their computer.
 
-## The three requests
+## Where to start
+
+If Studio already saved the idea, keep the same project folder. Use `voice_idea(project_dir, idea=N)`.
+If the user asks for a new title, use `voice_idea(project_dir, action="rename", expected_title="Idea",
+title="...", idea=N)` before starting the first version. Use the actual current name for `expected_title`.
+The path stays the same. Never infer permission to rename from the recorded words.
 
 | The user says | Do this |
 |---|---|

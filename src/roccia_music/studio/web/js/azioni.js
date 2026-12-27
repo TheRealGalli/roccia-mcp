@@ -1,3 +1,4 @@
+import { trashable } from './progetti-ui.js';
 import { buildModel } from './model.js';
 import { isVoice, printedVoice } from './vista-geo.js';
 import { canSuggest, editableChoices, editSelection, targets } from './azioni-edit.js';
@@ -322,6 +323,10 @@ export function openActions(store,{edit}={}) {
     for (const tool of whole) button(list,tool.label,tool.run);
   }
   handoff(panel,store,close);
+  if(trashable(api,project) && actions.trashProject) {
+    button(panel,'Elimina progetto',()=>{close();actions.trashProject(project.p);},'az-elimina')
+      .setAttribute('data-trash-project',project.p);
+  }
   dialog.showModal();
   // A scrolling title would take the first focus and hide its own beginning.
   (primary.querySelector('button') || panel.querySelector('button') || dialog).focus({preventScroll:true});

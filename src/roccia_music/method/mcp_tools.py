@@ -133,7 +133,7 @@ def register(server) -> None:
         source = (f"The recording is {recording}. Import it with voice_idea(recording=...)." if recording else
                   "Call voice_idea(action='open'), give the user the recorder link and wait until they say it is recorded.")
         return ("The user wants to describe a beat with the voice: words, humming, mouth drums. Read "
-                "guide(topic='voice-idea'). Create the project first with project_new"
+                "guide(topic='voice-idea'). Reuse the project for an existing idea. For a new one use project_new"
                 f"{' titled ' + repr(title) if title else ', choosing a short title'}. {source} "
                 "Then listen, say in two sentences what you understood, and build the first loop around their rhythm "
                 "and notes. " + _lang(language))

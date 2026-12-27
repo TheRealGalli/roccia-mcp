@@ -293,3 +293,24 @@ def test_replaced_recording_during_analysis_never_publishes_stale_report_or_scor
     with pytest.raises(RocciaError, match="changed during analysis"):
         V.voice_idea(str(project), "draft", save=True)
     assert not (project / "references/idea-1.json").exists() and not (project / "arrangements/v1.json").exists()
+
+
+def test_rename_saved_idea_keeps_folder_metadata_and_audio(project):
+    old = json.loads((project / "project.json").read_text())
+    args = dict(action="rename", title="Pioggia", expected_title=old["title"], idea=1)
+    with pytest.raises(RocciaError):
+        V.voice_idea(str(project), **args)
+    sound = wav()
+    V.store(project, sound)
+    result = V.voice_idea(str(project), **args)
+    assert result == {"project_dir": str(project), "title": "Pioggia", "idea": 1}
+    with pytest.raises(RocciaError):
+        V.voice_idea(str(project), **{**args, "title": "Obsoleto"})
+    for version in ("live.json", "v1.json"):
+        path = project / "arrangements" / version
+        path.write_text("{}")
+        with pytest.raises(RocciaError):
+            V.voice_idea(str(project), action="rename", expected_title="Pioggia", title="Altro")
+        path.unlink()
+    assert json.loads((project / "project.json").read_text()) == {**old, "title": "Pioggia"}
+    assert (project / "references/idea-1.wav").read_bytes() == sound

@@ -13,9 +13,12 @@ import logging
 import math
 import os
 import re
+import secrets
 import shutil
+import stat
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +88,7 @@ class Studio:
         self.configured = bool(configured)
         self.avviato_da = avviato_da
         self.projects = F.ProjectCache()
+        self._writers: Counter[str] = Counter()
         self.jobs = JobQueue(on_done=lambda job: self.projects.invalidate(), scrub=self.scrub)
         self.on_folder_change = None          # set by the server: rewrites studio-run.json
         self._tokens: OrderedDict[str, tuple[str, dict]] = OrderedDict()
@@ -100,6 +104,7 @@ class Studio:
             ("POST", "/api/prove-master"): self.r_prepara_master,
             ("POST", "/api/titolo"): self.r_titolo,
             ("POST", "/api/cestino"): self.r_cestino,
+            ("POST", "/api/cestino-progetti"): self.r_cestino_progetti,
             ("GET", "/api/file"): self.r_file,
             ("GET", "/api/suono"): self.r_suono,
             ("GET", "/api/onda"): self.r_onda,
@@ -146,15 +151,36 @@ class Studio:
             if any(p == path for _, p in self.routes):
                 raise ApiError(405, "Metodo non permesso su questo percorso")
             raise ApiError(404, "Percorso sconosciuto", path)
-        if (method, path) in self.raw_body:
-            res = h(query, body)
-        elif method in ("POST", "PUT", "PATCH"):
-            res = h(query, self._json(body))
+        if method in ("POST", "PUT", "PATCH"):
+            data = body if (method, path) in self.raw_body else self._json(body)
+            # Uploads and job submission can outlive project lookup. Keep them concurrent
+            # but prevent a project move in the gap between lookup and publication.
+            p = (data if isinstance(data, dict) else query).get("p")
+            if path in ("/api/cartella", "/api/progetti"):
+                p = ""
+            if isinstance(p, str) and path != "/api/cestino-progetti":
+                key = self._writer_key(p)
+                with F._io_lock:
+                    self._writers[key] += 1
+                try:
+                    res = h(query, data)
+                finally:
+                    with F._io_lock:
+                        self._writers[key] -= 1
+                        if not self._writers[key]:
+                            del self._writers[key]
+            else:
+                res = h(query, data)
         else:
             res = h(query)
         if isinstance(res, FileReply):
             return res
         return 200, res
+
+    @staticmethod
+    def _writer_key(p: str) -> str:
+        # Also recognize equivalent spellings on case-insensitive macOS volumes.
+        return os.path.normpath(p.replace("\\", "/")).casefold() if p else ""
 
     @staticmethod
     def _json(body: bytes) -> Any:
@@ -393,6 +419,90 @@ class Studio:
             return self.jobs.submit("prove-master", p, job, require_idle=True)
         except ProjectBusy:
             raise ApiError(409, "Attendi la fine del lavoro in corso su questo brano.") from None
+
+    def r_cestino_progetti(self, q: dict, b: Any) -> dict:
+        """Move one confirmed project intact. Do not copy and erase if rename cannot succeed."""
+        from ..engine.project import SCHEMA
+
+        b = self._obj(b)
+        p = b.get("p")
+        if (not isinstance(p, str) or not re.fullmatch(r"progetti/[^ ./\\:\x00][^/\\:\x00]*", p)
+                or p.endswith((" ", "."))):
+            raise ApiError(403, "Puoi spostare solo un progetto direttamente nella cartella progetti.")
+        if (not isinstance(b.get("titolo"), str) or not b["titolo"].strip() or "creato" not in b
+                or not isinstance(b["creato"], (str, type(None)))
+                or type(b.get("versioni")) is not int or type(b.get("modificato")) not in (int, float)):
+            raise ApiError(400, "Seleziona un progetto dall’elenco aggiornato.")
+
+        def ordinary(entry: Path | os.DirEntry) -> int:
+            st = entry.lstat() if isinstance(entry, Path) else entry.stat(follow_symlinks=False)
+            if (not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode))
+                    or getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                raise ApiError(403, "Sposta manualmente i progetti con collegamenti o file speciali.")
+            return st.st_mode
+
+        root = self.root
+        project = root / p
+        trash = root / ".studio" / "cestino-progetti"
+        try:
+            with F._io_lock:
+                self._need_folder()
+                key = self._writer_key(p)
+                if (self._writers[""] or self._writers[key] or
+                        any(self._writer_key(j["p"]) == key and j["stato"] in ("in coda", "in corso")
+                            for j in self.jobs.list())):
+                    raise ApiError(409, "Attendi la fine del lavoro in corso prima di spostare il progetto.")
+                for d in (project.parent, project):
+                    if not stat.S_ISDIR(ordinary(d)):
+                        raise ApiError(404, "Progetto non trovato.")
+                original = project.stat()
+                if not stat.S_ISREG(ordinary(project / "project.json")):
+                    raise ApiError(409, "Cartella progetto non valida.")
+
+                # Never follow links or silently move a second project along with the first.
+                pending = [project]
+                while pending:
+                    directory = pending.pop()
+                    with os.scandir(directory) as entries:
+                        for entry in entries:
+                            mode = ordinary(entry)
+                            if directory != project and entry.name.lower() == "project.json":
+                                raise ApiError(409, "Questa cartella contiene altri progetti.")
+                            if (entry.name == F.RENDERING or entry.name.endswith(".crswap")
+                                    or (directory.name.lower() == "arrangements" and directory.parent == project
+                                        and entry.name.lower() == "live.json")):
+                                raise ApiError(409, "Termina la composizione o il render prima di spostare il progetto.")
+                            if stat.S_ISDIR(mode):
+                                pending.append(Path(entry.path))
+
+                lock = project / "arrangements" / ".live.lock"
+                with F.file_lock(lock, timeout_s=0) if lock.exists() else nullcontext():
+                    # The list can fall back to a directory name for incomplete projects.
+                    # Moving one requires a real title in the manifest.
+                    manifest = read_json(project / "project.json")
+                    if not isinstance(manifest, dict) or manifest.get("title") != b["titolo"]:
+                        raise ApiError(409, "Il progetto è cambiato. Aggiorna l’elenco e riprova.")
+                    current = F.project_summary(root, project)
+                    if current["schema"] != SCHEMA or any(b[k] != current[k] for k in (
+                            "titolo", "creato", "modificato", "versioni")):
+                        raise ApiError(409, "Il progetto è cambiato. Aggiorna l’elenco e riprova.")
+                    for d in (trash.parent, trash):
+                        d.mkdir(exist_ok=True)
+                        if not stat.S_ISDIR(ordinary(d)):
+                            raise ApiError(403, "Percorso del cestino non valido.")
+                    target = trash / f"{F.safe_name(project.name)}-{secrets.token_hex(8)}"
+                    if (self.root is not root or not os.path.samestat(original, project.lstat())
+                            or target.exists() or target.is_symlink()):
+                        raise ApiError(409, "La cartella è cambiata. Aggiorna l’elenco e riprova.")
+                    project.rename(target)
+                self.projects.invalidate()
+                return {"cestino": F.rel_of(root, target)}
+        except FileNotFoundError:
+            raise ApiError(404, "Progetto non trovato. Aggiorna l’elenco.") from None
+        except RocciaError:
+            raise ApiError(409, "Il progetto è in modifica. Riprova tra poco.") from None
+        except OSError as e:
+            raise ApiError(409, "Non riesco a spostare la cartella del progetto.", self.scrub(e)) from None
 
     def r_cestino(self, q: dict, b: Any) -> dict:
         """Move one score. Keep recordings, shared assets and renders in place for recovery."""

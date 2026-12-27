@@ -18,6 +18,16 @@ Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registraz
 
 Quando hai scelto la versione definitiva, con il motore collegato apri **⌘K → Conferma finale e pulisci**. La pulizia conserva anche le versioni necessarie al confronto con Auto spento e alla voce elaborata. Controlla la base, la versione finale, l’elenco delle vecchie versioni e lo spazio recuperabile. Solo la conferma elimina definitivamente gli arrangiamenti e i render generati elencati. Il comando conserva base, finale, eventuali versioni successive, registrazioni, MIDI ed esportazioni. Anche l’AI può mostrarti l’anteprima tramite `project_finalize`.
 
+## Spostare un progetto nel cestino
+
+In **I tuoi progetti** scorri verso sinistra sulla riga con il trackpad, trascinala con il mouse o apri **•••**. Con la tastiera puoi usare **←** sulla riga selezionata. Scegli **Elimina** e controlla il nome e il percorso prima di confermare.
+
+Nel progetto aperto trovi **Elimina progetto** in **Azioni** e nell’elenco delle versioni. Per un progetto vuoto usa il cestino accanto al titolo. Il cestino di una singola versione riguarda solo quella versione.
+
+Studio sposta la cartella intera, inclusi registrazioni e master, in `.studio/cestino-progetti/`. Per recuperarla, mostra le cartelle nascoste, riporta la cartella sotto `progetti/` e ridalle il nome originale se è libero. Evita di sovrascrivere un progetto esistente. Su alcuni dischi il browser deve prima creare e verificare una copia. Lascia spazio libero sufficiente e tieni la pagina aperta fino alla conferma.
+
+Il comando riguarda i progetti Roccia MCP direttamente sotto `progetti/`. Termina prima gli eventuali lavori in corso. Per progetti esterni, collegamenti o cartelle che contengono altri progetti, usa il gestore file del computer.
+
 ## Prova guidata
 
 Su computer, scegli **Demo** accanto a **Come funziona**. Non serve una cartella. Usa **Indietro** e **Avanti** per seguire i passaggi.

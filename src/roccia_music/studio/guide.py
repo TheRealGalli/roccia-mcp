@@ -16,6 +16,8 @@ log = logging.getLogger("roccia_music.studio")
 STUDIO_INSTRUCTIONS = (
     "If the user asked only for an empty project, do not compose: tell them its title and that it is in Studio. "
     "If they want to describe the beat with the voice, call voice_idea(action='open') and give them the link. "
+    "For an idea already saved in Studio reuse its project_dir, call voice_idea with idea=N, and if requested "
+    "use action='rename' with expected_title and title before composing in the same folder. "
     "Use the song title for project_new and arrangement.title. Check for an existing version before writing. "
     "Resolve Tela row numbers with studio_rows for the specified version. Check IDs before editing. "
     "To change existing notes read them first with studio_rows(notes=true, bars=[from, to]). "

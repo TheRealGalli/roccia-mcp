@@ -2,17 +2,16 @@
 
 > «Una trap lenta e cupa. Il basso fa così: *mmm mm mmm*. E la cassa: *bum, bum bum, tcha*.»
 
-Registri come la immagini e Roccia MCP ne ricava una base modificabile. Puoi parlare, canticchiare e fare la batteria con la bocca, nell’ordine che vuoi. Una sola delle tre cose va bene lo stesso.
+Puoi parlare, canticchiare o fare la batteria con la bocca. Studio conserva la registrazione sul computer. Claude la analizza con Roccia MCP quando glielo chiedi.
 
 ## In Studio
 
-1. Collega la cartella e scegli **Idea a voce**. In un progetto senza note trovi **Registra l’idea**. In un brano già iniziato è in **Azioni**.
-2. Premi il pulsante rosso, racconta e premi di nuovo per fermare. Hai cinque minuti. Se vuoi tenere il tempo attiva il clic e usa le cuffie.
-3. Riascolta. Con **Rifai** ricominci, con **Tieni** salvi la registrazione nel progetto.
-4. Controlla la lettura: parole, tempo, tonalità, stile, colpi e note. Se il tempo è la metà o il doppio usa **÷2** o **×2**, oppure battilo con **Batti**. Se una linea cantata è il basso e risulta melodia, o il contrario, premi il suo nome per scambiarle.
-5. Premi **Costruisci la base**. Si apre in Tela come nuova versione, con ogni riga modificabile. Il tuo ritmo e le tue note restano. Quello che non hai indicato viene completato nello stile scelto.
+1. Collega la cartella e scegli **Idea a voce**. Se vuoi aggiungere un’idea a un progetto che hai già aperto, usa **Registra l’idea** o **Azioni**.
+2. Premi il pulsante rosso, racconta la tua idea e premi di nuovo per fermarti. Hai fino a cinque minuti.
+3. Scegli **Rifai** per riprovare o **Salva** per conservare la registrazione. Dalla pagina iniziale, Salva crea un progetto chiamato **Idea**, **Idea 2** e così via. Il progetto contiene il WAV e resta senza versioni musicali.
+4. Quando compare **Idea salvata**, usa il nome e il percorso mostrati in Studio nella chat di Claude. Per esempio, «Apri Idea (progetti/idea) con Roccia MCP, ascolta l’idea 1, rinomina il progetto e crea una prima base modificabile».
 
-Se hai aperto Studio dalla cartella, senza il motore acceso, la registrazione viene salvata e trovi il testo da incollare in chat. L’AI la ascolta con il motore locale e la base compare nel progetto.
+Il titolo può cambiare senza spostare la cartella. Quando Claude salva la prima versione, la trovi in Tela.
 
 ## In chat
 
@@ -34,6 +33,6 @@ Un messaggio dettato in chat arriva all’AI soltanto come testo. Per farle sent
 
 ## Cosa controllare
 
-L’ascolto è una stima. Una voce scivola fra le note e il tempo può risultare la metà o il doppio. Studio segnala le letture incerte e l’AI può farti una domanda prima di costruire. Il genere dedotto è un punto di partenza che puoi cambiare.
+L’ascolto è una stima. Una voce scivola fra le note e il tempo può risultare la metà o il doppio. Claude può segnalarti le letture incerte e chiederti un chiarimento prima di comporre. Il genere dedotto è un punto di partenza che puoi cambiare.
 
 La registrazione originale resta in `references/idea-1.wav` dentro il progetto. Non entra nel brano e non viene esportata. L’analisi avviene sul computer. Il testo di quello che hai detto arriva al modello collegato solo quando l’AI in chat legge l’idea.
