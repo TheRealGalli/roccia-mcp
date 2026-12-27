@@ -35,7 +35,7 @@ async function run(page,origin) {
   await start.waitFor();
   assert.equal(await start.getAttribute('download'),'Roccia MCP.zip');
   await start.click();
-  const linked=page.locator('#avvio .av-brano, #avvio .av-vuoto');
+  const linked=page.locator('#avvio .av-brano, #avvio .king-linked');
   try { await linked.first().waitFor({timeout:100000}); }
   catch(e) { console.error(errors,await page.locator('#avvio').innerText().catch(()=>null)); throw e; }
   const result=await page.evaluate(async()=>{
@@ -55,7 +55,9 @@ async function run(page,origin) {
   });
   assert(result>0);
   assert.equal(await start.count(),0);
-  await page.locator('#avvio [data-az=installa]').waitFor();
+  await page.locator('#avvio .king-linked').waitFor();
+  assert.equal(await page.locator('#avvio .king-location').count(),0);
+  assert.match(await page.locator('#avvio [data-az=usa]').textContent(),/Apri cartella/);
   assert.deepEqual(errors,[]);
   console.log('Desktop package opened with',result,'playable starter files');
 }

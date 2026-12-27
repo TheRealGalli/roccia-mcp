@@ -6,13 +6,13 @@ import {gesture} from '../../../src/roccia_music/studio/web/js/gesto.js';
 import {beatRequest,initFolder} from '../../../src/roccia_music/studio/web/js/folder.js';
 import {ideas} from '../../../src/roccia_music/studio/web/js/intro.js';
 
-test('Studio starts in chat, only resumes after a first version, always links to GitHub',()=>{
+test('Studio only resumes a connected project and always links to MCP',()=>{
   let refresh;
   const store={state:{projects:[]},services:{},on:(_,fn)=>refresh=fn};
-  const el={querySelector:s=>s.includes('canvas')?null:{},addEventListener(){}};
+  const el={querySelector:s=>s.includes('canvas')?null:{addEventListener(){}},addEventListener(){}};
   const page=initFolder({store,el,actions:{}});
   page.showProjects();
-  assert.match(el.innerHTML,/king-mcp pieno.*github.com\/TheRealGalli\/roccia-mcp/);
+  assert.match(el.innerHTML,/Apri cartella.*github.com\/TheRealGalli\/roccia-mcp/);
   assert.match(el.innerHTML,/king-head[\s\S]*RocciaMCP\.com[\s\S]*Come funziona[\s\S]*instagram\.com\/therealgallo\.recs\//);
   assert.match(el.innerHTML,/rocciamcp\.com\/Roccia%20MCP\.zip/);
   assert.doesNotMatch(el.innerHTML,/\bV[67]\b/i);
@@ -22,7 +22,11 @@ test('Studio starts in chat, only resumes after a first version, always links to
   assert.doesNotMatch(el.innerHTML,/Riprendi|Nuovo progetto|LUCE|>VUOTO</i);
   project.versioni=1;
   refresh(['projects']);
-  assert.match(el.innerHTML,/pieno.*Riprendi.*king-mcp".*Scarica MCP/);
+  assert.doesNotMatch(el.innerHTML,/Riprendi|king-location/);
+  store.state.folder={configurata:true,esiste:true};
+  refresh(['folder']);
+  assert.match(el.innerHTML,/pieno.*Riprendi.*>MCP/);
+  assert.doesNotMatch(el.innerHTML,/Scarica MCP/);
   assert.match(el.innerHTML,/LUCE &amp; SALE/);
   assert.equal(page.showNewProject,undefined);
   assert.equal(new Set(ideas.map(i=>i.text)).size,25);

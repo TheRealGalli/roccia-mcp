@@ -40,7 +40,7 @@ test('boot without views, audio or midi: folder screen, silent audio stub, quiet
     assert.equal(store.services.actions, app.actions);
     assert.equal(dom.els.avvio.hidden, false, 'the folder screen is shown');
     assert.match(dom.els.avvio.innerHTML, /VIBE<br>PRODUCER/);
-    assert.match(dom.els.avvio.innerHTML, /king-mcp pieno.*Roccia%20MCP\.zip.*Scarica MCP.*github.com\/TheRealGalli\/roccia-mcp/);
+    assert.match(dom.els.avvio.innerHTML, /github.com\/TheRealGalli\/roccia-mcp[\s\S]*king-mcp.*Roccia%20MCP\.zip.*Scarica MCP/);
     assert.doesNotMatch(dom.els.avvio.innerHTML, /Nuovo progetto|Riprendi|Crea cartella/i);
     assert.match(dom.els.avvio.innerHTML, /Apri cartella/);
     assert.match(dom.els.alto.innerHTML, /hud-titolo/);

@@ -72,7 +72,7 @@ async function main() {
       await mirror(page,root,['motore/libreria.json',personal,...fixtures]);
       await page.locator('[data-az=usa]').click();
     }
-    await page.locator('#avvio.av-brani .av-vuoto').waitFor();
+    await page.locator('#avvio.av-brani .king-linked').waitFor();
     const {project_dir} = await call('project_new', {name:'Prova Vega',bpm:112,language:'it',parent_dir:path.join(root,'progetti')});
     const card = page.locator('.av-brano[data-az=segui]',{hasText:'PROVA VEGA'});
     await observe('empty project', () => card.waitFor());

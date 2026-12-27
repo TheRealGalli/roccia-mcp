@@ -44,7 +44,7 @@ function setup(t) {
 
 test('home shows a clickable project manifest before a score, without exposing arbitrary folders',async t=>{
   let refresh,click;
-  const store={state:{projects:[{p,schema,titolo:'Aurora',versioni:0},{p:'tmp',versioni:0}]},services:{},on:(_,fn)=>refresh=fn};
+  const store={state:{folder:{configurata:true,esiste:true},projects:[{p,schema,titolo:'Aurora',versioni:0},{p:'tmp',versioni:0}]},services:{},on:(_,fn)=>refresh=fn};
   const el={querySelector:s=>s.includes('canvas')?null:{},contains:()=>true,addEventListener:(name,fn)=>{if(name==='click')click=fn;}};
   let opened;
   const page=initFolder({store,el,actions:{openProject:async path=>{opened=path;}}});

@@ -9,9 +9,9 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   const page=initFolder({store,el,actions:{}});
   t.after(()=>{page.hide(); dom.stop();});
   page.showFolder();
-  assert.match(el.innerHTML,/Come funziona[\s\S]*–[\s\S]*data-az="demo">Demo/);
-  assert.match(el.innerHTML,/Scarica MCP.*Apri cartella.*GitHub/);
-  assert.match(el.innerHTML,/data-az="installa"/);
+  assert.match(el.innerHTML,/Come funziona[\s\S]*data-az="demo">Demo<\/button>/);
+  assert.match(el.innerHTML,/Apri cartella.*>MCP ↗[\s\S]*Scarica MCP/);
+  assert.doesNotMatch(el.innerHTML,/king-steps|Copia per|Scrivi la tua|I tuoi progetti/i);
 
   // The download may still be pending, blocked or cancelled in the browser.
   el.closest=()=>el;
@@ -25,13 +25,13 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   store.state.folder={configurata:true,esiste:true,nome:'Roccia MCP'};
   page.showProjects();
   assert.doesNotMatch(el.innerHTML,/Scarica MCP|Riprendi/);
-  assert.match(el.innerHTML,/Copia la prima idea.*GitHub/);
+  assert.match(el.innerHTML,/Apri cartella.*>MCP ↗/);
   store.state.projects=[{p:'progetti/ferro',titolo:'Ferro',versioni:1}];
   page.showProjects();
-  assert.match(el.innerHTML,/Riprendi.*GitHub/);
+  assert.match(el.innerHTML,/Riprendi.*>MCP ↗/);
   assert.doesNotMatch(el.innerHTML,/Scarica MCP/);
   assert.match(el.innerHTML,/data-az="demo"/);
   store.state.folder={configurata:true,esiste:false,permesso:'prompt',nome:'Roccia MCP'};
   page.showFolder();
-  assert.match(el.innerHTML,/Riapri Roccia MCP.*Apri cartella.*GitHub/);
+  assert.match(el.innerHTML,/Apri cartella.*Riapri Roccia MCP.*>MCP ↗/);
 });

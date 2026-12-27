@@ -6,7 +6,7 @@
 La Tela segue i passaggi pubblicati con `studio_live`. Durante la bozza puoi ascoltare. Alla conferma della
 versione puoi modificarla, registrare e salvarne una copia. Il master della versione si ascolta dal vinile.
 
-Segui i [primi passi](primi-passi.md). Sul computer scegli **Scarica MCP** e autorizza la Scrivania oppure estrai lo ZIP. Apri **Roccia MCP**, la cartella che contiene `motore`. Usa **Copia istruzioni per l’AI** per completare l’installazione e collegare il client. Se hai già una cartella, usa **Apri cartella**.
+Segui i [primi passi](primi-passi.md). Sul computer scegli **Scarica MCP** e autorizza la Scrivania oppure estrai lo ZIP. Apri **Roccia MCP**, la cartella che contiene `motore`. Usa **Come funziona → Copia istruzioni di installazione** per completare l’installazione e collegare il client. Se hai già una cartella, usa **Apri cartella**.
 
 Chiedi un beat alla tua AI. Il brano appare in **I tuoi progetti** appena il modello crea `project.json`. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
 

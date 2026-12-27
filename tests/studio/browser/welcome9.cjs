@@ -24,6 +24,7 @@ async function run(page) {
     const actions={
       toast(message){window.toast=message;},
       async setupFolder(){
+        window.opens=(window.opens||0)+1;
         store.state.folder={configurata:true,esiste:true,path:'/Users/private/Musica/Roccia MCP'};
         store.state.status={browser:'ok'};
       },
@@ -50,11 +51,11 @@ async function run(page) {
       change(['projects']);
     };
     window.welcome=initFolder({store,actions,el:document.querySelector('#avvio')});
+    window.store=store;window.changed=change;
     welcome.showFolder();
     await document.fonts.ready;
   });
   const control=az=>page.locator('[data-az="'+az+'"]').first();
-  const current=page.locator('.king-steps [aria-current=step]');
   const checkWidth=async()=>{
     const overflow=await page.locator('#avvio').evaluate(el=>el.scrollWidth<=el.clientWidth+1 ? [] :
       [...el.querySelectorAll('*')].filter(n=>n.getBoundingClientRect().right>el.clientWidth+1)
@@ -62,83 +63,57 @@ async function run(page) {
     assert.deepEqual(overflow,[],String(page.viewportSize().width));
   };
   const capture=async name=>{
-    if(process.env.WELCOME_SCREENSHOTS) await page.screenshot({path:'build/welcome10-'+name+'.jpg',quality:78});
+    if(!process.env.WELCOME_SCREENSHOTS) return;
+    await page.waitForTimeout(500);
+    await page.screenshot({path:'build/home/'+name+'.jpg',quality:90});
   };
-  await checkWidth();
-  await capture('initial');
-  assert.match(await control('demo').textContent(),/senza installare/);
   const onScreen=async locator=>{
     const rect=await locator.boundingBox();
     assert(rect && rect.y>=0 && rect.y+rect.height<=page.viewportSize().height,await locator.innerText());
   };
-  await onScreen(control('copia-idea'));
-  await onScreen(control('demo'));
-  await page.setViewportSize({width:390,height:780});
-  await capture('start-mobile');
-  await onScreen(control('copia-idea'));
-  await onScreen(control('demo'));
-  for(const width of [320,390,691,850,1024,1440,1920,1280]) {
-    await page.setViewportSize({width,height:800});
+  const entry=async()=>{
+    assert.equal(await control('demo').textContent(),'Demo');
+    assert.match(await control('usa').textContent(),/^Apri cartella/);
+    assert.equal(await page.locator('.king-repo').textContent(),'MCP ↗');
+    assert.equal(await page.locator('.king-location,.king-steps,.av-brano,.king-writer').count(),0);
+    assert.doesNotMatch(await page.locator('#avvio').innerText(),/cerca il progetto|copia per|scrivi la tua|i tuoi progetti|senza installare/i);
+  };
+  for(const [width,height] of [[320,800],[390,780],[691,800],[850,800],[1024,600],[1280,720],[1920,1080],[1440,768]]) {
+    await page.setViewportSize({width,height});
     await checkWidth();
+    await onScreen(control('usa'));
+    await onScreen(control('demo'));
   }
-  assert.match(await current.textContent(),/Cartella/);
+  await entry();
+  await capture('initial');
   const first=await control('esempio').textContent();
   await control('precedente').click();
   assert.notEqual(await control('esempio').textContent(),first);
   await control('successiva').click();
   assert.equal(await control('esempio').textContent(),first);
-
-  await control('copia-idea').click();
+  await control('esempio').click();
   assert.match(await page.evaluate(()=>window.written),/project_new.*studio_live.*studio_inspect.*studio_diagnose/);
-  assert.match(await current.textContent(),/Cartella/);
-  assert.equal(await page.locator('.king-steps .done').count(),1);
-  await control('usa').click();
-  await page.locator('.av-vuoto').waitFor();
-  assert.match(await current.textContent(),/Progetto/);
-  await capture('linked');
-  await control('aggiorna').click();
-  assert.equal(await page.evaluate(()=>window.refreshed),true);
-  assert.match(await page.locator('.king-start [role=status]').textContent(),/Nessun progetto/);
-  await control('installa').click();
+  await entry();
+  await control('come').click();
+  await page.locator('dialog .king-install').click();
   assert.doesNotMatch(await page.evaluate(()=>window.written),/project_new|private|Musica/);
-  assert.match(await current.textContent(),/Copia idea/);
-
-  await control('scrivi').click();
-  const field=page.locator('.king-writer textarea');
-  const apply=page.locator('[data-apply]');
-  assert(await apply.isDisabled());
-  await page.locator('[data-fill]').click();
-  assert((await field.inputValue()).length>0);
-  const draft='Inizia con un pianoforte. </textarea><img id="unsafe"> Poi entra la cassa.';
-  await field.fill(draft);
-  await page.locator('.king-writer summary').click();
-  const preview=await page.locator('.king-writer pre').textContent();
-  assert(preview.startsWith(draft));
-  assert.doesNotMatch(preview,/undefined|private|Musica/);
-  await capture('writer');
-  await apply.click();
-  assert.equal(await page.evaluate(()=>window.written),preview);
-  assert.equal(await page.locator('#unsafe').count(),0);
-  assert.match(await current.textContent(),/Progetto/);
-
-  await page.setViewportSize({width:390,height:780});
-  await checkWidth();
-  await capture('mobile');
-  await control('successiva').click();
-  assert.match(await current.textContent(),/Copia idea/);
+  await control('usa').click();
+  await page.locator('.king-linked').waitFor();
+  await entry();
+  await capture('linked');
+  assert.equal(await control('scarica').count(),0);
+  await control('usa').click();
+  assert.equal(await page.evaluate(()=>window.opens),2);
   await page.evaluate(()=>window.deny=true);
-  await control('copia-idea').click();
+  await control('esempio').click();
   const fallback=page.locator('dialog[open] textarea[readonly]');
   assert.match(await fallback.inputValue(),/studio_live/);
   assert(await fallback.evaluate(t=>t.selectionStart===0 && t.selectionEnd===t.value.length));
   await page.keyboard.press('Escape');
-  assert.match(await current.textContent(),/Copia idea/);
-  await control('scrivi').click();
-  assert.equal(await field.inputValue(),draft);
-  await field.fill('Una nuova idea');
-  await page.evaluate(()=>{window.projectArrived(); window.projectArrived();});
-  assert.equal(await field.inputValue(),'Una nuova idea');
-  await page.keyboard.press('Escape');
+  await entry();
+  await page.evaluate(()=>{window.projectArrived();store.state.folder.esiste=false;window.changed(['folder']);});
+  await entry();
+  await control('usa').click();
   await page.locator('.av-brano').waitFor();
   await page.setViewportSize({width:1024,height:700});
   await checkWidth();
@@ -190,9 +165,11 @@ async function run(page) {
       await capture('projects-mobile');
     }
   }
+  await page.evaluate(()=>{store.state.projects=[{p:'temp',versioni:0}];window.changed(['projects']);});
+  await entry();
   await page.evaluate(()=>window.welcome.hide());
   assert.deepEqual(errors,[]);
-  console.log('Welcome • navigation, first steps, custom draft, clipboard fallback, project updates, instant search, resume and narrow layout OK');
+  console.log('Welcome • navigation, folder connection, empty state, clipboard fallback, project updates, instant search, resume and narrow layout OK');
 }
 
 (async()=>{
