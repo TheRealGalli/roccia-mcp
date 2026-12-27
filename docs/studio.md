@@ -24,7 +24,7 @@ In **I tuoi progetti** scorri verso sinistra sulla riga con il trackpad, trascin
 
 Nel progetto aperto trovi **Elimina progetto** in **Azioni** e nell’elenco delle versioni. Per un progetto vuoto usa il cestino accanto al titolo. Il cestino di una singola versione riguarda solo quella versione.
 
-Studio sposta la cartella intera, inclusi registrazioni e master, in `.studio/cestino-progetti/`. Per recuperarla, mostra le cartelle nascoste, riporta la cartella sotto `progetti/` e ridalle il nome originale se è libero. Evita di sovrascrivere un progetto esistente. Su alcuni dischi il browser deve prima creare e verificare una copia. Lascia spazio libero sufficiente e tieni la pagina aperta fino alla conferma.
+Studio sposta la cartella intera, inclusi registrazioni e master, in `.studio/cestino-progetti/`. Per recuperarla, mostra le cartelle nascoste, riporta la cartella sotto `progetti/` e ridalle il nome originale se è libero. Evita di sovrascrivere un progetto esistente. Quando apri la cartella dal browser, Studio crea e verifica una copia prima di rimuovere i file originali. Lascia spazio libero sufficiente e tieni la pagina aperta fino alla conferma.
 
 Il comando riguarda i progetti Roccia MCP direttamente sotto `progetti/`. Termina prima gli eventuali lavori in corso. Per progetti esterni, collegamenti o cartelle che contengono altri progetti, usa il gestore file del computer.
 

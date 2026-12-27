@@ -155,11 +155,24 @@ test('a late addition prevents nonrecursive removal and is not rolled back',asyn
   assert(get(summary.p+'/references/idea-1.wav'));
 });
 
-test('native directory moves do not fall back to deletion on permission errors',async()=>{
+test('uses verified copies even when Chrome exposes a directory move that fails Safe Browsing',async()=>{
+  const {root,summary,get}=await setup();
+  let called=false;
+  get(summary.p).move=async()=>{
+    called=true;
+    throw new DOMException("Failed to execute 'move' on 'FileSystemHandle': Failed to perform Safe Browsing check.",'AbortError');
+  };
+  const {cestino}=await trashProject(root,summary);
+  assert(!called);
+  assert(!get(summary.p));
+  assert.deepEqual([...new Uint8Array(await get(cestino+'/references/idea-1.wav').file.arrayBuffer())],[0,5,220,1]);
+});
+
+test('refuses to start trashing when the connected folder loses write permission',async()=>{
   const {root,summary,hooks,get}=await setup();
   let wrote=false;
   hooks.close=()=>{wrote=true;};
-  get(summary.p).move=async()=>{throw new DOMException('refused','NotAllowedError');};
+  root.queryPermission=async ({mode})=>mode==='readwrite'?'denied':'granted';
   await assert.rejects(trashProject(root,summary),{name:'NotAllowedError'});
   assert(!wrote);
   assert(get(summary.p+'/project.json'));

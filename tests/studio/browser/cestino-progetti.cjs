@@ -153,9 +153,10 @@ async function run(page) {
   assert.deepEqual(first.songs,{stella,idea,appunti});
   assert.deepEqual(Object.values(first.trash),[aria]);
 
-  // The chosen local directory may lack move() even if Chromium supports
-  // native moves inside OPFS. Exercise the verified copy fallback as well.
-  await page.evaluate(()=>{ Object.defineProperty(FileSystemDirectoryHandle.prototype,'move',{value:undefined}); });
+  // A move method can be visible on local directories without being usable.
+  await page.evaluate(()=>{ Object.defineProperty(FileSystemDirectoryHandle.prototype,'move',{value:async()=>{
+    throw new DOMException("Failed to execute 'move' on 'FileSystemHandle': Failed to perform Safe Browsing check.",'AbortError');
+  }}); });
   await row('stella').locator('.av-brano').click();
   await page.locator('.av-storia .av-versione').click();
   await page.locator('#avvio').waitFor({state:'hidden'});

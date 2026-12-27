@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.2 · Studio
+
+- Project trash on a browser-connected disk now uses verified copies even when Chrome exposes
+  an unusable directory move. Studio checks write permission again before copying.
+
 ## 0.11.1 · Studio
 
 - **Idea a voce** saves a WAV on demand. New ideas start with an empty project. Ask the assistant to
