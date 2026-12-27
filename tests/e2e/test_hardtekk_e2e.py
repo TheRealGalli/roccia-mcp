@@ -30,7 +30,10 @@ def _env(home: Path) -> dict:
                 "XDG_CACHE_HOME": str(home / ".cache"), "XDG_CONFIG_HOME": str(home / ".config"),
                 "LOCALAPPDATA": str(home / "AppData/Local"), "APPDATA": str(home / "AppData/Roaming"),
                 "ROCCIA_MUSIC_HOME": str(home / "roccia-data")})
-    for k in ("ROCCIA_MUSIC_VST3", "ROCCIA_MUSIC_PACKS", "ROCCIA_MUSIC_SURGE_DATA", "ROCCIA_MUSIC_DEXED_CARTRIDGES"):
+    # The plugin tests pin the host installation before pytest creates private homes.
+    # This separate starter-only process must also drop that override.
+    for k in ("ROCCIA_MUSIC_PLUGINS", "ROCCIA_MUSIC_VST3", "ROCCIA_MUSIC_PACKS",
+              "ROCCIA_MUSIC_SURGE_DATA", "ROCCIA_MUSIC_DEXED_CARTRIDGES"):
         env.pop(k, None)
     return env
 
