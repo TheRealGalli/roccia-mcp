@@ -6,7 +6,8 @@ import { orchestra, orchestraScope, palette, balanceOrchestra } from './orchestr
 import { projectScore } from './spartito.js';
 import { startingRange } from './alternative-plan.js';
 import { affinityModes, chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
-import { makeSearch } from './cerca-stelle.js';
+import { soundPreferences } from './preferenze-suoni.js';
+import { makeSearch, hasFamily } from './cerca-stelle.js';
 import { skyMap, paintSky, waveY, home, navigate, project, unproject, inside } from './cielo.js';
 import { buildModel, edit as editModel } from './model.js';
 import { projectLayers } from './strato.js';
@@ -108,6 +109,7 @@ const S = {
   routing:null, excerpt:null, recent: [], probe: null, reading: false, hover: -1, focus: -1, reduce:null,
   similars: [], available:null, library:null, failed:new Set(), found: null,
   monitor:'music', orch:null, planner:null, discovery:null, ranked:[],
+  prefs:null, shelf:null,
   get ensemble() { return this.monitor === 'constellation'; },
   get only() { return this.monitor === 'solo'; },
   timer: null, loadToken: 0, catalogToken: 0, previewing: false, auditioned: false,
@@ -277,7 +279,8 @@ async function loadMap(refresh = false) {
     S.notes=melodicParts(score,store.state.model);
     readTrack();
     if (token !== S.catalogToken) return;
-    S.recent = S.recent.filter(ref=>S.catalog.has(ref));
+    S.recent = !refresh && S.prefs ? S.prefs.refs('recent',catalog.keys()).slice(0,8).reverse() :
+      S.recent.filter(ref=>S.catalog.has(ref));
     S.index = indexCatalog(readNames());
     S.names = S.index.names;
   } catch (err) {
@@ -610,6 +613,7 @@ function mapGesture(e) {
       cancelTrial();
     } else if (click && down.i>=0) {
       S.hover=down.i;
+      S.shelf=null;
       S.lens=S.more=S.importing=false;
       if (S.probe?.live && S.focus===down.i) {
         // Pin the exact running audition without restarting the sample.
@@ -800,7 +804,7 @@ function hoverStar(i,e) {
   S.hover=i;
   if (S.keptRef && S.sounds[i]?.ref===S.keptRef) return;
   S.keptRef=null;
-  if (i<0 || store.state.voiceRec || S.pinned || S.layer || S.more || S.importing || S.pointers.size ||
+  if (i<0 || store.state.voiceRec || S.pinned || S.layer || S.more || S.importing || S.shelf || S.pointers.size ||
       e.raw?.pointerType==='touch' || e.raw?.buttons || e.ctrl || e.meta) return;
   scheduleProbe(i,S.sounds[i],e);
 }
@@ -995,10 +999,10 @@ function currentOrchestra(trial) {
   return S.orch===trial && trial.base===st.model && trial.project===st.project?.p && !st.voiceRec;
 }
 
-async function tryOrchestra(sound, again=false, probe=null) {
+async function tryOrchestra(sound, again=false, probe=null, fromShelf=false) {
   const {model,project,voiceRec,playing,loop}=store.state;
   const {audio}=svc();
-  if (!model || !sound || !S.ensemble || !audio?.update || (!again && !S.byRef.has(sound.ref))) return;
+  if (!model || !sound || !S.ensemble || !audio?.update || (!again && !fromShelf && !S.byRef.has(sound.ref))) return;
   if (voiceRec) return toast('Termina prima la registrazione.');
   const previous=S.orch;
   if (again && !previous?.ready) return;
@@ -1137,6 +1141,8 @@ function keepOrchestra() {
   if (svc().actions.apply('Costellazione · '+nameOf(trial.sound),()=>trial.partial ?? trial.arr)===null)
     svc().audio.update(trial.base);
   else {
+    const kept=[...trial.choices.values()].filter(c=>!trial.pick || trial.pick.has(c.id));
+    S.prefs?.remember(kept.map(c=>c.ref));
     S.keptRef=trial.sound.ref;
     toast('Costellazione tenuta · '+(trial.pick?.size ?? trial.choices.size)+' tracce');
   }
@@ -1231,10 +1237,13 @@ function keepLayer(sound, confirmed) {
       .map(track => ({ ...h, track }))]);
     actions.select({ ...selection, tracks: [...selection.tracks, ...children], hits });
   }
-  warnLicence(sound, name);
+  finishChoice(sound, name);
 }
 
-function warnLicence(sound, name) {
+function finishChoice(sound, name) {
+  // Only an applied instrument belongs to the saved history. Hover and
+  // pinned previews remain in the temporary strip above the map.
+  if (S.catalog.has(sound.ref)) S.prefs?.remember(sound.ref);
   const lic = geo.licenceInfo(sound);
   if (lic.bozze) toast(`${name}: licenza ${lic.short}, solo bozze. Prima di pubblicare va sostituito.`, 'errore');
 }
@@ -1251,7 +1260,7 @@ function chooseScope(partial) {
   cancelTrial();
   if (actions.apply(id+' · '+trial.name,()=>result.arr)===null) return;
   actions.select?.(selRows([id]));
-  warnLicence(sound,trial.name);
+  finishChoice(sound,trial.name);
   actions.openView?.('tela');
 }
 
@@ -1275,7 +1284,7 @@ async function keep(sound, confirmed = false) {
     if (actions.apply(id+' · '+nameOf(sound),()=>swap.arr,{layers:swap.parents})!==null) {
       if (!selection?.tracks?.includes(id)) actions.select?.(selRows([swap.id]));
       else if (swap.parents) actions.select?.(selRows([...selection.tracks,swap.id]));
-      warnLicence(sound,nameOf(sound));
+      finishChoice(sound,nameOf(sound));
     }
     return;
   }
@@ -1325,7 +1334,7 @@ async function keep(sound, confirmed = false) {
   // Only a confirmed automatic match becomes the focus. Explicit selections
   // (including the remapped split rows) already point at the right notes.
   if (!selection?.tracks?.includes(id)) actions.select?.(selRows([id]));
-  warnLicence(sound, name);
+  finishChoice(sound, name);
 }
 
 function removeLayer(lid) {
@@ -1356,6 +1365,13 @@ function layers() {
 // ------------------------------------------------------------------ ⌘K
 
 async function runQuery(text, parsed) {
+  S.shelf=null;
+  // A named family is an absolute request. Keep relative moves such
+  // as “più scura” for the current sound when no family is specified.
+  if (S.discovery && hasFamily(text) && S.index?.find(text).length) {
+    S.search=text;
+    return filterCatalog();
+  }
   if (S.discovery && parsed.terms.length) {
     S.search=parsed.terms.join(' ');
     filterCatalog();
@@ -1530,6 +1546,89 @@ function cycleMonitor() {
   if (S.ensemble && !S.planner?.ids) svc().audio?.warmOrchestra?.(S.notes);
 }
 
+// The menu is independent of the map and its filters. A saved sound
+// must still be playable on the active rows before it can be recalled.
+function shelfButton() {
+  if (!S.prefs || !S.index) return '';
+  return `<button type="button" class="cs-bookmarks" data-act="shelf" aria-label="Preferiti e recenti" aria-expanded="${!!S.shelf}"
+    aria-keyshortcuts="Shift+F" title="Preferiti e recenti · Maiusc F">
+    <svg aria-hidden="true" width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 2h12v18l-6-4-6 4Z"/></svg></button>`;
+}
+
+function favoriteButton(sound) {
+  if (!S.prefs || !sound || !S.catalog.has(sound.ref)) return '';
+  const on=S.prefs.favorite(sound.ref);
+  const title=on ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti';
+  return `<button type="button" class="cs-favorite" data-act="favorite" data-ref="${esc(sound.ref)}"
+    title="${title} · F" aria-label="${title} · ${esc(nameOf(sound))}" aria-pressed="${on}">
+    <span aria-hidden="true">${on?'★':'☆'}</span></button>`;
+}
+
+function shelfPanel() {
+  if (!S.shelf || !S.prefs) return '';
+  const favorites=S.shelf==='favorites';
+  const refs=S.prefs.refs(S.shelf,S.available?.refs);
+  const otherRows=!refs.length && S.prefs.refs(S.shelf,S.catalog.keys()).length;
+  const empty=otherRows ? 'Nessun suono disponibile per queste tracce. Cambia selezione o modalità di ascolto.' :
+    favorites ? 'Fissa un ascolto e tocca ☆ o premi F per ritrovarlo qui.' :
+    'Qui ritrovi gli ultimi suoni applicati al brano.';
+  const rows=refs.map(ref=>{
+    const sound=S.catalog.get(ref);
+    const name=esc(nameOf(sound));
+    const label=esc(geo.roleWord(sound.role || sound.category) || geo.packName(ref));
+    return `<div class="cs-saved-row">
+      <button data-act="recall" data-ref="${esc(ref)}" aria-label="Prova ${name}" title="${name}" aria-current="${S.pinned && S.candidate?.ref===ref}">
+        <span aria-hidden="true">▶</span><strong>${name}</strong><small>${label}</small>
+      </button>${favoriteButton(sound)}</div>`;
+  }).join('');
+  return `<section class="cs-shelf" aria-label="Suoni salvati">
+    <div role="group" aria-label="Elenco">
+      <button data-act="shelf-tab" data-list="favorites" aria-pressed="${favorites}">Preferiti</button>
+      <button data-act="shelf-tab" data-list="recent" aria-pressed="${!favorites}">Recenti</button>
+      <button data-act="shelf" aria-label="Chiudi elenco" title="Chiudi · Esc">×</button>
+    </div>
+    <div class="cs-saved-list">${rows || `<p>${empty}</p>`}</div>
+    <footer>${S.prefs.persistent?'Su questo dispositivo':'Solo per questa sessione'}${!favorites && refs.length ?
+      '<button data-act="clear-recent" title="Cancella la cronologia dei suoni applicati">Svuota recenti</button>' : ''}</footer>
+  </section>`;
+}
+
+function showShelf(kind) {
+  if (!S.prefs || !S.index) return;
+  leaveStar();
+  S.shelf=kind;
+  S.lens=S.importing=S.more=false;
+  renderPanel();
+  const selector=kind ? '.cs-shelf [aria-pressed=true]' : '.cs-bookmarks';
+  S.panel?.querySelector?.(selector)?.focus({preventScroll:true});
+}
+
+function toggleFavorite(ref) {
+  if (!S.prefs || !S.catalog.has(ref)) return;
+  const on=S.prefs.toggle(ref);
+  const scope=S.prefs.persistent ? '' : ' · Solo per questa sessione';
+  toast((on ? 'Aggiunto ai preferiti' : 'Rimosso dai preferiti')+scope);
+  renderPanel();
+}
+
+function recall(ref) {
+  if (!S.shelf || !S.available?.refs.has(ref) || !S.prefs?.refs(S.shelf,[ref]).length) return;
+  if (store.state.voiceRec) return toast('Termina prima la registrazione.');
+  S.shelf=null;
+  const sound=S.catalog.get(ref);
+  const i=S.byRef.get(ref);
+  if (i!=null) return setFocus(i,{now:true,pin:true});
+  // A filtered-out choice is still available for an explicit audition.
+  // Leave the active search, ranked map and zoom exactly as they were.
+  if (S.ensemble) return tryOrchestra(sound,false,null,true);
+  S.focus=-1;
+  prepare(sound);
+  S.pinned=true;
+  clearTimeout(S.timer);
+  listen(sound);
+  renderPanel();
+}
+
 const discoveryHints={
   simili:'Vicini al timbro di partenza',
   compatibili:'Adatti alle note e al ritmo della parte',
@@ -1540,21 +1639,22 @@ function discover(mode) {
   if (mode && !Object.hasOwn(affinityModes,mode)) return;
   leaveStar();
   S.lens=S.importing=S.more=false;
+  S.shelf=null;
   S.discovery=mode;
   filterCatalog();
 }
 
 function discoveryButton() {
   if (!S.discovery && (!S.index || !store.state.model?.arr?.tracks?.length || !svc().audio?.update)) return '';
-  const label=S.discovery && S.lens ? affinityModes[S.discovery] : 'Scopri';
-  const hint=S.discovery ? S.lens ? 'Mostra le proposte' : 'Chiudi le proposte' : 'Trova suoni da provare nel brano';
-  return `<button type="button" class="cs-discover" data-act="discover" aria-expanded="${!!S.discovery && !S.lens}" title="${hint}">
+  const label=S.discovery && (S.lens || S.shelf) ? affinityModes[S.discovery] : 'Scopri';
+  const hint=S.discovery ? S.lens || S.shelf ? 'Mostra le proposte' : 'Chiudi le proposte' : 'Trova suoni da provare nel brano';
+  return `<button type="button" class="cs-discover" data-act="discover" aria-expanded="${!!S.discovery && !S.lens && !S.shelf}" title="${hint}">
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2Q10 10 17 11Q10 12 9 20Q8 12 1 11Q8 10 9 2M16 0Q16 4 20 4Q16 4 16 8Q16 4 12 4Q16 4 16 0"/></svg>
-    ${label}${S.discovery && !S.lens?' ×':''}</button>`;
+    ${label}${S.discovery && !S.lens && !S.shelf?' ×':''}</button>`;
 }
 
 function discoveryPanel(filtered) {
-  if (!S.discovery || S.lens) return '';
+  if (!S.discovery || S.lens || S.shelf) return '';
   const modes=Object.entries(affinityModes).map(([id,label])=>
     `<button data-act="affinity" data-affinity="${id}" title="${discoveryHints[id]}" aria-pressed="${id===S.discovery}">${label}</button>`).join('');
   const n=S.ranked.length;
@@ -1596,13 +1696,13 @@ function renderPanel() {
   const lens = `<button data-act="lens" class="cs-lens" aria-label="Cerca suoni" aria-expanded="${S.lens}" title="Cerca per genere, nome o effetto · /"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></svg></button>`;
   const isFiltered = S.search || S.mine || S.filtro || S.preset || !S.all;
   h.push('<div class="cs-bar">' +
-    (S.discovery || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
+    (S.discovery || S.shelf || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
     `<button data-act="home" ${S.cam===home?'hidden':''} title="Torna alla vista completa · 0">${S.cam.z.toFixed(1)}× ↺</button>`+
-    discoveryButton() + monitorButton() +
+    discoveryButton() + monitorButton() + shelfButton() +
     (isFiltered ? '<button data-act="scope" data-filter="all" title="Rimuovi i filtri di ricerca">Tutti ×</button>' : '')+
-    (S.lens ? `<input type="search" data-act="name" aria-label="Cerca per genere, nome o effetto" placeholder="Genere, nome, effetto…" autocomplete="off" value="${esc(S.search)}">` : '')+
+    (S.lens ? `<input type="search" data-act="name" aria-label="Cerca per genere, nome o effetto" placeholder="Cerca cassa corta, basso scuro…" autocomplete="off" value="${esc(S.search)}">` : '')+
     lens+'</div>');
-  h.push(discoveryPanel(isFiltered));
+  h.push(S.shelf ? shelfPanel() : discoveryPanel(isFiltered));
   h.push(`<div class="cs-search" ${S.lens?'':'hidden'}>`);
   const byTrack = S.mode === 'traccia' && !S.mixed && !S.mine && !S.all && !S.search.trim();
   const available=S.available?.engines;
@@ -1621,6 +1721,7 @@ function renderPanel() {
   const details = [];
   details.push(`<div class="cs-d">${badge}</div>`);
   h.push(`<div class="cs-trial" ${(S.candidate && (!S.ensemble || S.pinned)) || S.renaming ? '' : 'hidden'}>`);
+  if (S.pinned && !S.renaming && (!S.ensemble || S.orch?.ready)) h.push(favoriteButton(S.candidate));
   const scoped=S.candidate && S.destination && !S.layer && !S.renaming && !S.confirmAll && !previewAlone();
   if (S.ensemble) {
     const t=S.orch;
@@ -1650,7 +1751,7 @@ function renderPanel() {
       const cur = S.catalog.get(S.track.ref) || { ref: S.track.ref };
       details.push(`<div class="cs-h">ATTUALE · <button data-act="shape" title="Apri il timbro attuale in Suono">Suono ↗</button></div>`);
       details.push(`<div class="cs-r cs-c"><span>●</span><span class="cs-n">${esc(geo.trunc(nameOf(cur), 30))}</span>` +
-        `<button data-act="now">▶ suona ora</button></div>`);
+        `<button data-act="now">▶ suona ora</button>${favoriteButton(cur)}</div>`);
       if (S.catalog.has(cur.ref)) details.push(soundLine({ ...cur, root_midi:S.track.root }));
       else details.push(`<div class="cs-d">${esc(geo.packName(cur.ref))}${S.curEstimated ? ' · posto vicino ai suoi simili' : ' · fuori dalla mappa'}</div>`);
     }
@@ -1683,7 +1784,7 @@ function renderPanel() {
     }
   }
   if (S.pinned && S.candidate?.generated && S.uploads && (scoped || S.ensemble)) {
-    h.push(`<button data-ref="${esc(S.candidate.ref)}" data-act="details" class="cs-upload">★ Parametri</button>`);
+    h.push(`<button data-ref="${esc(S.candidate.ref)}" data-act="details" class="cs-upload">Parametri</button>`);
   }
   h.push('</div>');
   h.push(`<div class="cs-details" ${S.lens && S.more ? '' : 'hidden'}>`,...details);
@@ -1743,10 +1844,18 @@ function renderPanel() {
   const editing = input && globalThis.document?.activeElement === input;
   const caret = editing ? input.selectionStart : null;
   const scroll = S.panel.scrollTop;
+  const shelfScroll=panel.querySelector?.('.cs-saved-list')?.scrollTop;
+  const shelfFocus=active?.matches?.('.cs-shelf button:focus-visible, .cs-trial .cs-favorite:focus-visible') && active.dataset;
   const offset=panel.querySelector?.('.cs-picks')?.scrollTop;
   panel.innerHTML = `<style>${PANEL_CSS}</style><div class="cs">${h.join('')}</div></div>`;
   const list=panel.querySelector?.('.cs-picks');
   if (list && offset) list.scrollTop=offset;
+  if (S.shelf && shelfScroll) panel.querySelector('.cs-saved-list').scrollTop=shelfScroll;
+  if (shelfFocus) {
+    const buttons=panel.querySelectorAll('.cs-shelf button, .cs-trial .cs-favorite');
+    const chosen=[...buttons].find(b=>['act','ref','list'].every(k=>b.dataset[k]===shelfFocus[k]));
+    (chosen || panel.querySelector('.cs-shelf [aria-pressed=true]'))?.focus({preventScroll:true});
+  }
   if (focusNote) panel.querySelector?.('[data-act=monitor]')?.focus({preventScroll:true});
   if (focusSuggestion) panel.querySelector?.(focusSuggestion)?.focus({preventScroll:true});
   if (editing) {
@@ -1787,6 +1896,7 @@ function cancelTrial() {
 
 function toggleLens(open) {
   leaveStar();
+  S.shelf=null;
   S.lens=open;
   S.importing=S.more=false;
   renderPanel();
@@ -1796,11 +1906,26 @@ function onPanel(ev) {
   const el = ev.target?.closest?.('[data-act]');
   if (!el) return;
   const act = el.getAttribute('data-act');
+  if (['shelf','shelf-tab','favorite','recall','clear-recent'].includes(act)) {
+    if (!S.prefs) return;
+    if (ev.type==='keydown' && ['Enter',' ','Tab'].includes(ev.key)) ev.stopPropagation();
+    if (ev.type!=='click') return;
+    if (act==='favorite') return toggleFavorite(el.getAttribute('data-ref'));
+    if (act==='shelf') return showShelf(S.shelf ? null : 'favorites');
+    if (act==='shelf-tab') return showShelf(el.getAttribute('data-list'));
+    if (act==='recall') return recall(el.getAttribute('data-ref'));
+    if (act==='clear-recent' && S.shelf==='recent') {
+      S.prefs.clearRecent();
+      S.recent=[];
+      return renderPanel();
+    }
+    return;
+  }
   if (['discover','affinity','suggest'].includes(act)) {
     if (ev.type==='keydown' && (['Enter',' '].includes(ev.key) ||
         ev.key==='Tab' && el.matches?.(':focus-visible'))) ev.stopPropagation();
     if (ev.type!=='click') return;
-    if (act==='discover') return discover(!S.discovery ? 'compatibili' : S.lens ? S.discovery : null);
+    if (act==='discover') return discover(!S.discovery ? 'compatibili' : S.lens || S.shelf ? S.discovery : null);
     if (act==='affinity') return discover(el.getAttribute('data-affinity'));
     if (!S.discovery || !S.ranked.length) return;
     if (store.state.voiceRec) return toast('Termina prima la registrazione.');
@@ -2280,6 +2405,9 @@ const view = {
     S.ctx = ctx;
     S.G = ctx.G;
     S.panel = ctx.panel || null;
+    S.prefs=svc().api?.demo ? null : soundPreferences(store);
+    S.shelf=null;
+    S.recent=[];
     S.notes=new Map();
     S.score=S.swap=null;
     S.offs = [];
@@ -2421,6 +2549,8 @@ const view = {
     if (S.G.canvas?.style) S.G.canvas.style.cursor='';
     S.panel?.classList?.remove('cielo','importing');
     S.routing = S.panel = S.sky = S.index = S.names = null;
+    S.prefs=S.shelf=null;
+    S.recent=[];
     S.catalog = new Map();
     S.planner=S.available=S.library=S.discovery=null;
     S.ranked=[];
@@ -2481,6 +2611,16 @@ const view = {
       return false;
     }
     if (k === '/') { toggleLens(true); return true; }
+    if (S.prefs && !e.ctrlKey && !e.metaKey && !e.altKey && (k==='f' || k==='F')) {
+      if (!e.repeat) {
+        const button=e.target?.closest?.('.cs-saved-row button, .cs-favorite');
+        const ref=button?.dataset.ref || (!S.shelf && chosenSound()?.ref);
+        if (e.shiftKey || !S.catalog.has(ref)) showShelf(S.shelf ? null : 'favorites');
+        else toggleFavorite(ref);
+      }
+      return true;
+    }
+    if (k==='Escape' && S.shelf) { showShelf(null); return true; }
     if (S.confirmAll && (k === 'Enter' || k === 'Tab' || k === '+')) return false;
     if (k === 'Escape') {
       if (S.probe && !S.probe.live) { leaveStar(); return true; }

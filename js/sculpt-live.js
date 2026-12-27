@@ -122,8 +122,14 @@ export function createSculptLive(ctx, master, later) {
       move(a.gain,drive/12,fresh,true);
       move(b.gain,1/drive,fresh,true);
     } else if (stage.effect==='compressor') {
-      move(a.threshold,limit(p.threshold_db,-80,0,-18),fresh);
-      move(a.ratio,limit(p.ratio,1,20,3),fresh);
+      const threshold=limit(p.threshold_db,-80,0,-18), ratio=limit(p.ratio,1,20,3);
+      // Web Audio adds automatic makeup gain even to quiet inputs. Cancel
+      // it before the next stage so reordering into saturation stays safe.
+      // Set all three parameters together. Independent exponential ramps
+      // would create a level spike on large threshold changes.
+      move(a.threshold,threshold,true);
+      move(a.ratio,ratio,true);
+      move(stage.nodes[1].gain,lin(.6*threshold*(1-1/ratio)),true);
       move(a.attack,limit(p.attack_ms,.1,500,12)/1000,fresh);
       move(a.release,limit(p.release_ms,1,1000,90)/1000,fresh);
       if (fresh) a.knee.value = 0;
@@ -137,7 +143,7 @@ export function createSculptLive(ctx, master, later) {
       curve ??= Float32Array.from({length:4097},(_,i)=>Math.tanh(12*(i/2048-1)));
       shape.curve = curve;
       nodes = [ctx.createGain(),shape,ctx.createGain()];
-    } else nodes = [effect==='compressor' ? ctx.createDynamicsCompressor() : ctx.createGain()];
+    } else nodes = effect==='compressor' ? [ctx.createDynamicsCompressor(),ctx.createGain()] : [ctx.createGain()];
     const part = {effect,nodes};
     configure(part,params,true);
     return part;

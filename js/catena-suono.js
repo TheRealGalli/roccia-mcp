@@ -1,6 +1,6 @@
 import { busEditor } from './compressione.js';
 import { tools, brushPanel, rackEditor } from './forma.js';
-import { sculptBlock } from './gesto.js';
+import { sculptBlock, equal } from './gesto.js';
 import { brushExtras } from './forma-dsp.js';
 import { liveStage } from './sculpt-live.js';
 import { bands } from './frequenze.js';
@@ -12,7 +12,7 @@ const families = {kick:'Cassa',hat:'Hi-hat',snare:'Rullante',clap:'Clap',shaker:
 const zone = hz => bands.find(b => hz < b.max) || bands.at(-1);
 
 export function chainLines(strip, saved, trial) {
-  const {lp,hp,q,qh,send,eq,gdb,pan,vol,pa,bake,maxS,sampleGain,semis}=strip;
+  const {lp,hp,q,qh,send,eq=[],gdb=0,pan,vol=1,pa=[1,1],bake,maxS,sampleGain,semis}=strip;
   const lines=[];
   const add=(name,value,color)=>lines.push({name,value,color});
   const auto=strip.autoMix;
@@ -57,7 +57,8 @@ export function chainLines(strip, saved, trial) {
       if (Number.isFinite(p.brushValue) && brushExtras[p.tool]) add(brushExtras[p.tool][0],num(p.brushValue));
       if (p.adaptive) {
         const a=p.adaptive;
-        add('Adattamento',a.why+' · picco iniziale '+num(a.peakDb)+' dBFS · cresta '+num(a.crestDb)+' dB');
+        add('Adattamento',a.why+' · picco iniziale '+num(a.peakDb)+' dBFS · cresta '+num(a.crestDb)+' dB'+
+          (a.durationMs?' · '+num(a.durationMs)+' ms':'')+(a.sampled?' · stima su campioni':''));
         if (a.trimDb) add('Correzione rack',signed(a.trimDb)+' dB');
         if (a.sourceTrimDb) add('Correzione zona',signed(a.sourceTrimDb)+' dB');
       }
@@ -79,12 +80,12 @@ export function chainLines(strip, saved, trial) {
   for (const step of strip.sculpt || []) {
     if (!liveStage(step)) continue;
     const {effect,params:p={}}=step;
-    if (effect==='saturate' && p.drive>1) add('Saturazione','Drive ×'+num(p.drive));
+    if (effect==='saturate' && (p.drive ?? 1.3)>1) add('Saturazione','Drive ×'+num(p.drive ?? 1.3));
     if (effect==='compressor') add('Compressore',num(p.threshold_db ?? -18)+' dB · rapporto '+num(Math.min(20,p.ratio ?? 3))+
       '∶1 · attacco '+num(p.attack_ms ?? 12)+' ms · rilascio '+num(Math.min(1000,p.release_ms ?? 90))+' ms');
     if (effect==='gain') add('Compensazione',num(p.db ?? 0)+' dB');
-    if (effect==='reverb' && p.wet>0) add('Riverbero', 'Stanza '+num(p.room*100)+' % · smorzamento '+
-      num(p.damping*100)+' % · passa-alto '+num(p.hp)+' Hz · mandata '+num(p.wet*100)+' %');
+    if (effect==='reverb' && (p.wet ?? .1)>0) add('Riverbero', 'Stanza '+num((p.room ?? .45)*100)+' % · smorzamento '+
+      num((p.damping ?? .55)*100)+' % · passa-alto '+num(p.hp ?? 240)+' Hz · mandata '+num((p.wet ?? .1)*100)+' %');
   }
   return lines;
 }
@@ -132,7 +133,7 @@ export function renderLines(arr,buses) {
 const names={
   gain:'Livello',compressor:'Compressore',saturate:'Saturazione',reverb:'Riverbero',
   eq:'EQ',highpass:'Passa-alto',lowpass:'Passa-basso',delay:'Eco',vocal_level:'Livellamento',
-  pitch_correct:'Intonazione',edit_audio:'Montaggio',vocal_double:'Raddoppio',deess:'De-esser'
+  vocoder:'Voce synth',harmony:'Armonia',pitch_correct:'Intonazione',edit_audio:'Montaggio',vocal_double:'Raddoppio',deess:'De-esser'
 };
 const stageName=s=>s.effect==='plugin' ? s.params?.name || 'Plug-in' : names[s.effect] || s.effect;
 const bypassed=s=>s.bypass || s.mix===0;
@@ -163,7 +164,10 @@ export function signalPath(arr,id) {
     const locked=managed && rack?.locked?.includes(s.effect);
     const mode=bypassed(s) ? 'off' : !managed || !liveStage(s) ? 'native' :
       s.effect==='gain' ? 'direct' : 'approx';
-    const detail=(managed?'Forma':'Insert')+' '+(i+1)+scope(s)+(locked?' · bloccato':'');
+    const params=Object.entries(s.params || {}).filter(([,v])=>Number.isFinite(v));
+    const values=params.slice(0,5).map(([k,v])=>k.replaceAll('_',' ')+' '+num(v));
+    const detail=(managed?'Forma':'Insert')+' '+(i+1)+scope(s)+(locked?' · bloccato':'')+
+      (values.length?' · '+values.join(' · ')+(params.length>5?' …':''):'');
     stages.push({label:stageName(s),mode,detail,number:i+1});
   }
   for(let i=0;i<split;i++) insert(inserts[i],i);
@@ -240,7 +244,7 @@ function trialInfo(section,part,source,adaptive) {
   }
   const label=p.trim?'Taglio':tools[p.tool] || 'Forma';
   const scope=p.tool==='auto' || part.history?.some(h=>h.tool==='auto') || part.fx?.steps?.length;
-  add(section,'p',label+(scope?' · controlla anche EQ e catena':' · sul file in prova'),'cv-gesture');
+  add(section,'p',label+(scope?' · zona e riga':' · zona del file'),'cv-gesture');
   if (p.nativeRequested && !p.native) add(section,'small','Nota nativa non confermata · ascolto dal campione.');
   if (part.history?.some(h=>h.trim || h.patchRef || h.native)) return;
   const stats=strokeLevels(source,part.buffer,p);
@@ -252,46 +256,212 @@ function trialInfo(section,part,source,adaptive) {
   add(section,'small','Zona dell’ultimo gesto · differenza B − A e picco di B prima di EQ, rack e pareggio.');
 }
 
-// Parameter values are frozen at opening. Auditions and edits have their
-// own indicators and never overwrite this reference during playback.
+// The summary always describes the saved route. Display trial edits
+// separately, since local and standalone inserts follow different rules.
+function routeSummary(root,path) {
+  if (!path) return;
+  const active=path.stages.filter(s=>s.mode!=='off');
+  const short=active.map(s=>s.label==='EQ della riga' ? 'EQ' : s.label);
+  const el=add(root,'p','','cv-route');
+  add(el,'b','Progetto');
+  const labels=short.length>9 ? [...short.slice(0,7),'+'+(short.length-8),short.at(-1)] : short;
+  add(el,'span',labels.join(' → '));
+  if (path.native) {
+    const names=active.filter(s=>s.mode==='native').map(s=>s.label);
+    add(root,'p','Verifica nel render locale · '+names.slice(0,2).join(', ')+
+      (names.length>2?' +'+(names.length-2):''),'cv-local');
+  }
+}
+
+export function rackChanges(before=[],after=[]) {
+  const changes=[];
+  const old=before.filter(s=>!bypassed(s)), now=after.filter(s=>!bypassed(s));
+  const exists=(steps,s)=>steps.find(t=>t.effect===s.effect);
+  const order=(steps,other)=>steps.filter(s=>exists(other,s)).map(s=>s.effect);
+  if (!equal(order(old,now),order(now,old))) changes.push('ordine modificato');
+  for (const s of now) {
+    const prev=exists(old,s);
+    if (!prev) changes.push((exists(before,s)?'attivo · ':'+ ')+stageName(s));
+    else if (!equal(s,prev)) changes.push(stageName(s)+' ≠ A');
+  }
+  for(const s of old) if (!exists(now,s)) changes.push((exists(after,s)?'bypass ':'− ')+stageName(s));
+  return changes;
+}
+
+function openingChanges(record) {
+  const {score,part,strip,original}=record;
+  const changes=[];
+  if (part) changes.push(part.params?.trim?'taglio':'audio');
+  if (score && !equal(strip.eq || [],score.eq || [])) changes.push('EQ');
+  if (score && (strip.pan ?? 0)!==(score.pan ?? 0)) changes.push('pan');
+  if (score && Number.isFinite(strip.gdb) && strip.gdb!==(score.gain_db ?? 0)) changes.push('livello');
+  if (strip.semis) changes.push('altezza');
+  if (strip.bake) changes.push(strip.bake.effetto);
+  return changes.concat(rackChanges(original,strip.sculpt || []));
+}
+
+function control(root,label,action) {
+  const b=add(root,'button',label);
+  b.type='button';
+  b.onclick=action;
+  return b;
+}
+
+function buildRecord(root,record,arr,trial,editor) {
+  const {id,part,strip,path,adaptive}=record;
+  const section=add(root,'section','','cv-track');
+  section.setAttribute('aria-label','Dettagli · '+id);
+  if (editor) rackEditor(section,root,editor.store,id,arr,trial);
+  savedPath(section,path,trial);
+  const snapshot=add(section,'details','','cv-snapshot');
+  add(snapshot,'summary',trial?'Parametri della prova':'Parametri all’apertura');
+  add(snapshot,'small','Valori all’apertura del pannello. Il confronto e le regolazioni successive non modificano questa lettura.');
+  trialInfo(snapshot,part,part && editor?.options?.sourceBuffer?.(id),part?.params?.adaptive || adaptive);
+  const actions=part?.history || (part?.params ? [part.params] : null);
+  for (const line of chainLines(strip,arr.meta?.roccia_forme?.[id],actions)) {
+    const row=add(snapshot,'div');
+    const name=add(row,'span',line.name);
+    if (line.color) name.style.color=line.color;
+    add(row,'span',line.value);
+  }
+  record.section=section;
+  record.rack=section.querySelector('.forma-rack');
+}
+
+// Switching the inspected row must never change the song selection,
+// leave a hidden rack audition playing, or discard a draft silently.
 export function showChain(rows,audio,bar,arr,trial,point,editor) {
-  const dialog=document.createElement('dialog');
-  dialog.className='sc-report';
-  dialog.setAttribute('aria-label','Catena per strumento');
-  const top=add(dialog,'header');
-  add(top,'strong','Catena · '+(trial?'Prova':audio.engine==='anteprima'?'Anteprima':'Progetto'));
-  const close=add(top,'button','×');
-  close.type='button';
-  close.setAttribute('aria-label','Chiudi');
-  close.onclick=()=>dialog.close();
-  add(dialog,'p','Battuta '+num(bar)+' · '+rows.length+(rows.length===1?' traccia':' tracce')+
-    (audio.engine==='anteprima'?' · valori all’apertura':' · il render è già elaborato'),'cv-context');
-  if(editor) brushPanel(dialog,editor.settings,editor.options);
-  if(editor) busEditor(dialog,editor.store,rows,arr,trial);
-  const info=add(dialog,'details','','cv-buses');
-  add(info,'summary','Bus e master · impostazioni di render');
-  add(info,'small','Dal vivo puoi ascoltare la compressione della somma. Controlla gli altri effetti dei bus e il master nel render locale.');
-  for (const [name,text] of renderLines(arr,rows.map(r=>r.track?.bus))) add(info,'p',name+' · '+text);
-  if (audio.engine==='anteprima') add(info,'small','Uscita live · compressore di protezione e controllo dei picchi');
-  for (const {id,family,track,adaptive} of rows) {
+  const records=[];
+  const opts=editor?.options || {};
+  for(const row of rows) {
+    const {id}=row;
+    const score=arr.tracks?.find(t=>t.id===id);
+    const track=row.track || row.base || score;
     const strip=audio.stripAt(id,bar,track);
     if (!strip) continue;
-    const section=add(dialog,'section','','cv-track');
-    add(section,'h3',[id,families[family],strip.enabled?'':'Esclusa'].filter(Boolean).join(' · '));
     const part=point?.parts?.get(id) || (!point?.parts ? point : null);
-    const actions=part?.history || (part?.params ? [part.params] : null);
-    trialInfo(section,part,part && editor?.options?.sourceBuffer?.(id),part?.params?.adaptive || adaptive);
-    if (editor) rackEditor(section,dialog,editor.store,id,arr,trial);
-    savedPath(section,signalPath(arr,id),trial);
-    const snapshot=add(section,'details','','cv-snapshot');
-    add(snapshot,'summary',trial?'Parametri della prova':'Parametri all’apertura');
-    for (const line of chainLines(strip,arr.meta?.roccia_forme?.[id],actions)) {
-      const row=add(snapshot,'div');
-      const name=add(row,'span',line.name);
-      if (line.color) name.style.color=line.color;
-      add(row,'span',line.value);
+    records.push({...row,score,strip,part,path:signalPath(arr,id),original:sculptBlock(arr,id)?.steps || []});
+  }
+  const dialog=document.createElement('dialog');
+  dialog.className='sc-report cv-chain';
+  dialog.setAttribute('aria-label','Catena per strumento');
+  const top=add(dialog,'header');
+  const heading=add(top,'h2','Catena');
+  heading.tabIndex=-1;
+  heading.autofocus=true;
+  const state=add(top,'output','','cv-state');
+  state.setAttribute('aria-live','polite');
+  const close=control(top,'×',()=>dialog.close());
+  close.setAttribute('aria-label','Chiudi');
+  const context=add(dialog,'p','','cv-context');
+  const nav=add(dialog,'nav','','cv-nav');
+  nav.setAttribute('aria-label','Riga da ispezionare');
+  const warning=add(dialog,'aside','','cv-warning');
+  warning.setAttribute('role','alert');
+  const focus=add(dialog,'article','','cv-focus');
+  if (editor) brushPanel(dialog,editor.settings,opts);
+  const end=document.createElement('footer');
+  end.className='cv-end';
+  const info=add(end,'details','','cv-buses');
+  add(info,'summary','Bus e master · impostazioni di render');
+  add(info,'small','Dal vivo puoi ascoltare la compressione della somma. Controlla gli altri effetti dei bus e il master nel render locale.');
+  for (const [name,text] of renderLines(arr,rows.map(r=>r.track?.bus || arr.tracks?.find(t=>t.id===r.id)?.bus))) add(info,'p',name+' · '+text);
+  if (audio.engine==='anteprima') add(info,'small','Uscita live · compressore di protezione e controllo dei picchi');
+  let current,previous,next,select,originalOn=false,bus,zone;
+  function refresh() {
+    focus.replaceChildren();
+    const rack=current?.preview;
+    const compare=rack || opts.compare;
+    const activeA=rack ? rack.originalOn : originalOn;
+    state.textContent=zone ? zone+' · Zona' : compare ? (activeA?'A · Originale':'B · Prova') :
+      trial?'Prova':audio.engine==='anteprima'?'Anteprima':'Render';
+    state.classList.toggle('cv-testing',zone ? zone==='B' : !!(compare && !activeA));
+    if (!current) return;
+    if (current.strip.enabled===false) add(focus,'p','Riga esclusa dall’ascolto','cv-local');
+    routeSummary(focus,current.path);
+    if (rack || trial) {
+      const changes=rack ? rackChanges(current.original,rack.steps) : openingChanges(current);
+      if (changes.length) add(focus,'p','B · '+changes.join(' · '),'cv-delta');
+      const reason=current.part?.params?.adaptive?.why || current.adaptive?.why;
+      if (reason) add(focus,'p',reason,'cv-why');
+    }
+    if (rack?.trimDb && !activeA) add(focus,'p','Pareggio in ascolto · '+signed(rack.trimDb)+' dB','cv-why');
+  }
+  function visit(i,discard=false) {
+    const target=records[i];
+    if (!target || target===current) return;
+    warning.replaceChildren();
+    if (current?.preview && !discard) {
+      if (select) select.value=String(records.indexOf(current));
+      add(warning,'p','Prova in corso su '+current.id+'. Per conservarla usa Tieni catena.');
+      control(warning,'Rimani',()=>{warning.replaceChildren();select?.focus();}).focus();
+      control(warning,'Scarta e passa a '+target.id,()=>{visit(i,true);select?.focus();});
+      return;
+    }
+    if (current) {
+      if (current.rack) current.rack.open=false;
+      current.section.hidden=true;
+    }
+    current=target;
+    if (!current.section) {
+      buildRecord(dialog,current,arr,trial,editor);
+      dialog.insertBefore(current.section,end);
+      current.rack?.addEventListener('toggle',()=>{
+        if (bus) bus.hidden=!!current.rack?.open;
+      });
+    }
+    current.section.hidden=false;
+    if (current.rack) current.rack.hidden=!!bus?.open;
+    if (select) {
+      select.value=String(i);
+      previous.disabled=i===0;
+      next.disabled=i===records.length-1;
+    }
+    refresh();
+    dialog.dispatchEvent(new CustomEvent('forma-track',{detail:{id:target.id}}));
+  }
+  const title=r=>[r.id,families[r.family],r.strip.enabled===false?'Esclusa':''].filter(Boolean).join(' · ');
+  const scope=opts.selectionLabel || 'Battuta '+num(bar);
+  if (records.length>1) {
+    context.textContent=scope+' · '+records.length+' righe';
+    add(nav,'b','Dettaglio');
+    previous=control(nav,'‹',()=>visit(records.indexOf(current)-1));
+    previous.setAttribute('aria-label','Riga precedente');
+    select=add(nav,'select');
+    select.setAttribute('aria-label','Riga in dettaglio');
+    for(const [i,r] of records.entries()) {
+      add(select,'option',(i+1)+' · '+r.id+(r.strip.enabled===false?' · esclusa':'')+
+        (r.path?.native?' · motore':'')).value=i;
+    }
+    select.onchange=()=>visit(Number(select.value));
+    next=control(nav,'›',()=>visit(records.indexOf(current)+1));
+    next.setAttribute('aria-label','Riga successiva');
+  } else {
+    nav.hidden=true;
+    context.textContent=records.length ? title(records[0])+' · '+scope : 'Nessuna riga disponibile';
+  }
+  dialog.addEventListener('forma-rack',({detail})=>{
+    const row=records.find(r=>r.id===detail.id);
+    if (!row) return;
+    row.preview=detail.steps ? detail : null;
+    if (row!==current) return;
+    warning.replaceChildren();
+    refresh();
+  });
+  dialog.addEventListener('forma-zone',({detail})=>{zone=detail.active ? detail.side : null; refresh();});
+  dialog.addEventListener('forma-compare',({detail})=>{originalOn=detail.originalOn; refresh();});
+  if (editor && !trial) {
+    busEditor(dialog,editor.store,rows,arr,trial);
+    bus=dialog.querySelector(':scope > details.forma-editor:not(.forma-next)');
+    if (bus) {
+      end.prepend(bus);
+      bus.addEventListener('toggle',()=>{
+        for (const row of records) if(row.rack) row.rack.hidden=bus.open;
+      });
     }
   }
+  dialog.appendChild(end);
+  visit(Math.max(0,records.findIndex(r=>r.id===opts.stroke?.id)));
   dialog.onclose=()=>dialog.remove();
   document.body.appendChild(dialog);
   dialog.showModal();

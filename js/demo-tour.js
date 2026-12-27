@@ -1,41 +1,25 @@
-// The guide follows the live Studio in its isolated frame. Only the steps
-// explicitly carrying an example offer to copy a request to the user's chat.
-import { installation } from './portal.js';
-
-export const chapters = [
-  ['project', 'Primi passi'], ['kick', 'Beat'], ['lines', 'Righe e chat'],
-  ['library', 'Suoni'], ['voice', 'Registrare'], ['doubles', 'Doppie'],
-  ['mix', 'Mix'], ['master', 'Consegna'], ['finale', 'Tocca a te'],
-];
-
+// The guide runs only inside the isolated demo frame.
 export const steps = [
-  ['project', 'Apri Supercastle',
-    'Chiedi un beat alla tua AI e il progetto compare qui. Seleziona Supercastle. Usi lo Studio vero con un progetto temporaneo e interventi già preparati per la demo.'],
-  ['setup', 'Collega la tua AI',
-    'Sul computer scarica Roccia MCP sulla Scrivania. Incolla le istruzioni nella chat di un’AI con accesso ai file e al terminale. In Apri cartella scegli Roccia MCP, la cartella che contiene motore.',
-    installation],
+  ['project', 'Prova Supercastle',
+    'Non ti serve una cartella. Questo progetto è temporaneo e si chiude con la demo. Seleziona Supercastle o premi Avanti.'],
+  ['setup', 'Un brano, più versioni',
+    'Qui ritrovi le versioni dello stesso brano. Partiamo dalla prima e ascoltiamo cosa cambia aggiungendo uno strumento alla volta.'],
   ['kick', 'Segui la cassa',
-    'Ogni punto sulla Tela è un colpo. Mentre l’AI compone, vedi le note apparire in tempo reale. In basso puoi fermare e riavviare il giro.',
-    'Crea un progetto techno a 136 BPM. Parti da otto battute di cassa dritta e mostrami il giro in diretta.'],
+    'Ogni punto sulla Tela è un colpo. Mentre l’AI compone, vedi le note apparire in tempo reale. In basso puoi fermare e riavviare il giro.'],
   ['bass', 'Ascolta il basso',
-    'Guarda la nuova riga. Il basso entra fra due colpi di cassa. In chat puoi descrivere il ritmo anche senza conoscere le note.',
-    'Metti il basso negli spazi fra i colpi di cassa. Lascia libero il primo colpo di ogni battuta.'],
+    'Guarda la nuova riga. Il basso entra fra due colpi di cassa. In chat puoi descrivere il ritmo anche senza conoscere le note.'],
   ['music', 'Dai colore al giro',
-    'Entrano gli accordi in Sol minore. Per cambiare l’atmosfera indica quale suono vuoi modificare e in quale punto.',
-    'Accorcia il secondo accordo e lascia più eco sull’ultimo. Tieni il ritmo di cassa e basso.'],
+    'Entrano gli accordi in Sol minore. Per cambiare l’atmosfera indica quale suono vuoi modificare e in quale punto.'],
   ['full', 'Dal giro al brano',
-    'Ora senti sei strumenti. Per trasformare le otto battute in una canzone, descrivi in chat dove vuoi lasciare spazio e dove alzare l’energia.',
-    'Espandi il giro in una strofa di sedici battute con spazio per la voce. Fai rientrare tutti gli strumenti nel ritornello. Salva una nuova versione.'],
+    'Ora senti sei strumenti. Per trasformare le otto battute in una canzone, descrivi in chat dove vuoi lasciare spazio e dove alzare l’energia.'],
   ['lines', 'Leggi le righe',
     'A sinistra trovi il numero di ogni riga. Qui il basso è sulla riga 04. Se cambi versione o riordini gli strumenti, controlla di nuovo i numeri prima di scrivere in chat.'],
   ['chat', 'Indica la traccia esatta',
-    'Clic destro sul numero 04. Incolla in chat il riferimento con progetto, versione e ID. Poi aggiungi la richiesta. Per più righe usa Menu → Copia righe per l’AI.',
-    'Modifica solo il basso della riga indicata. Nelle ultime due battute fallo rispondere alla cassa. Salva una nuova versione.'],
+    'Fai clic destro sul numero 04 per copiare il riferimento al basso. Nel tuo progetto incollalo in chat e chiedi, per esempio, di accorciare solo le ultime due note.'],
   ['solo', 'Isola il basso',
     'Ora senti il basso da solo. Clicca sul numero arancione per tornare al mix. Nella Tela del tuo progetto puoi aggiungere altre righe all’ascolto con un clic su ciascun numero.'],
   ['library', 'Prova una stella',
-    'In Libreria passa su una stella per ascoltare quel timbro nella base. Clicca per fissare la scelta. Puoi anche chiedere un suono nuovo in chat.',
-    'Crea un suono metallico con un attacco morbido e una coda corta. Aggiungilo alla Libreria e provalo sugli accordi in una nuova versione.'],
+    'In Libreria passa su una stella per ascoltare quel timbro nella base. Clicca per fissare la scelta. Puoi anche chiedere un suono nuovo in chat.'],
   ['constellation', 'Cambia gli strumenti',
     'Premi la nota per passare tra Musica, Solo suono e Costellazione. In Costellazione una stella cambia più strumenti insieme. Confronta Ombra e Metallo sullo stesso giro.'],
   ['save', 'Conserva una variante',
@@ -51,38 +35,27 @@ export const steps = [
   ['doubles', 'Rinforza la voce',
     'Registra di nuovo la frase sulla riga verde Doppie per affiancarla alla voce principale. Qui cambia la take delle Doppie e ascolta come le due linee si sommano.'],
   ['comp', 'Unisci due prove',
-    'La Tela parte da zero. Sulla riga Voce, T3 unisce le battute 0–3 di T1 alle 4–7 di T2. Le prime due take restano disponibili. Per un montaggio simile, salva e scrivi in chat.',
-    'Monta la voce principale dalle prime quattro battute della take 1 e dalle quattro successive della take 2. Conserva entrambe le originali e salva una nuova versione.'],
+    'La Tela parte da zero. Sulla riga Voce, T3 unisce le battute 0–3 di T1 alle 4–7 di T2. Le prime due take restano disponibili. Per un montaggio simile, salva e scrivi in chat.'],
   ['vocalchat', 'Dirigi le doppie',
-    'Salva le take nel tuo progetto. Clic destro su 08 e incolla il riferimento in chat. Specifica quando far entrare le doppie e quali parti lasciare intatte.',
-    'Sulla riga indicata tieni le doppie solo nella seconda metà del giro. Abbassale di 3 dB e lascia intatta la voce principale. Mostrami la proposta e aspetta il mio via prima di salvare una nuova versione.'],
+    'Nel tuo progetto fai clic destro su 08 e incolla il riferimento in chat. Puoi chiedere di far entrare le doppie a metà giro o di trasformarle in un synth con il vocoder.'],
   ['mix', 'Scolpisci il mix',
-    'In Suono trascina una fascia verso l’alto o il basso per regolarne il livello. Nel tuo progetto usa le frecce accanto a Base per passare a Voce, poi scegli Principale o Doppie.',
-    'Confronta le frasi della voce principale con la base. Proponimi dove ridurre gli strumenti che la coprono, senza cambiare cassa e basso. Aspetta la mia conferma prima di salvare.'],
+    'In Suono trascina una fascia verso l’alto o il basso per regolarne il livello. Nel tuo progetto usa le frecce accanto a Base per passare a Voce, poi scegli Principale o Doppie.'],
   ['auto', 'Bilancia voce e base',
     'Premi Auto e attendi l’analisi. Lo Studio confronta la voce con la base negli stessi punti e regola i livelli. Spegni e riaccendi Auto per sentire la differenza.'],
   ['versions', 'Ritrova una versione',
-    'Apri la cronologia dal numero accanto al titolo. Confronta Voce, Doppie e Montaggio. Quando chiedi il master indica titolo e versione. Alcuni effetti dell’AI si sentono solo nel render.'],
+    'Dal numero accanto al titolo puoi riaprire una versione. Confronta Voce, Doppie e Montaggio. Per il master scegli la versione che vuoi tenere.'],
   ['master', 'Ascolta il master',
-    'Menu → Render finale copia la richiesta da incollare in chat. Quando è pronto, apri il vinile della versione scelta. Trascina il bordo per spostarti nel brano.'],
+    'Nel tuo progetto apri Mix e master per confrontare le prove locali. Alcuni effetti si sentono solo nel render. Qui trascina il bordo del vinile per spostarti nel brano.'],
   ['stems', 'Separa le parti',
-    'Gli stem sono file audio separati per gruppo, prima del master. Chiedili alla tua AI specificando quali parti vuoi poter regolare separatamente.',
-    'Esporta gli stem WAV prima del master, allineati dalla prima battuta. Tieni base, voce principale e doppie su gruppi separati. Conserva gli originali.'],
+    'Gli stem sono file audio separati per gruppo, prima del master. Chiedili alla tua AI specificando quali parti vuoi poter regolare separatamente.'],
   ['daw', 'Prosegui in un’altra DAW',
-    'Nel tuo progetto scegli Menu → Esporta file già pronti. Se appare un comando, eseguilo dal Terminale in Roccia MCP. In REAPER apri il .rpp. In FL Studio imposta il tempo e allinea i WAV da 01 alla prima battuta.',
-    'Prepara il pacchetto DAW della versione scelta con stem allineati, note MIDI, master di riferimento e progetto REAPER. Indicami la cartella e i BPM.'],
-  ['finale', 'La corona è tua.',
-    'Tu scegli come deve suonare. Alla produzione pensa la tua AI. Copia la richiesta, cambia il ritmo o gli strumenti e incollala nella chat collegata a Roccia MCP.',
-    'Con Roccia MCP crea un nuovo progetto originale in Sol minore a 136 BPM. Parti con cassa dritta e basso in levare. Aggiungi accordi scuri con eco, rullante e hi-hat. Mostrami ogni passaggio in diretta nello Studio. Salva il giro di otto battute, poi proponi una seconda Costellazione con altri strumenti sullo stesso ritmo. Lascia spazio per la mia voce.'],
+    'Nel tuo progetto scegli Menu → Esporta file già pronti. Se appare un comando, eseguilo dal Terminale in Roccia MCP. In REAPER apri il .rpp. In FL Studio imposta il tempo e allinea i WAV da 01 alla prima battuta.'],
+  ['finale', 'Ora crea il tuo brano',
+    'Premi Fine per tornare alla schermata iniziale. Scarica Roccia MCP e chiedi a Claude di installarlo e creare il tuo primo brano. Con Apri cartella scegli Roccia MCP per vederlo in I tuoi progetti.'],
 ];
 
-export function chapterFor(index) {
-  return chapters.findLast(([id]) => steps.findIndex(([name]) => name === id) <= index)?.[0];
-}
-
 const readOnly = new Set(['setup','save','voice','input','start','comp','versions','stems','daw']);
-const noTransport = new Set(['project','setup','versions','master','daw']);
-const copyTitle = id => id === 'setup' ? 'Copia istruzioni' : id === 'finale' ? 'Copia richiesta' : 'Copia esempio';
+const noTransport = new Set(['project','setup','versions','master','daw','finale']);
 const pad = n => String(n).padStart(2, '0');
 const clamp = (x, max, min = 0) => Math.max(min, Math.min(x, max));
 
@@ -129,21 +102,13 @@ const controls = `
     <div class="dt-card">
       <div class="dt-head">
         <span class="dt-index">Demo</span>
-        <select data-tour="chapter" aria-label="Vai al capitolo" title="Scegli un capitolo">
-          ${chapters.map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}
-        </select>
         <button data-tour="exit" aria-label="Chiudi demo" aria-keyshortcuts="Escape" title="Chiudi demo (Esc)">×</button>
       </div>
-      <div class="dt-progress" aria-hidden="true">${chapters.map(() => '<i></i>').join('')}</div>
+      <div class="dt-progress" aria-hidden="true"><i></i></div>
       <div aria-live="polite" aria-atomic="true">
         <h2 id="dt-title">Apro il progetto…</h2>
         <p id="dt-body"></p>
       </div>
-      <div class="dt-example" hidden>
-        <button data-tour="read" aria-controls="dt-example" aria-expanded="false">Leggi</button>
-        <button data-tour="copy" aria-live="polite">Copia esempio</button>
-      </div>
-      <textarea id="dt-example" readonly aria-label="Richiesta da copiare in chat" hidden></textarea>
       <div class="dt-actions">
         <button data-tour="back" aria-keyshortcuts="ArrowLeft" title="Indietro (←)" disabled>← Indietro</button>
         <button class="pieno" data-tour="next" aria-keyshortcuts="ArrowRight" title="Avanti (→)" disabled>Avanti →</button>
@@ -161,10 +126,9 @@ export async function startTour({stop}) {
   layer.innerHTML = controls;
   const find = sel => layer.querySelector(sel);
   const action = id => find('[data-tour="'+id+'"]');
-  const next = action('next'), back = action('back'), copy = action('copy'), chapter = action('chapter');
+  const next = action('next'), back = action('back');
   const spot = find('.dt-spot'), mask = find('.dt-mask'), shade = find('.dt-shade'), panel = find('.dt-panel');
-  const read = action('read'), field = find('#dt-example'), example = find('.dt-example');
-  const progress = [...layer.querySelectorAll('.dt-progress i')];
+  const progress = find('.dt-progress i');
   let target, tick, box, previous, index = -1;
   let closed = false, busy = false, failed = false;
   const stage = () => steps[index]?.[0];
@@ -188,7 +152,7 @@ export async function startTour({stop}) {
     const el = target?.();
     const rect = el?.getBoundingClientRect?.() ?? el;
     box = spotlight(rect, innerWidth, innerHeight);
-    const play = host === document.body && stage() !== 'finale' && transport();
+    const play = host === document.body && transport();
     const button = play && spotlight(play.getBoundingClientRect(),innerWidth,innerHeight);
     const w = panel.offsetWidth, h = panel.offsetHeight;
     const key = [index,busy,innerWidth,innerHeight,w,h,box?.x,box?.y,box?.w,box?.h,button?.x,button?.y].join(',');
@@ -236,9 +200,9 @@ export async function startTour({stop}) {
     busy = true;
     panel.setAttribute('aria-busy','true');
     mask.style.clipPath = '';
-    chapter.disabled = read.disabled = copy.disabled = back.disabled = next.disabled = true;
+    back.disabled = next.disabled = true;
     target = null;
-    const [name,title,body,request] = steps[to];
+    const [name,title,body] = steps[to];
     const last = to === steps.length-1;
     try {
       const area = await showStep(name);
@@ -249,14 +213,7 @@ export async function startTour({stop}) {
       find('.dt-index').textContent = 'Demo · '+pad(to+1)+' / '+pad(steps.length);
       find('#dt-title').textContent = title;
       find('#dt-body').textContent = body;
-      example.hidden = !request;
-      copy.textContent = copyTitle(name);
-      field.value = area.reference ? area.reference+'\n\n'+request : request || '';
-      preview(false);
-      chapter.value = chapterFor(to);
-      const current = chapter.selectedIndex;
-      progress.forEach((bar,i) => bar.className = i<current ? 'done' : i===current ? 'now' : '');
-      chapter.disabled = read.disabled = copy.disabled = false;
+      progress.style.width = (to+1)*100/steps.length+'%';
       back.disabled = to===0;
       next.textContent = last ? 'Fine →' : 'Avanti →';
       next.title = last ? 'Fine (→)' : 'Avanti (→)';
@@ -267,7 +224,7 @@ export async function startTour({stop}) {
       target = null;
       find('#dt-title').textContent = 'Demo non disponibile';
       find('#dt-body').textContent = 'Chiudi la demo e riaprila per riprovare. I tuoi progetti restano invariati.';
-      chapter.hidden = back.hidden = example.hidden = field.hidden = true;
+      back.hidden = true;
       next.textContent = next.title = 'Chiudi';
     }
     next.disabled = busy = false;
@@ -308,10 +265,6 @@ export async function startTour({stop}) {
     // app shortcuts (record, delete, switch view...) into the guided project.
     const el = e.target;
     if (el.closest?.('input,textarea,select,[contenteditable=true],[role=slider]') && !layer.contains(el)) return;
-    if (el === chapter) {
-      e.stopPropagation();
-      return;
-    }
     if (e.key===' ' && layer.parentElement === document.body && transport() && !el.closest?.('button,textarea,a')) {
       e.stopPropagation();
       e.preventDefault();
@@ -333,26 +286,6 @@ export async function startTour({stop}) {
     go(1);
   }
 
-  function preview(show) {
-    field.hidden = !show;
-    read.setAttribute('aria-expanded',String(show));
-    read.textContent = show ? 'Riduci' : 'Leggi';
-  }
-  read.onclick = () => preview(field.hidden);
-  chapter.onchange = () => go(steps.findIndex(([id]) => id === chapter.value));
-  copy.onclick = async () => {
-    const [id,,,request] = steps[index];
-    if (!request || busy) return;
-    try {
-      await navigator.clipboard.writeText(field.value);
-      if (!closed && stage() === id) copy.textContent = 'Richiesta copiata ✓';
-    } catch {
-      if (closed || stage() !== id) return;
-      preview(true);
-      field.focus();
-      field.select();
-    }
-  };
   action('exit').onclick = end;
   back.onclick = () => go(index-1);
   next.onclick = () => failed ? end() : go(index+1);

@@ -371,8 +371,8 @@ export function nextVel(v) {
  * centred vertically when they need less than the height. `order` = telaOrder(model). `right`: px kept free on the
  * right (the dock in #pannello while something is selected).
  */
-export function telaLayout(model, W, H, order = telaOrder(model), { right = 0, recording = false, voiceDrafts = [] } = {}) {
-  const top = EDGE.top + 30;                    // band for bar numbers and loop brackets
+export function telaLayout(model, W, H, order = telaOrder(model), { right = 0, recording = false, voiceDrafts = [], topInset = 0 } = {}) {
+  const top = EDGE.top + 30 + topInset;                    // band for bar numbers and loop brackets
   // Recording replaces its draft in place. The controls share the existing footer.
   const slots = voiceDrafts.map(d => d.slot).sort((a, b) => a - b);
   const liveIndex = recording ? slots.indexOf(recording.slot) : -1;
@@ -400,7 +400,9 @@ export function telaLayout(model, W, H, order = telaOrder(model), { right = 0, r
   for (const ti of order) { const b = model.tracks[ti].bus; if (b !== prev) { nBus++; prev = b; } }
   const units = order.length + GAP * Math.max(0, nBus - 1);
   const avail = Math.max(20, laneTop - top - (sideGrip ? 30 : lanes ? 16 : 0));
-  const rowH = units > 0 ? clamp(avail / units, lanes ? 0 : 4, 26) : 26;
+  // In the overview every line must stay above the transport. Very dense
+  // projects can still be selected by name in Righe.
+  const rowH = units > 0 ? clamp(avail / units, lanes || topInset ? 0 : 4, 26) : 26;
   const used = rowH * units;
   const gridT = top + Math.max(0, (avail - used) / 2);
   const rows = [];

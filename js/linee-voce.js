@@ -1,5 +1,5 @@
 // The empty rows belong to the editing session. Only a kept take changes the arrangement.
-import { isVoice, voiceSlot, voiceGroups } from './vista-geo.js';
+import { isVoice, printedVoice, voiceSlot, voiceGroups } from './vista-geo.js';
 import { chooseInput, describeInput, interfacePair, listInputs, voiceLabel } from './ingressi.js';
 
 export { voiceSlot, voiceGroups, voiceLabel };
@@ -260,11 +260,17 @@ export function initVoiceRows(store, actions) {
         const input = button('voice-input', '↓', 'Prova microfono', () => {
           if (store.state.voiceRec) return;
           const before = store.state.model;
+          const track = before?.byId.get(trackId);
+          const align = track?.parts?.length && !printedVoice(track) && store.state.version !== 'live'
+            ? async () => {
+              const { openTakeAlignment } = await import('./take-edit.js');
+              if (store.state.model === before) openTakeAlignment(store, trackId);
+            } : null;
           chooseInput(input, slot, inputs, store.services, store.services.api?.demo ? null : () => {
             if (store.state.model !== before || store.state.voiceRec) return;
             if (trackId) actions.voice(slot, trackId);
             else if (store.state.voiceDrafts.some(d => d.slot === slot)) actions.voice(slot);
-          });
+          }, align);
         });
         input.dataset.slot=String(slot);
         describeInput(input, slot, inputs.get(slot));

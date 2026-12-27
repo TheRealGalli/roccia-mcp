@@ -6,7 +6,7 @@ import { targets } from './azioni-edit.js';
 
 export function requests(state) {
   const { model, selection, version, project } = state;
-  if (!model || !project || !/^v\d+$/.test(version) || state.dirty || state.demo) return [];
+  if (!model || !project || !/^v[1-9]\d*$/.test(version) || state.dirty || state.demo) return [];
   const { tracks } = targets(model,selection);
   const title = String(project.p || project.titolo || model.title).split(/[\\/]/).pop();
   const header = 'Roccia MCP · ' + JSON.stringify(title) + ' · ' + version +
@@ -16,42 +16,42 @@ export function requests(state) {
     .map(t => '#' + rowLabel(r.number) + ' · ID ' + JSON.stringify(t.id) + (t.take ? ' · take ' + t.take + '/' + t.takes : '')));
   const context = header + '\n' + selected.join('\n') + '\nConferma gli ID e le take attive con studio_rows prima di procedere.';
   const range = selection?.bars;
-  const result = [{label:'Diagnosi del mix', key:'diagnosis', text:context +
-    '\nEsegui studio_diagnose sull’intera versione '+ version + ' per verificare anche le tracce che suonano insieme. ' +
-    (selected.length ? 'Dai priorità alle righe indicate. ' : '') +
+  const result = [{label:'Diagnosi del mix', key:'diagnosis', scope:'song', text:(selected.length ? context : header) +
+    '\nEsegui studio_diagnose con version="'+version+'", publish=true e senza filtro tracks sull’intero brano. Verifica che published sia true e che review_file indichi il rapporto scritto per Studio. ' +
+    (selected.length ? 'Nella lettura del rapporto dai priorità alle righe indicate. ' : '') +
     (range ? 'Concentrati sull’intervallo di battute [inizio, fine esclusa] a base zero '+JSON.stringify(range)+'. ' : '') +
     'Indicami al massimo due punti da riascoltare con battute, secondi e motivo. Distingui stime sulle sorgenti da misure sul mix. ' +
     'Se serve, consulta studio_processors con le misure e confronta le opzioni con studio_audition sulla sorgente isolata, publish=false. ' +
-    'Rispetta Forma, Auto, Spazio voce, blocchi e inserti. Se non trovi problemi dimmelo. Lascia invariati il progetto e i file.'}];
+    'Rispetta Forma, Auto, Spazio voce, blocchi e inserti. Se non trovi problemi dimmelo. Scrivi solo il rapporto di diagnosi. Mantieni intatti arrangiamento, registrazioni e render.'}];
   if (tracks.length === 1 && tracks[0].ref) {
     const source = context + '\nLavora sull’intero file sorgente locale della traccia in una cartella nuova. ';
     if (tracks[0].kind === 'stem') {
-      result.push({label:'Sorgente → MIDI', text: source +
+      result.push({label:'Sorgente → MIDI', scope:'source', text: source +
         'Per la mia registrazione monofonica isolata usa reference_analyze con melody=true, bpm=' + model.bpm +
         ', grid=0 e out_dir. Se ci sono più voci simultanee fermati e segnalalo. Verifica gli attacchi e restituisci il percorso del MIDI.'});
-      result.push({label:'Separa sorgente in stem', text: source +
+      result.push({label:'Separa sorgente in stem', scope:'source', text: source +
         'Usa reference_analyze con separate=true e out_dir. Verifica la disponibilità locale di Demucs e indica gli stem ottenuti.'});
     }
-    result.push({label:'Taglia campione sorgente', text: source +
+    result.push({label:'Taglia campione sorgente', scope:'source', text: source +
       'Usa sample_chop con mode="onsets" e out_dir. Mostra tagli, durate e percorsi prima di inserire i campioni nel brano.'});
   }
   if (tracks.length && ['riga','zona'].includes(selection.scope)) {
     const ids = JSON.stringify(tracks.map(t => t.id));
     const bars = selection.scope === 'zona' ? JSON.stringify(selection.bars) : null;
     if (tracks.every(isVoice)) {
-      result.push({label:'Spazio per la voce', text:context +
+      result.push({label:'Spazio per la voce', scope:'selection', text:context +
         '\nProponi spazio nella base sotto le frasi cantate. Usa song_context e vocal_finish con voice_ids=' + ids +
         (bars ? ', bars=' + bars : '') +
         '. Mostrami le automazioni proposte. Dopo il mio assenso applicale una sola volta in una nuova versione conservando take e automazioni esistenti.'});
     } else if (tracks.every(t => t.kind === 'sound')) {
-      result.push({label:'Tre alternative di timbro', text: context +
+      result.push({label:'Tre alternative di timbro', scope:'selection', text: context +
         '\nProponi fino a tre alternative di timbro con studio_variations, base="' + version + '", tracks=' + ids +
         (bars ? ', ranges=[' + bars + ']' : '') +
         ', count=3, mode="compatibili" e save=false. Mantieni note, durate, ritmo e voci. Mostrami le proposte compatibili. ' +
         'Salva solo la mia scelta ripetendo gli stessi parametri con il suo preview_id, title e save=true.'});
     }
   }
-  result.push({label:'Intera ' + version + ' · Stem, MIDI e REAPER', text: header +
+  result.push({label:'Intera ' + version + ' · Stem, MIDI e REAPER', scope:'song', text: header +
     '\nEsporta tutta la versione ' + version + '. Verifica con studio_inspect e studio_diagnose i processori disponibili in locale, Forma, Auto, sorgenti e take già trattate. Evita doppi trattamenti e rispetta la catena salvata. ' +
     'Esegui arrangement_validate e render con stems=true in una nuova cartella. Controlla report e plugin mancanti prima della consegna. ' +
     'Usa export_track con render_dir del render appena verificato, export_dir nuovo, arrangement_path della stessa versione, titolo, genere e BPM del progetto, stems=true, midi_file=true, daw_pack=true e individual_tracks=true. ' +

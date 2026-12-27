@@ -1913,7 +1913,7 @@ export function createAudio(store) {
   function selectPrint() {
     const layer=S.autoOn && S.layer;
     const print=layer && (S.sourcePrint || layer.print);
-    const row=print && matchingPrint(S.model,{...layer,print});
+    const row=print && S.model?.timingTrial !== layer.id && matchingPrint(S.model,{...layer,print});
     S.printed=null;
     if (!row) return;
     const v=store.state.project?.versioni?.find(v=>v.nome===print.version);

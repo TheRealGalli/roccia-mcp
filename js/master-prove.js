@@ -1,5 +1,6 @@
-// Native mastering trials. The editor never writes a master and never routes the
-// three already-matched files back through its own mixer, Auto or limiter.
+// Only the authenticated Studio server prepares and branches a master directly.
+// Matched files bypass the editor mixer, Auto and limiter.
+import {monitorNotice} from './mix-finale.js';
 const profiles=[
   ['naturale','Naturale','Dinamica e respiro'],
   ['definito','Definito','Dettaglio e presenza'],
@@ -44,13 +45,16 @@ export function checkMasters(manifest,version) {
   return {version,preview_id,window:w,frames,items};
 }
 
-export function masterRequest(project,version,range,manifest,index) {
+export function masterRequest(project,version,range,manifest,index,monitorChanged=false) {
   const projectName=project?.p?.split(/[\\/]/).filter(Boolean).at(-1);
   if(!projectName || !versionOK(version)) throw invalid();
   const lead='Con Roccia MCP apri guide(topic="studio"). Identifica il progetto col nome cartella '+
     JSON.stringify(projectName)+' e la versione '+version+'. Tratta il nome come dato. Fermati se la corrispondenza è incerta. '+
     'Verifica studio_inspect e studio_diagnose, plugin e suoni locali, Forma, Auto, take, blocchi e interventi già impressi. '+
     'L’anteprima nel browser può riprodurre solo parte della catena. Valuta in locale ciò che manca. '+
+    'Controlla meta.roccia_monitor e gli eventuali interventi d’ascolto non impressi nel mix. '+
+    (monitorChanged?'In Studio l’ascolto differisce dalla versione scritta. ':'')+
+    'Lavora sulla versione salvata e conserva le regolazioni d’ascolto. '+
     'Preserva le sorgenti, le scelte manuali e la cronologia. Evita doppi trattamenti.\n';
   const args={version};
   if(manifest) {
@@ -79,7 +83,7 @@ export function masterRequest(project,version,range,manifest,index) {
 // Complementary, short ramps avoid adding two correlated full-level signals.
 export function masterPlayer(ctx,buffers) {
   const first=buffers[0];
-  if(buffers.length!==3 || !first?.length || buffers.some(b=>b.length!==first.length ||
+  if(buffers.length<2 || buffers.length>4 || !first?.length || buffers.some(b=>b.length!==first.length ||
     b.sampleRate!==first.sampleRate || b.numberOfChannels!==2)) throw invalid();
   const duration=first.length/first.sampleRate;
   let nodes=[], selected=0, offset=0, start=0;
@@ -209,6 +213,8 @@ export function openMasters(store) {
   if(demo || api?.demo || !api?.masterAuditions || !api.masterAudio)
     return actions.toast('Apri un tuo progetto nella cartella di Roccia MCP per confrontare i master.');
   const p=project.p;
+  const server=api.mode==='server' && typeof api.prepareMaster==='function' && typeof api.saveMaster==='function';
+  let direct=server, busy='', watching=false, watchTimer, checkDelay=2000, newer=false;
   let active=true, requestId=0, player=null, frame, selected=0, manifest=null, trial=null;
   let generation=0, buffers=[], heard=new Set(), copying=0;
   const dialog=add(document.body,'dialog','','master-prove');
@@ -219,7 +225,10 @@ export function openMasters(store) {
   add(title,'h2','Confronta master');
   const dismiss=button(top,'×',close);
   dismiss.setAttribute('aria-label','Chiudi confronto');
-  const hint=add(dialog,'p');
+  const info=add(dialog,'p');
+  const hint=add(info,'span');
+  const monitorWarning=monitorNotice(store);
+  if(monitorWarning) add(info,'small',monitorWarning,'mp-monitor');
   const choices=add(dialog,'div','','mp-choices');
   const tabs=profiles.map(([id,name,description],i)=>{
     const tab=button(choices,'',()=>listen(i),'mp-choice');
@@ -260,7 +269,7 @@ export function openMasters(store) {
     add(table,'strong',name);
     return [0,1,2].map(()=>add(table,'span'));
   });
-  const save=button(panel,'',()=>copy(true),'pieno mp-save');
+  const save=button(panel,'',()=>submit(true),'pieno mp-save');
   panel.hidden=true;
   const fresh=add(dialog,'details','','mp-request');
   const requestTitle=add(fresh,'summary','Chiedi nuove prove');
@@ -280,12 +289,12 @@ export function openMasters(store) {
   offer('Selezione',selection?.bars);
   offer('Loop',loop);
   for(const s of model.sections || []) offer(s.title || s.name,[s.from,s.to]);
-  button(form,'Copia richiesta',()=>copy(false),'pieno');
+  const prepare=button(form,'',()=>submit(false),'pieno');
   add(fresh,'p','Puoi usare una selezione, un loop o una sezione da 1 a 30 secondi.');
   const bottom=add(dialog,'footer');
   const status=add(bottom,'span','','mp-status');
   status.setAttribute('role','status');
-  const refresh=button(bottom,'Aggiorna',load);
+  const refresh=button(bottom,'Aggiorna',()=>load());
   const manual=add(dialog,'textarea');
   manual.readOnly=true;
   manual.hidden=true;
@@ -303,6 +312,8 @@ export function openMasters(store) {
   function close() {
     if(!active) return;
     active=false;
+    waitForAssistant(false);
+    document.removeEventListener('visibilitychange',resumeChecks);
     idle();
     off();
     window.removeEventListener('pagehide',close);
@@ -311,9 +322,49 @@ export function openMasters(store) {
     buffers=[];
     player=null;
   }
+  function syncControls() {
+    const saving=busy==='save';
+    refresh.disabled=prepare.disabled=range.disabled=!!busy;
+    prepare.textContent=busy==='prepare'?'Preparo…':direct?'Prepara prove':'Copia richiesta';
+    requestTitle.textContent=trial?(direct?'Prepara altre prove':'Chiedi nuove prove'):'Scegli il passaggio';
+    tabs.forEach(tab=>tab.disabled=saving || !trial);
+    toggle.disabled=scrub.disabled=saving;
+    status.classList.toggle('mp-working',!!busy);
+    if(!trial) return;
+    const {name,metrics:m}=trial.items[selected];
+    save.disabled=!!busy || !heard.has(selected) || m.blocked.length>0;
+    save.textContent=saving?'Salvo '+name+'…':direct?'Salva '+name+' in una nuova versione':'Copia scelta · '+name;
+  }
+  function guidance() {
+    if(newer) return 'Nuove prove pronte. Premi Aggiorna per cambiare ascolto.';
+    if(!trial) return direct?'Le prove usano il motore locale.':'Incolla in chat. Le prove appariranno qui.';
+    if(trial.items[selected].metrics.blocked.length) return 'Prova un altro profilo o correggi il mix.';
+    if(!heard.has(selected)) return 'Ascolta un profilo per scegliere quale salvare.';
+    return direct?'La versione '+version+' resta intatta.':'Incolla la scelta in chat per salvare una nuova versione.';
+  }
+  // Poll metadata only after a handoff. No timer runs with the tab hidden,
+  // and a manual refresh or a new request always supersedes a pending check.
+  function scheduleCheck() {
+    clearTimeout(watchTimer);
+    if(active && watching && !busy && !document.hidden)
+      watchTimer=setTimeout(()=>load({auto:true}),checkDelay);
+  }
+  function resumeChecks() {
+    clearTimeout(watchTimer);
+    if(watching && !document.hidden) {
+      checkDelay=2000;
+      load({auto:true});
+    }
+  }
+  function waitForAssistant(on) {
+    requestId++;
+    watching=on;
+    checkDelay=2000;
+    scheduleCheck();
+  }
   function clearCopy() {
     copying++;
-    status.textContent='';
+    if(!busy) status.textContent='';
     manual.value='';
     manual.hidden=true;
   }
@@ -321,12 +372,12 @@ export function openMasters(store) {
     clearCopy();
     const current=copying;
     if(chosen && (!trial || save.disabled)) return;
-    const text=masterRequest(project,version,spans[Number(range.value)],chosen?manifest:null,selected);
+    const text=masterRequest(project,version,spans[Number(range.value)],chosen?manifest:null,selected,!!monitorWarning);
     try {
       await navigator.clipboard.writeText(text);
       if(active && copying===current)
         status.textContent=chosen?'Scelta copiata. Incolla in chat per salvare su una nuova versione.':
-          'Richiesta copiata. Incolla in chat, poi premi Aggiorna.';
+          'Richiesta copiata. Incolla in chat e torna qui per ascoltare.';
     } catch {
       if(!active || copying!==current) return;
       manual.value=text;
@@ -335,6 +386,49 @@ export function openMasters(store) {
       manual.select();
       status.textContent='Copia il testo e incollalo nella chat con l’AI.';
     }
+  }
+  async function submit(chosen) {
+    if(!active || busy || (chosen && (!trial || save.disabled))) return;
+    waitForAssistant(!direct && !chosen);
+    if(!direct) return copy(chosen);
+    clearCopy();
+    busy=chosen?'save':'prepare';
+    if(chosen) stop();
+    syncControls();
+    status.textContent=chosen?'Salvo la scelta in una nuova versione…':'Il motore locale prepara tre ascolti a volume pareggiato…';
+    let result;
+    try {
+      result=chosen
+        ? await api.saveMaster(p,version,trial.preview_id,trial.items[selected].id)
+        : await api.prepareMaster(p,version,spans[Number(range.value)]);
+      if(chosen) {
+        if(!versionOK(result?.version) || result.version===version) throw invalid();
+      } else if(typeof result?.preview_id!=='string' || !/^[0-9a-f]{24}$/.test(result.preview_id)) throw invalid();
+    } catch(error) {
+      if(!active) return;
+      busy='';
+      if(unavailable(error)) direct=false;
+      syncControls();
+      if(chosen && !direct) status.textContent='Connessione interrotta. Verifica le versioni prima di chiedere il salvataggio in chat.';
+      else if(!direct) status.textContent='Studio locale non disponibile. Copia la richiesta per l’AI.';
+      else status.textContent=String(error?.message || 'Operazione non riuscita. Controlla il progetto e riprova.').slice(0,320);
+      return;
+    }
+    if(!active) {
+      if(chosen && store.state.project?.p===p) actions.toast('Salvata la nuova versione '+result.version+'.');
+      return;
+    }
+    busy='';
+    if(!chosen) return load({expected:result.preview_id});
+    close();
+    try {
+      await actions.masterSaved(p,version,result.version);
+    } catch {
+      actions.toast('Salvata '+result.version+'. Riapri il progetto per ascoltarla.');
+    }
+  }
+  function unavailable(error) {
+    return [0,401,403,404,405,501].includes(error?.status) || error?.codice==='rete';
   }
   function paint() {
     const pos=player.position();
@@ -357,19 +451,17 @@ export function openMasters(store) {
     reasons.hidden=!notes.length;
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
     waveform(canvas,buffers[index]);
-    save.textContent='Copia scelta · '+name;
-    save.disabled=!heard.has(index) || m.blocked.length>0;
+    syncControls();
     const advice=m.blocked.length?['Salvataggio bloccato',...m.blocked.map(notice)]:m.warnings.map(notice);
     if(renderWarning) advice.push('Verifica con l’AI gli avvisi del motore locale');
     message.textContent=advice.join(' · ');
     message.hidden=!advice.length;
-    status.textContent=m.blocked.length?'Prova un altro profilo o correggi il mix.':
-      heard.has(index)?'Incolla la scelta in chat per salvare una nuova versione.':'Ascolta un profilo per scegliere quale salvare.';
+    if(!busy) status.textContent=guidance();
     message.classList.toggle('mp-blocked',!!m.blocked.length);
     note.textContent='Loop · battute '+bars(trial.window.from_bar)+'–'+bars(trial.window.to_bar);
   }
   async function listen(index) {
-    if(!active || !player) return;
+    if(!active || !player || busy==='save') return;
     const token=++generation;
     try {
       if(!player.playing) {
@@ -391,35 +483,58 @@ export function openMasters(store) {
       status.textContent='Ascolto non disponibile. Controlla l’uscita audio e riprova.';
     }
   }
-  async function load() {
-    idle();
-    clearCopy();
+  async function load({auto=false,expected=null}={}) {
+    if(!active || busy || (auto && (!watching || document.hidden))) return;
     const ticket=++requestId;
+    let fetchingAudio=false;
     const alive=()=>active && ticket===requestId;
-    manifest=trial=player=null;
-    heard.clear();
-    buffers=[];
-    panel.hidden=fresh.hidden=true;
-    refresh.disabled=true;
-    for(const tab of tabs) {
-      tab.disabled=true;
-      tab.removeAttribute('aria-pressed');
+    function deferSwitch() {
+      if(!auto || !player?.playing) return false;
+      newer=true;
+      status.textContent=guidance();
+      return true;
     }
-    requestTitle.textContent='Chiedi nuove prove';
-    hint.textContent='Cerco le prove per '+version+'…';
+    clearTimeout(watchTimer);
+    if(!auto) {
+      clearCopy();
+      busy='read';
+      syncControls();
+      if(!trial) hint.textContent='Cerco le prove per '+version+'…';
+      else status.textContent='Controllo le prove…';
+    }
     try {
       const file=await api.masterAuditions(p,version);
-      if(!alive()) return;
+      if(!alive() || (auto && document.hidden)) return;
+      if(expected && file?.preview_id!==expected) throw invalid();
+      if(auto && (!file || file.preview_id===trial?.preview_id)) return;
+      if(!auto) {
+        direct=server;
+        newer=false;
+      }
       if(!file) {
-        hint.textContent='Chiedi all’AI tre ascolti dello stesso passaggio a volume pareggiato. Il mix salvato resta intatto.';
-        requestTitle.textContent='Scegli il passaggio';
-        status.textContent='Incolla in chat e aggiorna quando le prove sono pronte.';
+        idle();
+        player=manifest=trial=null;
+        buffers=[];
+        panel.hidden=true;
+        for(const tab of tabs) tab.removeAttribute('aria-pressed');
+        hint.textContent=(direct?'Prepara':'Chiedi all’AI')+' tre ascolti dello stesso passaggio a volume pareggiato. Il mix salvato resta intatto.';
+        status.textContent=guidance();
         fresh.open=true;
         return;
       }
       const checked=checkMasters(file,version);
-      hint.textContent='Carico i tre ascolti…';
+      if(checked.preview_id===trial?.preview_id) {
+        status.textContent=watching?'Attendo le nuove prove. Puoi continuare ad ascoltare.':'Sono già le prove più recenti.';
+        return;
+      }
+      watching=false;
+      if(deferSwitch()) return;
+      busy='read';
+      syncControls();
+      if(trial) status.textContent='Carico i nuovi ascolti…';
+      else hint.textContent='Carico i tre ascolti…';
       const ctx=audio.ctx;
+      fetchingAudio=true;
       const clips=await Promise.all(checked.items.map(async item=>{
         const wav=await api.masterAudio(p,version,checked.preview_id,item.id);
         if(!alive()) return;
@@ -438,13 +553,21 @@ export function openMasters(store) {
         return clip;
       }));
       if(!alive()) return;
-      player=masterPlayer(ctx,clips);
+      // A listener can have started the current set during decoding.
+      if(deferSwitch()) return;
+      const next=masterPlayer(ctx,clips);
+      newer=false;
+      idle();
+      clearCopy();
+      heard.clear();
+      if(!trial) selected=0;
+      player=next;
+      player.select(selected);
       manifest=file;
       trial=checked;
       buffers=clips;
       scrub.max=player.duration;
       tabs.forEach((tab,i)=>{
-        tab.disabled=false;
         const m=trial.items[i].metrics;
         const [lufs,peak,trim]=rows[i];
         lufs.textContent=display(m.lufs);
@@ -452,19 +575,40 @@ export function openMasters(store) {
         trim.textContent=display(m.trim_db)+' dB';
       });
       hint.textContent='Ascolta a volume pareggiato. Passa da un profilo all’altro senza perdere il punto.';
-      select(0);
+      busy='';
+      select(selected);
       paint();
       panel.hidden=false;
       fresh.open=false;
       if(document.activeElement===dismiss || document.activeElement===refresh) toggle.focus({preventScroll:true});
-    } catch {
+    } catch(error) {
       if(!alive()) return;
-      hint.textContent='Non riesco ad aprire queste prove. Controlla la cartella e aggiorna, oppure chiedi nuove prove.';
-      fresh.open=true;
+      // A missing WAV is an incomplete trial, not a missing server route.
+      if(unavailable(error) && !(fetchingAudio && error.status===404)) direct=false;
+      if(error?.status===409) {
+        watching=false;
+        if(!trial) hint.textContent='Prova non disponibile per questa versione.';
+        status.textContent=error.message || 'Riapri la versione aggiornata.';
+        return;
+      }
+      if(auto && watching) {
+        status.textContent='Controllo automatico in attesa. Puoi usare Aggiorna.';
+        return;
+      }
+      if(!trial) {
+        hint.textContent=server && !direct?'Chiedi all’AI tre ascolti dello stesso passaggio a volume pareggiato.':
+          'Non riesco ad aprire queste prove. Controlla la cartella e aggiorna, oppure chiedi nuove prove.';
+        fresh.open=true;
+      }
+      status.textContent=!direct && server?'Studio locale non disponibile. Puoi usare la chat con l’AI.':
+        trial?'Nuove prove non disponibili. Restano attive quelle precedenti.':'';
     } finally {
       if(alive()) {
+        busy='';
         fresh.hidden=false;
-        refresh.disabled=false;
+        syncControls();
+        if(auto) checkDelay=Math.min(checkDelay*1.5,10000);
+        scheduleCheck();
       }
     }
   }
@@ -476,7 +620,8 @@ export function openMasters(store) {
   };
   range.onchange=()=>{
     clearCopy();
-    status.textContent='Incolla in chat e aggiorna quando le prove sono pronte.';
+    waitForAssistant(false);
+    status.textContent=direct?'Prepara i tre profili sul passaggio scelto.':'Incolla in chat. Le prove appariranno qui.';
   };
   dialog.onkeydown=e=>{
     if(!player || e.altKey || e.ctrlKey || e.metaKey || e.target.matches('select,textarea')) return;
@@ -498,9 +643,11 @@ export function openMasters(store) {
     if(s.project?.p!==p || s.model!==model || s.version!==version || s.dirty || s.voiceRec) close();
     else if(s.playing && player?.playing) stop();
   });
+  document.addEventListener('visibilitychange',resumeChecks);
   window.addEventListener('pagehide',close);
   dialog.oncancel=e=>{e.preventDefault(); close();};
   dialog.onclose=close;
+  fresh.hidden=true;
   dialog.showModal();
   load();
   return dialog;

@@ -241,15 +241,21 @@ export function createVoiceRecorder(store) {
       if (!from) {
         for (let i = 0; i < 4; i++) r.clicks.push(click(ctx, r.at - barS + i * barS / 4, !i, a));
       }
-      const input = settings.latency || 0;
-      r.output = a.latency?.() || 0;
+      const input = settings.latency;
+      const output = a.latency?.();
+      r.output = Number.isFinite(output) && output >= 0 ? output : 0;
+      // Preserve the estimate used for this recording, never an input/device identifier.
+      r.compensation = {
+        input_ms: Number.isFinite(input) && input > 0 && input < .5 ? Math.round(input * 1000) : null,
+        output_ms: r.output > 0 ? Math.round(r.output * 1000) : null,
+      };
       r.framesPerBar = barS * ctx.sampleRate;
       r.spectrum = voiceSpectrum(r.peaks,ctx.sampleRate,barS/64);
       if (slot===1) {
         r.meter=firstMeter(r.peaks.length,ctx.sampleRate,r.spectrum.hop);
         try { r.tap=a.backingMeter?.(); } catch { /* vocal-only analysis */ }
       }
-      r.first = Math.round((r.at + r.output + (input > 0 && input < .5 ? input : 0)) * ctx.sampleRate);
+      r.first = Math.round((r.at + r.output + (r.compensation.input_ms != null ? input : 0)) * ctx.sampleRate);
       r.last = r.first + Math.round((to - from) * r.framesPerBar);
       r.raw = new RawRecording({ maxChannels: mode === 'stereo' ? 2 : 1 });
       enableCapture(node, true);
@@ -328,6 +334,7 @@ export function createVoiceRecorder(store) {
         }) : insertVoice(arr,options,current[0]);
         // Frame offsets refer to the untrimmed source, so moving a take
         // does not invalidate the evidence available to the next MCP pass.
+        next.meta={...next.meta,capture_latency:{...next.meta?.capture_latency,[r.file]:r.compensation}};
         if (r.gaps) next.meta={...next.meta,capture_gaps:{...next.meta?.capture_gaps,[r.file]:r.gaps}};
         if (r.meter) {
           const track=next.tracks.find(t=>t.id===id);

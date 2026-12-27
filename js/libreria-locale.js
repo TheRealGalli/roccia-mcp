@@ -1,3 +1,7 @@
+import { catalogPoint, makeSearch, musicalQuery } from './cerca-stelle.js';
+import { generatedAlias, generatedTerms, personalRef } from './nomi-suoni.js';
+export { generatedAlias, generatedTerms, personalRef };
+
 // An upload such as "kick" is catalogued as drums/kick in a pack.
 // Keep fine drum names for matching, regardless of the parent collection.
 function family(sound) {
@@ -46,18 +50,23 @@ export function localLibrary(data) {
   function visible(sound) {
     if (!projected.has(sound)) {
       const {file, bands, ...point} = sound;
-      projected.set(sound, point);
+      projected.set(sound, catalogPoint(point));
+      projected.set(point, point);
     }
     return projected.get(sound);
   }
+  let searchMusic;
   function find(q = {}) {
     if (typeof q === 'string') q = { q };
     const words = (q.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return sounds.filter(s => {
+    const musical = words.length && musicalQuery(q.q);
+    if (musical) searchMusic ??= makeSearch(sounds.map(visible));
+    const pool = musical ? searchMusic(q.q) : sounds;
+    return pool.filter(s => {
       if (q.personali && !personalRef.test(s.ref)) return false;
       if ((q.categoria && q.categoria !== s.category) || (q.ruolo && q.ruolo !== s.role && q.ruolo !== s.subcategory)
           || (q.tipo && q.tipo !== s.kind) || (q.genere && !s.genre_tags?.includes(q.genere))) return false;
-      if (!words.length) return true;
+      if (!words.length || musical) return true;
       const desc = [s.ref, s.aliases, s.name, s.category, s.role, s.subcategory, s.description,
         s.genre_tags, s.preset, generatedTerms(s)].join(' ').toLowerCase();
       return words.every(w => desc.includes(w));
@@ -117,22 +126,6 @@ export function melodicCategory(category) {
 }
 
 export const personalIndex = 'suoni-miei/loops/indice.json';
-export const personalRef = /^\.\.\/\.\.\/suoni-miei\/loops\/[a-z0-9][a-z0-9_-]*\.wav$/;
-
-export function generatedAlias(sound) {
-  if (sound.generated !== true || !personalRef.test(sound.ref)) return null;
-  const ref = sound.mcp_ref;
-  return typeof ref === 'string' && /^user:cinema-[0-9a-f]{16}\//.test(ref) &&
-    ref.slice(ref.indexOf('/')+1) === sound.ref.split('/').pop() ? ref : null;
-}
-
-export function generatedTerms(sound) {
-  if (sound.generated !== true) return '';
-  const recipe = sound.recipe;
-  return ['generated', 'generato', recipe?.kind, recipe?.seed, generatedAlias(sound),
-    recipe?.schema === 'roccia.cinematic/1' ? 'cinematic V7' : ''].join(' ');
-}
-
 export function mergeLibrary(base, extra) {
   const personal = new Map();
   if (extra?.schema === 'roccia.library/1' && Array.isArray(extra.suoni)) {

@@ -1,39 +1,31 @@
-// Use the same pre-strip measurements as Forma. A drag reads only the 128
-// cached bins of its starting buffer, never the sound of its own preview.
-import { peakTrace, profileOf } from './profilo.js';
+// Gesture and overlay share the immutable source profile. Tiny selections
+// and long stems use fresh regional probes when the global bins are coarse.
+import { focusMeasure, profileOf } from './profilo.js';
 
 const unit=x=>Math.max(0,Math.min(1,x));
 const round=x=>Math.round(x*1000)/1000;
-const names=['low','mid','high','air'];
 
-export function sourceTraits(buffer,at=.5,radius=.5) {
-  if (!buffer?.getChannelData) return null;
-  const bins=peakTrace(profileOf(buffer))?.bins;
-  if (!bins?.length) return null;
-  const lo=Math.min(bins.length-1,Math.floor(unit(at-radius)*bins.length));
-  const hi=Math.max(lo+1,Math.ceil(unit(at+radius)*bins.length));
-  let power=0, peak=0, width=0;
-  const energies=[0,0,0,0];
-  for (let i=lo;i<hi;i++) {
-    const b=bins[i];
-    power+=b.power;
-    peak=Math.max(peak,b.peak);
-    width+=(b.width || 0)*b.power;
-    for (let k=0;k<4;k++) energies[k]+=b[names[k]];
-  }
-  if (!(peak>1e-6 && power>0) || !Number.isFinite(peak+power+width)) return null;
-  const total=energies.reduce((a,b)=>a+b);
-  const rms=Math.sqrt(power/((hi-lo)*(buffer.numberOfChannels || 1)));
+export function measuredTraits(measurement) {
+  if (!measurement) return null;
+  const {peak,rms,width,bands,sampled=false,durationMs}=measurement;
+  if (!(peak>1e-6 && rms>0) || !Number.isFinite(peak+rms+width)) return null;
   const peakDb=20*Math.log10(peak), crestDb=Math.max(0,20*Math.log10(peak/rms));
-  return {peakDb,crestDb,width:unit(width/power),rms,bands:energies.map(e=>total ? e/total : 0)};
+  return {peakDb,crestDb,width:unit(width),rms,bands,sampled,durationMs};
+}
+
+export function sourceTraits(buffer,at=.5,radius=.5,count=1) {
+  if (!buffer?.getChannelData) return null;
+  const from=unit(at-radius),to=unit(at+radius);
+  const measure=focusMeasure(buffer,profileOf(buffer),{at,radius,from,to},count);
+  const seconds=buffer.duration || buffer.length/(buffer.sampleRate || 48000);
+  return measuredTraits({...measure,durationMs:round((to-from)*seconds*1000)});
 }
 
 // A guide only for the selected sources. This is potential spectral overlap,
 // not a claim about simultaneous notes or loudness after the insert chain.
 export function groupTraits(rows) {
   const sources=new Map(), strongest=[0,0,0,0], second=[0,0,0,0];
-  for (const {id,buffer,family} of rows) {
-    const traits=sourceTraits(buffer);
+  for (const {id,buffer,family,traits=sourceTraits(buffer)} of rows) {
     if (!traits) continue;
     const scores=traits.bands.map((share,b)=>traits.rms*Math.sqrt(share)*
       (b===0 && family==='kick' || b===2 && family==='voice' ? 1.6 : 1));
@@ -81,14 +73,16 @@ export function adaptGesture(fx,traits,{band,overlap=0,db=0,eq=true,rack=true}) 
   }
   const level=db>0 ? round(Math.min(db*(1-.35*transient),Math.max(0,-peakDb-1)+db*.07)) : db;
   const dynamics=rack && fx.steps.length;
-  const why=transient>.42 && (dynamics || db>0) ? 'Attacco preservato' :
+  const why=transient>.42 && dynamics ? 'Attacco più lento' :
+    transient>.42 && db>0 ? 'Cresta alta' :
     near>.6 && (boost || dynamics || db>0) ? 'Meno spinta sui picchi' :
     overlap>.38 && (boost || dynamics) ? 'Spazio alle altre tracce' :
     surplus>.48 && boost ? 'Banda già in evidenza' :
     dense>.4 && dynamics ? 'Compressione più leggera' :
     width>.42 && dynamics ? 'Meno ambiente sui lati' : 'Risposta del campione';
   return {level,driveScale,wetScale,transient,report:{why,peakDb:round(peakDb),
-    crestDb:round(crestDb),trimDb,sourceTrimDb:round(level-db)}};
+    crestDb:round(crestDb),trimDb,sourceTrimDb:round(level-db),
+    sampled:!!traits.sampled,durationMs:traits.durationMs}};
 }
 
 export function adaptControls(controls,a) {

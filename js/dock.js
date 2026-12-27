@@ -308,7 +308,17 @@ export function initDock({ store, actions, panel }) {
     listening();
     const voice = ids.length <= 2 && ids.every(id => isVoice(st.model.byId.get(id)));
     const tela = store.services.views?.tela;
-    if (el.select) el.select.hidden = voice || !tela?.openSelection;
+    if (el.select) {
+      // Righe remains on the canvas. On a large arrangement use this space
+      // to frame the selected events, especially on phones without F.
+      el.select.hidden = voice || !tela?.openSelection;
+      const frame = !el.select.hidden && tela?.canFrameSelection?.(st.model,sel);
+      el.select.dataset.az = frame ? 'inquadra' : 'seleziona';
+      el.select.textContent = frame ? 'Inquadra' : 'Seleziona';
+      el.select.title = frame ? 'Inquadra la selezione (F)' : 'Scegli tracce e battute (⇧T)';
+      el.select.setAttribute('aria-haspopup',frame ? 'false' : 'dialog');
+      el.select.setAttribute('aria-keyshortcuts',frame ? 'F' : 'Shift+T');
+    }
     if (el.intensity) el.intensity.hidden = voice || st.version === 'live' || !tela?.canAdjustIntensity?.(st.model, sel);
     el.voce.hidden = !voice;
     const melody = root.querySelector('[data-az=melodia]');
@@ -345,6 +355,7 @@ export function initDock({ store, actions, panel }) {
     const sel = store.state.selection || {};
     const track = selectedTracks(sel)[0] || null;
     if (b.dataset.az === 'chiudi') actions.select(null);
+    else if (b.dataset.az === 'inquadra') store.services.views?.tela?.frameSelection?.();
     else if (b.dataset.az === 'seleziona') store.services.views?.tela?.openSelection?.();
     else if (b.dataset.az === 'intensita') store.services.views?.tela?.openActions({edit:'velocity'});
     else if (b.dataset.az === 'azioni') store.services.views?.tela?.openActions();

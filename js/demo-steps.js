@@ -1,16 +1,13 @@
 // Run only in the temporary Studio frame. The guide owns the card and the
 // navigation. The project, transport, views and controls belong to Studio.
-import { rowText } from './row-refs.js';
 import { store } from './store.js';
 import { emptySelection, selRows, telaLayout } from './vista-geo.js';
 import { mapArea } from './costellazione-geo.js';
-import { showGuide } from './portal.js';
 
 const find = selector => document.querySelector(selector);
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const monitor = '#pannello [data-act="monitor"]';
 const album = 'dialog.vinile[open]';
-const setupGuide = 'dialog.king-guide[open]';
 const clipboardGuide = 'dialog.row-copy[open]';
 const armVoice = new Set(['voice','input','start']);
 const projectRow = '#avvio .av-brano[data-az="segui"]';
@@ -64,8 +61,8 @@ function targetOf(name) {
   const copying = find(clipboardGuide+' textarea');
   if (copying) return copying;
   switch (name) {
-    case 'project': return find(projectRow);
-    case 'setup': return find(setupGuide+' p:first-of-type');
+    case 'project':
+    case 'setup': return find(projectRow);
     case 'library': case 'mix': return surface(name);
     case 'constellation': return find(monitor);
     case 'save': return find('.hud-salva');
@@ -84,7 +81,7 @@ function targetOf(name) {
     }
     case 'daw': return find('#palette .pal-voce.attiva');
     case 'master': return find(album+' .disc-deck') || find('.hud-vinile');
-    case 'finale': return find('.hud-play');
+    case 'finale': return null;
     default: return timeline(name);
   }
 }
@@ -127,7 +124,6 @@ export async function showStep(name) {
     if (stopped) return area;
   }
   find(album)?.close();
-  find(setupGuide)?.close();
   find(clipboardGuide)?.close();
   find('#palette:not([hidden]) .pal-close')?.click();
   store.services.ascolta?.stop();
@@ -137,7 +133,6 @@ export async function showStep(name) {
     demo.stage(name,false);
     actions.showProjects();
     // Keep the guide separate from #avvio, which rerenders on file updates.
-    if (name === 'setup') showGuide(document.body);
     await frame();
     area.target()?.scrollIntoView({ block:'center', behavior:'instant' });
     return area;
@@ -184,9 +179,6 @@ export async function showStep(name) {
     });
   }
   await frame();
-  if (name === 'chat' || name === 'vocalchat') {
-    area.reference = rowText({...store.state, demo:true}, name==='chat' ? 4 : 8);
-  }
   return area;
 }
 
@@ -195,7 +187,6 @@ export function disposeSteps() {
   if (!api?.demo) return;
   stopped = true;
   find(album)?.close();
-  find(setupGuide)?.close();
   find(clipboardGuide)?.close();
   audio.stop();
 }

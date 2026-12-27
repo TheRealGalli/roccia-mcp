@@ -115,7 +115,16 @@ export function appliedReport(arr,id,steps,report) {
   const gain=steps?.find(s=>s.effect==='gain');
   const held=arr.meta?.roccia_locks?.[id]?.includes('gain') ||
     arr.meta?.roccia_rack?.[id]?.locked?.includes('gain');
-  return !gain || gain.bypass || gain.mix===0 || held ? {...report,trimDb:0} : report;
+  const result={...report};
+  if (!gain || gain.bypass || gain.mix===0 || held) result.trimDb=0;
+  const stage=(effect)=>{
+    const step=steps?.find(s=>s.effect===effect);
+    return step && !step.bypass && step.mix!==0 && !arr.meta?.roccia_rack?.[id]?.locked?.includes(effect);
+  };
+  if (result.why==='Attacco più lento' && !stage('compressor')) result.why='Cresta alta';
+  if (result.why==='Compressione più leggera' && !stage('compressor')) result.why='Dinamica uniforme';
+  if (result.why==='Meno ambiente sui lati' && !stage('reverb')) result.why='Sorgente ampia';
+  return result;
 }
 
 // Never audition a replacement which cannot subsequently be kept.

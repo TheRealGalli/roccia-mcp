@@ -5,7 +5,9 @@ import { createVertices, vertexHz } from './vertici.js';
 import { profile } from './macros.js';
 import { createCrystal } from './cristallo.js';
 import { gesture, response, saveSculpt, liveSteps, appliedReport } from './gesto.js';
-import { groupTraits, adaptGesture } from './adatta-gesto.js';
+import { groupTraits, adaptGesture, measuredTraits } from './adatta-gesto.js';
+import { planSound, planStem, stemPlacements, songEndOf, trackAudible } from './audio.js';
+import { focusMeasure, profileOf } from './profilo.js';
 import { variation } from './variazione.js';
 import { edit, writeAutomationConst } from './model.js';
 import { trackValues, formChange, formStroke } from './scolpisci-geo.js';
@@ -64,6 +66,60 @@ export function mixChange(t, db, pan) {
   if (db) change.gain_db = +clamp(t.gain_db + db, Math.min(-60, t.gain_db), Math.max(12, t.gain_db)).toFixed(3);
   if (pan) change.pan = +clamp(t.pan + pan, -1, 1).toFixed(3);
   return change;
+}
+
+// Use the very same placements as the sampler and the same time window
+// as sourcesAt. A looped stem may be far from the start of its file. A
+// pitched note traverses the source at its own rate.
+export function mixContext(records,state,time) {
+  const {model,playing,mute,solo}=state;
+  const span=Math.min(.18,model.stepS);
+  const end=playing ? Math.max(.001,time) : time+span;
+  const start=playing ? Math.max(0,end-span) : time;
+  const rows=[];
+  for (const {id,family,buffer,track} of records) {
+    if (!buffer?.duration || !trackAudible(track,mute,solo)) continue;
+    const duration=buffer.duration, endS=songEndOf(model);
+    const hits=track.kind==='stem'
+      ? planStem(stemPlacements(track.loops,model.barS,duration),duration,endS)
+      : planSound(track.events,{bufDur:duration,root_midi:track.root_midi,endS});
+    const ranges=[];
+    for (const h of hits) {
+      if (h.start>=end) break;
+      if (!h.gain || h.start+h.dur<=start) continue;
+      const offset=h.offset_s || 0;
+      const from=(offset+h.rate*Math.max(0,start-h.start))/duration;
+      const to=(offset+h.rate*Math.min(h.dur,end-h.start))/duration;
+      if (to>from) ranges.push([from,Math.min(1,to)]);
+    }
+    const merged=[];
+    for (const [a,b] of ranges.sort((x,y)=>x[0]-y[0])) {
+      const last=merged.at(-1);
+      if (last && last[1]>=a) last[1]=Math.max(last[1],b);
+      else merged.push([a,b]);
+    }
+    if (merged.length) rows.push({id,family,buffer,merged});
+  }
+  for (const row of rows) {
+    const {buffer,merged}=row;
+    const rings=profileOf(buffer), bands=[0,0,0,0];
+    let peak=0,power=0,side=0,length=0,sampled=false;
+    for (const [from,to] of merged) {
+      const zone={at:(from+to)/2,radius:(to-from)/2,from,to};
+      const m=focusMeasure(buffer,rings,zone,rows.length);
+      if (!m) continue;
+      const energy=m.rms**2*(to-from);
+      for (let b=0;b<4;b++) bands[b]+=m.bands[b]*energy;
+      peak=Math.max(peak,m.peak);
+      power+=energy;
+      length+=to-from;
+      side+=energy*m.width;
+      sampled ||= m.sampled;
+    }
+    row.traits=power ? measuredTraits({peak,rms:Math.sqrt(power/length),width:side/power,
+      bands:bands.map(x=>x/power),sampled,durationMs:Math.round(length*buffer.duration*1000)}) : null;
+  }
+  return groupTraits(rows);
 }
 
 export function createMixLive(ctx, targets = null) {
@@ -617,7 +673,7 @@ export function createMixLive(ctx, targets = null) {
           const energy=levels[band];
           const local=detailLevels[band*5+clamp(j%6-1,0,4)];
           drag.previous=contact.get(j);
-          const context=ctx.forma?.adaptive===false ? null : groupTraits(records);
+          const context=ctx.forma?.adaptive===false ? null : mixContext(records,store.state,shownTime);
           contact.set(j,{energy,context,width:clamp(.65-local*.6+energy*.14,.25,1)});
         }
         if (drag.vertex>=0) {

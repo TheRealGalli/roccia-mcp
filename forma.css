@@ -63,3 +63,60 @@
   .sc-report .forma-parameters .forma-check { grid-column: 1/-1; }
   .sc-report .forma-rack strong { flex: 1 0 100%; }
 }
+
+/* The previous gesture and the next brush are separate editing scopes. */
+.sc-report .forma-zone-editor {
+  align-items: center;
+  background: #100f0ecc;
+  border-color: var(--grigio3);
+  gap: 8px;
+  min-width: 0;
+}
+.sc-report .forma-zone-editor > strong {
+  flex: 1 0 100%;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.sc-report .forma-transport,
+.sc-report .forma-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sc-report .forma-zone-editor :is(input,button,select) { min-height: 34px; }
+.sc-report .forma-zone-editor .forma-transport button { flex: 1 0 auto; }
+.sc-report .forma-zone-editor .forma-transport button[aria-pressed=true] {
+  border-color: var(--arancio);
+  color: var(--arancio);
+}
+.sc-report .forma-zone-editor .forma-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-direction: row-reverse;
+  cursor: pointer;
+}
+.sc-report .forma-zone-editor .forma-check input {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+}
+.sc-report .forma-zone-editor .forma-save:enabled {
+  background: var(--crema);
+  color: #14100e;
+}
+.sc-report .forma-zone-editor :disabled { opacity: .48; }
+.sc-report .forma-zone-editor .forma-precision .forma-transport { margin: 12px 0 8px; }
+.sc-report .forma-zone-editor .forma-context {
+  flex: 1 0 100%;
+  border-top: 1px solid var(--grigio3);
+  padding-top: 9px;
+}
+.sc-report .forma-context button { margin-left: auto; }
+.sc-report .forma-next { margin-bottom: 12px; }
+@media (max-width: 540px) {
+  .sc-report .forma-zone-editor > .forma-transport { flex: 1 0 100%; }
+  .sc-report .forma-zone-editor .forma-transport button { padding: 6px; font-size: 11px; }
+  .sc-report .forma-zone-editor .forma-context span { font-size: 11px; }
+}
