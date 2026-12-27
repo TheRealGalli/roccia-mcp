@@ -393,3 +393,257 @@ export function bestExcerpt(track,model,sound,loop,at=0,duration,onset=0) {
   }
   return best;
 }
+
+// V9. These functions rank the playable, licensed descriptors already filtered
+// by orchestra. They never broaden automatic eligibility or touch a project.
+export const affinityModes = Object.freeze({
+  simili:'Simili', compatibili:'Compatibili', inaspettati:'Inaspettati',
+});
+
+// A row belongs to one immutable planner. Keep its analysis out of the
+// saved arrangement and reuse it across mode changes, searches and hovers.
+const affinityContexts = new WeakMap();
+const unit = x => Math.max(0, Math.min(1, x));
+const positive = n => Number.isFinite(n) && n > 0;
+const measured = d => Array.isArray(d?.item.bands) && d.item.bands.length===7 &&
+  d.item.bands.every(Number.isFinite) && d.item.bands.some(db=>db>-60);
+
+// A sample played an octave up will occupy different bands. Project each
+// geometric centre (sounds/_measure.py) onto its two neighbours in log Hz.
+// Use the mean written note for this estimate, not the catalogue pitch.
+const edges=[20,45,70,110,200,500,2000,20000];
+const centres=edges.slice(1).map((right,i)=>6*Math.log2(edges[i]*right));
+const projections=new WeakMap();
+function profileAt(d,shift) {
+  const offset=Math.round(shift);
+  if (!offset) return d;
+  if (!projections.has(d)) projections.set(d,new Map());
+  const cache=projections.get(d);
+  if (!cache.has(offset)) {
+    const color=new Float64Array(7);
+    for (let i=0;i<7;i++) {
+      const centre=centres[i]+offset;
+      let j=0;
+      while (j<6 && centres[j]<centre) j++;
+      const left=j ? unit((centres[j]-centre)/(centres[j]-centres[j-1])) : 0;
+      if (j) color[j-1]+=d.color[i]*left;
+      color[j]+=d.color[i]*(1-left);
+    }
+    cache.set(offset,{color,bright:color.reduce((sum,x,i)=>sum+x*i/6,0)});
+  }
+  return cache.get(offset);
+}
+
+function overlapWith(others,profile) {
+  let total=0;
+  for (let i=0;i<7;i++) total+=others[i]*profile.color[i];
+  return total;
+}
+
+// The duration of one note is affected by transposition and the written
+// gate. A chord occupies one rhythmic slot, but contributes all its pitches.
+function phraseStats(row, ranges, model) {
+  const {t, source} = row;
+  let count=0, duration=0, gates=0, gate=0, pitches=0, mean=0, variance=0;
+  let previous=-Infinity, lastRange=null;
+  const volume=t.automation.filter(a=>a.type==='volume' && a.points?.length);
+  const gaps=[];
+  for (const e of row.events || t.events) {
+    if (!(e.vel>0)) continue;
+    const at=e.bar+(e.step ?? 0)/16;
+    const window=ranges.find(([lo,hi])=>e.align_end ? at>lo && at<=hi : at>=lo && at<hi);
+    if (!window || volume.reduce((db,a)=>db+automationAt(a.points,at),t.gain_db+t.sound_gain_db)<=-60) continue;
+    if (at>previous && window===lastRange) gaps.push((at-previous)*model.barS);
+    previous=at;
+    lastRange=window;
+    let length=source.len;
+    if (Number.isFinite(e.note)) {
+      const delta=e.note-mean;
+      mean+=delta/++pitches;
+      variance+=delta*(e.note-mean);
+      if (Number.isFinite(t.root_midi)) length*=2**((t.root_midi-e.note)/12);
+    }
+    if (positive(e.max_s)) {
+      gates++;
+      gate+=e.max_s;
+      length=positive(length) ? Math.min(e.max_s,length) : e.max_s;
+    }
+    if (positive(length)) {duration+=length; count++;}
+  }
+  gaps.sort((a,b)=>a-b);
+  return {
+    pitch:pitches ? mean : null,
+    variance:pitches ? variance/pitches : 0,
+    duration:count ? duration/count : null,
+    gate:gates && gates===count ? gate/gates : Infinity,
+    gap:gaps.length ? gaps[Math.floor(gaps.length/2)] : Infinity,
+    bpm:model.bpm,
+  };
+}
+
+// A bounded 16th-note occupancy estimate over the selected windows. This
+// is a score + index heuristic. No file decoding or inference from a vocal
+// filename, no scoring the target against itself. Include other audible
+// instruments even if the user will replace just one of the rows.
+function activity(t, events, d, ranges, model, resolution) {
+  const cells=new Map();
+  const lanes=t.automation.filter(a=>a.type==='volume' && a.points?.length);
+  function paint(start,end,vel) {
+    for (const [lo,hi] of ranges) {
+      const a=Math.max(start,lo), b=Math.min(end,hi);
+      if (b<=a) continue;
+      const db=lanes.reduce((sum,lane)=>sum+automationAt(lane.points,a), t.gain_db+t.sound_gain_db);
+      if (db<=-60) continue;
+      const level=vel*10**(Math.min(12,db)/20);
+      for (let i=Math.floor(a*resolution); i<Math.ceil(b*resolution); i++) {
+        const overlap=Math.min(b*resolution,i+1)-Math.max(a*resolution,i);
+        cells.set(i,(cells.get(i) || 0)+overlap*level);
+      }
+    }
+  }
+  if (positive(d?.len)) {
+    // Share playback placement, including choke, gate and reverse starts.
+    const hits=planSound(events,{bufDur:d.len,root_midi:t.root_midi,endS:songEndOf(model)});
+    for (const hit of hits) {
+      if (hit.gain>0) paint(hit.start/model.barS,(hit.start+hit.dur)/model.barS,hit.gain);
+    }
+  } else {
+    for (const e of events) {
+      if (!(e.vel>0)) continue;
+      const at=e.bar+(e.step ?? 0)/16;
+      const dur=positive(e.max_s) ? e.max_s/model.barS : 1/16;
+      paint(e.align_end ? at-dur : at,e.align_end ? at : at+dur,e.vel);
+    }
+  }
+  if (!events.length && t.kind==='stem') {
+    for (const p of t.loops) paint(p.bar,p.toBar,p.gain);
+  }
+  return cells;
+}
+
+export function prepareAffinity(model, bank, rows, loop) {
+  if (!rows.length) return;
+  const end=songEndOf(model)/model.barS;
+  const ranges=(loop?.length ? Array.isArray(loop[0]) ? loop : [loop] : [[0,end]])
+    .map(([a,b])=>[Math.max(0,a),Math.min(end,b)]).filter(([a,b])=>a<b);
+  const targets=new Map(rows.map(r=>[r.t.id,r]));
+  const grid=new Map(), active=new Map();
+  const resolution=Math.min(16,8192/Math.max(1,end));
+  for (const t of model.tracks) {
+    if (t.mute || !t.ref) continue;
+    const row=targets.get(t.id), d=bank.byRef.get(t.ref);
+    const known=measured(d);
+    if (!row && !known) continue;
+    const stats=phraseStats(row || {t,source:d},ranges,model);
+    const shift=stats.pitch!=null && Number.isFinite(t.root_midi) ? stats.pitch-t.root_midi : 0;
+    stats.original=known ? profileAt(d,shift) : null;
+    const cells=activity(t,row?.events || t.events,d,ranges,model,resolution);
+    if (row) active.set(row,{cells,stats});
+    if (known) for (const [i,level] of cells) {
+      if (!grid.has(i)) grid.set(i,new Float64Array(7));
+      const bands=grid.get(i);
+      for (let j=0;j<7;j++) bands[j]+=stats.original.color[j]*level;
+    }
+  }
+  for (const row of rows) {
+    if (!active.has(row)) continue;
+    const {cells,stats}=active.get(row);
+    const own=stats.original?.color;
+    const bands=new Float64Array(7);
+    for (const [i,weight] of cells) {
+      const mix=grid.get(i);
+      if (!mix) continue;
+      for (let j=0;j<7;j++) bands[j]+=weight*(mix[j]-(own ? weight*own[j] : 0));
+    }
+    const total=bands.reduce((a,b)=>a+b,0);
+    if (total>1e-8) stats.others=bands.map(x=>Math.max(0,x)/total);
+    affinityContexts.set(row,stats);
+  }
+}
+
+function affinity(row,d,mode,explain) {
+  const s=row.source;
+  const context=affinityContexts.get(row);
+  const pitch=context ? context.pitch : row.pitch;
+  const root=d.item.root_midi;
+  const keyed=Number.isFinite(root) && ['music','bass'].includes(d.family);
+  // Mirror the optional tonic supplied by assignment(). A written part is
+  // never transposed to "fix" a candidate in order to boost its ranking.
+  const tonic=keyed && row.pitch==null && pitch==null && !row.locks?.includes('notes')
+    ? layerTonic(row.key, root, d.item.category) : null;
+  const note=pitch ?? tonic;
+  const shifted=Number.isFinite(note) && Number.isFinite(root);
+  const shift=shifted ? note-root : 0;
+  const distance=shifted ? Math.sqrt(shift**2+(context?.variance || 0)) : 0;
+  const register=shifted ? 1-unit(distance/18) : .5;
+  const rate=2**(shift/12);
+  const played=positive(d.len) ? Math.min(d.len/rate,context?.gate ?? Infinity) : 0;
+  const length=context ? context.duration : row.duration;
+  const comparable=played>0 && positive(length);
+  const lengthFit=comparable ? 1-unit(Math.abs(Math.log2(played/length))/3) : .5;
+  const gap=context?.gap ?? row.spacing;
+  const rhythmic=d.family==='drums' || d.family==='bass';
+  const crowded=rhythmic && Number.isFinite(gap) && gap>0 ? unit(played/gap-1) : 0;
+  const timed=positive(d.item.bpm) && positive(context?.bpm);
+  // Half-time and double-time are valid matches at the played sample rate.
+  const tempo=timed ? Math.log2(d.item.bpm*rate/context.bpm) : 0;
+  const multiple=Math.max(-1,Math.min(1,Math.round(tempo)));
+  const beatFit=timed ? 1-unit(Math.abs(tempo-multiple)*4) : .5;
+  const role=s.role && s.role===d.role ? 1 : s.group && s.group===d.group ? .8 :
+    s.item.category && s.item.category===d.item.category ? .5 : .25;
+  const source=context ? context.original : measured(s) ? s : null;
+  const candidate=measured(d) ? profileAt(d,shift) : null;
+  const spectra=source && candidate;
+  const axis=Number.isFinite(s.item.x) && Number.isFinite(d.item.x);
+  let color=0;
+  if (spectra) {
+    // Total variation of normalized band profiles, independent of gain.
+    for (let i=0;i<7;i++) color+=.5*Math.abs(source.color[i]-candidate.color[i]);
+  } else if (axis) color=Math.abs(s.item.x-d.item.x);
+  const tone=spectra || axis ? unit(color*1.6) : .5;
+  const overlap=context?.others && candidate ? overlapWith(context.others,candidate) : null;
+  const space=overlap==null ? .5 : unit(.5+2*(1/7-overlap));
+  if (explain) {
+    const reasons=[];
+    const delta=spectra ? candidate.bright-source.bright : axis ? d.item.x-s.item.x : 0;
+    if (mode==='compatibili' && overlap!=null && source) {
+      const change=overlap-overlapWith(context.others,source);
+      if (change<-.025) reasons.push('Meno sovrapposizione stimata');
+      if (change>.025) reasons.push('Più sovrapposizione stimata');
+    }
+    if (spectra || axis) {
+      if (tone<.3) reasons.push('Colore vicino');
+      else if (Math.abs(delta)>.05) reasons.push(delta>0?'Più brillante':'Più scuro');
+      else if (spectra) reasons.push('Colore diverso');
+    }
+    if (mode==='inaspettati' && s.group && d.group && s.group!==d.group) reasons.push('Ruolo diverso');
+    if (shifted && distance<5) reasons.push(tonic!=null?'Vicino alla tonica':'Registro vicino');
+    if (timed && beatFit>.9) reasons.push('Tempo affine');
+    if (comparable) reasons.push(lengthFit>.83 ? 'Durata simile' : played>length ? 'Più lungo' : 'Più corto');
+    if (role===1) reasons.push('Stesso ruolo');
+    if (crowded>.6) reasons.unshift('Coda lunga fra i colpi');
+    if (distance>12) reasons.unshift('Trasposizione ampia');
+    if (!reasons.length) reasons.push('Stessa famiglia');
+    return reasons.slice(0,2).join(' · ');
+  }
+  // These are relative preferences within eligible instruments, not
+  // probabilities. Missing attributes receive a neutral vote.
+  const timing=.76*lengthFit+.24*beatFit;
+  // No metadata is not evidence that a sound is surprising.
+  const novelty=.68*(spectra || axis ? tone : 0)+.32*(1-role);
+  const score=mode==='simili'
+    ? .51*(1-tone)+.27*role+.15*timing+.07*register
+    : mode==='inaspettati'
+      ? .48*novelty+.15*timing+.17*register+.20*space
+      : .32*space+.24*register+.23*timing+.17*role+.04*(1-tone);
+  const penalty=(mode==='simili' ? .06 : .16)*crowded+.18*unit((distance-12)/12);
+  return Math.round(500000*unit(score-penalty+(d.item.star ? .015 : 0)))/100000;
+}
+
+export function scoreCandidate(row,d,mode) {
+  return affinity(row,d,mode,false);
+}
+
+export function explainCandidate(row,d,mode) {
+  return affinity(row,d,mode,true);
+}

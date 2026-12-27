@@ -45,20 +45,29 @@ export const ideas = [
   { genre:'Cinema', bpm:80, text:'Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.' },
 ];
 const tau=Math.PI*2;
-export function intro(actions,folder,help='') {
+// The public walkthrough keeps its original entrance. Studio's local entrance
+// lets the user control the example and write their own idea without navigating.
+export function intro(actions,folder,help='',{tour=false,recent=false}={}) {
   return `<div class="king-stage">
     <div class="king-copy">
       <div class="king-credit">Il nuovo King del Rap presenta</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
-      <p>Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.</p>
+      <p>${tour?'Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.'
+        : recent?'Riprendi un brano o scegli una versione da modificare.'
+        :'L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.'}</p>
       <div class="king-actions">${actions}</div>
       ${help}
     </div>
     <div class="king-art"><canvas aria-hidden="true"></canvas>
       <div class="king-demo">
-        <div><span class="king-count"></span></div>
+        <div>
+          ${tour?'':'<button data-az="precedente" aria-label="Idea precedente">←</button>'}
+          <span class="king-count"></span>
+          ${tour?'':'<button data-az="successiva" aria-label="Idea successiva">→</button>'}
+        </div>
         <button data-az="esempio" title="Copia la richiesta per l’AI"></button>
         <button data-az="copia-idea" class="king-copy-idea">Copia per l’AI</button>
+        ${tour?'':'<button data-az="scrivi" class="king-write" aria-haspopup="dialog">Scrivi la tua</button><div class="king-outcome" role="status" aria-live="polite"></div>'}
       </div>
     </div>
   </div>

@@ -207,6 +207,8 @@ export function serverApi(key, base = '') {
     setupFolder: (o) => req('POST', '/api/cartella', { body: o }),
     listProjects: () => req('GET', '/api/progetti'),
     getProject: (p) => req('GET', '/api/progetto', { q: { p } }),
+    masterAuditions: (p,version) => req('GET','/api/prove-master',{q:{p,version}}).then(r=>r.manifest),
+    masterAudio: (p,version,preview,key) => req('GET','/api/prove-master',{q:{p,version,preview,key},as:'buffer'}),
     readJSON: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) } }),
     readText: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) }, as: 'text' }),
     readFile: (rel, p) => req('GET', '/api/file', { q: { p: join(rel, p) }, as: 'buffer' }),
@@ -857,6 +859,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return { p, progetto, live, versioni, ultima: order[order.length - 1] || null, parti, note, cestino:await trashed(p), base:confirmed?.base || null, finale:confirmed?.final || null };
     }),
 
+    masterAuditions: (p,version) => wrap(async () => {
+      const {folderMasters}=await import('./master-files.js');
+      return folderMasters({getFile,list},p,version);
+    }),
+    masterAudio: (p,version,preview,key) => wrap(async () => {
+      const {folderMasters}=await import('./master-files.js');
+      return folderMasters({getFile,list},p,version,preview,key);
+    }),
     readJSON: (rel, p) => wrap(async () => JSON.parse(await (await getFile(join(rel, p))).text())),
     readText: (rel, p) => wrap(async () => (await getFile(join(rel, p))).text()),
     readFile: (rel, p) => wrap(async () => (await getFile(join(rel, p))).arrayBuffer()),

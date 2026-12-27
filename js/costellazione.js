@@ -4,7 +4,8 @@
 
 import { orchestra, orchestraScope, palette, balanceOrchestra } from './orchestra.js';
 import { projectScore } from './spartito.js';
-import { chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
+import { startingRange } from './alternative-plan.js';
+import { affinityModes, chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
 import { makeSearch } from './cerca-stelle.js';
 import { skyMap, paintSky, waveY, home, navigate, project, unproject, inside } from './cielo.js';
 import { buildModel, edit as editModel } from './model.js';
@@ -106,7 +107,7 @@ const S = {
   cur: -1, curPos: null, curEstimated: false,
   routing:null, excerpt:null, recent: [], probe: null, reading: false, hover: -1, focus: -1, reduce:null,
   similars: [], available:null, library:null, failed:new Set(), found: null,
-  monitor:'music', orch:null, planner:null,
+  monitor:'music', orch:null, planner:null, discovery:null, ranked:[],
   get ensemble() { return this.monitor === 'constellation'; },
   get only() { return this.monitor === 'solo'; },
   timer: null, loadToken: 0, catalogToken: 0, previewing: false, auditioned: false,
@@ -164,6 +165,7 @@ function resetData(keepName = false) {
   S.hover = -1;
   S.focus = -1;
   S.similars = [];
+  S.ranked = [];
   S.found = null;
 }
 
@@ -341,12 +343,25 @@ function planScope() {
   const {model,loop}=store.state;
   if (!model || !svc().audio?.update) return null;
   const source=model.tracks ? model : buildModel(model.arr);
-  const ids=orchestraScope(store.state,source);
-  const key=JSON.stringify([ids && [...ids],loop]);
+  // Whole-base trials have their own pins. One-sound suggestions must
+  // follow the actual destination, even when only a few hits are selected.
+  const {mute,solo}=store.state;
+  const ids=S.ensemble ? orchestraScope(store.state,source) :
+    new Set(source.tracks.filter(t=>trackAudible(t,mute,solo) &&
+      (!S.trackId || (S.routing && S.many ? S.targets.has(t.id) : t.id===S.trackId))).map(t=>t.id));
+  const span=S.ensemble ? loop : startingRange(store.state.selection,source.bars,loop);
+  const key=JSON.stringify([S.ensemble,ids && [...ids],loop,mute,solo,span]);
   const old=S.planner;
-  if (old?.model===model && old.catalog===S.catalog && old.notes===S.notes && old.key===key) return old;
+  if (old?.model===model && old.catalog===S.catalog && old.notes===S.notes && old.key===key) {
+    old.engine.setMode(S.discovery);
+    return old;
+  }
   const bank=old?.catalog===S.catalog ? old.bank : palette(S.index.rows.filter(p=>!S.failed.has(p.ref)),ref=>svc().api?.soundInfo?.(ref));
-  const engine=orchestra(source,bank,S.notes,ids,loop);
+  // Only audible rows contribute to spectral overlap. In whole-base
+  // listening libraryGroup isolates its own selection.
+  const listening={...source, tracks:source.tracks.filter(t=>S.ensemble && ids ?
+    ids.has(t.id) : trackAudible(t,mute,solo))};
+  const engine=orchestra(listening,bank,S.notes,ids,loop,S.discovery,span);
   return S.planner={model,catalog:S.catalog,notes:S.notes,key,ids,...availability(engine.accepts),bank,engine,barS:source.barS};
 }
 
@@ -360,8 +375,9 @@ function filterMap(keepTrial = false, preserveZoom = false) {
   if (S.status === 'nolib' || S.status === 'errore') return;
   if (!S.index) return;
   const { rows, own, others, find } = S.index;
-  const group=S.ensemble ? planScope() : null;
   S.routing=S.ensemble ? null : routes();
+  const planner=S.ensemble || S.discovery ? planScope() : null;
+  const group=S.ensemble ? planner : null;
   S.available=S.ensemble ? group ?? availability(()=>false) : S.routing ?? S.library;
   const {refs,categories,engines}=S.available;
   if (S.filtro && !categories.some(c=>c.categoria===S.filtro)) S.filtro=null;
@@ -390,8 +406,15 @@ function filterMap(keepTrial = false, preserveZoom = false) {
   if (S.available!==S.library || S.failed.size) S.pool=S.pool.filter(s=>refs.has(s.ref));
   const token = ++S.loadToken;
   resetData(keepTrial);
-  S.sounds = S.pool;
-  S.active = new Set(S.pool.map(p=>p.ref));
+  if (S.discovery) {
+    // Rank after search, never by slicing the previous search results.
+    // Keep catalog objects for coordinates, aliases and local naming.
+    const full=S.pool.length===rows.length || (S.ensemble && S.pool.length===refs.size);
+    const allowed=full ? null : new Set(S.pool.map(p=>p.ref));
+    S.ranked=planner?.engine.ranked(null,allowed,24) ?? [];
+    S.sounds=S.ranked.map(({d})=>S.catalog.get(d.item.ref));
+  } else S.sounds = S.pool;
+  S.active = new Set(S.sounds.map(p=>p.ref));
   if (!keepTrial && !preserveZoom) changeCamera(home);
   S.byRef = new Map(S.sounds.map((p, i) => [p.ref, i]));
   if (keepTrial && S.candidate) S.focus=S.byRef.get(S.candidate.ref) ?? -1;
@@ -414,7 +437,7 @@ async function placeCurrent(token) {
     S.curPos = { x: S.sounds[S.cur].x, y: S.sounds[S.cur].y };
   }
   const api = svc().api;
-  if (!S.ensemble && !S.routing && !S.mine && !S.filtro && !S.search.trim() && api?.similar && (/^(pack|starter|user):/.test(ref) || geo.personal(ref))) {
+  if (!S.discovery && !S.ensemble && !S.routing && !S.mine && !S.filtro && !S.search.trim() && api?.similar && (/^(pack|starter|user):/.test(ref) || geo.personal(ref))) {
     try {
       const ans = await api.similar(ref, 12);
       if (token !== S.loadToken) return;
@@ -444,6 +467,10 @@ function layout(force = false) {
   S.insetsAt = now;
   const ins = edgeInsets(G, false);
   ins.top += 40;
+  if (S.discovery) {
+    if (G.w>=1000) ins.right+=348;
+    else ins.top+=Math.min(132,Math.max(0,G.h-350));
+  }
   ins.bottom += store.state.model?.tracks?.length ? 72 : 34;
   const area = geo.mapArea(G.w, G.h, ins);
   const matches = box => box && ['x0', 'x1', 'y0', 'y1'].every(k => box[k] === area[k]);
@@ -459,9 +486,10 @@ function layout(force = false) {
   }
   S.scr = S.sounds.map(p => S.sky.points.get(p.ref));
   if (!same || S.cam!==home && S.scr.length && !S.scr.some(p=>inside(project(p,S.cam),area))) changeCamera(home);
-  S.results = S.scr.length && S.scr.length <= 8
-    ? geo.resultLabels(S.scr, S.sounds.map(s => nameOf(s)), area, text => G.measure(text, 12, 'mono', .45))
-    : null;
+  const limit=S.discovery ? (G.w>=700 ? 3 : 2) : (S.scr.length<=8 ? S.scr.length : 0);
+  const labels=S.sounds.slice(0,limit).map((s,i)=>S.discovery ?
+    '0'+(i+1)+' · '+geo.trunc(nameOf(s),G.w>=700 ? 24 : 14) : nameOf(s));
+  S.results=labels.length ? geo.resultLabels(S.scr,labels,area,text=>G.measure(text,12,'mono',.45)) : null;
 
 }
 
@@ -608,9 +636,15 @@ function soundAt(i) {
   return i >= 0 ? S.sounds[i] : null;
 }
 
+function recommendation(sound) {
+  return S.ranked[S.byRef.get(sound.ref)];
+}
+
 // Respect a deliberate selection first. An automatic assignment is private
 // to this trial and only changes the selected row when the user keeps it.
 function destination(sound) {
+  const suggested=recommendation(sound);
+  if (suggested && (S.routing || !S.trackId)) return trackValues(store.state.model.arr,suggested.id);
   if (S.routing) {
     const row=S.routing.choose(sound,store.state.playing ? store.clock() : null);
     return row ? trackValues(store.state.model.arr,row.id) : null;
@@ -979,7 +1013,7 @@ async function tryOrchestra(sound, again=false, probe=null) {
     let plan;
     for (let k=0;k<12;k++,variation++) {
       // orchestraScope has already reconciled pinned rows, solos and mutes.
-      plan=planner.engine.plan(sound,{selected:S.trackId,variation,bar});
+      plan=planner.engine.plan(sound,{selected:recommendation(sound)?.id ?? S.trackId,variation,bar});
       if (!plan || !again || plan.choices.size!==previous.choices.size ||
           [...plan.choices].some(([id,c])=>previous.choices.get(id)?.ref!==c.ref)) break;
       plan=null;
@@ -1322,12 +1356,16 @@ function layers() {
 // ------------------------------------------------------------------ ⌘K
 
 async function runQuery(text, parsed) {
-  if (S.ensemble) { S.search=text; S.lens=true; return filterCatalog(); }
+  if (S.discovery && parsed.terms.length) {
+    S.search=parsed.terms.join(' ');
+    filterCatalog();
+    if (!S.sounds.length || !(parsed.dx || parsed.dy)) return;
+  } else if (S.ensemble && !S.discovery) { S.search=text; S.lens=true; return filterCatalog(); }
   const token = S.loadToken;
   const api = svc().api;
   const from = S.focus >= 0 ? S.sounds[S.focus] : S.curPos;
   let allowed = null;
-  if (parsed.terms.length && api && api.searchSounds) {
+  if (!S.discovery && parsed.terms.length && api && api.searchSounds) {
     const q = parsed.terms.join(' ');
     const { categoria, ruolo } = S.mode === 'traccia' ? S.role : { categoria: S.filtro, ruolo: null };
     const tries = [
@@ -1492,6 +1530,55 @@ function cycleMonitor() {
   if (S.ensemble && !S.planner?.ids) svc().audio?.warmOrchestra?.(S.notes);
 }
 
+const discoveryHints={
+  simili:'Vicini al timbro di partenza',
+  compatibili:'Adatti alle note e al ritmo della parte',
+  inaspettati:'Un timbro diverso per la stessa parte',
+};
+
+function discover(mode) {
+  if (mode && !Object.hasOwn(affinityModes,mode)) return;
+  leaveStar();
+  S.lens=S.importing=S.more=false;
+  S.discovery=mode;
+  filterCatalog();
+}
+
+function discoveryButton() {
+  if (!S.discovery && (!S.index || !store.state.model?.arr?.tracks?.length || !svc().audio?.update)) return '';
+  const label=S.discovery && S.lens ? affinityModes[S.discovery] : 'Scopri';
+  const hint=S.discovery ? S.lens ? 'Mostra le proposte' : 'Chiudi le proposte' : 'Trova suoni da provare nel brano';
+  return `<button type="button" class="cs-discover" data-act="discover" aria-expanded="${!!S.discovery && !S.lens}" title="${hint}">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2Q10 10 17 11Q10 12 9 20Q8 12 1 11Q8 10 9 2M16 0Q16 4 20 4Q16 4 16 8Q16 4 12 4Q16 4 16 0"/></svg>
+    ${label}${S.discovery && !S.lens?' ×':''}</button>`;
+}
+
+function discoveryPanel(filtered) {
+  if (!S.discovery || S.lens) return '';
+  const modes=Object.entries(affinityModes).map(([id,label])=>
+    `<button data-act="affinity" data-affinity="${id}" title="${discoveryHints[id]}" aria-pressed="${id===S.discovery}">${label}</button>`).join('');
+  const n=S.ranked.length;
+  const i=Math.max(0,S.focus);
+  const rec=S.ranked[i];
+  const empty=filtered ? 'Togli i filtri per cercare in tutta la libreria.' :
+    store.state.loop ? 'Prova un altro loop o una traccia con note attive.' :
+    'Scegli una traccia strumentale con note attive e sorgente sbloccata.';
+  let body=`<p role="status">${empty}</p>`;
+  if (rec) {
+    const name=esc(nameOf(S.sounds[i]));
+    const prevNext=n<2 ? '' : `<button data-act="suggest" data-step="-1" aria-label="Prova il suono precedente">←</button>
+      <button data-act="suggest" data-step="1" aria-label="Prova il suono successivo">→</button>`;
+    body=`<div class="cs-audition">
+      <button data-act="suggest" data-step="0" aria-label="Prova ${name}" title="Prova ${name}"><span aria-hidden="true">▶</span><strong>${name}</strong></button>
+      <span>${i+1} / ${n}</span>${prevNext}</div>
+      <p role="status"><b title="${esc(rec.id)}">${esc(geo.trunc(rec.id,22))}</b> · ${esc(rec.reason)}</p>`;
+  }
+  return `<section class="cs-discovery" aria-label="Scopri suoni">
+    <div role="group" aria-label="Tipo di proposta">${modes}</div>
+    <div class="cs-intent">${discoveryHints[S.discovery]}</div>
+    ${body}</section>`;
+}
+
 function renderPanel() {
   // Keep the hovered button alive through loading and transport updates.
   if (S.probe?.panel) return;
@@ -1503,17 +1590,19 @@ function renderPanel() {
     panel.innerHTML = '';
     return;
   }
-  const badge = geo.fmtCount(S.pool.length) + (S.pool.length===1 ? ' suono' : ' suoni');
+  const badge = S.discovery ? geo.fmtCount(S.sounds.length)+(S.sounds.length===1?' proposta su ':' proposte su ')+geo.fmtCount(S.pool.length) :
+    geo.fmtCount(S.pool.length) + (S.pool.length===1 ? ' suono' : ' suoni');
   S.panel.classList?.toggle('importing',!!S.importing);
   const lens = `<button data-act="lens" class="cs-lens" aria-label="Cerca suoni" aria-expanded="${S.lens}" title="Cerca per genere, nome o effetto · /"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></svg></button>`;
   const isFiltered = S.search || S.mine || S.filtro || S.preset || !S.all;
   h.push('<div class="cs-bar">' +
-    (S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
+    (S.discovery || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
     `<button data-act="home" ${S.cam===home?'hidden':''} title="Torna alla vista completa · 0">${S.cam.z.toFixed(1)}× ↺</button>`+
-    monitorButton() +
+    discoveryButton() + monitorButton() +
     (isFiltered ? '<button data-act="scope" data-filter="all" title="Rimuovi i filtri di ricerca">Tutti ×</button>' : '')+
     (S.lens ? `<input type="search" data-act="name" aria-label="Cerca per genere, nome o effetto" placeholder="Genere, nome, effetto…" autocomplete="off" value="${esc(S.search)}">` : '')+
     lens+'</div>');
+  h.push(discoveryPanel(isFiltered));
   h.push(`<div class="cs-search" ${S.lens?'':'hidden'}>`);
   const byTrack = S.mode === 'traccia' && !S.mixed && !S.mine && !S.all && !S.search.trim();
   const available=S.available?.engines;
@@ -1645,7 +1734,11 @@ function renderPanel() {
   const lib = st.library;
   if (lib) h.push(`<div class="cs-x">CAMPIONI ${esc(geo.fmtCount(lib.suoni))} · SYNTH ${esc(geo.fmtCount(lib.synth))}</div>`);
   const field = S.renaming ? '[data-act="alias"]' : '[data-act="name"]';
-  const focusNote = !!globalThis.document?.activeElement?.matches?.('[data-act=monitor]');
+  const active=globalThis.document?.activeElement;
+  const focusNote=active?.matches?.('[data-act=monitor]');
+  const focusSuggestion=active?.matches?.('.cs-discovery button:focus-visible, .cs-discover:focus-visible') &&
+    (active.dataset.affinity ? '[data-affinity="'+active.dataset.affinity+'"]' :
+      active.dataset.step ? '[data-step="'+active.dataset.step+'"]' : '.cs-discover');
   const input = panel.querySelector?.(field);
   const editing = input && globalThis.document?.activeElement === input;
   const caret = editing ? input.selectionStart : null;
@@ -1655,6 +1748,7 @@ function renderPanel() {
   const list=panel.querySelector?.('.cs-picks');
   if (list && offset) list.scrollTop=offset;
   if (focusNote) panel.querySelector?.('[data-act=monitor]')?.focus({preventScroll:true});
+  if (focusSuggestion) panel.querySelector?.(focusSuggestion)?.focus({preventScroll:true});
   if (editing) {
     const next = panel.querySelector(field);
     next.focus({ preventScroll: true });
@@ -1702,6 +1796,20 @@ function onPanel(ev) {
   const el = ev.target?.closest?.('[data-act]');
   if (!el) return;
   const act = el.getAttribute('data-act');
+  if (['discover','affinity','suggest'].includes(act)) {
+    if (ev.type==='keydown' && (['Enter',' '].includes(ev.key) ||
+        ev.key==='Tab' && el.matches?.(':focus-visible'))) ev.stopPropagation();
+    if (ev.type!=='click') return;
+    if (act==='discover') return discover(!S.discovery ? 'compatibili' : S.lens ? S.discovery : null);
+    if (act==='affinity') return discover(el.getAttribute('data-affinity'));
+    if (!S.discovery || !S.ranked.length) return;
+    if (store.state.voiceRec) return toast('Termina prima la registrazione.');
+    const step=Number(el.getAttribute('data-step'));
+    const i=(Math.max(0,S.focus)+step+S.ranked.length)%S.ranked.length;
+    // A previous manual destination belongs to its own pinned trial.
+    if (!S.ensemble && S.destination && S.destination.id!==S.ranked[i].id) restoreAudition();
+    return setFocus(i,{now:true,pin:true});
+  }
   if (S.ensemble && ['recent','focus','play'].includes(act)) {
     const ref=el.closest('[data-ref]')?.getAttribute('data-ref');
     if (!ref || !S.byRef.has(ref)) return;
@@ -1731,6 +1839,7 @@ function onPanel(ev) {
     const ref=el.getAttribute('data-ref');
     if (!S.available?.refs.has(ref)) return;
     if (!S.byRef.has(ref)) {
+      S.discovery=null;
       S.search=S.preset='';
       S.filtro=null;
       S.mine=false;
@@ -1993,7 +2102,7 @@ function draw(G, now) {
   const scope = st.selection?.scope ? ' · ' + selectionLabel(st.selection) : '';
   const title = S.layer ? 'PROVA SOPRA · ' + (S.many && !S.routing ? targetLabel() : S.layer.id.toUpperCase()) + scope :
     S.many && S.mode === 'traccia' ? 'CAMBIA SUONO · ' + targetLabel() : S.mode === 'traccia' ? `CAMBIA SUONO · ${word}${scope}` : S.track && S.track.kind === 'stem' ? `LIBRERIA · ${String(S.trackId).toUpperCase()}` : 'LIBRERIA';
-  const compact = G.w<800 || (S.lens && G.w<1240);
+  const compact = G.w<800 || ((S.lens || S.discovery) && G.w<1240);
   const titleFits = G.w>=800 || (!S.lens && G.w>=570) || (!S.lens && !S.trackId && !S.recent.length && !S.mine && !S.search);
   const count = geo.fmtCount(S.sounds.length);
   const subtitle = S.search.trim() || (S.filtro && geo.roleWord(S.filtro));
@@ -2046,6 +2155,10 @@ function draw(G, now) {
   const focus=(!S.results || S.cam!==home) && (S.pinned || S.probe?.live) && screenPoint(S.focus)
     ? S.scr[S.focus] : null;
   const cached=paintSky(G,S.sky,S.active,S.cam,focus,S.reduce?.matches,S.pointerX);
+  if (S.discovery) {
+    const p=screenPoint(Math.max(0,S.focus));
+    if (p) G.ring(p.x,p.y,13,TOKENS.arancio,.92);
+  }
   if (S.probe && !S.probe.live && !S.probe.unavailable) {
     const p=screenPoint(S.probe.i);
     const progress=Math.min(1,(performance.now()-S.probe.start)/S.probe.delay);
@@ -2058,8 +2171,8 @@ function draw(G, now) {
     for (const l of S.results) {
       const p = S.scr[l.index];
       const hot = l.index === S.hover || l.index === S.focus;
-      const color = hot ? TOKENS.crema : TOKENS.testo2;
-      if (Math.abs(l.y - p.y) > 16) {
+      const color = hot ? TOKENS.crema : S.discovery && !l.index ? TOKENS.arancio : TOKENS.testo2;
+      if (Math.abs(l.y - p.y) > 16 || l.left>p.x+20 || l.right<p.x-20) {
         const end = Math.max(l.left, Math.min(l.right, p.x));
         G.line(p.x, p.y, end, l.y, color, .38);
       }
@@ -2068,9 +2181,16 @@ function draw(G, now) {
     S.scr.forEach((p,i) => {
       const hot = i === S.hover || i === S.focus;
       const color = p.color;
+      if (S.discovery && !hot && !S.results.some(l=>l.index===i)) {
+        if (!cached) G.glyph(p.x,p.y,'●',color,9,1);
+        return;
+      }
       G.ring(p.x, p.y, hot ? 13 : 10, color, hot || i === S.cur ? .97 : .55);
       G.glyph(p.x, p.y, S.sounds[i].generated ? '★' : '●', color, hot ? 20 : 16, 1);
     });
+    if (S.discovery && S.hover>=0 && !S.results.some(l=>l.index===S.hover)) {
+      labelAt(G,S.scr[S.hover],nameOf(S.sounds[S.hover]),TOKENS.crema);
+    }
     return;
   }
 
@@ -2147,7 +2267,8 @@ const view = {
   mount(ctx) {
     S.wheel=null;
     S.monitor='music';
-    S.planner=S.orch=null;
+    S.planner=S.orch=S.discovery=null;
+    S.ranked=[];
     S.reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     S.cam=home;
     S.sky=S.index=null;
@@ -2177,6 +2298,7 @@ const view = {
         S.uploads = mountImport(S.panel, api, {
           redraw: renderPanel,
           updated(row) {
+            S.discovery=null;
             S.mine = true;
             S.preset = '';
             S.filtro = null;
@@ -2221,7 +2343,7 @@ const view = {
         const mode = S.mode;
         const previousRole = S.role;
         readTrack();
-        if ((S.ensemble || S.routing) && S.catalog.size && S.status!=='carico') return filterMap(false,true);
+        if ((S.discovery || S.ensemble || S.routing) && S.catalog.size && S.status!=='carico') return filterMap(false,true);
         if (S.mode !== mode) {
           if (S.catalog.size && S.status==='ok') filterMap(false,true);
           else loadMap();
@@ -2300,7 +2422,8 @@ const view = {
     S.panel?.classList?.remove('cielo','importing');
     S.routing = S.panel = S.sky = S.index = S.names = null;
     S.catalog = new Map();
-    S.planner=S.available=S.library=null;
+    S.planner=S.available=S.library=S.discovery=null;
+    S.ranked=[];
     S.pool = [];
     S.active = null;
     resetData();
@@ -2366,6 +2489,7 @@ const view = {
         return true;
       }
       if (S.lens) { toggleLens(false); return true; }
+      if (S.discovery) { discover(null); return true; }
       if (S.search || S.filtro || S.preset || S.mine || !S.all) {
         S.search = S.preset = ''; S.filtro = null; S.mine = false; S.all = true;
         filterMap(); return true;

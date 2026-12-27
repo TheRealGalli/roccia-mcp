@@ -62,8 +62,12 @@ export function selectionLabel(sel) {
   if (!sel) return '';
   const n = sel.hits ? sel.hits.length : 0;
   const many = (sel.tracks || []).length > 1;
-  if (sel.scope === 'zona' && sel.bars) return `BATTUTE ${barsLabel(sel.bars)}${n ? ` · ${n} ${n === 1 ? 'COLPO' : 'COLPI'}` : ''}`;
-  if (sel.scope === 'riga' || (!n && !sel.bars && (sel.tracks || []).length)) return many ? 'TUTTE LE RIGHE' : 'TUTTA LA RIGA';
+  if (sel.scope === 'zona' && sel.bars) {
+    const [from,to] = sel.bars;
+    const span = to === from + 1 ? 'BATTUTA ' + from : 'BATTUTE ' + barsLabel(sel.bars);
+    return span + (n ? ` · ${n} ${n === 1 ? 'COLPO' : 'COLPI'}` : '');
+  }
+  if (sel.scope === 'riga' || (!n && !sel.bars && (sel.tracks || []).length)) return many ? 'RIGHE INTERE' : 'TUTTA LA RIGA';
   if (n === 1) return '1 COLPO';
   if (n > 1) return `${n} COLPI`;
   if (sel.bars) return `BATTUTE ${barsLabel(sel.bars)}`;
@@ -88,12 +92,18 @@ export function initDock({ store, actions, panel }) {
     </div>
     <div class="dock-gruppo" hidden></div>
     <canvas class="dock-onda" aria-hidden="true"></canvas>
-    <div class="dock-cosa"></div>
+    <div class="t9-scope">
+      <div class="dock-cosa" role="status"></div>
+      <button type="button" data-az="seleziona" title="Scegli tracce e battute" aria-haspopup="dialog">Seleziona</button>
+    </div>
     <div class="dock-ascolto">
       <button type="button" data-az="ascolta" title="Isola gli strumenti senza spostare il cursore (⇧ Spazio)">▶ Solo tracce</button>
       <button type="button" data-az="passaggio" title="Ripeti solo queste battute con le tracce scelte" hidden>↻ Passaggio</button>
     </div>
-    <button type="button" class="dock-azioni" data-az="azioni" title="Azioni sulla selezione (⇧A)" aria-haspopup="dialog">Azioni</button>
+    <div class="t9-tools">
+      <button type="button" data-az="intensita" title="Regola la forza dei colpi (velocity)" aria-haspopup="dialog" hidden>Intensità</button>
+      <button type="button" class="dock-azioni" data-az="azioni" title="Azioni sulla selezione (⇧A)" aria-haspopup="dialog">Azioni</button>
+    </div>
     <div class="dock-mixer"></div>
     <div class="dock-lettere">
       <button type="button" data-az="voce" title="Effetti e intonazione sulle linee vocali" hidden>Voce</button>
@@ -104,6 +114,8 @@ export function initDock({ store, actions, panel }) {
     </div>
     <form class="dock-chiedi" autocomplete="off"><input type="text" spellcheck="false" placeholder="chiedi all’AI…" aria-label="chiedi all’AI"></form>`;
   const el = {
+    select: root.querySelector('[data-az=seleziona]'),
+    intensity: root.querySelector('[data-az=intensita]'),
     nome: root.querySelector('.dock-nome'),
     gruppo: root.querySelector('.dock-gruppo'),
     lettere: root.querySelector('.dock-lettere'),
@@ -285,7 +297,7 @@ export function initDock({ store, actions, panel }) {
     el.gruppo.hidden = !multi;
     el.gruppo.textContent = multi ? ids.slice(0, 3).join(' · ') + (ids.length > 3 ? ' · +' + (ids.length - 3) : '') : '';
     el.gruppo.title = multi ? ids.join(', ') : '';
-    el.cosa.hidden = multi && sel.scope === 'riga';
+    el.cosa.title = sel.bars && sel.bars[1] > sel.bars[0]+1 ? 'La battuta finale è esclusa' : '';
     el.cosa.textContent = selectionLabel(sel);
     if (sel.scope === 'colpo' && sel.hits?.length === 1) {
       const h = sel.hits[0];
@@ -295,6 +307,9 @@ export function initDock({ store, actions, panel }) {
     }
     listening();
     const voice = ids.length <= 2 && ids.every(id => isVoice(st.model.byId.get(id)));
+    const tela = store.services.views?.tela;
+    if (el.select) el.select.hidden = voice || !tela?.openSelection;
+    if (el.intensity) el.intensity.hidden = voice || st.version === 'live' || !tela?.canAdjustIntensity?.(st.model, sel);
     el.voce.hidden = !voice;
     const melody = root.querySelector('[data-az=melodia]');
     if (melody) melody.hidden = true;
@@ -330,6 +345,8 @@ export function initDock({ store, actions, panel }) {
     const sel = store.state.selection || {};
     const track = selectedTracks(sel)[0] || null;
     if (b.dataset.az === 'chiudi') actions.select(null);
+    else if (b.dataset.az === 'seleziona') store.services.views?.tela?.openSelection?.();
+    else if (b.dataset.az === 'intensita') store.services.views?.tela?.openActions({edit:'velocity'});
     else if (b.dataset.az === 'azioni') store.services.views?.tela?.openActions();
     else if (b.dataset.az === 'voce' || (b.dataset.az === 'ascolta' && !el.voce.hidden)) {
       store.services.ascolta?.compare(b.dataset.az === 'ascolta');

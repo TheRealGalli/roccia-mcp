@@ -279,6 +279,19 @@ body dialog[open], .pal, .tasti-box {
 .pal-etichetta { color: var(--blu); }
 .pal-ctx { color: var(--grigio2); }
 .pal-lista { max-height: 46vh; overflow: auto; padding: 6px 0; scrollbar-width: none; }
+.pal-gruppo {
+  margin: 7px 18px 2px; padding: 10px 0 4px; border-top: 1px solid var(--grigio4);
+  font: 11px/1.3 var(--sans); color: var(--crema); letter-spacing: .03em;
+}
+.pal-gruppo:first-child { margin-top: 0; border-top: 0; padding-top: 5px; }
+@media (max-width: 520px) {
+  .pal-testa { padding: 10px 12px; gap: 6px; }
+  .pal-testa .pal-in { font-size: 16px; }
+  .pal-testa .pal-k { display: none; }
+  .pal-lista .pal-voce { min-height: 44px; align-items: center; padding: 9px 12px; letter-spacing: .05em; }
+  .pal-lista .pal-voce > span { white-space: normal; overflow-wrap: anywhere; }
+  .pal-lista .pal-voce kbd { max-width: 40%; white-space: normal; text-align: right; }
+}
 .pal-voce {
   display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 18px; cursor: pointer;
   font-family: var(--mono); font-size: 12px; letter-spacing: .13em; text-transform: uppercase; color: var(--testo2);
@@ -291,7 +304,7 @@ body dialog[open], .pal, .tasti-box {
 .pal-voce.blu.attiva { border-left-color: var(--blu); color: var(--blu); }
 .pal-voce.libero > span { text-transform: none; letter-spacing: .05em; }
 .pal-voce.spenta { color: var(--grigio3); }
-.pal-piede { padding: 8px 18px; border-top: 1px solid var(--grigio4); font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--grigio3); }
+.pal-piede { padding: 8px 18px; border-top: 1px solid var(--grigio4); font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--grigio2); }
 
 /* ------------------------------------------------------------------ #avvio: folder and projects */
 

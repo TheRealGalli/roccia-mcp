@@ -1,6 +1,6 @@
 import { buildModel } from './model.js';
 import { isVoice, printedVoice } from './vista-geo.js';
-import { editChoices, editSelection, targets } from './azioni-edit.js';
+import { canSuggest, editableChoices, editSelection, targets } from './azioni-edit.js';
 import { requests } from './azioni-mcp.js';
 
 function node(tag, parent, text, css) {
@@ -18,29 +18,106 @@ function button(parent, label, action, css) {
   return b;
 }
 
-function summary(tracks, selection) {
-  if (!tracks.length) return 'Seleziona un punto, una riga o più battute per modificarli.';
-  const scope = selection.scope === 'riga' ? 'Righe intere' :
-    selection.scope === 'zona' ? 'Battute ' + selection.bars.join('–') :
-    selection.hits?.length === 1 ? 'Battuta ' + selection.hits[0].bar + ' · passo ' + selection.hits[0].step :
-    selection.hits?.length + ' celle';
-  return scope + ' · ' + tracks.map(t=>t.id).join(', ');
+function scopeLabel(selection) {
+  switch (selection?.scope) {
+    case 'riga': return selection.tracks.length === 1 ? 'Riga intera' : 'Righe intere';
+    case 'zona': return 'Battute ' + selection.bars.join('–');
+    case 'colpo': return 'Battuta ' + selection.hits[0].bar + ' · passo ' + selection.hits[0].step;
+    case 'colpi': return selection.hits.length + ' celle';
+    default: return 'Intero brano';
+  }
 }
 
-export function openActions(store) {
-  const { model, selection, view, voiceRec, version, project } = store.state;
-  const { actions, audio, api, midi, views } = store.services;
+const hints = {
+  velocity: 'Regola la forza dei colpi',
+  pitch: 'Sposta le note di uno o più semitoni',
+  swing: 'Dai movimento al ritmo',
+  ghost: 'Aggiungi colpi leggeri tra gli accenti',
+  copy: 'Ripeti più avanti le note selezionate',
+};
+
+// Only recommend an edit when it can run with the suggested settings.
+// Keep other legal adjustments accessible, e.g. copying by a smaller offset.
+function firstChoices(model,selection,scope,choices,tools) {
+  const {tracks} = scope;
+  const row = selection?.scope === 'riga';
+  const single = selection?.scope === 'colpo';
+  const order = !tracks.length ? ['masters','midi'] : [
+    'tune','space',
+    ...(single ? ['velocity','pitch'] : []),
+    ...(row ? ['alt'] : []),
+    'swing','ghost','pitch','copy','velocity','alt','midi',
+  ];
+  const picks = [];
+  for (const key of new Set(order)) {
+    const choice = choices.find(c=>c.key === key);
+    if (choice ? canSuggest(model,selection,scope,choice) : tools.some(t=>t.key === key)) picks.push(key);
+    if (picks.length === 2) break;
+  }
+  return picks;
+}
+
+function drawer(panel,label) {
+  const details = node('details',panel);
+  node('summary',details,label);
+  return details;
+}
+
+function handoff(panel,store,close) {
+  if (store.services.api?.demo || store.state.demo) return;
+  const {actions} = store.services;
+  if (store.state.dirty || store.services.midi?.pending?.length) {
+    const save = node('section',panel,null,'az-salva');
+    node('p',save,'Salva una versione per confrontare i master o copiare una richiesta per l’AI.');
+    button(save,'Salva versione', () => { close(); actions.save(); });
+    return;
+  }
+  const prompts = requests(store.state);
+  if (!prompts.length) return;
+  const section = drawer(panel,'Copia per l’AI');
+  const help = node('p',section,'Scegli una richiesta e incollala nella chat con Roccia MCP.');
+  const list = node('div',section,null,'az-copia');
+  const fallback = node('textarea',section);
+  fallback.hidden = true;
+  fallback.readOnly = true;
+  fallback.setAttribute('aria-label','Richiesta da copiare');
+  for (const {label,text} of prompts) {
+    button(list,label,async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        if (!panel.isConnected) return;
+        close();
+        actions.toast('Richiesta copiata · Incollala in chat.');
+      } catch {
+        if (!panel.isConnected) return;
+        fallback.value = text;
+        fallback.hidden = false;
+        fallback.focus();
+        fallback.select();
+        help.textContent = 'Copia il testo selezionato e incollalo in chat.';
+      }
+    });
+  }
+}
+
+export function openActions(store,{edit}={}) {
+  const {model,selection,view,voiceRec,version,project,dirty} = store.state;
+  const {actions,audio,api,midi,views} = store.services;
   if (!model || view !== 'tela' || voiceRec || document.querySelector('dialog[open]')) return;
   if (views?.tela?.movingHit?.() || actions.placingSound?.()) return actions.toast('Concludi la prova in corso prima di aprire Azioni.');
   if (version === 'live') return actions.toast('Bozza AI in ascolto · potrai modificare la versione salvata.');
-  const { tracks, active } = targets(model,selection);
-  const choices = editChoices(model,selection);
-  const dialog = node('dialog', document.body, null, 'azioni');
+  const scope = targets(model,selection);
+  const {tracks,active} = scope;
+  const choices = editableChoices(model,selection,scope);
+  const dialog = node('dialog',document.body,null,'azioni');
   dialog.setAttribute('aria-label','Azioni in Tela');
-  const top = node('div', dialog, null, 'azioni-riga');
-  node('h2', top, 'Azioni');
-  button(top, 'Chiudi', close);
-  node('p',dialog,summary(tracks,selection),'azioni-bersaglio');
+  const top = node('header',dialog);
+  const title = node('div',top);
+  node('small',title,[version,scopeLabel(selection)].filter(Boolean).join(' · '));
+  node('h2',title,tracks.length > 1 ? tracks.length+' tracce' : tracks[0]?.id || model.title || 'Brano');
+  button(top,'×',close,'az-chiudi').setAttribute('aria-label','Chiudi');
+  if (tracks.length > 1) node('p',dialog,tracks.map(t=>t.id).join(' · '),'az-nomi');
+  const panel = node('div',dialog);
   const message = node('p',dialog);
   message.setAttribute('role','status');
 
@@ -64,20 +141,28 @@ export function openActions(store) {
   dialog.oncancel = e => { e.preventDefault(); close(); };
   dialog.onclose = () => { if (dialog.isConnected) close(); };
 
+  let showEdit;
   if (choices.length) {
-    const section = node('section',dialog);
-    if (active.length < tracks.length) node('p',section,'Colpi modificabili su ' + active.map(t => t.id).join(', '));
-    const fields = node('div',section,null,'azioni-campi');
+    const section = node('section',dialog,null,'az-editor');
+    section.hidden = true;
+    let origin;
+    button(section,'‹ Tutte le azioni',()=>{
+      clear();
+      section.hidden = true;
+      panel.hidden = false;
+      (origin || panel.querySelector('button'))?.focus();
+    },'az-torna');
+    if (active.length < tracks.length) node('p',section,'Solo i colpi di ' + active.map(t => t.id).join(', '));
+    const fields = node('div',section,null,'az-campi');
     const select = node('select',fields);
     select.setAttribute('aria-label','Modifica');
     for (const c of choices) node('option',select,c.label).value = c.key;
-    select.value = choices[0].key;
     const value = node('input',fields);
     value.type = 'number';
     value.step = '1';
     const unit = node('span',fields);
-    const hint = node('p', section);
-    const buttons = node('div',section,null,'azioni-riga');
+    const hint = node('p',section);
+    const buttons = node('div',section,null,'az-riga');
     const play = button(buttons,'', () => actions.togglePlay());
     const transport = () => { play.textContent = store.state.playing ? 'Pausa' : 'Play'; };
     transport();
@@ -120,12 +205,19 @@ export function openActions(store) {
     }
     select.onchange = choose;
     value.oninput = clear;
-    choose();
+    showEdit = (key,trigger) => {
+      origin = trigger;
+      select.value = key;
+      choose();
+      section.hidden = false;
+      panel.hidden = true;
+      value.focus();
+    };
   }
 
-  const tools = node('div', dialog, null, 'azioni-riga');
-  function launch(label, load) {
-    button(tools,label,async () => {
+  const tools = [];
+  function launch(key,label,hint,load) {
+    tools.push({key,label,hint,run:async () => {
       try {
         const open = await load();
         if (!dialog.open) return;
@@ -135,50 +227,47 @@ export function openActions(store) {
         if (dialog.open) message.textContent = err.message;
         else actions.toast(err.message,'errore');
       }
-    });
+    }});
   }
-  if (tracks.length === 1 && isVoice(tracks[0]) && !printedVoice(tracks[0])) launch('Intona voce', async () => {
+  const voices = tracks.filter(t=>isVoice(t) && !printedVoice(t));
+  if (tracks.length === 1 && voices.length) launch('tune','Intona voce','Regola le note della take attiva',async () => {
     const {openVoiceTune} = await import('./voice-tune.js');
-    return () => openVoiceTune(store,tracks[0].id,selection.bars || null);
+    return () => openVoiceTune(store,voices[0].id,selection.bars || null);
   });
-  if (tracks.length) launch('Alternative e blocchi', async () => {
+  if (voices.length) launch('space','Spazio voce','Fai spazio al cantato nella base',async () => {
+    const {openSpace} = await import('./spazio-voce.js');
+    return () => openSpace(store);
+  });
+  if (tracks.length) launch('alt','Alternative e blocchi','Confronta timbri e proteggi le tue scelte',async () => {
     const {openAlternatives} = await import('./alternative.js');
     return () => openAlternatives(store);
   });
-  if (midi?.openPanel) button(tools,'MIDI',() => { close(); midi.openPanel(); });
-
-  if (!api?.demo) {
-    const handoff = node('section', dialog);
-    node('h3',handoff,'Copia per l’AI');
-    if (store.state.dirty) {
-      node('p',handoff,'Salva le modifiche in una versione numerata, poi riapri Azioni.');
-      button(handoff,'Salva versione', () => { close(); actions.save(); });
-    } else {
-      node('p', handoff, 'Scegli una richiesta e incollala nella chat con Roccia MCP.');
-      const list = node('div',handoff,null,'azioni-richieste');
-      const fallback = node('textarea', handoff);
-      fallback.hidden = true;
-      fallback.readOnly = true;
-      fallback.setAttribute('aria-label','Richiesta da copiare');
-      for (const {label,text} of requests(store.state)) {
-        button(list,label,async () => {
-          try {
-            await navigator.clipboard.writeText(text);
-            if (!dialog.open) return;
-            close();
-            actions.toast('Richiesta copiata · Incollala in chat.');
-          } catch {
-            if (!dialog.open) return;
-            fallback.value = text;
-            fallback.hidden = false;
-            fallback.focus();
-            fallback.select();
-            message.textContent = 'Copia il testo selezionato e incollalo in chat.';
-          }
-        });
-      }
-    }
+  if (midi?.openPanel) tools.push({key:'midi',label:'MIDI',hint:'Suona e registra dalla tastiera',run:()=>{close(); midi.openPanel();}});
+  if (!api?.demo && !store.state.demo && !dirty && !midi?.pending?.length && /^v[1-9]\d*$/.test(version) && actions.masterTrials) {
+    tools.push({key:'masters',label:'Confronta master',hint:'Ascolta tre prove allo stesso volume',run:()=>{close(); actions.masterTrials();}});
   }
+  const picks = firstChoices(model,selection,scope,choices,tools);
+  const items = [...choices.map(c=>({key:c.key,label:c.label,hint:hints[c.key],
+    run:e=>showEdit(c.key,e?.currentTarget)})),...tools];
+  if (!tracks.length && !picks.length) node('p',panel,'Seleziona un punto, una riga o più battute per modificarli.');
+  const primary = node('div',panel,null,'az-prime');
+  for (const key of picks) {
+    const item = items.find(t=>t.key===key);
+    const b = button(primary,item.label,item.run);
+    b.setAttribute('aria-label',item.label);
+    node('small',b,item.hint);
+  }
+  if (active.some(t=>model.arr.meta?.roccia_locks?.[t.id]?.some(key=>key === 'notes' || key === 'timing'))) {
+    node('p',panel,'Alcune modifiche sono protette. Gestiscile in Alternative e blocchi.');
+  }
+  const extra = items.filter(t=>!picks.includes(t.key));
+  if (extra.length) {
+    const more = drawer(panel,'Altri strumenti');
+    const list = node('div',more,null,'az-riga');
+    for (const item of extra) button(list,item.label,item.run);
+  }
+  handoff(panel,store,close);
   dialog.showModal();
+  if (choices.some(c=>c.key === edit)) showEdit(edit);
   return dialog;
 }

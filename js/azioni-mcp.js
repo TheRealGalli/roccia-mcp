@@ -15,7 +15,14 @@ export function requests(state) {
   const selected = rows.flatMap(r => r.tracks.filter(t => tracks.some(track => track.id === t.id))
     .map(t => '#' + rowLabel(r.number) + ' · ID ' + JSON.stringify(t.id) + (t.take ? ' · take ' + t.take + '/' + t.takes : '')));
   const context = header + '\n' + selected.join('\n') + '\nConferma gli ID e le take attive con studio_rows prima di procedere.';
-  const result = [];
+  const range = selection?.bars;
+  const result = [{label:'Diagnosi del mix', key:'diagnosis', text:context +
+    '\nEsegui studio_diagnose sull’intera versione '+ version + ' per verificare anche le tracce che suonano insieme. ' +
+    (selected.length ? 'Dai priorità alle righe indicate. ' : '') +
+    (range ? 'Concentrati sull’intervallo di battute [inizio, fine esclusa] a base zero '+JSON.stringify(range)+'. ' : '') +
+    'Indicami al massimo due punti da riascoltare con battute, secondi e motivo. Distingui stime sulle sorgenti da misure sul mix. ' +
+    'Se serve, consulta studio_processors con le misure e confronta le opzioni con studio_audition sulla sorgente isolata, publish=false. ' +
+    'Rispetta Forma, Auto, Spazio voce, blocchi e inserti. Se non trovi problemi dimmelo. Lascia invariati il progetto e i file.'}];
   if (tracks.length === 1 && tracks[0].ref) {
     const source = context + '\nLavora sull’intero file sorgente locale della traccia in una cartella nuova. ';
     if (tracks[0].kind === 'stem') {
@@ -40,12 +47,12 @@ export function requests(state) {
       result.push({label:'Tre alternative di timbro', text: context +
         '\nProponi fino a tre alternative di timbro con studio_variations, base="' + version + '", tracks=' + ids +
         (bars ? ', ranges=[' + bars + ']' : '') +
-        ', count=3 e save=false. Mantieni note, durate, ritmo e voci. Mostrami le proposte compatibili. ' +
+        ', count=3, mode="compatibili" e save=false. Mantieni note, durate, ritmo e voci. Mostrami le proposte compatibili. ' +
         'Salva solo la mia scelta ripetendo gli stessi parametri con il suo preview_id, title e save=true.'});
     }
   }
   result.push({label:'Intera ' + version + ' · Stem, MIDI e REAPER', text: header +
-    '\nEsporta tutta la versione ' + version + '. Verifica con studio_inspect i processori disponibili in locale, Forma, Auto, sorgenti e take già trattate. Evita doppi trattamenti e rispetta la catena salvata. ' +
+    '\nEsporta tutta la versione ' + version + '. Verifica con studio_inspect e studio_diagnose i processori disponibili in locale, Forma, Auto, sorgenti e take già trattate. Evita doppi trattamenti e rispetta la catena salvata. ' +
     'Esegui arrangement_validate e render con stems=true in una nuova cartella. Controlla report e plugin mancanti prima della consegna. ' +
     'Usa export_track con render_dir del render appena verificato, export_dir nuovo, arrangement_path della stessa versione, titolo, genere e BPM del progetto, stems=true, midi_file=true, daw_pack=true e individual_tracks=true. ' +
     'Per lavori lunghi usa job_start e job_status. Verifica licenze e file prodotti e indicami i percorsi degli stem, del MIDI e delle sessioni REAPER.'});

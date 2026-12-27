@@ -1,0 +1,111 @@
+/* The row picker sits over the label strip only. Leave hit testing to Tela. */
+.t9-guide { position:fixed; inset:0; z-index:1; pointer-events:none; }
+.t9-guide button { pointer-events:auto; }
+.t9-rows {
+  position:absolute; width:80px; height:32px; padding:0; white-space:nowrap;
+  font-size:10px; letter-spacing:.11em; color:var(--testo2); border-color:var(--grigio4);
+  background:var(--nero);
+}
+.t9-help,.t9-empty {
+  position:absolute; left:50%; transform:translateX(-50%); top:65px; width:max-content;
+  max-width:calc(100vw - 20px); display:flex; align-items:center; gap:8px;
+  background:var(--nero); font-size:13px; color:var(--testo2);
+}
+.t9-help { padding:0 2px 0 12px; border-left:2px solid var(--arancio); }
+.t9-help button,.t9-picker .t9-close {
+  padding:0; width:34px; height:34px; flex:none; font:21px/1 var(--sans); border:0;
+}
+.t9-help button:hover,.t9-picker .t9-close:hover { background:var(--grigio4); }
+.t9-empty { top:50%; transform:translate(-50%,-50%); flex-direction:column; gap:16px; }
+.t9-empty strong { font:28px/1.2 var(--title); color:var(--testo); text-transform:uppercase; }
+.t9-empty > div { display:flex; gap:8px; }
+.t9-empty button { min-height:40px; }
+.t9-picker button[type=submit],.t9-empty .t9-library {
+  color:var(--nero); background:var(--crema); border-color:var(--crema);
+}
+.t9-picker button[type=submit]:hover,.t9-empty .t9-library:hover { background:var(--testo); }
+
+/* Pick whole tracks or a half-open interval using the same bar numbers as Tela. */
+.t9-picker {
+  width:min(452px,calc(100vw - 16px)); max-width:none; max-height:calc(100dvh - 16px);
+  padding:0; border:1px solid var(--grigio3); background:#0d0c0b; color:var(--testo);
+  overscroll-behavior:contain; scrollbar-width:thin;
+}
+.t9-picker::backdrop { background:#000b; }
+.t9-picker form { padding:18px; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.t9-picker :is(header,footer,.t9-search,.t9-range,.t9-toggle) { display:flex; align-items:center; gap:8px; }
+.t9-picker header { justify-content:space-between; }
+.t9-picker h2 { margin:0; font:26px/1.2 var(--title); text-transform:uppercase; }
+.t9-picker input:not([type=checkbox]) {
+  width:100%; min-width:0; padding:8px; height:38px; background:var(--grigio4); color:var(--testo); font:14px var(--sans);
+}
+.t9-picker input::placeholder { color:#b6afa4; }
+.t9-picker button { min-height:36px; font-size:11px; letter-spacing:.06em; padding-inline:10px; }
+.t9-picker .t9-search button { border:0; padding-inline:4px; color:var(--crema); }
+.t9-picker .t9-search button:hover { text-decoration:underline; }
+.t9-list {
+  overflow-y:auto; max-height:clamp(100px,34dvh,310px); padding:3px;
+  border-block:1px solid var(--grigio3); scrollbar-color:var(--grigio3) transparent; scrollbar-width:thin;
+}
+.t9-list label {
+  display:grid; grid-template-columns:auto auto minmax(0,1fr) minmax(0,24%); gap:10px;
+  align-items:center; min-height:40px; padding:5px 8px; overflow-wrap:anywhere; cursor:pointer;
+}
+.t9-list small { font:10px var(--mono); color:#b6afa4; text-transform:uppercase; letter-spacing:.05em; }
+.t9-list small:last-child { text-align:right; }
+.t9-list label:has(:checked) { color:var(--crema); background:#211b14; }
+.t9-list label:hover { background:#262420; }
+.t9-picker input[type=checkbox] { margin:0; width:16px; height:16px; cursor:pointer; accent-color:var(--crema); }
+.t9-time { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.t9-toggle { cursor:pointer; min-height:30px; }
+.t9-picker select {
+  max-width:100%; min-width:0; flex:1 0 106px; height:36px; border:1px solid var(--grigio3);
+  background:var(--grigio4); color:var(--crema); padding:0 6px; font:12px var(--sans); text-overflow:ellipsis;
+}
+.t9-picker select:focus-visible { outline:1px solid var(--crema); outline-offset:2px; }
+.t9-range label { flex:1; min-width:0; font:11px var(--mono); color:var(--testo2); }
+.t9-range input { margin-top:5px; }
+.t9-picker p { margin:0; padding:4px 0; font:13px/1.4 var(--sans); color:var(--testo2); }
+.t9-picker footer { justify-content:flex-end; }
+@media (max-width:480px) {
+  .t9-picker form { padding:12px; gap:8px; }
+  .t9-picker input:not([type=checkbox]) { font-size:16px; }
+  .t9-picker .t9-search { flex-wrap:wrap; }
+  .t9-picker .t9-search input { flex-basis:100%; }
+  .t9-picker .t9-search button { min-height:32px; }
+  .t9-picker footer button { flex:1; min-height:40px; }
+  .t9-empty strong { font-size:23px; }
+}
+@media (max-height:490px) {
+  .t9-picker form { padding:9px; gap:5px; }
+  .t9-picker h2 { font-size:21px; }
+  .t9-list { max-height:104px; }
+}
+
+/* Selection tools share one line. The compact vocal strip retains its own layout. */
+.t9-tools,.t9-scope { display:flex; gap:6px; align-items:center; }
+.t9-tools button { flex:1; min-height:36px; }
+.t9-scope { justify-content:space-between; }
+.t9-scope button { color:var(--testo2); font-size:10px; padding:7px; letter-spacing:.07em; }
+.t9-scope .dock-cosa { line-height:1.55; letter-spacing:.09em; overflow-wrap:anywhere; }
+.dock-voce .t9-scope { display:none; }
+.dock-voce .t9-tools { display:contents; }
+.dock-voce .t9-tools button { flex:none; min-height:0; }
+#pannello.con-dock .dock:not(.dock-voce) {
+  max-height:calc(100dvh - 120px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+}
+@media (max-width:680px) and (min-height:451px), (max-width:539px) {
+  #pannello.con-dock:not(.con-voce) { left:8px; right:8px; top:auto; bottom:56px; width:auto; }
+  body:has(.hud-manopole:not([hidden])) #pannello.con-dock:not(.con-voce) { bottom:110px; }
+  #pannello.con-dock .dock:not(.dock-voce) {
+    max-height:min(224px,36dvh); padding:6px 10px 12px; gap:6px;
+    background:#090908; border:1px solid var(--grigio3);
+  }
+  .dock:not(.dock-voce) .dock-onda { display:none; }
+  .dock:not(.dock-voce) .dock-nome { font-size:21px; }
+  .dock:not(.dock-voce) .dock-testa { position:sticky; top:-6px; background:#090908; z-index:1; }
+  .dock:not(.dock-voce) .dock-testa button { min-width:36px; min-height:34px; }
+  .dock:not(.dock-voce) .dock-lettere { gap:8px; }
+  .dock:not(.dock-voce) .dock-lettere button { min-height:34px; }
+  .t9-scope button { height:32px; }
+}

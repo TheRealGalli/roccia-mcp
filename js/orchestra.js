@@ -1,7 +1,7 @@
 // Plan with indexed measurements only. Never fetch the whole bank to try a sound.
 import { personal } from './costellazione-geo.js';
 import { generatedAlias } from './libreria-locale.js';
-import { profile } from './affinita.js';
+import { profile, affinityModes, prepareAffinity, scoreCandidate, explainCandidate } from './affinita.js';
 import { automationAt, songEndOf } from './audio.js';
 import { layerTonic } from './frase.js';
 import { edit } from './model.js';
@@ -180,39 +180,81 @@ export function orchestraScope({pinnedRows,solo,selection,mute},model) {
   return new Set(model.tracks.filter(t=>(!ids || ids.has(t.id)) && !t.mute && !mute?.includes(t.id)).map(t=>t.id));
 }
 
-// A full family may contain thousands of presets. Maintain the best 80 in
-// score order without allocating or sorting the discarded candidates. Insert
-// after ties to preserve catalog order and deterministic seeded choices.
-function shortlist(pool,d,score) {
-  if (pool.length===80 && score<=pool[79].score) return;
+// A full family may contain thousands of presets. Only materialise the
+// requested shortlist. Legacy calls retain their original catalog tie order.
+function shortlist(pool,d,score,limit,mode) {
+  const better=other=>score>other.score || mode && score===other.score && d.item.ref<other.d.item.ref;
+  if (pool.length===limit && !better(pool[limit-1])) return;
   let lo=0, hi=pool.length;
   while (lo<hi) {
     const mid=(lo+hi)>>1;
-    if (score>pool[mid].score) hi=mid;
+    if (better(pool[mid])) hi=mid;
     else lo=mid+1;
   }
-  if (pool.length===80) pool.pop();
+  if (pool.length===limit) pool.pop();
   pool.splice(lo,0,{d,score});
 }
 
-export function orchestra(model,bank,notes,scope=null,loop=null) {
+export function orchestra(model,bank,notes,scope=null,loop=null,initialMode=null,ranges=null) {
   const rows=model.tracks.filter(t=>!t.mute && (!scope || scope.has(t.id))).map(t=>line(t,notes,bank,model,!!scope,loop)).filter(Boolean).sort((a,b)=>b.priority-a.priority);
   const originals=new Set(rows.map(r=>r.source.item.ref));
   const total=rows[0]?.weights.map((_,i)=>sum(rows.map(r=>r.weights[i]))) || [];
   const compatible=new Set();
-  // A shortlist per instrument is reused while the listener changes the seed.
-  for (const r of rows) {
-    const candidates=[];
-    for (const d of bank.pools.get(r.source.family) || []) {
-      const score=fit(r,d);
-      if (!Number.isFinite(score)) continue;
-      if (r.source.item.ref!==d.item.ref) compatible.add(d);
-      if (!originals.has(d.item.ref)) shortlist(candidates,d,score);
+  let mode, prepared=false;
+
+  function candidates(row,filter,limit) {
+    const pool=[];
+    for (const d of bank.pools.get(row.source.family) || []) {
+      if (filter && !filter.has(d)) continue;
+      // The registry can expose a local star and a pack alias under one
+      // canonical ref. Rank only the descriptor that playback resolves.
+      if (mode && bank.byRef.get(d.item.ref)!==d) continue;
+      const base=fit(row,d);
+      if (!Number.isFinite(base)) continue;
+      if (row.source.item.ref!==d.item.ref) compatible.add(d);
+      if (originals.has(d.item.ref)) continue;
+      const score=mode ? scoreCandidate(row,d,mode) : base;
+      if (Number.isFinite(score)) shortlist(pool,d,score,limit,mode);
     }
-    r.pool=candidates;
+    if (mode) for (const item of pool) item.reason=explainCandidate(row,item.d,mode);
+    return pool;
   }
+
+  function setMode(next=null) {
+    if (next===mode) return;
+    if (next!=null && !Object.hasOwn(affinityModes,next)) throw new Error('Modalità timbrica non valida');
+    mode=next;
+    if (mode && !prepared) {
+      prepareAffinity(model,bank,rows,ranges ?? loop);
+      prepared=true;
+    }
+    for (const row of rows) row.pool=candidates(row,null,80);
+  }
+  setMode(initialMode);
   for (const d of bank.seeds) {
     if (!compatible.has(d) && rows.some(r=>Number.isFinite(seedFit(r,d)))) compatible.add(d);
+  }
+
+  // Search filters precede truncation. Same instrument in several rows:
+  // advertise it once, on its best fit, and pass that ID to plan(selected).
+  function ranked(id=null,refs=null,limit=80) {
+    if (!Number.isInteger(limit) || limit<=0) return [];
+    const filter=refs && new Set(Array.from(refs,ref=>bank.byRef.get(ref)));
+    if (filter?.size===0) return [];
+    const best=new Map();
+    for (const row of rows) {
+      if (id!=null && row.t.id!==id) continue;
+      let pool=filter ? row.pool.filter(item=>filter.has(item.d)) : row.pool;
+      if (pool.length<limit && row.pool.length===80) pool=candidates(row,filter,limit);
+      else pool=pool.slice(0,limit);
+      for (const item of pool) {
+        const ref=item.d.item.ref;
+        const old=best.get(ref);
+        if (!old || item.score>old.score || item.score===old.score && row.t.id<old.id)
+          best.set(ref,{...item,id:row.t.id});
+      }
+    }
+    return [...best.values()].sort((a,b)=>b.score-a.score || (a.d.item.ref<b.d.item.ref ? -1 : 1)).slice(0,limit);
   }
   function accepts(item) {
     return compatible.has(bank.byRef.get(item?.ref));
@@ -226,6 +268,14 @@ export function orchestra(model,bank,notes,scope=null,loop=null) {
       if (t.mute || mute.includes(t.id) || solo.length && !solo.includes(t.id)) continue;
       const fitScore=seedFit(r,seed);
       if (!Number.isFinite(fitScore)) continue;
+      if (mode) {
+        if (selected===t.id) { anchor=r; break; }
+        // An explicitly picked accent can fill a gap, but an instrument
+        // inside its own family always has priority.
+        const score=Number.isFinite(fit(r,seed)) ? scoreCandidate(r,seed,mode) : -1;
+        if (score>best || score===best && t.id<anchor?.t.id) { anchor=r; best=score; }
+        continue;
+      }
       // Favour a trigger arriving during playback, including the loop seam.
       let wait=Infinity;
       if (bar!=null) for (const at of r.attacks) {
@@ -240,17 +290,22 @@ export function orchestra(model,bank,notes,scope=null,loop=null) {
     const choices=new Map(), used=new Set();
     // Per-section residual of the seven bands. Spend the least headroom in
     // sections that already gained energy from a louder or brighter voice.
-    const delta=total.map(()=>new Float64Array(7));
+    const delta=mode ? null : total.map(()=>new Float64Array(7));
     const pick=(r,d)=>{
       used.add(d.item.ref);
       if (r.source.item.ref!==d.item.ref) choices.set(r.t.id,assignment(r,d));
-      for (let i=0;i<total.length;i++) for (let b=0;b<7;b++)
+      if (delta) for (let i=0;i<total.length;i++) for (let b=0;b<7;b++)
         delta[i][b]+=r.weights[i]*(d.color[b]-r.source.color[b]);
     };
     pick(anchor,seed);
     for (const r of rows) {
       if (r===anchor || r.t.mute || mute.includes(r.t.id) || solo.length && !solo.includes(r.t.id)) continue;
-      const target=r.source.color.map((v,b)=>{
+      if (mode && !variation) {
+        const first=r.pool.find(({d})=>!used.has(d.item.ref));
+        if (first) pick(r,first.d);
+        continue;
+      }
+      const target=mode ? null : r.source.color.map((v,b)=>{
         let offset=0;
         for (let i=0;i<total.length;i++) offset+=r.weights[i]*delta[i][b]/Math.max(.001,total[i]);
         return .72*v+.28/7-1.6*offset/Math.max(.001,r.priority);
@@ -260,9 +315,10 @@ export function orchestra(model,bank,notes,scope=null,loop=null) {
       for (const {d,score} of r.pool) {
         if (used.has(d.item.ref)) continue;
         let error=0;
-        for (let b=0;b<7;b++) error+=(target[b]-d.color[b])**2;
+        if (target) for (let b=0;b<7;b++) error+=(target[b]-d.color[b])**2;
         const diversity=(Math.imul(d.key^salt,2654435761)>>>0)/4294967296;
-        const scoreNow=score-3*error+diversity*1.35+.3*Math.abs(d.bright-seed.bright);
+        const scoreNow=mode ? score+diversity*.75 :
+          score-3*error+diversity*1.35+.3*Math.abs(d.bright-seed.bright);
         if (scoreNow>max) { winner=d; max=scoreNow; }
       }
       if (winner) pick(r,winner);
@@ -276,7 +332,7 @@ export function orchestra(model,bank,notes,scope=null,loop=null) {
         !Number.isFinite(fit(row,d))) return null;
     return assignment(row,d);
   }
-  return {rows,plan,accepts,instrument};
+  return {rows,plan,accepts,instrument,ranked,setMode,get mode(){return mode;}};
 }
 
 // Cache a bounded attack + sustain estimate per decoded instrument. Ignore

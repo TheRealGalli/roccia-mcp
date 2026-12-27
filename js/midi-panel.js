@@ -4,7 +4,7 @@ export function installMidiPanel(store, midi) {
   let dialog, badge;
 
   function showArm() {
-    if (!midi.armed) {
+    if (!midi.armed && !midi.problem) {
       badge?.remove();
       badge = null;
       return;
@@ -18,8 +18,8 @@ export function installMidiPanel(store, midi) {
       badge.onclick = () => midi.openPanel();
       bar.appendChild(badge);
     }
-    badge.textContent = store.state.playing ? '● MIDI' : '○ MIDI';
-    badge.title = (store.state.playing ? 'Registrazione MIDI' : 'MIDI armato') + ' · ⇧M per le impostazioni';
+    badge.textContent = midi.problem ? '! MIDI' : store.state.playing ? '● MIDI' : '○ MIDI';
+    badge.title = (midi.problem || (store.state.playing ? 'Registrazione MIDI' : 'MIDI armato')) + ' · ⇧M per le impostazioni';
     badge.setAttribute('aria-label', badge.title);
   }
 
@@ -54,17 +54,34 @@ function openMidi(store, midi) {
       <button data-close aria-label="Chiudi MIDI"></button>
     </header>
     <fieldset class="forma-field">
-      <legend>Suona</legend>
-      <label>Traccia<select data-track></select></label>
+      <legend>1 · Collega la tastiera</legend>
       <button data-connect>Attiva MIDI</button>
       <small data-inputs></small>
     </fieldset>
     <fieldset class="forma-field">
-      <legend>Registra</legend>
+      <legend>2 · Scegli lo strumento</legend>
+      <label>Traccia<select data-track></select></label>
+      <small data-signal hidden><meter data-meter min="0" max="127" value="0"></meter>
+        <span data-note></span></small>
+    </fieldset>
+    <div class="midi-action">
+      <p role="status"></p>
+      <p data-count></p>
+      <footer>
+        <button data-play></button><button data-arm></button>
+        <button class="pieno" data-record>● Registra MIDI</button>
+        <button data-discard hidden>Scarta presa</button><button data-retry class="pieno" hidden>Riprova</button>
+      </footer>
+    </div>
+    <details>
+      <summary>Tempo e dinamica</summary>
+      <fieldset class="forma-field">
+      <legend>Regola l’esecuzione</legend>
       <label>Quantizza a 1/16 <output data-q></output><input data-quantize type="range" min="0" max="100"></label>
       <label>Dinamica <output data-v></output><input data-velocity type="range" min="50" max="150"></label>
       <small>A zero mantieni il tuo tempo. Al 100% ogni attacco cade sulla griglia.</small>
-    </fieldset>
+      </fieldset>
+    </details>
     <details>
       <summary>Pedale, pitch bend e MIDI Learn</summary>
       <fieldset class="forma-field">
@@ -82,9 +99,7 @@ function openMidi(store, midi) {
         <article><strong>Dinamica</strong><span data-cc-velocity></span>
           <button data-learn-velocity>Impara</button><button data-forget-velocity>Rimuovi</button></article>
       </fieldset>
-    </details>
-    <p role="status"></p>
-    <footer><button data-play></button><button class="pieno" data-arm></button></footer>`;
+    </details>`;
   const get = name => panel.querySelector('[data-' + name + ']');
   const status = panel.querySelector('[role=status]');
   const choices = get('track');
@@ -107,10 +122,26 @@ function openMidi(store, midi) {
     refresh();
   }
 
+  function signal() {
+    const last = midi.last;
+    const show = last && choices.value === last.track && midi.inputs.some(i => i.attivo);
+    get('signal').hidden = !show;
+    if (show) {
+      get('meter').value = Math.round(last.vel * 127);
+      get('note').textContent = 'Nota ' + last.note + ' · canale ' + last.channel + ' · intensità ' + get('meter').value;
+    }
+    const n = midi.pending.length;
+    get('count').hidden = !n && !midi.added;
+    get('count').textContent = n ? n + (n === 1 ? ' attacco ricevuto' : ' attacchi ricevuti') :
+      midi.added ? midi.added + (midi.added === 1 ? ' nota aggiunta' : ' note aggiunte') +
+      ' · Salva una versione per conservarle.' : '';
+  }
+
   let previous;
   function refresh() {
     const connected = midi.inputs.some(i => i.attivo);
     get('connect').hidden = !!midi.access;
+    get('connect').textContent = midi.nota ? 'Riprova' : 'Attiva MIDI';
     if (midi.inputs !== previous) {
       const area = get('inputs');
       area.replaceChildren();
@@ -141,23 +172,39 @@ function openMidi(store, midi) {
 
     const live = store.state.version === 'live';
     const playing = store.state.playing;
-    get('sound').textContent = midi.armed ? (playing ? '● In registrazione' : '○ Armato') : 'Solo ascolto';
-    get('arm').disabled = !midi.armed && (live || !connected || !choices.value);
-    get('arm').textContent = midi.armed ? 'Disarma' : 'Arma MIDI';
-    get('play').textContent = playing ? 'Ferma' : 'Riproduci';
-    status.textContent = midi.nota || (midi.learning ? 'Muovi una manopola sul controller.' :
-      !midi.access ? 'Attiva MIDI per collegare la tastiera.' :
-      !midi.inputs.length ? 'Collega un controller MIDI.' : !connected ? 'Attiva un ingresso MIDI.' :
-      live ? 'Puoi registrare nella versione salvata.' :
-      choices.disabled ? 'Aggiungi uno strumento in Tela per suonare.' :
-      !choices.value ? 'Scegli una traccia strumento.' :
-      !midi.armed ? 'Puoi già suonare. Arma MIDI per scrivere le note.' :
-      playing ? 'Ferma per aggiungere le note in una nuova parte.' :
-      'Avvia la riproduzione e suona. Allo stop verrà aggiunta una nuova parte.');
+    const ready = connected && !!choices.value && !live && !midi.problem;
+    const recording = midi.armed && playing;
+    panel.dataset.recording = String(recording);
+    get('sound').textContent = midi.problem ? 'Presa in memoria' : recording ? '● In registrazione' :
+      midi.armed ? '○ Armato' : connected ? 'Solo ascolto' : 'Da collegare';
+    get('arm').disabled = !midi.armed && !ready;
+    get('arm').setAttribute('aria-pressed', String(midi.armed));
+    get('arm').hidden = !!midi.problem || (!midi.armed && playing);
+    get('arm').textContent = midi.armed ? 'Disarma' : 'Arma per dopo';
+    get('arm').title = midi.armed ? 'Tieni le note senza fermare la base' : 'Registra solo quando parte la base';
+    get('record').disabled = !ready;
+    get('record').hidden = midi.armed || !!midi.problem;
+    get('play').hidden = !!midi.problem && !playing;
+    get('play').textContent = recording ? '■ Ferma e tieni' : playing ? 'Ferma base' :
+      midi.armed ? '● Avvia registrazione' : 'Ascolta base';
+    get('play').classList.toggle('pieno', midi.armed);
+    get('discard').hidden = get('retry').hidden = !midi.problem;
+    status.textContent = midi.problem || midi.nota || (midi.learning ? 'Muovi una manopola sul controller.' :
+      !midi.access ? 'Premi Attiva MIDI e consenti l’accesso alla tastiera nel browser.' :
+      !midi.inputs.length ? 'Collega una tastiera MIDI. Apparirà qui appena viene rilevata.' :
+      !connected ? 'Scegli un ingresso MIDI qui sopra per attivarlo.' :
+      live ? 'Puoi suonare in ascolto. Per registrare apri una versione salvata.' :
+      choices.disabled ? 'Aggiungi uno strumento dalla Libreria e torna qui.' :
+      !choices.value ? 'Scegli una traccia, poi suona un tasto per provarla.' :
+      recording ? 'Suona ora. Ferma e tieni aggiunge la presa in una nuova parte.' :
+      midi.armed ? 'Premi Avvia registrazione o torna in Tela e premi Spazio.' :
+      'Prova i tasti liberamente. Registra MIDI scrive le note mentre suona la base.');
+    signal();
   }
 
   get('connect').onclick = async () => {
     get('connect').disabled = true;
+    status.textContent = 'Attendo il permesso MIDI del browser…';
     await midi.init();
     get('connect').disabled = false;
     refresh();
@@ -171,12 +218,20 @@ function openMidi(store, midi) {
   get('bend').onchange = e => midi.setBendRange(e.target.value);
   get('arm').onclick = () => midi.arm(!midi.armed);
   get('play').onclick = () => store.services.actions.togglePlay();
+  get('record').onclick = () => {
+    if (midi.arm(true) && !store.state.playing) store.services.actions.togglePlay();
+    get('play').focus?.();
+  };
+  get('retry').onclick = () => midi.commit();
+  get('discard').onclick = () => {
+    if (window.confirm('Scartare questa presa MIDI? Le note in memoria andranno perse.')) midi.discard();
+  };
   for (const target of ['quantize', 'velocity']) {
     get('learn-' + target).onclick = () => midi.learn(midi.learning === target ? null : target);
     get('forget-' + target).onclick = () => midi.forget(target);
   }
 
-  const unsub = [store.on('midiChange', refresh), store.on('playing', refresh),
+  const unsub = [store.on('midiNote', signal), store.on('midiChange', refresh), store.on('playing', refresh),
     store.on('model', tracks), store.on('selection', tracks)];
   panel.onkeydown = e => e.stopPropagation();
   get('close').onclick = () => panel.close();

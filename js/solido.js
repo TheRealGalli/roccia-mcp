@@ -1,7 +1,7 @@
 // Orthographic projection of one faceted surface. Time runs along x. Each
 // track owns a contiguous strip, sharing both its seams with its neighbours.
 import { drawVolume, drawThread } from './volume-3d.js';
-import { peakTrace } from './profilo.js';
+import { dominantBand, peakTrace } from './profilo.js';
 import { clamp } from './scolpisci-geo.js';
 import { TOKENS as T } from './store.js';
 
@@ -21,8 +21,12 @@ export function sampleTime(rings, u) {
     if (rings[mid].u < u) lo = mid + 1;
     else hi = mid;
   }
-  if (!lo) return 0;
-  if (lo === rings.length) return 1;
+  if (!rings.length) return 0;
+  if (!lo) return clamp(u/(rings[0].u || 1),0,1)*.5/rings.length;
+  if (lo === rings.length) {
+    const last=rings.at(-1).u;
+    return 1-clamp((1-u)/(1-last || 1),0,1)*.5/rings.length;
+  }
   const left = rings[lo-1].u;
   return (lo - .5 + (u - left) / (rings[lo].u - left)) / rings.length;
 }
@@ -215,10 +219,30 @@ export function drawSurfaceGrip(G, mesh, hit, tool) {
   G.glyph(x,y,'●',color,12,1);
 }
 
+// Lookup in projected space so particle painting needs no per-bead binary
+// search. A quiet bin keeps the nearest neutral hue.
+const pigments = new WeakMap();
+function spectralMap(rings) {
+  if (pigments.has(rings)) return pigments.get(rings);
+  const bins=peakTrace(rings)?.bins;
+  if (!bins) return null;
+  const map=new Uint8Array(512);
+  for (let i=0;i<map.length;i++) {
+    const t=sampleTime(rings,(i+.5)/map.length);
+    const band=dominantBand(bins[Math.min(bins.length-1,Math.floor(t*bins.length))]);
+    map[i]=band<0 ? 1 : band;
+  }
+  pigments.set(rings,map);
+  return map;
+}
+
 // Project the signed PCM extremes into the skin of the cloud. Sample time
 // follows the same nonlinear map as grabColumn, even on compressed tails.
 function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
   const nodes=mesh.map(({points})=>({x:points[0].x,top:points[0].y,bottom:points.at(-1).y}));
+  const sources=layers.map(l=>l.source || l.rings);
+  const measures=sources.map(rings=>peakTrace(rings)?.bins);
+  const palette=layers.length===1 && spectralMap(sources[0]);
   const traces=layers.map(l=>peakTrace(l.source || l.rings,l.values.sporco));
   const inks=layers.map((layer,index)=>({
     index, accent:index===focus, pending:layer.loaded===false,
@@ -239,7 +263,8 @@ function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
       if (col.points[i*col.cuts].chosen || (pointer?.j===j+1 && pointer.owner===i)) return accent;
       if (layers.length>1) return inks[i];
       const u=col.u+(next.u-col.u)*t;
-      return regions[Math.min(3,Math.floor(4*u))];
+      const band=palette ? palette[Math.min(palette.length-1,Math.floor(palette.length*u))] : Math.min(3,Math.floor(4*u));
+      return regions[band];
     },
     detail(j,t) {
       const a=mesh[j], b=mesh[j+1], u=a.u+(b.u-a.u)*t;
@@ -247,12 +272,13 @@ function soundVolume(ctx, mesh, layers, focus, progress, pointer, seconds) {
       for (let k=0;k<layers.length;k++) {
         const {rings}=layers[k];
         const time=sampleTime(rings,u);
-        const ring=rings[Math.min(rings.length-1,Math.floor(time*rings.length))];
+        const bin=Math.min(rings.length-1,Math.floor(time*rings.length));
+        const ring=rings[bin];
         if (progress!=null && Math.abs(time-progress)<.012) hot=true;
         const trace=traces[k];
         const amp=Math.min(1,ring.radius);
         energy+=amp;
-        twist+=.6*(ring.flux || 0)+.45*(ring.light || 0);
+        twist+=.6*(ring.flux || 0)+.45*(ring.light || 0)+.7*(measures[k]?.[bin]?.width || 0);
         if (!trace?.peak) { upper+=amp; lower+=amp; continue; }
         const idx=Math.min(trace.positive.length-1,Math.floor(time*trace.positive.length));
         upper+=Math.sqrt(trace.positive[idx]/trace.peak);

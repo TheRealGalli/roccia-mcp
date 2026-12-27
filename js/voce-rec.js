@@ -3,6 +3,7 @@
 import { captureNode, enableCapture, click, uniqueId } from './registra.js';
 import { encodeRecording, RawRecording } from './wav.js';
 import { edit } from './model.js';
+import { inputConstraints, inputError, monoOnly } from './ingressi.js';
 import { isVoice, selRows } from './vista-geo.js';
 import { vocalPlan } from './auto-voce.js';
 import { firstMeter } from './primo-mix.js';
@@ -11,7 +12,6 @@ import { setVoiceTake, availableSlots, voiceSlot, voiceLabel } from './linee-voc
 
 const voices = model => (model?.tracks || []).filter(isVoice);
 const full = 'Ci sono già due voci nel brano.';
-const monoOnly = 'Ingresso 2 non disponibile. Scegli Mono automatico o un’interfaccia stereo.';
 
 // Only inherit static mix settings. Build fresh automation for the whole song,
 // independent of the first take's position, envelope and audio.
@@ -153,7 +153,11 @@ export function createVoiceRecorder(store) {
 
   async function start(draft) {
     if (destroyed || live) return;
-    const { audio: a, api, actions, ascolta } = store.services;
+    const { audio: a, api, actions, ascolta, midi } = store.services;
+    // MIDI commit replaces the model. Finish it before resolving the backing
+    // and before the browser is asked for microphone permission.
+    if (midi?.pending?.length && !midi.commit()) return;
+    if (midi?.armed) midi.arm(false);
     const { model: m, selection, version, folder } = state();
     const existing = voices(m);
     const target = draft?.trackId && existing.find(t => t.id === draft.trackId);
@@ -179,11 +183,7 @@ export function createVoiceRecorder(store) {
       if (r !== live) return;
       if (!same(r) || m !== state().model || (!target && !availableSlots(state().model).includes(slot))) return cancel();
       const ctx = r.ctx = a.ctx;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: {
-        ...(id ? { deviceId: { exact: id } } : {}),
-        channelCount: needsPair ? { min: 2, ideal: 2 } : { ideal: mode === 'first' ? 2 : 1 },
-        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-      } });
+      const stream = await navigator.mediaDevices.getUserMedia(inputConstraints(id, mode));
       if (r !== live) {
         for (const t of stream.getTracks()) t.stop();
         return;
@@ -194,7 +194,12 @@ export function createVoiceRecorder(store) {
       const settings = track.getSettings?.() || {};
       if (id && settings.deviceId && settings.deviceId !== id) throw new Error('Ingresso selezionato non disponibile.');
       if (needsPair && settings.channelCount < 2) throw new Error(monoOnly);
-      track.onended = () => { if (r === live) stop(); };
+      track.onended = () => {
+        if (r !== live) return;
+        toast(r.phase === 'recording' ? 'Microfono scollegato. Conservo la parte già ricevuta.' :
+          'Microfono scollegato. Controlla l’ingresso con ↓ prima di riprovare.');
+        stop();
+      };
       const node = await captureNode(ctx, (frame, chans) => receive(r, frame, chans), mode === 'mono');
       if (r !== live) { node.disconnect(); return; }
       r.node = node;
@@ -253,10 +258,7 @@ export function createVoiceRecorder(store) {
     } catch (e) {
       if (r !== live) return;
       cancel();
-      toast(e.name === 'NotAllowedError' ? 'Consenti il microfono nel browser per registrare.' :
-        e.name === 'OverconstrainedError' && e.constraint === 'channelCount' ? monoOnly :
-        e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Ingresso non disponibile. Scegline un altro con ↓.' :
-        `Non riesco ad avviare la registrazione · ${e.message || e}`, 'errore');
+      toast(inputError(e), 'errore');
     }
   }
 
@@ -279,7 +281,7 @@ export function createVoiceRecorder(store) {
         disconnect(r);
         const length = Math.min(end, r.raw.endFrame ?? 0) - r.first;
         if (length <= 0) {
-          toast('Nessun audio ricevuto dal microfono.', 'errore');
+          toast('Nessun audio ricevuto. Usa ↓ per provare il microfono e verificare il canale.', 'errore');
           return cancel();
         }
         // The last frame of an exact bar can round up by half a sample.
@@ -365,7 +367,7 @@ export function createVoiceRecorder(store) {
       if (r !== live) return;
       r.busy = false;
       show(r, 'saving', { error: true });
-      toast(`Presa in memoria · riprova il salvataggio · ${e.message || e}`, 'errore');
+      toast(`Presa in memoria · ${e.message || e} · Premi Riprova prima di chiudere lo Studio.`, 'errore');
     }
   }
 

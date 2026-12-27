@@ -81,11 +81,60 @@ export function savedSculpt(arr,id) {
 }
 
 export function protectSteps(arr,id,steps) {
-  const locked=arr?.meta?.roccia_rack?.[id]?.locked || [];
+  const locked=new Set(arr?.meta?.roccia_rack?.[id]?.locked || []);
+  if (arr?.meta?.roccia_locks?.[id]?.includes('gain')) locked.add('gain');
   const previous=savedSculpt(arr,id);
-  if (!previous || !locked.length) return steps;
-  return [...steps.filter(s=>!locked.includes(s.effect)),...previous.filter(s=>locked.includes(s.effect))]
-    .sort((a,b)=>a.effect==='reverb'?1:b.effect==='reverb'?-1:previous.findIndex(s=>s.effect===a.effect)-previous.findIndex(s=>s.effect===b.effect));
+  if (!previous) return steps.filter(s=>!locked.has(s.effect));
+  for (const step of previous) if (step.bypass || step.mix===0) locked.add(step.effect);
+  // A bypass or a deliberate parallel blend survives the next stroke.
+  const next=steps.filter(s=>!locked.has(s.effect)).map(s=>{
+    const old=previous.find(p=>p.effect===s.effect);
+    return old ? {...old,params:s.params} : s;
+  });
+  const result=[];
+  for (const old of previous) {
+    if (locked.has(old.effect)) result.push(old);
+    else {
+      const i=next.findIndex(s=>s.effect===old.effect);
+      if (i>=0) result.push(next.splice(i,1)[0]);
+    }
+  }
+  // Follow the existing order and place newly requested stages in their
+  // conventional slot, without sorting manually ordered or locked stages.
+  const order=['saturate','compressor','gain','reverb'];
+  for (const step of next) {
+    const i=result.findIndex(s=>order.indexOf(s.effect)>order.indexOf(step.effect));
+    result.splice(i<0?result.length:i,0,step);
+  }
+  return result;
+}
+
+// Do not report a calculated gain correction if that stage was protected
+// or left bypassed. The source adjustment, if any, is independent.
+export function appliedReport(arr,id,steps,report) {
+  const gain=steps?.find(s=>s.effect==='gain');
+  const held=arr.meta?.roccia_locks?.[id]?.includes('gain') ||
+    arr.meta?.roccia_rack?.[id]?.locked?.includes('gain');
+  return !gain || gain.bypass || gain.mix===0 || held ? {...report,trimDb:0} : report;
+}
+
+// Never audition a replacement which cannot subsequently be kept.
+export function liveSteps(arr,id,steps) {
+  if (!steps.length || arr.meta?.roccia_locks?.[id]?.includes('inserts')) return [];
+  const previous=savedSculpt(arr,id);
+  if (!previous && arr.meta?.roccia_sculpt?.[id]?.length) return [];
+  const next=protectSteps(arr,id,steps);
+  const t=arr.tracks.find(t=>t.id===id);
+  if (!t || (t.inserts?.length || 0)-(previous?.length || 0)+next.length>32) return [];
+  return next;
+}
+
+// Keep filters created in the mix identifiable after editing one sample.
+export function appendBells(arr,id,eq,bells) {
+  const suffix=arr.meta?.roccia_vertices?.[id]?.filters;
+  const n=suffix?.length && equal(suffix,eq.slice(-suffix.length)) ? suffix.length : 0;
+  const i=eq.length-n;
+  return [...eq.slice(0,i),...bells,...eq.slice(i)];
 }
 
 export function saveSculpt(arr,id,steps,{replace=false,locked}={}) {

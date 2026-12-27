@@ -27,9 +27,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
   if (!el) return { open() {}, close() {}, isOpen: () => false };
   el.innerHTML = `<div class="pal">
     <div class="pal-testa"><span class="pal-k">⌘K</span><input class="pal-in" type="text" spellcheck="false" autocomplete="off"
-      aria-label="comando, ricerca o richiesta all’AI" placeholder="un comando, una ricerca, o chiedi all’AI"><button type="button" class="pal-close" aria-label="Chiudi">×</button></div>
+      role="combobox" aria-controls="pal-risultati" aria-autocomplete="list" aria-expanded="false" aria-label="comando, ricerca o richiesta all’AI" placeholder="un comando, una ricerca, o chiedi all’AI"><button type="button" class="pal-close" aria-label="Chiudi">×</button></div>
     <div class="pal-domanda" hidden></div>
-    <div class="pal-lista" role="listbox"></div>
+    <div class="pal-lista" role="listbox" id="pal-risultati" aria-label="Risultati"></div>
     <div class="pal-piede">↑↓ scegli · INVIO fai · ESC chiudi</div>
   </div>`;
   const input = el.querySelector('.pal-in');
@@ -46,12 +46,14 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
   function close() {
     el.hidden = true;
     mode = 'comandi';
+    input.setAttribute('aria-expanded','false');
     input.blur();
   }
 
   let entryMode = 'comandi';
   function open(prefill = '', entry = 'comandi') {
     el.hidden = false;
+    input.setAttribute('aria-expanded','true');
     entryMode = mode = entry;
     input.value = prefill || '';
     update();
@@ -78,68 +80,74 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     const editable = has && st.version!=='live';
     const proj = st.project;
     const sel = st.selection || {};
-    const L = [];
-    L.push({ label: 'APRI BRANO…', keys: 'apri brano progetto canzone pezzo', run: () => go('brani') });
-    if (proj?.live && st.version!=='live') L.push({label:'SEGUI LA BOZZA AI',keys:'live diretta',run:run(()=>actions.openVersion('live'))});
-    if (proj) L.push({ label: 'VERSIONE…', keys: 'versione versioni apri vecchia', run: () => go('versioni') });
+    const project=[], navigation=[], focus=[], voice=[], play=[], mix=[], extras=[];
+    project.push({ label: 'APRI BRANO…', keys: 'apri brano progetto canzone pezzo', run: () => go('brani') });
+    if (proj?.live && st.version!=='live') project.push({label:'SEGUI LA BOZZA AI',keys:'live diretta',run:run(()=>actions.openVersion('live'))});
+    if (proj) project.push({ label: 'VERSIONE…', keys: 'versione versioni apri vecchia', run: () => go('versioni') });
     for (const [id, info] of Object.entries(viewInfo)) {
       const ok = !!views[id];
-      L.push({
+      navigation.push({
         label: `VISTA ${info.nome}`, hint: info.tasto, keys: `vista vai ${id}`, tipo: ok ? '' : 'spenta',
         run: run(() => actions.openView(id)),
       });
     }
     if (editable && st.view === 'tela' && !st.quickSolo && sel.hits?.length) {
-      L.push({ label: 'TOGLI I COLPI SELEZIONATI', hint: 'CANC', keys: 'togli cancella elimina colpi', run: run(() => actions.removeSelectedHits()) });
+      focus.push({ label: 'TOGLI I COLPI SELEZIONATI', hint: 'CANC', keys: 'togli cancella elimina colpi', run: run(() => actions.removeSelectedHits()) });
     }
-    L.push({ label: 'I TASTI', hint: '?', keys: 'tasti aiuto scorciatoie', run: run(() => actions.toggleKeys(true)) });
-    if (editable && st.view==='tela') L.push({label:'AZIONI SULLA SELEZIONE',keys:'azioni forma taglia alternative',hint:'⇧A',run:run(()=>views.tela?.openActions?.())});
+    extras.push({ label: 'I TASTI', hint: '?', keys: 'tasti aiuto scorciatoie', run: run(() => actions.toggleKeys(true)) });
+    if (editable && st.view==='tela') focus.unshift({label:'AZIONI SULLA SELEZIONE',keys:'azioni forma taglia alternative spazio voce intensità',hint:'⇧A',run:run(()=>views.tela?.openActions?.())});
     if (editable) {
       const voices = st.model?.tracks?.filter(isVoice) || [];
       if (voices.length && st.view === 'tela') {
         const ids = voices.filter(t => sel.tracks?.includes(t.id)).map(t => t.id);
         const load = (module,fn) => run(() => module().then(fn).catch(e => actions.toast(e.message,'errore')));
-        L.push({label:'BILANCIA VOCE E BASE',keys:'mix voce',run:load(() => import('./bilancia.js'),m => m.openBalance(store))});
-        if (ids.length) L.push({label:'EFFETTI VOCE',keys:'intonazione voce',run:load(() => import('./catena-voce.js'),m => m.openVoiceChain(store,ids))});
-        if (ids.length===1 && sel.tracks.length===1) L.push({label:'VOCE → NOTE',keys:'melodia',run:load(() => import('./da-voce.js'),m => m.daVoce(store))});
+        voice.push({label:'BILANCIA VOCE E BASE',keys:'mix voce',run:load(() => import('./bilancia.js'),m => m.openBalance(store))});
+        if (ids.length) voice.push({label:'EFFETTI VOCE',keys:'intonazione voce',run:load(() => import('./catena-voce.js'),m => m.openVoiceChain(store,ids))});
+        if (ids.length===1 && sel.tracks.length===1) voice.push({label:'VOCE → NOTE',keys:'melodia',run:load(() => import('./da-voce.js'),m => m.daVoce(store))});
       }
-      if (actions.addVoice) L.push({ label: 'AGGIUNGI LINEA VOCALE', keys: 'voce registra microfono canta traccia', run: run(() => actions.addVoice()) });
-      if (store.services.api?.finalize && actions.finalize) L.push({label:'CONFERMA FINALE E PULISCI…',
+      if (actions.addVoice) voice.push({ label: 'AGGIUNGI LINEA VOCALE', keys: 'voce registra microfono canta traccia', run: run(() => actions.addVoice()) });
+      if (store.services.api?.finalize && actions.finalize) extras.push({label:'CONFERMA FINALE E PULISCI…',
         keys:'versioni elimina spazio archivio',run:run(()=>actions.finalize())});
-      L.push({ label: 'SALVA', hint: '⌘S', keys: 'salva versione', run: run(() => actions.save()) });
-      L.push({ label: 'ANNULLA', hint: '⌘Z', keys: 'annulla indietro undo', run: run(() => actions.undo()) });
-      L.push({ label: 'RIFAI', hint: '⇧⌘Z', keys: 'rifai avanti redo', run: run(() => actions.redo()) });
+      project.push({ label: 'SALVA', hint: '⌘S', keys: 'salva versione', run: run(() => actions.save()) });
+      project.push({ label: 'ANNULLA', hint: '⌘Z', keys: 'annulla indietro undo', run: run(() => actions.undo()) });
+      project.push({ label: 'RIFAI', hint: '⇧⌘Z', keys: 'rifai avanti redo', run: run(() => actions.redo()) });
     }
     if (has) {
       if (actions.copyStudioRows && st.model.tracks?.length) {
-        L.push({label:'COPIA RIGHE PER L’AI',keys:'numeri tracce linee ID prompt chat',run:run(()=>actions.copyStudioRows())});
+        focus.push({label:'COPIA RIGHE PER L’AI',keys:'numeri tracce linee ID prompt chat',run:run(()=>actions.copyStudioRows())});
       }
-      if (sel.scope && st.view === 'tela') L.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
-      L.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
-      if (editable) L.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
+      if (sel.scope && st.view === 'tela') play.push({ label: st.ascolta && !st.passaggio ? 'TORNA AL MIX' : 'SOLO TRACCE', hint: '⇧ SPAZIO', keys: 'ascolta solo selezione zona', run: run(() => actions.listenSelection()) });
+      play.push({ label: st.playing ? 'FERMA' : 'SUONA', hint: 'SPAZIO', keys: 'suona ferma play stop ascolta', run: run(() => actions.togglePlay()) });
+      if (editable && actions.diagnose && !st.demo) mix.push({label:'DIAGNOSI DEL MIX · COPIA PER L’AI',keys:'analisi plugin problemi voce basso conflitti processori',run:run(()=>actions.diagnose())});
+      if (editable && actions.masterTrials && !st.demo) mix.push({label:'CONFRONTA MASTER',keys:'naturale definito potente prove ascolta finale abc',run:run(()=>actions.masterTrials())});
+      if (editable) mix.push({label:'RENDER FINALE · COPIA PER L’AI',keys:'render master esporta file wav mp3',run:run(()=>actions.finalRender())});
       if (proj?.versioni?.some(v=>v.nome===st.version && v.render?.mix && (v.render.report || v.nome===proj.finale))) {
-        L.push({label:'ASCOLTA IL VINILE',keys:'master finale disco',run:run(()=>actions.vinyl())});
+        mix.push({label:'ASCOLTA IL VINILE',keys:'master finale disco',run:run(()=>actions.vinyl())});
       }
       if (proj?.versioni?.find(v=>v.nome===st.version)?.render?.mix)
-        L.push({label:'ESPORTA FILE GIÀ PRONTI · MIDI, STEM E REAPER',keys:'consegna daw export',run:run(()=>actions.exportMix())});
-      if (sel.bars) L.push({ label: st.passaggio ? 'TORNA AL MIX' : 'ASCOLTA SOLO IL PASSAGGIO', keys: 'ascolta solo zona ripeti', run: run(() => actions.listenSelection(true)) });
-      if (sel.bars) L.push({ label: `LOOP SULLE BATTUTE ${barsLabel(sel.bars)}`, hint: 'L', keys: 'loop ripeti', run: run(() => actions.toggleLoop()) });
+        mix.push({label:'ESPORTA FILE GIÀ PRONTI · MIDI, STEM E REAPER',keys:'consegna daw export',run:run(()=>actions.exportMix())});
+      if (sel.bars) play.push({ label: st.passaggio ? 'TORNA AL MIX' : 'ASCOLTA SOLO IL PASSAGGIO', keys: 'ascolta solo zona ripeti', run: run(() => actions.listenSelection(true)) });
+      if (sel.bars) play.push({ label: `LOOP SULLE BATTUTE ${barsLabel(sel.bars)}`, hint: 'L', keys: 'loop ripeti', run: run(() => actions.toggleLoop()) });
     }
     const track = (sel.tracks && sel.tracks[0]) || (sel.cell && sel.cell.track);
     if (track) {
-      L.push({
-        label: `LIBRERIA PER «${track}»`, hint: 'TAB', keys: 'costellazione suono cambia libreria', tipo: views.costellazione ? '' : 'spenta',
+      focus.push({
+        label: `LIBRERIA PER «${track}»`, hint: 'TAB', keys: 'costellazione suono cambia libreria simili compatibili inaspettati scopri', tipo: views.costellazione ? '' : 'spenta',
         run: run(() => actions.openView('costellazione', { track, selection: sel })),
       });
-      L.push({
-        label: `SUONO DI «${track}»`, hint: viewInfo.scolpisci?.tasto, keys: 'suono scolpisci effetti onda', tipo: views.scolpisci ? '' : 'spenta',
+      focus.push({
+        label: `SUONO DI «${track}»`, hint: viewInfo.scolpisci?.tasto, keys: 'suono scolpisci effetti onda forma pennelli catena rack', tipo: views.scolpisci ? '' : 'spenta',
         run: run(() => actions.openView('scolpisci', { track, selection: sel })),
       });
     }
-    L.push({ label: 'I TUOI BRANI', keys: 'brani progetti lista elenco', run: run(() => actions.showProjects()) });
-    if (store.services.api?.mode !== 'cartella') L.push({ label: 'COPIA L’INTERFACCIA NELLA CARTELLA', keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
-    L.push({ label: 'CAMBIA CARTELLA', keys: 'cambia cartella folder', run: run(() => actions.changeFolder()) });
-    return L;
+    extras.push({ label: 'I TUOI BRANI', keys: 'brani progetti lista elenco', run: run(() => actions.showProjects()) });
+    if (store.services.api?.mode !== 'cartella') extras.push({ label: 'COPIA L’INTERFACCIA NELLA CARTELLA', keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
+    extras.push({ label: 'CAMBIA CARTELLA', keys: 'cambia cartella folder', run: run(() => actions.changeFolder()) });
+    const groups=[
+      [track ? 'Sulla selezione' : 'In questa vista',focus], ['Brano e versioni',project],
+      ['Mix e master',mix], ['Viste',navigation], ['Voce',voice], ['Ascolto',play], ['Studio',extras]
+    ];
+    return groups.flatMap(([group,rows])=>rows.map(row=>({...row,group})));
   }
 
   function freeItem(text) {
@@ -232,10 +240,17 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
   }
 
   function draw() {
-    lista.innerHTML = items.map((it, i) => `<div class="pal-voce ${it.tipo || ''}${i === active ? ' attiva' : ''}" role="option" data-i="${i}"
-      aria-selected="${i === active}"><span>${esc(it.label)}</span>${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ''}</div>`).join('');
-    const a = lista.children[active];
-    if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+    const grouped=mode==='comandi' && !input.value.trim();
+    lista.innerHTML = items.map((it, i) => {
+      const header=grouped && it.group && it.group!==items[i-1]?.group
+        ? `<div class="pal-gruppo" aria-hidden="true">${esc(it.group)}</div>` : '';
+      return `${header}<div class="pal-voce ${it.tipo || ''}${i === active ? ' attiva' : ''}" role="option" id="pal-r-${i}" data-i="${i}"
+        aria-selected="${i === active}"><span>${esc(it.label)}</span>${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ''}</div>`;
+    }).join('');
+    if (!items.length) input.removeAttribute?.('aria-activedescendant');
+    else input.setAttribute('aria-activedescendant','pal-r-'+active);
+    if (!active) lista.scrollTop=0;
+    else lista.querySelector('.attiva')?.scrollIntoView?.({block:'nearest'});
   }
 
   function choose(i) {
@@ -289,7 +304,12 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     const i = Number(v.dataset.i);
     if (i !== active) {
       active = i;
-      for (const c of lista.children) c.classList.toggle('attiva', Number(c.dataset.i) === i);
+      input.setAttribute('aria-activedescendant','pal-r-'+i);
+      for (const c of lista.querySelectorAll('.pal-voce')) {
+        const on=Number(c.dataset.i)===i;
+        c.classList.toggle('attiva',on);
+        c.setAttribute('aria-selected',String(on));
+      }
     }
   });
   lista.addEventListener('click', (e) => {

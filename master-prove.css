@@ -1,0 +1,77 @@
+dialog.master-prove {
+  width:min(580px,94vw); max-height:93dvh; padding:24px;
+  color:var(--testo); border:1px solid var(--grigio3);
+  overflow:auto; overscroll-behavior:contain; color-scheme:dark;
+}
+.master-prove :is(header,footer,.mp-controls,.mp-request>div) {
+  display:flex; align-items:center; gap:12px; justify-content:space-between;
+}
+.master-prove header {align-items:start}
+.master-prove header>div {min-width:0}
+.mp-song {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font:11px/1.5 var(--mono); letter-spacing:.1em; color:var(--arancio)}
+.master-prove h2 {margin:4px 0 0; font:400 32px/1.2 var(--title); text-transform:uppercase}
+.master-prove p {margin:12px 0; color:var(--testo2); font:14px/1.45 var(--sans)}
+.master-prove button {padding:10px 12px; letter-spacing:.07em}
+.mp-choices {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:18px 0}
+.master-prove button.mp-choice {display:flex; flex-direction:column; text-align:left; text-transform:none; letter-spacing:0; gap:4px; background:#0003; padding:12px}
+.mp-choice span {font:13px var(--mono); color:var(--grigio2)}
+.mp-choice strong {font:700 18px/1.2 var(--sans)}
+.mp-choice small {font:12px/1.4 var(--sans); color:var(--testo2)}
+.master-prove .mp-choice:disabled {opacity:.78; background:transparent; color:var(--testo2); border-color:var(--grigio3)}
+.master-prove .mp-choice[aria-pressed=true] {border-color:var(--crema); color:var(--crema); background:#fff3c410}
+.mp-choice[aria-pressed=true] span {color:var(--arancio)}
+.mp-choice[aria-pressed=true] span::after {content:""; display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 0 1px 6px; background:currentColor}
+.mp-timeline {position:relative; height:65px; overflow:hidden; padding:4px 0; background:#0005}
+.mp-timeline canvas {display:block; width:100%; height:100%}
+.mp-timeline span {position:absolute; inset:0 auto 0 0; width:2px; background:var(--arancio); box-shadow:0 0 8px #000b}
+.mp-timeline input {position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize}
+.mp-timeline:focus-within {outline:1px solid var(--crema); outline-offset:2px}
+.master-prove .mp-controls {justify-content:start; margin:10px 0}
+.mp-controls span,.mp-controls small {font:12px/1.4 var(--mono); color:var(--testo2)}
+.mp-controls small {margin-left:auto; text-align:right}
+.mp-controls button.mp-play {width:108px; color:var(--crema)}
+.master-prove .mp-advice {font:13px/1.45 var(--sans); color:var(--crema)}
+.master-prove .mp-advice.mp-blocked {color:var(--arancio)}
+.master-prove details {margin:14px 0}
+.master-prove summary {font:12px/1.5 var(--mono); color:var(--testo2); cursor:pointer; padding:4px 0; width:fit-content}
+.master-prove summary:hover {color:var(--crema)}
+.master-prove details p {font-size:13px; margin:8px 0}
+.mp-metrics {display:grid; grid-template-columns:1.3fr 1fr 1fr 1.3fr; row-gap:6px; text-align:right; font:12px/1.45 var(--mono)}
+.mp-metrics :is(small:first-child,strong) {text-align:left}
+.mp-metrics small {color:var(--testo2); text-transform:uppercase}
+.master-prove button.mp-save {width:100%; padding:13px 10px}
+.mp-request>div {margin:10px 0}
+.master-prove .mp-request select {
+  border:1px solid var(--grigio3); color:var(--testo); background-color:#0004;
+  font:12px var(--mono); text-overflow:ellipsis; min-width:0; flex:auto; padding:10px;
+}
+.mp-request button {flex:none}
+.master-prove footer {padding-top:12px; border-top:1px solid var(--grigio3); font:12px/1.5 var(--sans); color:var(--testo2)}
+.master-prove textarea {width:100%; min-height:7em; margin-top:10px; padding:8px; font:12px/1.4 var(--mono); resize:vertical; background:#0004}
+@media (max-width:510px) {
+  dialog.master-prove {padding:16px}
+  .master-prove h2 {font-size:27px}
+  .master-prove p {font-size:13px}
+  .mp-choices {gap:5px; margin:12px 0}
+  .master-prove button.mp-choice {padding:8px 6px}
+  .mp-choice strong {font-size:15px}
+  .mp-choice small {font-size:11px}
+  .mp-timeline {height:48px}
+  .master-prove .mp-controls {gap:6px; flex-wrap:wrap; justify-content:space-between}
+  .mp-controls button.mp-play {width:88px}
+  .mp-controls small {font-size:10px}
+  .master-prove .mp-request>div {flex-direction:column; align-items:stretch; gap:8px}
+  .master-prove .mp-request select {width:100%}
+  .master-prove details {margin:10px 0}
+  .mp-metrics {font-size:11px}
+}
+.master-prove details .mp-reasons {color:var(--crema); overflow-wrap:anywhere}
+
+@media (max-height:610px) and (max-width:510px) {
+  dialog.master-prove {padding:12px}
+  .master-prove h2 {font-size:24px}
+  .master-prove p, .master-prove details {margin:6px 0}
+  .mp-choices {margin:8px 0}
+  .master-prove .mp-controls {margin:6px 0}
+  .master-prove footer {padding-top:8px}
+}
