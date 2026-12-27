@@ -4,9 +4,8 @@ import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
 import { archive, github, installation, showGuide } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" data-az="scarica" href="'+archive+'" download="Roccia MCP.zip">Scarica MCP &nbsp; ↓</a>';
-const setupButton='<button data-az="installa" title="Copia le istruzioni da dare all’AI per configurare il motore senza avviare un brano">Copia solo la configurazione</button>';
-const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>`;
+const download=`<a class="king-mcp" data-az="scarica" href="${archive}" download="Roccia MCP.zip">Scarica MCP ↓</a>`;
+const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="Codice di Roccia MCP">MCP ↗</a>`;
 const linked=c=>!!(c?.configurata && c.esiste);
 // A browser can know the folder's name but not its full path. Never send a
 // local path to the clipboard or redirect a configured workspace to Desktop.
@@ -50,22 +49,6 @@ export function isProject(p) {
   return p.versioni>0 || !!p.live || p.schema==='roccia.project/1';
 }
 
-// Only advance on things Studio can observe. Copying is local and gives no
-// evidence that an assistant has received the text or installed the engine.
-function firstSteps({connected,copied,permission,unsupported}) {
-  const hint = unsupported ? 'Apri Roccia MCP in Chrome o Edge sul computer.'
-    : permission ? 'Conferma l’accesso per ritrovare i tuoi progetti.'
-    : connected && copied ? 'Incolla la richiesta in chat. Quando l’AI crea il progetto, aprilo qui.'
-    : connected ? 'Copia un’idea e incollala nella chat di un’AI con accesso ai file e al terminale.'
-    : copied ? 'Incolla la richiesta nella chat di un’AI con accesso a file e terminale. Poi apri la cartella Roccia MCP.'
-    : 'Scarica Roccia MCP sulla Scrivania. Se lo hai già, apri la cartella.';
-  const steps=[['Cartella',connected],['Copia idea',copied],['Progetto',false]];
-  const current=steps.findIndex(([,done])=>!done);
-  return `<ol class="king-steps" aria-label="Primo brano">${steps.map(([name,done],i)=>
-    `<li${done?' class="done"':i===current?' aria-current="step"':''}><span>${done?'✓':'0'+(i+1)}</span> ${name}</li>`
-  ).join('')}</ol><span role="status">${hint}</span>`;
-}
-
 // Build the index only when the project list changes. The search stays local.
 const searchText=value=>String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const searchBox=`<div class="king-find" role="search">
@@ -80,39 +63,16 @@ export function initFolder({ store, actions, el }) {
   let screen = null, browsing, lastProject, request=0, query='';
   let poll = null;
   let busy = false, demo=0, stopArt, openingTour=false;
-  let custom=null, ownIdea=false, manual=false, copied=null;
-  const idea=()=>ownIdea ? custom : ideas[demo];
+  let manual=false;
   function showIdea() {
-    const current=idea();
-    el.querySelector('.king-count').textContent=ownIdea ? 'La tua idea'
-      : String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+current.genre.toUpperCase()+'  ·  '+current.bpm+' BPM';
+    const current=ideas[demo];
+    el.querySelector('.king-count').textContent=String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+current.genre.toUpperCase()+'  ·  '+current.bpm+' BPM';
     el.querySelector('[data-az=esempio]').textContent='«'+current.text+'»';
-    const edit=el.querySelector('[data-az=scrivi]');
-    if(edit) edit.textContent=ownIdea ? 'Modifica' : custom ? 'La tua idea' : 'Scrivi la tua';
-    const ready=copied===current;
-    const first=el.querySelector('[data-first]');
-    if(first?.dataset) {
-      first.dataset.az=ready?'aggiorna':'copia-idea';
-      first.textContent=ready?'Cerca il progetto ↻':ownIdea?'Copia la tua idea ↗':'Copia la prima idea ↗';
-    }
-    const outcome=el.querySelector('.king-outcome');
-    if(outcome) outcome.textContent=!ready?'':el.querySelector('.king-start')
-      ?'✓ Copiata negli appunti':'✓ Copiata · Incollala nella chat della tua AI.';
   }
   function changeIdea(direction) {
     manual=true;
-    const wasCopied=copied===idea();
-    if(ownIdea) ownIdea=false;
-    else demo=(demo+direction+ideas.length)%ideas.length;
+    demo=(demo+direction+ideas.length)%ideas.length;
     showIdea();
-    if(wasCopied || copied===idea()) updateSteps();
-  }
-  function updateSteps() {
-    const guide=el.querySelector('.king-start');
-    if(!guide || busy) return;
-    const c=store.state.folder;
-    guide.innerHTML=firstSteps({connected:linked(c),copied:copied===idea(),
-      permission:c?.permesso==='prompt',unsupported:api()?.supported===false});
   }
   function mountArt() {
     stopArt?.();
@@ -166,32 +126,39 @@ export function initFolder({ store, actions, el }) {
     lastProject=null;
     query='';
     show('cartella');
-    const a = api();
-    const server = a && a.mode === 'server';
-    const c = store.state.folder || {};
-    const needPermission = !server && c.configurata && !c.esiste && c.permesso === 'prompt';
-    const unsupported = a && a.mode === 'cartella' && a.supported === false;
-    const disabled=unsupported?'disabled':'';
-    const access=`<button data-az="usa" ${disabled}>Apri cartella ↗</button>`;
-    const primary=needPermission
-      ? `<button class="pieno" data-az="permesso" title="${esc(c.nome)}">Riapri Roccia MCP ↗</button>`
-      : linked(c) ? '' : download();
-    const cta=primary+access+repository;
+    renderEntry();
+    stopPoll();
+    poll = setInterval(async () => {
+      if (screen !== 'cartella') return stopPoll();
+      if (actions.refreshStatus) await actions.refreshStatus();
+    }, 2000);
+  }
+
+  // The same picker stays available before connection and in an empty workspace.
+  // Leave the project watcher active on the latter screen.
+  function renderEntry() {
+    const a=api(), c=store.state.folder || {};
+    const connected=linked(c);
+    const permission=!connected && a?.mode!=='server' && c.configurata && c.permesso==='prompt';
+    const unsupported=a?.mode==='cartella' && a.supported===false;
+    const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>Apri cartella ↗</button>`;
+    const again=permission?`<button data-az="permesso" title="${esc(c.nome)}">Riapri Roccia MCP ↗</button>`:'';
+    const cta=access+again+repository;
+    const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
+    const info=unsupported?'Apri Roccia MCP in Chrome o Edge per collegare la cartella.'
+      : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">Cartella collegata</span>`:'';
     const help=`<div class="king-next">
-      ${linked(c) ? '<span role="status">Tu e la tua AI lavorate nella stessa cartella. Puoi cambiarla o tornare ai progetti.</span>'
-        : `<div class="king-start">${firstSteps({connected:false,copied:copied===idea(),permission:needPermission,unsupported})}</div>`}
-      ${!linked(c) && !needPermission ? setupButton : ''}
-      ${canCreate() && !linked(c) && !needPermission ? '<a href="'+archive+'" download="Roccia MCP.zip">Scarica ZIP</a>' : ''}</div>`;
-    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
-      <span class="av-riga" data-k="browser"><i>●</i><b>ROCCIA MCP</b><span role="status"></span></span>
-      <button class="pieno av-entra" data-az="entra" hidden>Entra nei progetti →</button>
-      ${store.state.project && !linked(c)?'<button data-az="indietro">Progetti</button>':''}`,help)}
+      ${!connected && !permission?download:''}
+      ${canReturn?'<button data-az="entra">Torna ai progetti →</button>':''}
+      <span role="status">${info}</span>
+      ${canCreate() && !connected && !permission ? '<a class="king-zip" href="'+archive+'" download="Roccia MCP.zip" hidden>Scarica ZIP</a>' : ''}
+      <span role="alert" class="arancio">${esc(a?.note || '')}</span>
+    </div>
       <form class="av-percorso" hidden>
         <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia MCP" aria-label="Percorso della cartella">
         <button class="pieno" type="submit">USA</button>
-      </form>
-      <p class="av-nota">I brani e le registrazioni restano sul tuo computer.</p>
-      <p class="av-nota arancio" role="alert">${esc(a?.note || '')}</p>
+      </form>`;
+    el.innerHTML = `${siteHeader}<div class="king king-entry">${intro(cta,'',help)}
     </div>`;
     mountArt();
     const form = el.querySelector('.av-percorso');
@@ -201,36 +168,6 @@ export function initFolder({ store, actions, el }) {
       if (!path) return;
       setup({ azione: 'usa', path });
     });
-    renderFolderStatus();
-    stopPoll();
-    poll = setInterval(async () => {
-      if (screen !== 'cartella') return stopPoll();
-      if (actions.refreshStatus) await actions.refreshStatus();
-    }, 2000);
-  }
-
-  function renderFolderStatus() {
-    if (screen !== 'cartella') return;
-    const st = store.state.status || {};
-    for (const r of el.querySelectorAll('.av-riga')) {
-      const k = r.dataset.k;
-      r.className = `av-riga ${k} ${st[k] || 'attesa'}`;
-      if (k === 'browser') {
-        const label = r.querySelector('span');
-        const text = st.browser === 'ok' ? 'cartella aperta'
-          : api()?.supported===false ? 'browser non supportato'
-          : store.state.folder?.permesso==='prompt' ? 'accesso da confermare' : 'cartella da aprire';
-        if (label && label.textContent !== text) label.textContent = text;
-      }
-    }
-    const nome = el.querySelector('.av-nome');
-    if (nome) nome.textContent = folderLabel(store.state.folder);
-    const open=el.querySelector('[data-az="usa"]');
-    open?.classList.toggle('av-collega',!open.disabled && !el.querySelector('[data-az="permesso"]'));
-    const zip = el.querySelector('[data-az="scarica"]');
-    if (zip) zip.hidden = linked(store.state.folder);
-    const entra = el.querySelector('.av-entra');
-    if (entra) entra.hidden = st.browser !== 'ok';
   }
 
   async function setup(o) {
@@ -238,12 +175,12 @@ export function initFolder({ store, actions, el }) {
     busy = true;
     try {
       await actions.setupFolder(o);
-      if (screen==='cartella' && store.state.status?.browser==='ok') {
+      if ((screen==='cartella' || screen==='brani') && store.state.status?.browser==='ok') {
         stopPoll();
         await actions.afterFolder();
-      } else renderFolderStatus();
+      }
     } catch (err) {
-      if (err?.codice === 'installazione' && screen==='cartella') {
+      if (err?.codice === 'installazione' && el.querySelector('.king-next [role=alert]')) {
         const alert=el.querySelector('[role=alert]');
         alert.textContent=err.message;
         alert.scrollIntoView({block:'nearest'});
@@ -329,46 +266,43 @@ export function initFolder({ store, actions, el }) {
 
   function renderProjects() {
     if (screen !== 'brani') return;
-    // The local watcher can announce a new score while a draft is being
-    // written. Coalesce updates and render the latest list after the dialog.
+    // Keep an open guide or clipboard fallback intact while the watcher refreshes.
     const dialog=el.querySelector('dialog[open]');
     if (dialog?.open) {
       dialog.addEventListener('close',renderProjects,{once:true});
       return;
     }
-    const list = (store.state.projects || []).filter(isProject);
+    const c = store.state.folder;
+    const list = linked(c) ? (store.state.projects || []).filter(isProject) : [];
+    if (!list.length) {
+      query='';
+      el.scrollTop=0;
+      renderEntry();
+      return;
+    }
     const open = store.state.project;
-    const c = store.state.folder || {};
-    const recent=c.esiste===false ? null : list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
+    const recent=list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
     const tour=!!api()?.demo;
-    const name=recent && !tour ? esc(recent.titolo || recent.p) : '';
-    const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi${name?'<span title="'+name+'">'+name+'</span>':''}</button>`:'';
-    if (!list.length) query='';
+    const name=!tour ? esc(recent.titolo || recent.p) : '';
+    const resumeButton=`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi${name?'<span title="'+name+'">'+name+'</span>':''}</button>`;
     const searchable=!tour && (list.length>=4 || !!query);
     const previous=searchable && el.querySelector('.king-find input');
     const selection=previous?.matches?.(':focus') ? [previous.selectionStart,previous.selectionEnd] : null;
     const scroll=el.scrollTop;
-    const cta=linked(c)
-      ? (resumeButton || `<button class="pieno" data-az="copia-idea"${tour?'':' data-first'}>Copia la prima idea ↗</button>`)+repository
-      : resumeButton+download(!recent)+repository;
+    const cta=resumeButton+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       ${searchable ? searchBox : ''}
       <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>
       ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
-    const firstUse=linked(c) && !recent && !tour
-      ? `<div class="king-next"><div class="king-start">${firstSteps({connected:true,copied:copied===idea()})}</div>
-          ${setupButton}</div>` : '';
-    el.innerHTML = `${siteHeader}<div class="king${recent && !tour?' king-recent':''}">${intro(cta,heading,firstUse,{tour,recent})}
-      ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
+    el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent})}
+      <div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
           <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
           <span class="b-v"${p.live && !tour?' data-live':''}>${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
-        </button>`).join('')}</div>`
-    : tour ? '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena crea il progetto puoi aprirlo e seguire il lavoro sulla Tela.</p>'
-    : '<div class="av-vuoto"><span role="status">Qui apparirà il tuo primo progetto. Aprilo per seguire le note in diretta.</span><button data-az="aggiorna">Aggiorna elenco ↻</button></div>'}
+        </button>`).join('')}</div>
     </div>`;
     if(searchable) bindSearch(list,selection);
     mountArt();
@@ -449,54 +383,6 @@ export function initFolder({ store, actions, el }) {
     } catch (e) { if (token===request) actions.toast?.(e.message,'errore'); }
   }
 
-  // Keep the draft in this view's memory. It never goes to a service.
-  function writeIdea() {
-    manual=true;
-    const panel=document.createElement('dialog');
-    panel.className='king-guide king-writer';
-    panel.setAttribute('aria-labelledby','king-idea-title');
-    panel.innerHTML=`<button data-az="close" aria-label="Chiudi">×</button>
-      <span class="king-credit">Primo giro</span>
-      <h2 id="king-idea-title">La tua idea</h2>
-      <label for="king-idea">Descrivi il suono, gli strumenti e il ritmo che hai in mente.</label>
-      <textarea id="king-idea" rows="4" maxlength="1600"></textarea>
-      <button data-fill>Usa l’esempio</button>
-      <details><summary>Testo completo da incollare</summary>
-        <pre></pre></details>
-      <p>Alle tue parole aggiungiamo le istruzioni per configurare Roccia MCP e creare un progetto modificabile.</p>
-      <button class="pieno" data-apply>Copia per l’AI</button>`;
-    const field=panel.querySelector('textarea');
-    const apply=panel.querySelector('[data-apply]');
-    const preview=panel.querySelector('pre');
-    field.placeholder=ideas[demo].text;
-    field.value=custom?.text || '';
-    const validate=()=>{
-      const text=field.value.trim();
-      apply.disabled=!text;
-      preview.textContent=text ? beatRequest({text}) : 'Scrivi la tua idea per leggere la richiesta.';
-    };
-    panel.querySelector('[data-fill]').onclick=()=>{
-      field.value=ideas[demo].text;
-      validate();
-      field.focus();
-    };
-    field.oninput=validate;
-    apply.onclick=()=>{
-      if(!field.value.trim()) return;
-      custom={text:field.value.trim()};
-      ownIdea=true;
-      showIdea();
-      updateSteps();
-      panel.close();
-      copyRequest(custom);
-    };
-    validate();
-    panel.onclose=()=>panel.remove();
-    el.append(panel);
-    panel.showModal();
-    field.focus();
-  }
-
   async function copyRequest(current) {
     const text=current ? beatRequest(current) : setupRequest;
     const token=request;
@@ -519,15 +405,7 @@ export function initFolder({ store, actions, el }) {
       return;
     }
     if(token!==request || el.hidden) return;
-    copied=current;
-    showIdea();
-    updateSteps();
-    if(!current) {
-      const hint=el.querySelector('.king-start [role=status]');
-      if(hint && !busy) hint.textContent='Istruzioni copiate. Incollale nella chat della tua AI per configurare il motore. Poi copia l’idea.';
-      else actions.toast?.('Istruzioni copiate · Incollale nella chat della tua AI.');
-    }
-    else if(!el.querySelector('.king-outcome')) actions.toast?.('Richiesta copiata · Incollala nella chat con l’AI.');
+    actions.toast?.(current?'Richiesta copiata · Incollala nella chat con l’AI.':'Istruzioni copiate · Incollale nella chat con l’AI.');
   }
 
   // ---------------------------------------------------------------- clicks
@@ -536,7 +414,7 @@ export function initFolder({ store, actions, el }) {
     const b = e.target.closest('[data-az]');
     if (!b || !el.contains(b) || b.disabled) return;
     switch (b.dataset.az) {
-      case 'come': showGuide(el); break;
+      case 'come': showGuide(el, null, ()=>copyRequest(null)); break;
       case 'demo': {
         if (openingTour || busy || api()?.demo || store.state.voiceRec) return;
         openingTour=true;
@@ -557,11 +435,10 @@ export function initFolder({ store, actions, el }) {
         break;
       }
       case 'scarica': {
-        if (screen!=='cartella') break;
         const help=el.querySelector('.king-next [role="status"]');
         if(!help) break;
         if(!canCreate() || !api()?.portal) {
-          help.textContent='Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP e copia le istruzioni per la tua AI.';
+          help.textContent='Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP. Trovi le istruzioni di installazione in “Come funziona”.';
           break;
         }
         e.preventDefault();
@@ -576,6 +453,8 @@ export function initFolder({ store, actions, el }) {
           await actions.setupFolder({azione:'pacchetto',directory});
           await actions.afterFolder();
         } catch(error) {
+          const zip=el.querySelector('.king-zip');
+          if(zip) zip.hidden=false;
           update(error.name==='AbortError' ? 'Download annullato. Riprova o scegli Scarica ZIP.' :
             error.name==='Error' ? error.message :
             'Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.');
@@ -589,23 +468,7 @@ export function initFolder({ store, actions, el }) {
       case 'close': b.closest('dialog')?.close(); break;
       case 'precedente': changeIdea(-1); break;
       case 'successiva': changeIdea(1); break;
-      case 'scrivi': writeIdea(); break;
-      case 'installa': await copyRequest(null); break;
-      case 'copia-idea': case 'esempio': await copyRequest(idea()); break;
-      case 'aggiorna': {
-        if(busy) return;
-        busy=true;
-        b.disabled=true;
-        try {
-          await actions.refreshAI();
-          if(el.contains(b)) {
-            const status=el.querySelector(b.hasAttribute('data-first')?'.king-start [role=status]':'.av-vuoto [role=status]');
-            if(status) status.textContent='Nessun progetto visibile. Verifica che la tua AI stia lavorando in questa cartella.';
-          }
-        } catch {actions.toast('Non riesco ad aggiornare i progetti. Controlla l’accesso alla cartella.','errore');}
-        finally {busy=false;b.disabled=false;}
-        break;
-      }
+      case 'esempio': await copyRequest(ideas[demo]); break;
       case 'usa':
         if (api() && api().mode === 'server') {
           const f = el.querySelector('.av-percorso');
@@ -654,8 +517,9 @@ export function initFolder({ store, actions, el }) {
 
   store.on('change', (keys) => {
     if (screen === 'versioni' && (keys.includes('projects') || keys.includes('project'))) showVersions(browsing);
-    if (screen === 'brani' && keys.some((k) => k === 'projects' || k === 'project')) renderProjects();
-    if (screen === 'cartella' && keys.some((k) => k === 'status' || k === 'folder')) renderFolderStatus();
+    if (screen === 'brani' && keys.some(k=>k==='projects' || k==='project' || (k==='folder' && !busy))) renderProjects();
+    if (screen === 'cartella' && keys.includes('folder') && !busy && !el.querySelector('dialog[open]') &&
+        linked(store.state.folder)!==!!el.querySelector('.king-linked')) renderEntry();
   });
 
   return { showFolder, showProjects, showVersions, hide, isShown };

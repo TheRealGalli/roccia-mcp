@@ -5,7 +5,7 @@ const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
   <nav aria-label="Guida">
     <button data-az="come" aria-haspopup="dialog">Come funziona</button>
-    ${withDemo ? '<span aria-hidden="true">–</span><button title="Prova Studio senza installare nulla" data-az="demo">Demo<small> senza installare</small></button>' : ''}
+    ${withDemo ? '<button data-az="demo">Demo</button>' : ''}
   </nav>
   <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
@@ -45,8 +45,6 @@ export const ideas = [
   { genre:'Cinema', bpm:80, text:'Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.' },
 ];
 const tau=Math.PI*2;
-// The public walkthrough keeps its original entrance. Studio's local entrance
-// lets the user control the example and write their own idea without navigating.
 export function intro(actions,folder,help='',{tour=false,recent=false}={}) {
   return `<div class="king-stage">
     <div class="king-copy">
@@ -66,12 +64,10 @@ export function intro(actions,folder,help='',{tour=false,recent=false}={}) {
           ${tour?'':'<button data-az="successiva" aria-label="Idea successiva">→</button>'}
         </div>
         <button data-az="esempio" title="Copia la richiesta per l’AI"></button>
-        <button data-az="copia-idea" class="king-copy-idea">Copia per l’AI</button>
-        ${tour?'':'<button data-az="scrivi" class="king-write" aria-haspopup="dialog">Scrivi la tua</button><div class="king-outcome" role="status" aria-live="polite"></div>'}
       </div>
     </div>
   </div>
-  <div class="king-location">${folder}</div>`;
+  ${folder ? `<div class="king-location">${folder}</div>` : ''}`;
 }
 
 export function paintCrown(canvas) {
