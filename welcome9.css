@@ -118,3 +118,51 @@
   #avvio .king-head [data-az=demo] {padding-inline:6px}
   #avvio .king:not(.king-tour) .king-actions :is(a,button) {padding-inline:6px;font-size:10px}
 }
+
+/* Un gesto scopre il comando. Solo la conferma sposta la cartella. */
+.av-progetto {position:relative;overflow:clip;touch-action:pan-y;user-select:none;--azione:128px}
+.av-progetto.av-aperto {--swipe-x:calc(-1 * var(--azione))}
+.av-progetto>.av-brano {width:calc(100% + var(--swipe-x,0px));position:relative;z-index:1;background:#000;transition:width .18s ease}
+.av-progetto:is(.av-aperto,.av-trascina)>.av-brano {padding-inline:8px 14px}
+.av-progetto>.av-brano:focus-visible {outline-offset:-2px}
+.av-progetto.av-trascina>.av-brano {transition:none}
+.av-progetto>.av-brano:hover {background:var(--grigio4)}
+.av-progetto>.av-opzioni {position:absolute;z-index:2;inset:0 0 0 auto;width:48px;opacity:0;color:var(--crema);letter-spacing:.14em}
+.av-progetto:is(:hover,:focus-within)>.av-opzioni {opacity:1}
+.av-progetto:not(.av-aperto,.av-trascina):is(:hover,:focus-within) .b-data {visibility:hidden}
+.av-progetto:is(.av-aperto,.av-trascina)>.av-opzioni {visibility:hidden}
+.av-progetto>.av-elimina,.av-nome-progetto>.av-elimina-progetto,.av-conferma button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;font:12px var(--mono);letter-spacing:.07em;text-transform:uppercase;
+}
+.av-progetto>.av-elimina {position:absolute;inset:0 0 0 auto;width:var(--azione);background:#932e1d;color:#fff4e8;visibility:hidden;outline-offset:-3px}
+.av-progetto:is(.av-aperto,.av-trascina)>.av-elimina {visibility:visible}
+.av-progetto>.av-elimina:hover {background:#ae351d}
+.av-nome-progetto {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.av-nome-progetto>div {min-width:0;overflow-wrap:anywhere}
+.av-riga-versione>.av-versione:only-child {grid-column:1/-1}
+.av-nome-progetto>.av-elimina-progetto,button.hud-trash-project,.azioni button.az-elimina {color:#eb9880}
+button.hud-trash-project {padding:8px}
+.azioni button.az-elimina {margin-top:16px;min-height:44px}
+.av-nome-progetto>.av-elimina-progetto:hover,button.hud-trash-project:hover,.azioni button.az-elimina:hover {color:#ff714a}
+dialog.av-conferma {box-sizing:border-box;width:min(460px,92vw);padding:clamp(18px,4vw,30px);margin:auto;background:#0d0b09;border:1px solid #624635;color:var(--testo);font:16px/1.45 var(--sans)}
+.av-conferma::backdrop {background:#000b}
+.av-conferma small {font:12px var(--mono);text-transform:uppercase;letter-spacing:.13em;color:#ff8c65}
+.av-conferma h2 {font:normal clamp(30px,5vw,42px)/1.08 var(--title);overflow-wrap:anywhere;margin:12px 0}
+.av-conferma p {margin:14px 0;overflow-wrap:anywhere}
+.av-conferma .av-percorso-bin {font:12px/1.5 var(--mono);color:#bfafa0}
+.av-conferma footer {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:24px}
+.av-conferma button {color:var(--crema);padding:10px 12px}
+.av-conferma [data-confirm-trash] {background:#932e1d;color:white}
+.av-conferma button:hover {outline:1px solid currentColor}
+.av-conferma [role=alert] {color:#ffac96}
+@media (max-width:1023px) {
+  .av-progetto>.av-brano {box-sizing:border-box;padding-right:48px}
+  .av-progetto>.av-opzioni {opacity:1}
+}
+@media (max-width:560px) {
+  .av-progetto {--azione:102px}
+  .av-progetto:is(.av-aperto,.av-trascina)>.av-brano {padding-right:8px;grid-template-columns:minmax(0,1fr)}
+  .av-progetto:is(.av-aperto,.av-trascina) :is(.b-bpm,.b-v) {display:none}
+}
+@media (prefers-reduced-motion:reduce) {.av-progetto>.av-brano {transition:none}}

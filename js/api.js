@@ -1,3 +1,4 @@
+import { trashProject } from './cestino-progetti.js';
 // Roccia MCP: one interface, two backends (contract §7.4).
 //
 // connect() → api. api.mode is 'server' when the page was opened by the studio server with its key (?k=…), else
@@ -230,6 +231,8 @@ export function serverApi(key, base = '') {
     },
     status: () => req('GET', '/api/stato'),
     setupFolder: (o) => req('POST', '/api/cartella', { body: o }),
+    trashProject: ({p,titolo,creato,modificato,versioni}) =>
+      req('POST','/api/cestino-progetti',{body:{p,titolo,creato,modificato,versioni}}),
     listProjects: () => req('GET', '/api/progetti'),
     getProject: (p) => req('GET', '/api/progetto', { q: { p } }),
     masterAuditions: (p,version) => req('GET','/api/prove-master',{q:{p,version}}).then(r=>r.manifest),
@@ -870,6 +873,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return api.status();
     },
 
+    trashProject: summary => wrap(() => trashProject(need(),summary)),
     listProjects: () => wrap(async () => {
       const paths = [];
       await scan(need(), '', 0, paths);
@@ -1028,7 +1032,9 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       if (!nome) throw new ApiError('dai un nome al brano', 400);
       const base = `progetti/${slugify(nome)}`;
       let p=base;
-      for (let k=2;await exists(`${p}/project.json`);k++) p=base+'-'+k;
+      const used=new Set();
+      for await (const name of (await dirAt('progetti',true)).keys()) used.add('progetti/'+name.toLowerCase());
+      for (let k=2;used.has(p.toLowerCase());k++) p=base+'-'+k;
       {
         for (const d of ['arrangements', 'parts', 'compose', 'renders', 'references', 'export']) await dirAt(`${p}/${d}`, true);
         const bpm = Number(o.bpm) > 0 ? Number(o.bpm) : null;
@@ -1036,7 +1042,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
           schema: 'roccia.project/1', title: nome, bpm, key: o.tonalita || null, genre: o.genere || null,
           created: isoNow(), language: 'it',
         };
-        await writeFile(`${p}/project.json`, JSON.stringify(pj, null, 1));
+        await writeFile(`${p}/project.json`, JSON.stringify(pj, null, 1), { overwrite: false });
         if (!(await exists(`${p}/NOTES.md`))) await writeFile(`${p}/NOTES.md`, NOTES_TEMPLATE(nome, pj.genre, pj.bpm, pj.key));
         if (o.inizio === 'vuoto') {
           const arr = emptyArrangement({ title: nome, bpm: bpm || 120, key: pj.key, genre: pj.genre });

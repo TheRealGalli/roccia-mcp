@@ -1,3 +1,4 @@
+import { trashable } from './progetti-ui.js';
 import { isVoice } from './vista-geo.js';
 // Roccia MCP: the ⌘K palette (#palette). A filtered list of commands; free text goes first to the active view's
 // query(text), and when the view does not take it, it becomes a request to Claude carrying the context (selected
@@ -147,6 +148,8 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     extras.push({ label: 'I TUOI BRANI', keys: 'brani progetti lista elenco', run: run(() => actions.showProjects()) });
     if (store.services.api?.mode !== 'cartella') extras.push({ label: 'COPIA L’INTERFACCIA NELLA CARTELLA', keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
     extras.push({ label: 'CAMBIA CARTELLA', keys: 'cambia cartella folder', run: run(() => actions.changeFolder()) });
+    if(trashable(store.services.api,proj) && actions.trashProject)
+      extras.push({label:'ELIMINA PROGETTO…', keys:'cestino rimuovi', run:run(()=>actions.trashProject(proj.p))});
     const groups=[
       [track ? 'Sulla selezione' : 'In questa vista',focus], ['Brano e versioni',project],
       ['Mix e master',mix], ['Viste',navigation], ['Voce',voice], ['Ascolto',play], ['Studio',extras]

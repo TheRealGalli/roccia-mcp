@@ -1,3 +1,4 @@
+import { binIcon, confirmTrash, trashable } from './progetti-ui.js';
 // Roccia MCP: boot, frame loop, input routing, HUD, toasts and the actions (contract §6.4, §7.1, §7.2).
 //
 // The views (tela, scolpisci, costellazione), audio.js and midi.js are loaded lazily and guarded:
@@ -664,6 +665,7 @@ function onFiles(paths, info = {}) {
   let reqs = false;
   let list = false;
   for (const x of paths || []) {
+    if (session.trashing && (x===session.trashing || x.startsWith(session.trashing+'/'))) continue;
     if (x === '.studio/richieste.json') reqs = true;
     else if (x.startsWith('.studio/')) continue;
     else {
@@ -1172,6 +1174,52 @@ export const actions = {
     }
   },
 
+  async trashProject(path=S.state.project?.p) {
+    const backend=api();
+    if (!path || !backend?.trashProject || backend.demo || session.removing) return;
+    const active=()=>S.state.project?.p===path;
+    const blocked=()=>S.state.voiceRec || session.startingVoice || session.saving || voiceWrite || session.opening ||
+      S.state.jobs?.some(j=>j.p===path && ACTIVE_JOB.has(j.stato)) ||
+      (active() && (S.state.dirty || session.autoRender || telaTrial() || current?.mod.editing ||
+        hud?.editingTitle || S.services.hasAudioDraft?.() || S.services.midi?.pending?.length));
+    if (blocked()) return toast('Termina le operazioni in corso e salva le modifiche prima di eliminare il progetto.');
+    session.removing=true;
+    try {
+      const summary=()=>S.state.projects?.find(row=>row.p===path);
+      if (!summary()) await refreshProjects();
+      const project=summary();
+      if (backend!==api() || !trashable(backend,project)) return toast('Progetto non disponibile. Riapri la cartella.');
+      const result=await confirmTrash(project,async()=>{
+        if (backend!==api() || !summary() || blocked()) throw new Error('Il progetto è in uso o la cartella è cambiata.');
+        session.trashing=path;
+        if (active()) {
+          au('stop');
+          S.services.ascolta?.stop();
+          await draft?.flush();
+        }
+        return backend.trashProject(project);
+      });
+      if (!result) return;
+      ++projectsLoad;
+      if (active()) {
+        ++projectLoad;
+        resetProject(null);
+        if (window.history?.state?.studioView) window.history.replaceState(null,'');
+      }
+      delete session.tenute[path];
+      delete session.rifiutate[path];
+      folder?.showProjects(S.state.project?.p ?? null);
+      S.set({projects:S.state.projects.filter(row=>row.p!==path)});
+      clearTimeout(persistTimer);
+      persistNow();
+      toast('Progetto spostato in '+result.cestino,'ok');
+    } finally {
+      if (session.trashing) refreshProjects();
+      session.removing=false;
+      session.trashing=null;
+    }
+  },
+
   async moveVersion(path,row,restore) {
     const backend=api(), active=S.state.project?.p===path;
     if (active && (updateBlocked() || session.autoRender))
@@ -1489,12 +1537,12 @@ export const actions = {
   },
 
   /** "Idea a voce": in the open project, or in a new one created when the first recording is kept. */
-  async recordIdea({ fresh = false, n = null } = {}) {
+  async recordIdea({ fresh = false } = {}) {
     if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast('Ferma la registrazione prima di cominciare un’idea.');
     const proj = fresh ? null : S.state.project;
     try {
       const { openIdea } = await import('./idea-voce.js');
-      openIdea(S, proj ? { p: proj.p, title: proj.progetto?.title || proj.p.split('/').pop(), n } : {});
+      openIdea(S, proj ? { p: proj.p, title: proj.progetto?.title || proj.p.split('/').pop() } : {});
     } catch (err) { toast(`Idea a voce non disponibile · ${err.message}`, 'errore'); }
   },
 
@@ -1892,6 +1940,7 @@ function buildHud() {
     </button>
     <div class="hud-versione">
       <button type="button" class="hud-vinile" aria-label="Ascolta il master" hidden></button>
+      <button type="button" class="hud-trash-project" aria-label="Elimina progetto" title="Elimina progetto" data-trash-project hidden>${binIcon}</button>
       <button type="button" class="hud-salva" aria-label="Salva nuova versione" title="Salva nuova versione · ⌘S"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12l4 4v12H2zM6 2v6h7V2M6 18v-6h8v6"/></svg></button>
       <button type="button" class="hud-titolo"></button><button type="button" class="hud-numero" title="Versioni del progetto"></button>
     </div>
@@ -1974,6 +2023,8 @@ function buildHud() {
   hud.finale.addEventListener('click',()=>actions.mixFinale());
   hud.vinile.addEventListener('click', () => actions.vinyl());
   alto.querySelector('.hud-brand')?.addEventListener('click',()=>actions.showProjects());
+  hud.trashProject=alto.querySelector('.hud-trash-project');
+  hud.trashProject.addEventListener('click',()=>actions.trashProject());
   hud.salva=alto.querySelector('.hud-salva');
   hud.salva.addEventListener('click',()=>actions.save());
   hud.titolo.addEventListener('click', editTitle);
@@ -2075,6 +2126,7 @@ function renderTop() {
   }
   hud.finale.hidden=!m || live || !!S.state.demo || !!api()?.demo;
   hud.finale.disabled=!!S.state.voiceRec;
+  hud.trashProject.hidden=!!m || !trashable(api(),proj);
   hud.salva.hidden=!m || live;
   hud.salva.disabled=!!S.state.voiceRec;
   hud.salva.title='Salva nuova versione · ⌘S';
@@ -2353,7 +2405,7 @@ function isTyping(t) {
   return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
 }
 
-export function hasOpenSong() { return !!(S.state.model || S.state.voiceRec); }
+export function hasOpenSong() { return !!(S.state.project || S.state.model || S.state.voiceRec || S.services.ideaOpen || session.removing); }
 
 function onKey(e) {
   if (document.body.classList.contains("showcase")) return;
@@ -2634,7 +2686,10 @@ export async function boot(temporaryApi = null) {
   };
   document.addEventListener('pointerdown', e => { outside = onGlass(e) ? e.target : null; }, true);
   document.addEventListener('click', e => {
-    if (outside === e.target && onGlass(e)) e.target.close();
+    if (outside === e.target && onGlass(e) && !e.target.matches('[aria-busy=true]')) {
+      if (e.target.classList.contains('idea-voce')) e.target.querySelector('.iv-chiudi')?.click();
+      else e.target.close();
+    }
     outside = null;
   }, true);
   buildHud();
@@ -2659,7 +2714,7 @@ export async function boot(temporaryApi = null) {
   renderVoice();
   wireInput();
   window.addEventListener('popstate', (event) => {
-    if (S.state.voiceRec) return;
+    if (session.removing || S.services.ideaOpen || S.state.voiceRec) return;
     if (!S.state.project) return;
     if (!event.state?.studioView) return actions.showProjects();
     if (event.state?.studioView && folder?.isShown()) folder.hide();
@@ -2677,7 +2732,7 @@ export async function boot(temporaryApi = null) {
   });
   if (!temporaryApi) window.addEventListener('beforeunload', (event) => {
     draft?.flush();
-    if (S.state.dirty || S.state.voiceRec || voiceWrite || S.services.midi?.pending?.length || S.services.hasAudioDraft?.() || S.services.ideaUnsaved?.()) {
+    if (session.trashing || S.state.dirty || S.state.voiceRec || voiceWrite || S.services.midi?.pending?.length || S.services.hasAudioDraft?.() || S.services.ideaUnsaved?.()) {
       event.preventDefault();
       event.returnValue = true;
     }

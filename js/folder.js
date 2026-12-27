@@ -1,3 +1,4 @@
+import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { canCreate, downloadFolder } from './download.js';
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
@@ -223,8 +224,9 @@ export function initFolder({ store, actions, el }) {
       let total=0;
       first=null;
       rows.forEach((row,i)=>{
-        row.hidden=!terms.every(t=>names[i].includes(t));
-        if(row.hidden) return;
+        const wrapper=row.closest('.av-progetto') || row;
+        wrapper.hidden=!terms.every(t=>names[i].includes(t));
+        if(wrapper.hidden) return;
         first??=list[i];
         total++;
       });
@@ -299,15 +301,19 @@ export function initFolder({ store, actions, el }) {
       <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>
       ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
     el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent})}
-      <div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
+      <div class="av-lista">${list.map((p) => {
+        const button=`<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
           <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
           <span class="b-v"${p.live && !tour?' data-live':''}>${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
-        </button>`).join('')}</div>
+        </button>`;
+        return trashable(api(),p) ? projectRow(button,esc(p.titolo||p.p),esc(p.p)) : button;
+      }).join('')}</div>
     </div>`;
+    bindProjectRows(el.querySelector('.av-lista'));
     if(searchable) bindSearch(list,selection);
     mountArt();
     el.scrollTop=scroll;
@@ -342,7 +348,9 @@ export function initFolder({ store, actions, el }) {
       el.innerHTML=`<section class="av-pagina av-storia">
         <header class="av-testa"><button data-az="indietro">← I tuoi progetti</button>
         ${store.state.model?'<button data-az="chiudi">Torna alla sessione ↗</button>':''}</header>
-        <div><small>VERSIONI · ${versions.length}</small><h2>${esc(fallback)}</h2></div>
+        <div class="av-nome-progetto"><div><small>VERSIONI · ${versions.length}</small><h2>${esc(fallback)}</h2></div>
+          ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}Elimina progetto</button>`:''}
+        </div>
         <div class="av-lista">
           ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
             <span>LIVE</span><strong>Segui il lavoro dell’AI</strong><span>Bozza</span><span>Ascolto</span><time>${esc(when(project.live.modificato))}</time>
@@ -358,12 +366,7 @@ export function initFolder({ store, actions, el }) {
             <span>${esc(v.nome.toUpperCase())}</span><strong>${esc(titles[i])}</strong>
             <span>${current?'Aperta':i===0?'Ultima':''}</span><span>${ready?'◉ Master':''}</span><time>${esc(when(v.modificato))}</time>
           </button>
-          <button type="button" class="av-trash" data-bin="${i}" title="${label}" aria-label="${label}" ${why?'disabled':''}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor"
-                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 6h18M9 6V3h6v3m-10 0 1.4 15h11.2L19 6M10 10v7m4-7v7"/>
-            </svg>
-          </button></div>`;
+          ${why || backend.demo?'':`<button type="button" class="av-trash" data-bin="${i}" title="${label}" aria-label="${label}">${binIcon}</button>`}</div>`;
         }).join('')}</div>
         ${project.cestino?.length?`<details class="av-bin"><summary>Cestino · ${project.cestino.length}</summary>
           ${project.cestino.map(n=>`<button type="button" data-restore="${esc(n)}">↶ Ripristina ${esc(n.toUpperCase())}</button>`).join('')}
@@ -415,6 +418,11 @@ export function initFolder({ store, actions, el }) {
   // ---------------------------------------------------------------- clicks
 
   el.addEventListener('click', async (e) => {
+    const trash=e.target.closest('[data-trash-project]');
+    if(trash?.dataset?.trashProject && el.contains(trash)) {
+      if(!busy) await actions.trashProject(trash.dataset.trashProject);
+      return;
+    }
     const b = e.target.closest('[data-az]');
     if (!b || !el.contains(b) || b.disabled) return;
     switch (b.dataset.az) {
