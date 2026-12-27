@@ -34,6 +34,7 @@ def _validate(arr, op, options):
     if bars is not None:
         _window(bars, end, bpm)
     if op == "shape":
+        _require(type(options.get("adaptive", True)) is bool, "Use a boolean adaptive")
         _require(type(options["band"]) is int and options["band"] in range(4), "Use band 0..3")
         for key in ("x", "y", "width", "energy"):
             value = options[key]
@@ -72,7 +73,7 @@ def _plan(root, arr, rows, tracks, op, options):
     node = shutil.which("node")
     _require(node, "Install Node.js 22.12+ on the Studio machine and restart the MCP client")
     buffers = {}
-    if op == "shape" and len(tracks) > 1:
+    if op == "shape" and (len(tracks) > 1 or options.get("adaptive", True)):
         refs = {tid: (rows[tid].get("stem") or arr["sounds"][rows[tid]["sound"]]["file"]) for tid in tracks}
         buffers = _buffers(root, refs.values())
     payload = dict(arr=arr, op=op, tracks=tracks, options=options, buffers=buffers)
@@ -150,13 +151,16 @@ def register(server):
     @server.tool()
     def studio_shape(project_dir: str, base: str, tracks: list[str], band: int, x: float = 0, y: float = 0,
                      width: float = .5, energy: float = .5, bars: list[float] | None = None,
-                     eq_only: bool = False, title: str = "", save: bool = False, preview_id: str | None = None) -> dict:
+                     eq_only: bool = False, title: str = "", save: bool = False, preview_id: str | None = None,
+                     adaptive: bool = True) -> dict:
         """Preview Forma EQ and dynamics on explicit track IDs in a numbered vN. Preserve sources, notes and locked stages.
         band 0 bass, 1 warmth, 2 attack, 3 air. x shifts tone and y cuts/boosts (-1..1), width and energy 0..1.
+        Adaptive mode uses the first 1.5 s of each raw source for peak, crest and spectral balance, even for
+        a bars window. Set adaptive=false for the original response. This is not a master loudness measurement.
         Small gestures or eq_only only change EQ. Optional zero-based bars [from,to) append native-only windowed
         inserts instead of changing the whole rack. Review changes, then repeat identical arguments with save=true
         and preview_id to create a new editable version. No render. Requires Node.js 22.12+."""
-        opts = dict(band=band, x=x, y=y, width=width, energy=energy, bars=bars, eq_only=eq_only)
+        opts = dict(band=band, x=x, y=y, width=width, energy=energy, bars=bars, eq_only=eq_only, adaptive=adaptive)
         return tool_result(_edit, project_dir, base, tracks, "shape", opts, title, save, preview_id)
 
     @server.tool()

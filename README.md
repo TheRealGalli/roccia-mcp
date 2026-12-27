@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · V8
+# Roccia MCP · V9
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,11 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in V8](docs/v8.md)** · Select a sound, brush a precise region and lock the settings you want to keep.
+**[New in V9](docs/v9.md)** · Hear three level-matched masters of the same passage. Find where a vocal competes
+with its backing and make room just in those bars. Explore replacements that fit the other instruments,
+compare processors on your own audio and edit the attack, width or dynamics of a single region.
+
+**[V8](docs/v8.md)** · Select a sound, brush a precise region and lock the settings you want to keep.
 Record polyphonic MIDI and automation, compare takes and audition alternatives.
 The assistant can inspect the exact score, check the installed processors and prepare a native master.
 Take aligned tracks to another DAW with [individual WAVs and REAPER](docs/producer-tracks.md).
@@ -92,7 +96,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>5,848</h3>indexed sounds¹</td>
     <td align="center"><h3>4,016</h3>preset previews¹</td>
     <td align="center"><h3>1,832</h3>audio files¹</td>
-    <td align="center"><h3>53</h3>MCP tools</td>
+    <td align="center"><h3>56</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>

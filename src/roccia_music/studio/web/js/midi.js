@@ -32,7 +32,13 @@ export function collectHits(notes, { stepS, quantize = true, bars = Infinity, lo
   const byTrack = new Map();
   for (const n of notes || []) {
     if (!n || !accept(n.track)) continue;
-    const { bar, step } = quantizeHit(n.t, stepS, n.quantize ?? quantize, loop);
+    let { bar, step } = quantizeHit(n.t, stepS, n.quantize ?? quantize, loop);
+    // Keep an attack played inside the last sixteenth even when a full snap
+    // would move it past the arrangement. Preserve its timing at this edge.
+    if (bar === bars && bars > 0 && n.t < bars * 16 * stepS) {
+      bar = bars - 1;
+      step = Math.min(15.999, round(n.t / stepS - bar * 16));
+    }
     if (bar < 0 || bar >= bars) continue;
     const vel = clamp(Math.round((n.vel ?? 1) * 100) / 100, 0.05, 1);
     const hit = [bar, step, vel];
@@ -72,7 +78,7 @@ export function createMidi(store) {
   const M = {
     available: false, nota: null, access: null, inputs: [], last: null,
     armed: false, quantize: 1, velocity: 1, bendRange: 2, pending: [],
-    learning: null, mappings: {},
+    learning: null, mappings: {}, problem: null, added: 0,
   };
   const ports = new Map();
   let off = new Set();
@@ -138,6 +144,13 @@ export function createMidi(store) {
     });
     for (const id of ports.keys()) if (!list.some(i => i.id === id && i.attivo)) clearPort(id);
     M.inputs = list;
+    if (!list.some(i => i.attivo)) {
+      M.learning = null;
+      if (M.armed) {
+        M.arm(false);
+        store.emit('toast', { testo: 'Nessun ingresso attivo. Registrazione MIDI disarmata.', tipo: 'info' });
+      }
+    }
     refresh();
   }
 
@@ -200,7 +213,7 @@ export function createMidi(store) {
     if (initPromise) return initPromise;
     const nav = globalThis.navigator;
     if (!nav?.requestMIDIAccess) {
-      M.nota = 'MIDI · usa Chrome o Edge';
+      M.nota = 'MIDI non disponibile. Apri lo Studio in Chrome o Edge su localhost o HTTPS.';
       return Promise.resolve(M);
     }
     initPromise = Promise.resolve().then(() => nav.requestMIDIAccess({ sysex: false })).then(
@@ -213,7 +226,9 @@ export function createMidi(store) {
         return M;
       },
       err => {
-        M.nota = err?.name === 'SecurityError' ? 'Permesso MIDI negato nel browser' : 'MIDI non disponibile';
+        M.nota = ['SecurityError', 'NotAllowedError'].includes(err?.name)
+          ? 'Accesso MIDI negato. Consenti MIDI nelle impostazioni del sito, poi riprova.'
+          : 'Connessione MIDI non riuscita. Ricollega il controller e riprova.';
         initPromise = null;
         return M;
       },
@@ -250,13 +265,14 @@ export function createMidi(store) {
     const key = melodic(track) ? { start: now, released: false } : null;
     if (key) l.keys.set(note, key);
     audio?.playHit(id, vel, pitch, key);
-    M.last = { note: pitch, vel, track: id, quando: globalThis.performance?.now() ?? Date.now() };
+    M.last = { note: pitch, vel, channel, track: id, quando: globalThis.performance?.now() ?? Date.now() };
     if (M.armed && store.state.playing && store.state.version !== 'live' && audio) {
       if (!M.pending.length) take = { song: store.state.project?.p, version: store.state.version };
       const hit = { track: id, t: position, vel, note: pitch, quantize: M.quantize };
       M.pending.push(hit);
       if (key) key.hit = hit;
     }
+    store.emit('midiNote', M.last);
   };
 
   M.noteOff = function noteOff(note, timeStamp = null, channel = 1, input = '') {
@@ -269,7 +285,8 @@ export function createMidi(store) {
 
   M.arm = function arm(on) {
     const was = M.armed;
-    M.armed = !!on && store.state.version !== 'live' && !store.state.voiceRec;
+    M.armed = !!on && !M.problem && store.state.version !== 'live' && !store.state.voiceRec;
+    if (M.armed) M.added = 0;
     if (was && !M.armed) M.commit();
     refresh();
     return M.armed;
@@ -289,29 +306,56 @@ export function createMidi(store) {
     for (const channels of ports.values()) for (const l of channels.values()) {
       for (const [note, key] of l.keys) if (key.hit) release(l, note);
     }
-    const notes = M.pending;
-    M.pending = [];
-    take = null;
     const model = store.state.model;
     const actions = store.services.actions;
-    if (!model || !actions || store.state.version === 'live') return 0;
-    const groups = collectHits(notes, {
+    function retain(reason) {
+      M.armed = false;
+      M.problem = reason + ' Presa in memoria. Riprova da MIDI (⇧M).';
+      store.emit('toast', { testo: M.problem, tipo: 'errore' });
+      refresh();
+      return 0;
+    }
+    if (!model || !actions || store.state.version === 'live') return retain('Brano non modificabile.');
+    if (M.pending.some(n => trackOf(n.track)?.kind !== 'sound')) {
+      return retain('Manca una traccia suonata. Ripristinala con Annulla.');
+    }
+    const groups = collectHits(M.pending, {
       stepS: model.stepS || model.barS / 16, quantize: M.quantize, bars: model.bars, loop: store.state.loop,
       pitched: id => Number.isFinite(trackOf(id)?.root_midi), polyphonic,
-      accept: id => trackOf(id)?.kind === 'sound',
     });
-    if (!groups.size) return 0;
+    if (!groups.size) return retain('Le note cadono fuori dal brano.');
     const ids = [...groups.keys()];
     const n = [...groups.values()].reduce((s, h) => s + h.length, 0);
-    const result = actions.apply(ids.join(', ') + ' · MIDI dal vivo', arr => appendParts(arr, groups, polyphonic));
-    if (result === null) return 0;
-    store.emit('toast', { testo: n === 1 ? 'Una nota MIDI registrata' : n + ' note MIDI registrate', tipo: 'ok' });
+    try {
+      const result = actions.apply(ids.join(', ') + ' · MIDI dal vivo', arr => appendParts(arr, groups, polyphonic));
+      if (result === null) return retain('Non è stato possibile inserire le note.');
+    } catch (e) {
+      return retain(e?.message || 'Non è stato possibile inserire le note.');
+    }
+    M.pending = [];
+    M.problem = null;
+    M.added = n;
+    take = null;
+    refresh();
+    store.emit('toast', { testo: (n === 1 ? 'Una nota MIDI aggiunta' : n + ' note MIDI aggiunte') +
+      ' · Salva una versione per conservarle.', tipo: 'ok' });
     return n;
+  };
+
+  M.discard = () => {
+    if (!M.problem) return;
+    M.pending = [];
+    take = null;
+    M.problem = null;
+    refresh();
   };
 
   function reset() {
     M.pending = [];
     take = null;
+    M.problem = null;
+    M.last = null;
+    M.added = 0;
     M.armed = false;
     M.learning = null;
     for (const id of ports.keys()) clearPort(id);
@@ -319,7 +363,10 @@ export function createMidi(store) {
   }
   onProjectChange(store, reset);
   store.on('version', reset);
-  store.on('playing', playing => { if (!playing) M.commit(); });
+  store.on('playing', playing => {
+    if (playing && M.armed) M.added = 0;
+    if (!playing && !M.problem) M.commit();
+  });
   store.on('voiceRec', rec => { if (rec && M.armed) M.arm(false); });
   store.on('view', view => { if (!['tela', 'registra'].includes(view) && M.armed) M.arm(false); });
 

@@ -8,6 +8,24 @@ Dopo `studio_inspect`, chiedi all'agente di controllare una versione salvata. Co
 
 Usa gli ID di traccia restituiti da `studio_inspect`. Ometti `tracks` per esaminare tutte le sorgenti. Il rapporto del mix riguarda sempre il brano intero.
 
+## Dove una parte rischia di coprirne un'altra
+
+Per capire se il basso copre la cassa, includi **entrambe** le tracce in `tracks`. Lo stesso vale per voce principale e accompagnamento. `context.pairs` riporta le coppie esaminate in base ai ruoli e ai nomi di tracce, suoni e bus. `windows` indica quante finestre sono state controllate. Zero significa che le parti scritte non si incontrano o che il confronto è rimasto parziale.
+
+In `context.findings` cerca prima la sezione e le battute. Se la voce si perde solo al ritornello, riascolta quel punto insieme alla traccia indicata in `competing`. I campi `seconds` e `bars` partono dallo zero del **brano**. Il parametro `source_seconds` di `studio_audition` parte invece dallo zero del **file**. Tieni conto del punto di ingresso, dei tagli, delle ripetizioni e della trasposizione prima di provare un intervento.
+
+| Dato | Interpretazione |
+|---|---|
+| `goal`, `focus`, `competing` | `kick_bass` confronta cassa e basso fra 35 e 180 Hz. `voice_backing` confronta voce e accompagnamento fra 1 e 3 kHz. |
+| `band_hz`, `focus_dbfs`, `competing_dbfs` | Sottobanda condivisa e livelli medi dei due segnali in quella banda, nel passaggio segnalato. |
+| `overlap_ms`, `spectral_overlap` | Millisecondi di attività simultanea e frazione condivisa dello spettro nella banda, da 0 a 1. Il confronto tiene separati i canali stereo. |
+| `hold`, `holds` | Sospendi la proposta e consulta i motivi per traccia. Per esempio verifica prima il sidechain già indirizzato al basso. |
+| `audition` | Un'unica ipotesi d'ascolto per traccia concorrente, scelta tramite lo stesso catalogo di `studio_processors`. Verifica il risultato nel passaggio segnalato a volume equivalente. |
+
+Un possibile mascheramento richiede attività simultanea, frequenze in comune e un livello della parte concorrente entro circa 6 dB sotto la parte in primo piano o superiore. Il controllo usa finestre da 100 ms e verifica l'attività ogni 10 ms. I suoni intenzionalmente sovrapposti possono soddisfare questi criteri. Prima di correggere qualcosa, ascolta se l'attacco della cassa o le parole si distinguono davvero.
+
+La stima ricostruisce brevi estratti con tempo, posizioni, offset, note, volumi statici e panorama. Non simula insert, automazioni, bus e sidechain. Per sezione conserva il passaggio più evidente di ogni coppia. Analizza al massimo quattro coppie per tipo, sei sezioni distribuite sul brano e tre finestre di due secondi ciascuna per sezione e coppia. Senza sezioni indicate divide la durata in un massimo di tre parti. Con `context.limited` controlla la copertura e restringi la selezione alle due tracce d'interesse. Le coppie indicate come `partial` possono includere accordature personalizzate, troppe note simultanee o file illeggibili.
+
 ## Cosa ascoltare
 
 - **Mono e fase**. Con `mono_loss` la somma mono perde più di 4 dB. Con `low_correlation` la correlazione sinistra/destra scende sotto 0,2. Controlla in mono le parti interessate e gli effetti di larghezza. `wide_lows` segnala nel mix un rapporto laterale/centrale sopra −20 dB sotto i 150 Hz.

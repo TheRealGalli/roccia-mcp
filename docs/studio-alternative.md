@@ -5,11 +5,21 @@
 Seleziona una o più righe e apri **Azioni → Alternative e blocchi**. Per esempio, per confrontare due casse nel ritornello seleziona la cassa e le battute del ritornello.
 
 1. Controlla **Da** e **Fino a**. Con 8 e 12 cambiano gli attacchi dalla battuta 8 fino a prima della 12. Il conteggio parte da 0. Se selezioni celle separate, il confronto include gli attacchi intermedi. Con righe intere il pannello riprende il loop attivo. **Righe intere** estende la prova a tutto il pezzo.
-2. Usa **Proponi** per scorrere i timbri compatibili o scegline uno nel menu della riga. **Da versione** recupera i suoni indicizzati di una versione salvata sullo stesso ID e bus. Per combinare più versioni, richiamale in successione e poi scegli il timbro desiderato su ogni riga. **Mantieni A** lascia uno strumento com'è.
+2. Scegli **Simili**, **Compatibili** o **Inaspettati**. Usa **Proponi** per scorrere fino a otto timbri per riga o scegline uno nel menu della riga. **Da versione** recupera i suoni indicizzati di una versione salvata sullo stesso ID e bus. Per combinare più versioni, richiamale in successione e poi scegli il timbro desiderato su ogni riga. **Mantieni A** lascia uno strumento com'è.
 3. Premi **B · Prova**, quindi alterna **A · Originale** e **B · Prova**. Il loop continua sulla stessa posizione. Entrambi gli ascolti usano il motore del browser e il mix della Tela. I plugin disponibili soltanto in locale si verificano sul render.
 4. **Esc** chiude e ripristina il loop precedente. **Applica B** conferma le modifiche in un singolo passaggio annullabile. Salva una versione per passarla all'agente.
 
 La prova cambia il timbro e stima il livello relativo del nuovo campione. Sul tratto selezionato gli attacchi passano a una riga figlia quando rimangono eventi fuori dall'intervallo. La riga eredita automazioni, insert, blocchi e collegamenti sidechain. Nell'interfaccia puoi prendere strumenti dalla libreria per le righe con note e campioni. Le piste audio e le registrazioni personali restano intatte.
+
+## Come scegliere il timbro
+
+| Criterio | Quando usarlo |
+| --- | --- |
+| Simili | Vuoi conservare il carattere della cassa cambiando campione. Studio cerca un colore, un ruolo e una durata vicini all’originale. |
+| Compatibili | Vuoi fare spazio al basso nel ritornello. È il criterio iniziale. Tiene conto del registro, del ritmo e, se ci sono misure per banda, della sovrapposizione con gli strumenti udibili nel tratto scelto. |
+| Inaspettati | Cerchi un colore diverso per una parte già scritta. Studio privilegia il contrasto fra i timbri che possono suonarla. |
+
+Sotto la riga trovi una breve spiegazione del suggerimento. Queste preferenze ordinano i candidati usando partitura e dati indicizzati. Se mancano misure, alcune proposte possono coincidere. Cambiare criterio lascia intatta la prova B. Premi **Proponi** per seguire il nuovo ordine, poi ascolta di nuovo **B · Prova**. Puoi usare **Azzera B** per ripartire dalla prima proposta.
 
 ## Blocchi
 
@@ -32,11 +42,16 @@ Usa `studio_rows` per ricavare gli ID e `studio_inspect` per verificare la versi
   "base": "v4",
   "tracks": ["kick"],
   "ranges": [[8, 12]],
+  "mode": "compatibili",
   "query": "kick",
   "count": 3
 }
 ```
 
-La risposta contiene `proposals` con i riferimenti precedenti, le nuove scelte e un `preview_id` per ciascuna alternativa. Può arrivare una lista più corta se mancano timbri compatibili. La prima chiamata verifica la partitura senza scrivere né renderizzare. Per salvare, ripeti gli stessi parametri aggiungendo il `preview_id` scelto, `title` e `save=true`. Se la base o la proposta sono cambiate, richiedi nuove anteprime. La versione di partenza rimane al suo posto.
+L'esempio chiede tre alternative per la cassa del ritornello. Usa `mode` con `simili`, `compatibili` o `inaspettati` per applicare gli stessi criteri della Tela. Omettendo `mode` resta la selezione classica. Con più righe, `query` filtra il suono di partenza (`seed`). Per le altre righe il motore cerca accompagnamenti compatibili anche fuori dal filtro.
+
+La prima chiamata verifica la partitura senza scrivere né renderizzare. Ogni elemento di `proposals` contiene un `preview_id` e l'elenco `changes`. Le tre modalità aggiungono a ciascun cambio una breve motivazione (`reason`) e, se disponibili, licenza e crediti. Le motivazioni sono stime basate sui dati di catalogo e sulla parte da suonare. Se la libreria offre poche alternative adatte, puoi ricevere meno proposte di quante ne hai chieste.
+
+Per salvare ripeti gli stessi parametri aggiungendo il `preview_id` scelto, `title` e `save=true`. La versione di partenza rimane al suo posto. Se l'anteprima è scaduta, chiedi nuove proposte. Le tre modalità controllano anche che i campioni usati per bilanciare il livello siano rimasti uguali nella finestra di analisi iniziale, fino a 1,5 secondi.
 
 Ometti `tracks` per includere l'insieme degli strumenti idonei. Nel motore locale rientrano anche gli stem strumentali con una parte MIDI associata. Ometti `ranges` per produrre una versione completa da usare con `studio_montage` sulla stessa base. Per indicare direttamente i riferimenti dei suoni usa `studio_constellation` con `overrides`. Dopo il salvataggio, usa `studio_compare` per controllare le differenze.

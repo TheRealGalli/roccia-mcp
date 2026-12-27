@@ -104,6 +104,9 @@ export function installDom({ url = 'http://127.0.0.1:8798/', width = 1280, heigh
       return null;
     }
 
+    setAttribute(name, val) { (this.attrs ??= {})[name] = String(val); }
+    getAttribute(name) { return this.attrs?.[name] ?? null; }
+    removeAttribute(name) { if (this.attrs) delete this.attrs[name]; }
     focus() {}
     blur() {}
     setSelectionRange() {}

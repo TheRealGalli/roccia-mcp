@@ -148,3 +148,22 @@ test('closing a dialog retires a pending local sample load',async ()=>{
   assert.equal(updates.length,0);
   assert.equal(commits.length,0);
 });
+
+test('mode changes reorder suggestions while leaving the exact audition ready for confirmation',async ()=>{
+  const {click,dialog,commits,updates}=await setup();
+  const flatten=el=>[el,...el.children.flatMap(flatten)];
+  const active=()=>flatten(dialog).find(e=>e['aria-pressed']==='true').textContent;
+  assert.equal(active(),'Compatibili');
+  click('Inaspettati');
+  assert.equal(active(),'Inaspettati');
+  click('Proponi');
+  await click('B · Prova');
+  const heard=updates.at(-1)[0].arr;
+  const count=updates.length;
+  click('Simili');
+  assert.equal(active(),'Simili');
+  assert.equal(updates.length,count);
+  assert.ok(flatten(dialog).find(e=>e.className==='alt-why').textContent);
+  click('Applica B');
+  assert.deepEqual(commits[0][1],heard);
+});

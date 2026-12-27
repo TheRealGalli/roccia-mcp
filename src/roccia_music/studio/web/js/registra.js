@@ -7,6 +7,7 @@
 // (window start in the graph + output latency + input latency + user offset) + k × window, and lasts exactly the window.
 
 import { TOKENS } from './store.js';
+import { inputError } from './ingressi.js';
 import { encodeWav, encodeRecording, RECORDING_BLOCK, RawRecording, takeLayout, chooseChannels, fitLength, stepPower, powerToLevel, ampToDb } from './wav.js';
 import * as Model from './model.js';
 
@@ -220,7 +221,10 @@ async function connectInput(id, ticket) {
     if (ticket !== R.input) return;
     error = err;
     if (id && err && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
-      try { stream = await md.getUserMedia(constraints('')); } catch (e2) { error = e2; }
+      try {
+        stream = await md.getUserMedia(constraints(''));
+        if (ticket === R.input && R.mounted) toast('Ingresso scollegato. Uso il microfono predefinito del sistema.');
+      } catch (e2) { error = e2; }
     }
   }
   if (ticket !== R.input || !R.mounted) {
@@ -228,9 +232,7 @@ async function connectInput(id, ticket) {
     return;
   }
   if (!stream) {
-    R.err = error && error.name === 'NotAllowedError'
-      ? 'MICROFONO: permesso negato, consentilo nel browser'
-      : 'Non riesco ad aprire la scheda audio';
+    R.err = inputError(error);
     return;
   }
   R.stream = stream;
@@ -593,7 +595,7 @@ async function keep() {
     clearTakes();
     actions.openView('tela');
   } catch (err) {
-    toast(`Non riesco a salvare la presa: ${(err && (err.message || err.errore)) || err}`, 'errore');
+    toast(`Presa in memoria · ${(err && (err.message || err.errore)) || err} · Premi Tieni per riprovare.`, 'errore');
   } finally {
     if (R.pendingSave === save) R.phase = 'pronto';
   }
@@ -609,6 +611,7 @@ function clearTakes() {
 // Keep one draft while navigating views. Release its PCM even when this view is closed.
 function watchSong(st) {
   R.unsubscribe?.();
+  st.services.hasAudioDraft = () => st === R.store && (R.phase === 'registro' || R.phase === 'salvo' || takes().length > 0);
   const scope = () => JSON.stringify([st.state.project?.p || projectP(model(), st), st.state.version ?? model()?.version]);
   const sync = () => {
     const next = scope();

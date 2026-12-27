@@ -212,12 +212,85 @@ export function createSculptLive(ctx, master, later) {
   }
 
   function update(n, steps, audible) {
-    const active = Array.isArray(steps) ? steps.filter(s=>s?.params && !s.bypass) : [];
+    const active = Array.isArray(steps) ? steps.filter(liveStage).map(s=>s.params ? s : {...s,params:{}}) : [];
     const immediate = !n.voices.size;
-    const chain = active.filter(s=>s.effect==='compressor' || s.effect==='gain' || (s.effect==='saturate' && s.params.drive>1));
+    const chain = active.filter(s=>s.effect==='compressor' || s.effect==='gain' || (s.effect==='saturate' && (s.params.drive ?? 1.3)>1));
     insert(n,chain,immediate);
     send(n,active.find(s=>s.effect==='reverb')?.params,immediate);
     gate(n,audible);
   }
   return {update, clear, gate};
+}
+
+// Scope is part of an insert's identity. A bounded insert must never
+// become a full-track edit just because the browser recognises its name.
+export function liveStage(step) {
+  return !!step && !step.bypass && (step.mix ?? 1)===1 && !step.bars &&
+    ['gain','compressor','saturate','reverb'].includes(step.effect);
+}
+
+function power(buffer) {
+  let total=0, peak=0;
+  for (let c=0;c<buffer.numberOfChannels;c++) {
+    const data=buffer.getChannelData(c);
+    for (let i=0;i<data.length;i++) {
+      total+=data[i]*data[i];
+      peak=Math.max(peak,Math.abs(data[i]));
+    }
+  }
+  return {total,peak};
+}
+
+// Both passes have the same window and tail. The audition trim remains
+// downstream of the dynamics and belongs only to B, never to the score.
+export function compareRackBuffers(a,b) {
+  if (!a || !b || a.length!==b.length || a.numberOfChannels!==b.numberOfChannels) return null;
+  const before=power(a), after=power(b);
+  if (!(before.peak>1e-6 && after.peak>1e-6)) return null;
+  const delta_db=10*Math.log10(after.total/before.total);
+  const peak_db=20*Math.log10(after.peak);
+  const trim_db=Math.min(12,Math.max(-12,-delta_db),Math.max(0,-1-peak_db));
+  return Number.isFinite(delta_db) ? {trim_db,peak_db,delta_db} : null;
+}
+
+// Render through the same actual live graph, including both shared
+// rooms and the compressor's lookahead. No speakers and no audio writes.
+export async function rackLevel(original,steps,buffer,{gain_db=0}={}) {
+  const Offline=globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  if (!Offline || !buffer?.length || !Number.isFinite(buffer.sampleRate)) return null;
+  const stages=[...original,...steps].filter(s=>!s.bypass && s.mix!==0);
+  if (!stages.every(liveStage)) return null;
+  const sr=buffer.sampleRate;
+  let start=buffer.length;
+  for (let c=0;c<buffer.numberOfChannels;c++) {
+    const data=buffer.getChannelData(c);
+    for (let i=0;i<start;i++) if (Math.abs(data[i])>.0001) {start=i; break;}
+  }
+  if (start===buffer.length) return null;
+  start=Math.max(0,start-Math.ceil(.01*sr));
+  const n=Math.min(buffer.length-start,Math.ceil(4*sr));
+  const tail=stages.some(s=>s.effect==='reverb') ? 2.85 : .05;
+  const frames=n+Math.ceil(tail*sr);
+  const render=chain=>{
+    const ctx=new Offline(2,frames,sr);
+    const input=ctx.createBuffer(Math.min(2,buffer.numberOfChannels),n,sr);
+    for(let c=0;c<input.numberOfChannels;c++) input.copyToChannel(buffer.getChannelData(c).subarray(start,start+n),c);
+    const source=ctx.createBufferSource(), merge=ctx.createGain(), out=ctx.createGain();
+    source.buffer=input;
+    merge.gain.value=lin(limit(gain_db,-100,60,0));
+    source.connect(merge);
+    merge.connect(out);
+    out.connect(ctx.destination);
+    createSculptLive(ctx,ctx.destination).update({merge,out,voices:new Set()},chain,true);
+    source.start();
+    return ctx.startRendering();
+  };
+  try {
+    const a=await render(original), b=await render(steps);
+    const levels=compareRackBuffers(a,b);
+    return levels && {...levels,seconds:n/sr,start_s:start/sr,tail_s:tail};
+  } catch {
+    // A project is still editable when offline rendering is unavailable.
+    return null;
+  }
 }

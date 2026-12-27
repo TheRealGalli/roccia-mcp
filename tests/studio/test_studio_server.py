@@ -91,6 +91,40 @@ def no_abs_paths(data, *paths):
 
 # ---------------------------------------------------------------------------------------------- security
 
+def test_master_trials_read_only_route():
+    import hashlib
+
+    from roccia_music.studio.multiverse import _hash
+    srv, c, root, tmp = start()
+    try:
+        project = make_project(root)
+        url = "/api/prove-master?p=progetti/brano&version=v1"
+        assert c.json("GET", url) == (200, {"manifest": None})
+        assert c.req("GET", url, key=False)[0] == 403
+        assert c.req("GET", url + "&key=potente")[0] == 400
+        score = project / "arrangements/v1.json"
+        wav = sine_wav()
+        names = ["naturale", "definito", "potente"]
+        doc = dict(schema="roccia.masters/1", version="v1", source_bytes_sha256=hashlib.sha256(score.read_bytes()).hexdigest(),
+                   candidates=[dict(id=k, file=k+".wav", wav_sha256=hashlib.sha256(wav).hexdigest()) for k in names])
+        doc["preview_id"] = token = _hash(doc)[:24]
+        batch = project / "auditions/masters" / token
+        batch.mkdir(parents=True)
+        for k in names:
+            (batch / (k+".wav")).write_bytes(wav)
+        (batch / "manifest.json").write_text(json.dumps(doc))
+        assert c.json("GET", url) == (200, {"manifest": doc})
+        audio = url + "&preview=" + token + "&key=definito"
+        status, _, data = c.req("GET", audio)
+        assert status == 200 and data == wav
+        score.write_bytes(score.read_bytes() + b"\n")
+        assert c.req("GET", audio)[0] == 404
+    finally:
+        srv.stop()
+        import shutil
+        shutil.rmtree(tmp)
+
+
 def test_rename_title():
     srv, client, root, _ = start()
     try:
@@ -503,6 +537,8 @@ def test_library_routes_no_absolute_paths():
         st, m = c.json("GET", "/api/suoni/mappa?ruolo=kick&limite=50")
         assert st == 200 and m["punti"] and set(m["assi"]) == {"x", "y"}
         assert all(0 <= p["x"] <= 1 and 0 <= p["y"] <= 1 and "path" not in p for p in m["punti"])
+        assert all(p["bands"] is None or len(p["bands"]) == 7 and all(math.isfinite(b) for b in p["bands"])
+                   for p in m["punti"])
         ref = m["punti"][0]["ref"]
         st, s = c.json("GET", f"/api/suoni/simili?ref={ref}&limite=5")
         assert st == 200 and 0 < len(s["simili"]) <= 5 and all("distanza" in x for x in s["simili"])

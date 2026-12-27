@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 · V9
+
+- [Producer controls](docs/v9.md) for precise Forma edits, contextual sound choices, voice automation,
+  microphone checks, MIDI recovery and faster track selection.
+- `studio_processors` and `studio_audition` for targeted processing trials, plus section-level masking checks.
+- `studio_masters` for three level-matched local previews. The selected profile is saved as a new version.
+- Studio can read the previews via its local HTTP server or directly from the project folder.
+
 ## 0.8.0 · V8
 
 - [Producer workflow](docs/v8.md) with local Forma brushes, opt-in sound exploration, rack editing, sum compression,

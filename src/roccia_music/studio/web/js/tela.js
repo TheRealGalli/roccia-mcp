@@ -12,10 +12,11 @@ import { voiceLabel, voiceTakes } from './linee-voce.js';
 import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
 import { openActions } from './azioni.js';
-import {rowLabel} from './row-refs.js';
+import {rowLabel,studioRows} from './row-refs.js';
+import {editableChoices} from './azioni-edit.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = 'CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = '⇧T scegli tracce e battute · CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -124,6 +125,11 @@ function publishVoiceRows(L) {
   S.store.emit('voiceRows', rows);
 }
 
+// Keep the full time axis on a phone. Match the bottom sheet in tela9.css.
+function bottomDock() {
+  return S.G.w <= 680 && (S.G.h > 450 || S.G.w < 540) && !!S.panel?.classList?.contains('con-dock');
+}
+
 function ensure(m) {
   if (m !== S.model) {
     S.caption = null;
@@ -152,11 +158,16 @@ function ensure(m) {
   const G = S.G;
   const inset = Math.round(S.inset);
   const { voiceRec: recording, voiceDrafts = [] } = S.store.state;
-  const key = `${G.w}x${G.h}x${inset}x${recording ? recording.slot ?? 'rec' : '-'}:${recording?.trackId ?? ''}:${voiceDrafts.map(d => d.slot).join(',')}`;
+  const sheet = bottomDock() && !S.panel.classList.contains('con-voce') ? Math.min(224,Math.floor(G.h * .36)) : 0;
+  // A short viewport uses a single-line transport. The sheet may make
+  // the *canvas* short while the actual transport still has two lines.
+  const tallFooter = sheet && G.w >= 540 && G.h - sheet <= 450 && S.order.some(ti => V.isVoice(m.tracks[ti]));
+  const height = G.h - sheet - (tallFooter ? 36 : 0);
+  const key = `${G.w}x${height}x${inset}x${recording ? recording.slot ?? 'rec' : '-'}:${recording?.trackId ?? ''}:${voiceDrafts.map(d => d.slot).join(',')}`;
   if (key !== S.Lkey || !S.L) {
     const prevTotal = S.L ? S.L.total : null;
     // Alternative takes replace the waveform in place, never adding a third lane.
-    S.L = V.telaLayout(m, G.w, G.h, S.order, { right: inset, recording: recording?.trackId ? null : recording, voiceDrafts });
+    S.L = V.telaLayout(m, G.w, height, S.order, { right: inset, recording: recording?.trackId ? null : recording, voiceDrafts });
     publishVoiceRows(S.L);
     S.Lkey = key;
     if (!S.cam || prevTotal !== S.L.total) {
@@ -180,6 +191,7 @@ function setTarget(cam, byHand = true) {
 
 /** The dock appears with a selection: ease the free space on the right toward it. */
 function easeInset(dt, st) {
+  if (bottomDock()) { S.inset = 0; return; }
   const want = V.dockInset(st, S.panel);
   if (reduced() || !(dt > 0)) S.inset = want;
   else {
@@ -325,7 +337,7 @@ function drawRowHandles({ L, sel, dmap, st }) {
   const selected = st.pinnedRows && !S.drag?.rows ? new Set(st.pinnedRows)
     : sel?.scope === 'riga' ? new Set(sel.tracks) : null;
   const right = L.gridL - 12;
-  if (L.rows.length) {
+  if (L.rows.length && !S.guide?.hasRows()) {
     const title = S.drag?.rows ? selected.size + (selected.size === 1 ? ' RIGA' : ' RIGHE') : 'RIGHE ↕';
     G.text(right, L.gridT - 20, title, { align: 'right', size: 9, spacing: 1.2,
       color: S.drag?.rows ? T.arancio : hover >= 0 ? T.crema : T.testo2 });
@@ -875,12 +887,217 @@ function paintBacking(ctx, envelopesChanged) {
 
 // ------------------------------------------------------------------ the view
 
+// Pick by name even when many sixteenths land in the same screen pixel.
+// The dialog is a draft. Only the submit button updates the actual selection.
+function openSelection() {
+  const { model, project, voiceRec, view } = S.store.state;
+  if (!model?.tracks.length || voiceRec || view !== 'tela' || S.move || S.down ||
+      services().actions?.placingSound?.() || document.querySelector('dialog[open]')) return;
+  const sel = selection();
+  const dialog = document.createElement('dialog');
+  dialog.className = 't9-picker';
+  dialog.setAttribute('aria-labelledby','t9-title');
+  dialog.innerHTML = `
+    <form>
+      <header><h2 id="t9-title">Tracce e battute</h2>
+        <button type="button" class="t9-close" aria-label="Chiudi">×</button></header>
+      <div class="t9-search">
+        <input type="search" placeholder="Cerca traccia o gruppo" aria-label="Cerca traccia o gruppo">
+        <button type="button" class="t9-all">Tutte</button>
+        <button type="button" class="t9-clear">Nessuna</button>
+      </div>
+      <div class="t9-list" role="group" aria-label="Tracce"></div>
+      <div class="t9-time">
+        <label class="t9-toggle"><input type="checkbox">Solo alcune battute</label>
+        <select aria-label="Seleziona una sezione" hidden><option value="">Sezione…</option></select>
+      </div>
+      <div class="t9-range">
+        <label>Inizio <input type="number" step="1" min="0" required></label>
+        <label>Fine esclusa <input type="number" step="1" min="1" required></label>
+      </div>
+      <p class="t9-detail" role="status"></p>
+      <footer><button type="button" class="t9-cancel">Annulla</button>
+        <button type="submit">Seleziona</button></footer>
+    </form>`;
+  const find = name => dialog.querySelector(name);
+  const list = find('.t9-list');
+  const search = find('input[type=search]');
+  const subset = find('.t9-toggle input');
+  const range = find('.t9-range');
+  const [from,to] = range.querySelectorAll('input');
+  const span = sel.bars || (sel.hits?.length ? V.selBarsSpan(sel,model) : null);
+  const bars = Math.max(1, Math.ceil(model.bars));
+  subset.checked = !!span;
+  from.max = bars - 1;
+  to.max = bars;
+  from.value = span ? Math.floor(span[0]) : 0;
+  to.value = span ? Math.ceil(span[1]) : bars;
+  const section = find('select');
+  const sections = (model.sections || []).filter(s => Number.isInteger(s.from) && Number.isInteger(s.to)
+    && s.from >= 0 && s.to <= bars && s.from < s.to);
+  section.hidden = !sections.length;
+  sections.forEach((s,i) => {
+    const option = document.createElement('option');
+    option.value = String(i);
+    option.textContent = s.title || s.name;
+    section.append(option);
+  });
+  const rows = studioRows(model).flatMap(row => row.tracks.map(({id,bus}) => {
+    const item = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !!sel.tracks?.includes(id);
+    const number = document.createElement('small');
+    number.textContent = rowLabel(row.number);
+    const name = document.createElement('span');
+    name.textContent = id;
+    const group = document.createElement('small');
+    group.textContent = bus || '';
+    item.append(box,number,name,group);
+    list.append(item);
+    return {item,box,id,searchText:[number.textContent,id,bus].join(' ').toLowerCase()};
+  }));
+  const none = document.createElement('p');
+  none.textContent = 'Nessuna traccia trovata.';
+  list.append(none);
+  const chosen = () => rows.filter(row => row.box.checked).map(row => row.id);
+  function refresh() {
+    const q = search.value.trim().toLowerCase();
+    for (const {item,searchText} of rows) item.hidden = !searchText.includes(q);
+    none.hidden = rows.some(row => !row.item.hidden);
+    find('.t9-all').disabled = find('.t9-clear').disabled = !none.hidden;
+    const index = subset.checked ? sections.findIndex(s=>s.from === from.valueAsNumber && s.to === to.valueAsNumber) : -1;
+    section.value = index < 0 ? '' : String(index);
+    range.hidden = from.disabled = to.disabled = !subset.checked;
+    const n = chosen().length;
+    const len = to.valueAsNumber - from.valueAsNumber;
+    const invalid = subset.checked && (!from.validity.valid || !to.validity.valid || !(len > 0));
+    const duration = subset.checked ? len + (len === 1 ? ' battuta' : ' battute') : 'tutto il brano';
+    const outside = rows.filter(row => row.box.checked && row.item.hidden).length;
+    const details = outside ? ' · ' + outside + ' fuori filtro' : sel.hits?.length ? ' · tutti i colpi' : '';
+    find('.t9-detail').textContent = invalid ? 'Indica inizio e fine in ordine, da 0 a ' + bars + '.'
+      : !n ? 'Scegli una o più tracce.' : n + (n === 1 ? ' traccia' : ' tracce') + ' · ' + duration + details;
+    find('button[type=submit]').disabled = !n || invalid;
+  }
+  for (const [control,value] of [['.t9-all',true],['.t9-clear',false]]) {
+    find(control).onclick = () => {
+      for (const row of rows) if (!row.item.hidden) row.box.checked = value;
+      refresh();
+    };
+  }
+  const off = S.store.on('change', keys => {
+    if (keys.some(k => ['project','model','view','voiceRec','selection'].includes(k))) close();
+  });
+  function close() {
+    off();
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    S.closePicker = null;
+  }
+  S.closePicker = close;
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.onclose = () => { if (dialog.isConnected) close(); };
+  find('.t9-cancel').onclick = find('.t9-close').onclick = close;
+  section.oninput = () => {
+    const chosenSection = sections[section.value];
+    if (!chosenSection) return;
+    subset.checked = true;
+    from.value = chosenSection.from;
+    to.value = chosenSection.to;
+  };
+  find('form').oninput = refresh;
+  find('form').onsubmit = e => {
+    e.preventDefault();
+    if (find('button[type=submit]').disabled || model !== S.store.state.model || project !== S.store.state.project) return;
+    const ids = chosen();
+    const next = subset.checked
+      ? V.selZone(V.songGrid(model),model,ids,[from.valueAsNumber,to.valueAsNumber])
+      : V.selRows(ids);
+    close();
+    select(next);
+  };
+  refresh();
+  document.body.append(dialog);
+  dialog.showModal();
+  (rows.length > 8 ? search : rows[0].box).focus();
+}
+
+const GUIDE_KEY = 'roccia.tela.guida';
+function mountGuide() {
+  S.guide?.remove();
+  S.guide = null;
+  if (!S.canvas?.parentNode || typeof document === 'undefined' || !document.body?.append) return;
+  const guide = document.createElement('div');
+  guide.className = 't9-guide';
+  guide.hidden = true;
+  guide.onkeydown = e => { if (e.key === ' ') e.stopPropagation(); };
+  guide.innerHTML = `
+    <button class="t9-rows" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+T" title="Scegli tracce e battute (⇧T)">Righe ▾</button>
+    <div class="t9-help">
+      <span></span><button type="button" aria-label="Nascondi suggerimento">×</button>
+    </div>
+    <div class="t9-empty">
+      <strong>Da dove vuoi iniziare?</strong>
+      <div><button type="button" class="t9-library">Libreria suoni</button>
+        <button type="button" class="t9-voice">+ Voce</button></div>
+    </div>`;
+  const rows = guide.querySelector('.t9-rows');
+  const tip = guide.querySelector('.t9-help');
+  const empty = guide.querySelector('.t9-empty');
+  const voice = guide.querySelector('.t9-voice');
+  let done = false;
+  try { done = localStorage.getItem(GUIDE_KEY) === '1'; } catch {}
+  function dismiss() {
+    tip.hidden = done = true;
+    try { localStorage.setItem(GUIDE_KEY,'1'); } catch {}
+  }
+  tip.querySelector('button').onclick = dismiss;
+  rows.onclick = openSelection;
+  guide.querySelector('.t9-library').onclick = () => services().actions?.openView('costellazione');
+  voice.onclick = () => services().actions?.addVoice();
+  let prevLayout = null;
+  let prevTip = '';
+  S.guide = {
+    hide() { guide.hidden = true; },
+    remove() { guide.remove(); },
+    draw(st,L,blank,placement) {
+      const hide = !!(placement || st.voiceRec || S.drag || S.move || !st.model || !st.project);
+      if (guide.hidden !== hide) guide.hidden = hide;
+      if (hide) return;
+      if (prevLayout !== L) {
+        rows.style.left = (L.gridL - 90)+'px';
+        rows.style.top = (L.gridT - 36)+'px';
+        prevLayout = L;
+      }
+      const showEmpty = blank && !S.paused.size && st.version !== 'live' && !st.selection?.scope;
+      if (rows.hidden !== !L.rows.length) rows.hidden = !L.rows.length;
+      if (empty.hidden !== !showEmpty) empty.hidden = !showEmpty;
+      if (showEmpty) {
+        const hideVoice = !!services().api?.demo || !services().actions?.addVoice;
+        if (voice.hidden !== hideVoice) voice.hidden = hideVoice;
+      }
+      if (!done && st.selection?.scope && !services().api?.demo) dismiss();
+      const showTip = !done && !blank && !st.playing && !services().api?.demo &&
+        !st.quickSolo && !L.drafts.length && st.version !== 'live' && L.gridT >= 153;
+      if (tip.hidden !== !showTip) tip.hidden = !showTip;
+      if (showTip) {
+        const text = S.grid.totalHits ? 'Tocca un punto per ascoltarlo e modificarlo.' : 'Tocca un’onda per selezionare la traccia.';
+        if (text !== prevTip) tip.querySelector('span').textContent = prevTip = text;
+      }
+    },
+    hasRows() { return !guide.hidden && !rows.hidden; },
+  };
+  document.body.append(guide);
+}
+
 const tela = {
   id: 'tela',
   nome: 'TELA',
   tasto: '1',
   movingHit: () => !!S.move,
-  openActions: () => openActions(S.store),
+  openSelection,
+  canAdjustIntensity: (model,sel) => editableChoices(model,sel).some(c => c.key === 'velocity'),
+  openActions: options => openActions(S.store,options),
 
   mount(ctx = {}) {
     finishMove();
@@ -896,7 +1113,9 @@ const tela = {
     S.caption = null;
     S.Lkey = '';
     S.panel = ctx.panel || null;
-    S.inset = V.dockInset(S.store.state, S.panel);
+    S.closePicker?.();
+    mountGuide();
+    S.inset = bottomDock() ? 0 : V.dockInset(S.store.state, S.panel);
     const bars = ctx.opts && ctx.opts.bars;
     S.pendingBars = Array.isArray(bars) && bars[1] > bars[0] ? bars.slice(0, 2) : null;
     try {
@@ -905,7 +1124,7 @@ const tela = {
       S.mq = null;
     }
     for (const off of S.unsub) off();
-    const resetGesture = () => { finishMove(); clearBin(); S.regions=[]; S.down = S.drag = null; };
+    const resetGesture = () => { finishMove(); clearBin(); S.regions=[]; S.down = S.drag = null; S.guide?.hide(); };
     S.unsub = [
       onProjectChange(S.store, () => { resetGesture(); S.cam = null; S.L = null; }),
       S.store.on('model', resetGesture),
@@ -915,6 +1134,9 @@ const tela = {
   },
 
   unmount() {
+    S.closePicker?.();
+    S.guide?.remove();
+    S.guide = null;
     backing = null;
     clearBin();
     finishMove();
@@ -942,6 +1164,7 @@ const tela = {
     const m = st.model;
     G.clear();
     if (!m || !Array.isArray(m.tracks)) {
+      S.guide?.hide();
       publishVoiceRows(null);
       S.Lkey = '';
       V.drawEmpty(G, 'NESSUN BRANO APERTO · ⌘K', T.grigio2, 0.55);
@@ -969,8 +1192,10 @@ const tela = {
     const draftHover = S.mouse && !S.drag ? V.voiceDraftAt(L, cam, S.mouse.x, S.mouse.y) : null;
     S.drawVoices(G, ctx, m, services(), now, draftHover, splitVoices ? 'live' : 'all');
     drawPlayhead(now, ctx, CELL);
-    drawRowHandles(ctx);
     const placement = services().actions?.placingSound?.();
+    const blank = grid.totalHits === 0 && grid.stems === 0 && !L.live && !L.drafts.length;
+    S.guide?.draw(st,L,blank,placement);
+    drawRowHandles(ctx);
     if (placement) {
       finishMove();
       drawPlacement(ctx, placement);
@@ -979,9 +1204,9 @@ const tela = {
       drawSelection(st, L, cam);
       if (!drawCaption(ctx)) drawHover(ctx);
     }
-    if (grid.totalHits === 0 && grid.stems === 0 && !L.live && !L.drafts.length) {
+    if (blank && !placement && (S.paused.size || st.version === 'live' || !S.guide)) {
       V.drawEmpty(G,S.paused.size?'CLIC SUL CERCHIO PER RIACCENDERE':
-        st.version==='live'?'IN ATTESA DELLE PRIME NOTE DELL’AI':'LA TELA È VUOTA · APRI UN BRANO DAL MENU', T.blu, 0.9, L.gridB + 38);
+        st.version==='live'?'IN ATTESA DELLE PRIME NOTE DELL’AI':'SCEGLI UN SUONO DALLA LIBRERIA', T.blu, 0.9, Math.min(L.bottom,L.gridB + 38));
     }
   },
 
@@ -1176,6 +1401,10 @@ const tela = {
         return true;
       }
       if (['Delete', 'Backspace', '+', '=', '-', '_', '−', '0', 'f', 'F'].includes(k)) return true;
+    }
+    if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 't') {
+      if (!e.repeat && S.guide?.hasRows()) openSelection();
+      return true;
     }
     if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'a') {
       if (!S.move && !S.down && !S.drag && !e.repeat) openActions(S.store);

@@ -52,6 +52,9 @@ export const GLOBAL_KEYS = [
   ['⇧ SPAZIO', 'solo tracce · torna al mix senza fermare'],
   ['1 2 3', 'tela · suono · libreria'],
   ['⌘K', 'comandi e ricerca'],
+  ['⇧A', 'Tela · azioni sulla selezione'],
+  ['⇧M', 'Tela · suona o registra in MIDI'],
+  ['E', 'Suono · Modella o Esplora'],
   ['⌘S', 'aggiorna il file di lavoro'],
   ['⌘Z  ⇧⌘Z', 'annulla · rifai'],
   ['CANC', 'togli i colpi selezionati'],
@@ -219,14 +222,31 @@ function selectionEmpty(sel) {
   return !sel || (!sel.scope && !(sel.tracks && sel.tracks.length) && !sel.bars && !sel.cell && !(sel.hits && sel.hits.length));
 }
 
+// Notes may arrive while another song or version is still being read.
+function pendingMidi() {
+  if (!S.services.midi?.pending?.length) return false;
+  toast('Presa MIDI in corso. Ferma e salva prima di cambiare brano o versione.');
+  return true;
+}
+
 function confirmLose() {
+  if (S.state.voiceRec || session.startingVoice) {
+    toast('Ferma la registrazione prima di uscire.');
+    return false;
+  }
   if (voiceWrite) {
     toast('Attendi il salvataggio della voce.');
     return false;
   }
-  if (!S.state.dirty) return true;
+  const midi = S.services.midi;
+  const recording = !!midi?.pending?.length;
+  if (recording && !midi.commit()) return false;
+  const audioDraft = S.services.hasAudioDraft?.();
+  if (!S.state.dirty && !audioDraft && !recording) return true;
   if (!HAS_DOM || typeof window.confirm !== 'function') return true;
-  return window.confirm('Hai modifiche non salvate. Le perdi?');
+  return window.confirm(audioDraft || recording ?
+    'Uscire senza salvare? Perderai la presa e le altre modifiche non salvate.' :
+    'Hai modifiche non salvate. Le perdi?');
 }
 
 function stubAudio() {
@@ -289,6 +309,9 @@ export function finalRequest({project,version,model},monitor) {
       'Il browser approssima parte della catena. Rispetta Forma, blocchi e take, evita di rielaborare ciò che è già nel WAV. '+
       'Usa i processori locali solo dove servono. Per modifiche crea una versione separata e verifica con studio_compare. '+
       'Non cambiare la sorgente senza richiesta. Verifica il WAV finale con measure_mix, controlla gli stem e indica le differenze rispetto all’anteprima.',
+    'Controlla anche Spazio voce e le curve di volume. Se il passaggio è già alleggerito evita altro ducking. '+
+      'Per una correzione motivata consulta studio_processors e confronta le opzioni con studio_audition. '+
+      'Se ho scelto un profilo di master mantienilo. Verifica eventuali differenze tra estratto e brano intero.',
     'Mantieni note, suoni di Costellazione, tagli, posizioni, automazioni e modifiche manuali di Suono. '+
       'Esporta il brano intero, senza Solo o Muto temporanei. Rispetta Auto e i livelli di ascolto allegati. '+
       'Se incorporato, applica solo le differenze di gain. Con Auto spento escludi il trattamento automatico conservando gli interventi manuali.',
@@ -358,6 +381,7 @@ async function showVersion(name, keepMonitor=false, automatic=false) {
   const model = buildModel(arr, { project: proj.p, version: name, file: v.file });
   if (request !== versionLoad || S.state.project?.p !== proj.p || before !== S.state.model || monitorRev!==hist.monitorRev) return;
   if (automatic && updateBlocked()) return;
+  if (pendingMidi() || S.state.voiceRec || session.startingVoice) return;
   resetHistory();
   hist.saved = arr;
   hist.monitorDirty = false;
@@ -767,7 +791,7 @@ function workingCopy(arr,modifiche) {
   const copy=snapshot(arr);
   const monitor=S.services.monitorState?.();
   const meta={...copy.meta,roccia_preview:{backend:S.state.backend || 'folder',
-    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:8}};
+    native_note_available:!!S.state.caps?.timbro,monitor:'web-audio',version:9}};
   if (monitor) meta.roccia_monitor=monitor;
   const print=S.services.audio?.vocalPrint?.();
   const spec=bakedMix(arr);
@@ -1038,6 +1062,7 @@ export const actions = {
       toast(`non riesco ad aprire il brano: ${err.message}`, 'errore');
       return;
     }
+    if (pendingMidi()) return;
     resetProject(proj);
     if (folder) {
       if (!api()?.demo && folder.isShown() && window.history?.pushState && !restore)
@@ -1462,6 +1487,31 @@ export const actions = {
   setMode() {
     S.set({mode:'anteprima'});
     au('setMode','anteprima');
+  },
+
+  async diagnose() {
+    const {requests}=await import('./azioni-mcp.js');
+    if (session.saving || S.state.voiceRec || session.startingVoice || voiceWrite || current?.mod.editing || telaTrial())
+      return toast('Completa prima la modifica in corso.');
+    const entry=requests(S.state).find(r=>r.key==='diagnosis');
+    if (!entry || S.services.midi?.pending?.length) return toast('Salva la versione per chiedere una diagnosi.');
+    try {
+      await navigator.clipboard.writeText(entry.text);
+      toast('Diagnosi copiata · Incolla la richiesta nella chat con l’AI.','ok');
+    } catch { window.prompt('Copia la richiesta e incollala nella chat con l’AI.',entry.text); }
+  },
+
+  async masterTrials() {
+    const {project,version,model,voiceRec,dirty}=S.state;
+    if (!project || !model || livePreview()) return;
+    if (session.saving || voiceRec || voiceWrite || session.startingVoice) return toast('Attendi la fine della registrazione e del salvataggio.');
+    if (telaTrial() || current?.mod.editing) return toast('Prima conferma o scarta la prova aperta.');
+    if (dirty || S.services.midi?.pending?.length || !/^v[1-9]\d*$/.test(version)) return toast('Salva la versione per confrontare i master.');
+    try {
+      const {openMasters}=await import('./master-prove.js');
+      if (project!==S.state.project || model!==S.state.model || version!==S.state.version || session.saving || voiceWrite || current?.mod.editing || telaTrial()) return;
+      return await openMasters(S);
+    } catch (e) { toast(e.message,'errore'); }
   },
 
   async finalRender() {
@@ -2453,7 +2503,7 @@ export async function boot(temporaryApi = null) {
     persistSoon();
   });
   if (!temporaryApi) window.addEventListener('beforeunload', (event) => {
-    if (S.state.dirty || S.state.voiceRec || voiceWrite) {
+    if (S.state.dirty || S.state.voiceRec || voiceWrite || S.services.midi?.pending?.length || S.services.hasAudioDraft?.()) {
       event.preventDefault();
       event.returnValue = true;
     }

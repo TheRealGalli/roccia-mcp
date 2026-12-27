@@ -56,6 +56,8 @@ test('fractional sixteenths, partial correction and wrap preserve the requested 
   assert.deepEqual(quantizeHit(.04, .125, .5), { bar: 0, step: .16 });
   assert.deepEqual(quantizeHit(.04, .125, true), { bar: 0, step: 0 });
   assert.deepEqual(quantizeHit(3.96, .125, 1, [1, 2]), { bar: 1, step: 0 });
+  const edge = collectHits([{track:'kit',t:3.96}, {track:'kit',t:4}], { stepS:.125, bars:2 });
+  assert.deepEqual(edge.get('kit'), [[1, 15.68, 1]]);
   const notes = [60, 64, 60].map((note, i) => ({ track: 'x', note, t: 0, vel: .5 + i * .1 }));
   const hits = collectHits(notes, { stepS: .125, pitched: () => true });
   assert.deepEqual(hits.get('x'), [[0, 0, .7, 60], [0, 0, .6, 64]]);
@@ -195,6 +197,36 @@ test('turning off a controller releases held keys and a project change cannot wr
   assert.equal(midi.arm(true), false);
 });
 
+test('a failed MIDI insertion can be retried without losing notes or creating duplicates', async t => {
+  const { midi, send, record, stop, edits, time } = await rig(t);
+  const original = store.services.actions.apply;
+  store.services.actions.apply = () => null;
+  record();
+  send(0x90, 60, 127);
+  time(.25);
+  stop();
+  assert.equal(midi.pending.length, 1);
+  assert.match(midi.problem, /memoria/);
+  assert.equal(midi.arm(true), false);
+  store.services.actions.apply = original;
+  assert.equal(midi.commit(), 1);
+  assert.equal(midi.problem, null);
+  assert.equal(midi.commit(), 0);
+  assert.equal(edits.length, 1);
+  assert.deepEqual(edits[0].tracks[0].parts.at(-1).hits, [[0, 0, 1, 60, 2]]);
+});
+
+test('unplugging the last controller keeps the take and stops recording new attacks', async t => {
+  const { midi, send, record, edits, access } = await rig(t);
+  record();
+  send(0x90, 60, 127);
+  access.inputs.clear();
+  access.onstatechange();
+  assert.equal(midi.armed, false);
+  assert.equal(edits.length, 1);
+  assert.equal(midi.pending.length, 0);
+});
+
 test('Shift+M opens from Tela without selection, keeps shortcuts out of inputs and cancels learn on close', async t => {
   const dom = installDom();
   const { El } = dom;
@@ -225,6 +257,16 @@ test('Shift+M opens from Tela without selection, keeps shortcuts out of inputs a
   send(0x90, 60, 127);
   get('play').onclick();
   assert.equal(edits.length, 1);
+  get('arm').onclick();
+  get('record').onclick();
+  assert.equal(store.state.playing, true);
+  assert.equal(midi.armed, true);
+  send(0x90, 62, 100);
+  assert.match(get('count').textContent, /1 attacco/);
+  assert.match(get('note').textContent, /Nota 62/);
+  get('play').onclick();
+  assert.equal(edits.length, 2);
+  assert.match(get('count').textContent, /1 nota aggiunta/);
   get('learn-velocity').onclick();
   assert.equal(midi.learning, 'velocity');
   get('close').onclick();

@@ -915,6 +915,8 @@ test('one wave stroke on one note auditions PCM, EQ and inserts, Esc restores an
   const result=store.state.model.arr.tracks.find(t=>t.id===id);
   assert.deepEqual(result.eq,patch.eq);
   assert.deepEqual(result.inserts,patch.sculpt);
+  const a=store.state.model.arr.meta.roccia_forme[id].strokes.at(-1).adaptive;
+  assert.ok(a.why && Number.isFinite(a.peakDb) && Number.isFinite(a.crestDb));
   assert.equal(store.state.model.arr.sounds[result.sound].file,'parts/edited.wav');
   assert.deepEqual(arr.tracks[0].eq,[[400,-1,1]]);
   assert.equal(arr.tracks[0].inserts,undefined);

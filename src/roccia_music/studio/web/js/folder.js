@@ -5,10 +5,23 @@ import { archive, github, installation, showGuide } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
 const download=(primary=true)=>'<a class="king-mcp'+(primary?' pieno':'')+'" data-az="scarica" href="'+archive+'" download="Roccia MCP.zip">Scarica MCP &nbsp; ↓</a>';
+const setupButton='<button data-az="installa" title="Copia le istruzioni da dare all’AI per configurare il motore senza avviare un brano">Copia solo la configurazione</button>';
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>`;
 const linked=c=>!!(c?.configurata && c.esiste);
+// A browser can know the folder's name but not its full path. Never send a
+// local path to the clipboard or redirect a configured workspace to Desktop.
+const setupRequest=installation.replace('Usa la cartella Roccia MCP sulla Scrivania.',
+  'Usa la cartella Roccia MCP già aperta o configurata, anche se in un percorso personalizzato. Al primo accesso cerca Roccia MCP sulla Scrivania.');
 export function beatRequest(idea) {
-  return idea.text+' Stile '+idea.genre+', '+idea.bpm+' BPM. '+installation+' Scegli un titolo originale, crea subito il progetto nella cartella condivisa con project_new e componi il primo giro. Pubblica ogni nuova parte in studio_live con patch, tracks o hits, usando expected_revision=0 inizialmente e poi la revision restituita. Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate. Usa studio_live con action="commit" per salvare le parti modificabili in arrangements/v1.json, conserva le note in compose/notes.mid e lascia il mix modificabile. Crea il render soltanto quando ti chiedo il file finale. Conserva i progetti esistenti.';
+  const style=idea.genre && idea.bpm ? ' Stile '+idea.genre+', '+idea.bpm+' BPM. ' : '\n\n';
+  return idea.text+style+setupRequest+
+    ' Scegli un titolo originale, crea subito il progetto nella cartella condivisa con project_new e componi il primo giro.'+
+    ' Pubblica ogni nuova parte in studio_live con patch, tracks o hits, usando expected_revision=0 inizialmente e poi la revision restituita.'+
+    ' Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate.'+
+    ' Usa studio_live con action="commit" per salvare le parti modificabili in arrangements/v1.json, conserva le note in compose/notes.mid e lascia il mix modificabile.'+
+    ' Crea il render soltanto quando ti chiedo il file finale.'+
+    ' Per il master segui AGENTS.md, verifica la versione scelta con studio_inspect e studio_diagnose, rispetta Forma e i blocchi'+
+    ' e valuta suoni e plugin locali anche se assenti in anteprima, senza sostituire le sorgenti o duplicare gli effetti. Conserva i progetti esistenti.';
 }
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -37,15 +50,60 @@ export function isProject(p) {
   return p.versioni>0 || !!p.live || p.schema==='roccia.project/1';
 }
 
+// Only advance on things Studio can observe. Copying is local and gives no
+// evidence that an assistant has received the text or installed the engine.
+function firstSteps({connected,copied,permission,unsupported}) {
+  const hint = unsupported ? 'Apri Roccia MCP in Chrome o Edge sul computer.'
+    : permission ? 'Conferma l’accesso per ritrovare i tuoi progetti.'
+    : connected && copied ? 'Incolla la richiesta in chat. Quando l’AI crea il progetto, aprilo qui.'
+    : connected ? 'Copia un’idea e incollala nella chat di un’AI con accesso ai file e al terminale.'
+    : copied ? 'Incolla la richiesta nella chat di un’AI con accesso a file e terminale. Poi apri la cartella Roccia MCP.'
+    : 'Scarica Roccia MCP sulla Scrivania. Se lo hai già, apri la cartella.';
+  const steps=[['Cartella',connected],['Copia idea',copied],['Progetto',false]];
+  const current=steps.findIndex(([,done])=>!done);
+  return `<ol class="king-steps" aria-label="Primo brano">${steps.map(([name,done],i)=>
+    `<li${done?' class="done"':i===current?' aria-current="step"':''}><span>${done?'✓':'0'+(i+1)}</span> ${name}</li>`
+  ).join('')}</ol><span role="status">${hint}</span>`;
+}
+
 export function initFolder({ store, actions, el }) {
   if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
   let screen = null, browsing, lastProject, request=0;
   let poll = null;
   let busy = false, demo=0, stopArt, openingTour=false;
+  let custom=null, ownIdea=false, manual=false, copied=null;
+  const idea=()=>ownIdea ? custom : ideas[demo];
   function showIdea() {
-    const idea=ideas[demo];
-    el.querySelector('.king-count').textContent=String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+idea.genre.toUpperCase()+'  ·  '+idea.bpm+' BPM';
-    el.querySelector('[data-az=esempio]').textContent='«'+idea.text+'»';
+    const current=idea();
+    el.querySelector('.king-count').textContent=ownIdea ? 'La tua idea'
+      : String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+current.genre.toUpperCase()+'  ·  '+current.bpm+' BPM';
+    el.querySelector('[data-az=esempio]').textContent='«'+current.text+'»';
+    const edit=el.querySelector('[data-az=scrivi]');
+    if(edit) edit.textContent=ownIdea ? 'Modifica' : custom ? 'La tua idea' : 'Scrivi la tua';
+    const ready=copied===current;
+    const first=el.querySelector('[data-first]');
+    if(first?.dataset) {
+      first.dataset.az=ready?'aggiorna':'copia-idea';
+      first.textContent=ready?'Cerca il progetto ↻':ownIdea?'Copia la tua idea ↗':'Copia la prima idea ↗';
+    }
+    const outcome=el.querySelector('.king-outcome');
+    if(outcome) outcome.textContent=!ready?'':el.querySelector('.king-start')
+      ?'✓ Copiata negli appunti':'✓ Copiata · Incollala nella chat della tua AI.';
+  }
+  function changeIdea(direction) {
+    manual=true;
+    const wasCopied=copied===idea();
+    if(ownIdea) ownIdea=false;
+    else demo=(demo+direction+ideas.length)%ideas.length;
+    showIdea();
+    if(wasCopied || copied===idea()) updateSteps();
+  }
+  function updateSteps() {
+    const guide=el.querySelector('.king-start');
+    if(!guide || busy) return;
+    const c=store.state.folder;
+    guide.innerHTML=firstSteps({connected:linked(c),copied:copied===idea(),
+      permission:c?.permesso==='prompt',unsupported:api()?.supported===false});
   }
   function mountArt() {
     stopArt?.();
@@ -53,12 +111,13 @@ export function initFolder({ store, actions, el }) {
     const box=el.querySelector('.king-demo');
     showIdea();
     const timer=setInterval(()=>{
-      if (document.hidden || el.hidden || box.matches(':hover, :has(:focus-visible)') || el.querySelector('dialog[open]')) return;
+      if (manual || document.hidden || el.hidden || box.matches(':hover, :focus-within') ||
+          el.querySelector('.king-actions:hover, .king-actions:focus-within, dialog[open]') ||
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       demo=(demo+1)%ideas.length;
       showIdea();
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-        box.animate?.([{opacity:.32,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:320});
-    },5000);
+      box.animate?.([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:280});
+    },9000);
     stopArt=()=>{clearInterval(timer);stop();};
   }
   const isShown = () => !el.hidden;
@@ -108,13 +167,10 @@ export function initFolder({ store, actions, el }) {
       ? `<button class="pieno" data-az="permesso" title="${esc(c.nome)}">Riapri Roccia MCP ↗</button>`
       : linked(c) ? '' : download();
     const cta=primary+access+repository;
-    const hint=unsupported ? 'Per aprire Roccia MCP usa Chrome o Edge sul computer.'
-      : linked(c) ? 'Puoi scegliere un’altra cartella Roccia MCP o tornare ai tuoi progetti.'
-      : needPermission ? 'Conferma l’accesso a Roccia MCP per ritrovare i progetti su questo computer.'
-      : !canCreate() ? 'Estrai lo ZIP sulla Scrivania, apri Roccia MCP e copia le istruzioni per la tua AI.'
-      : 'Scegli la Scrivania per creare Roccia MCP. Poi copia le istruzioni nella chat della tua AI.';
-    const help=`<div class="king-next"><span role="status">${hint}</span>
-      ${!linked(c) && !needPermission ? '<button data-az="installa">Copia istruzioni per l’AI</button>' : ''}
+    const help=`<div class="king-next">
+      ${linked(c) ? '<span role="status">Tu e la tua AI lavorate nella stessa cartella. Puoi cambiarla o tornare ai progetti.</span>'
+        : `<div class="king-start">${firstSteps({connected:false,copied:copied===idea(),permission:needPermission,unsupported})}</div>`}
+      ${!linked(c) && !needPermission ? setupButton : ''}
       ${canCreate() && !linked(c) && !needPermission ? '<a href="'+archive+'" download="Roccia MCP.zip">Scarica ZIP</a>' : ''}</div>`;
     el.innerHTML = `${siteHeader}<div class="king">${intro(cta,`<span class="av-nome">${esc(folderLabel(c))}</span>
       <span class="av-riga" data-k="browser"><i>●</i><b>ROCCIA MCP</b><span role="status"></span></span>
@@ -196,19 +252,28 @@ export function initFolder({ store, actions, el }) {
 
   function renderProjects() {
     if (screen !== 'brani') return;
+    // The local watcher can announce a new score while a draft is being
+    // written. Coalesce updates and render the latest list after the dialog.
+    const dialog=el.querySelector('dialog[open]');
+    if (dialog?.open) {
+      dialog.addEventListener('close',renderProjects,{once:true});
+      return;
+    }
     const list = (store.state.projects || []).filter(isProject);
     const open = store.state.project;
     const c = store.state.folder || {};
     const recent=c.esiste===false ? null : list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
     const resumeButton=recent?`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi</button>`:'';
+    const tour=!!api()?.demo;
     const cta=linked(c)
-      ? (resumeButton || '<button class="pieno" data-az="copia-idea">Copia la prima idea ↗</button>')+repository
+      ? (resumeButton || `<button class="pieno" data-az="copia-idea"${tour?'':' data-first'}>Copia la prima idea ↗</button>`)+repository
       : resumeButton+download(!recent)+repository;
     const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
       <span class="av-nome">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>`;
-    const firstUse=linked(c) && !recent && !api()?.demo
-      ? '<div class="king-next">Cartella aperta. Per completare il motore e collegare la chat, usa un’AI con accesso ai file e al terminale. <button data-az="installa">Copia istruzioni per l’AI</button></div>' : '';
-    el.innerHTML = `${siteHeader}<div class="king">${intro(cta,heading,firstUse)}
+    const firstUse=linked(c) && !recent && !tour
+      ? `<div class="king-next"><div class="king-start">${firstSteps({connected:true,copied:copied===idea()})}</div>
+          ${setupButton}</div>` : '';
+    el.innerHTML = `${siteHeader}<div class="king${recent && !tour?' king-recent':''}">${intro(cta,heading,firstUse,{tour,recent})}
       ${list.length ? `<div class="av-lista">${list.map((p) => `<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
@@ -217,7 +282,8 @@ export function initFolder({ store, actions, el }) {
           <span class="b-v">${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
         </button>`).join('')}</div>`
-    : '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena crea il progetto puoi aprirlo e seguire il lavoro sulla Tela.</p>'}
+    : tour ? '<p class="av-vuoto">Chiedi un beat alla tua AI. Appena crea il progetto puoi aprirlo e seguire il lavoro sulla Tela.</p>'
+    : '<div class="av-vuoto"><span role="status">Qui apparirà il tuo primo progetto. Aprilo per seguire le note in diretta.</span><button data-az="aggiorna">Aggiorna elenco ↻</button></div>'}
     </div>`;
     mountArt();
   }
@@ -296,6 +362,87 @@ export function initFolder({ store, actions, el }) {
     } catch (e) { if (token===request) actions.toast?.(e.message,'errore'); }
   }
 
+  // Keep the draft in this view's memory. It never goes to a service.
+  function writeIdea() {
+    manual=true;
+    const panel=document.createElement('dialog');
+    panel.className='king-guide king-writer';
+    panel.setAttribute('aria-labelledby','king-idea-title');
+    panel.innerHTML=`<button data-az="close" aria-label="Chiudi">×</button>
+      <span class="king-credit">Primo giro</span>
+      <h2 id="king-idea-title">La tua idea</h2>
+      <label for="king-idea">Descrivi il suono, gli strumenti e il ritmo che hai in mente.</label>
+      <textarea id="king-idea" rows="4" maxlength="1600"></textarea>
+      <button data-fill>Usa l’esempio</button>
+      <details><summary>Testo completo da incollare</summary>
+        <pre></pre></details>
+      <p>Alle tue parole aggiungiamo le istruzioni per configurare Roccia MCP e creare un progetto modificabile.</p>
+      <button class="pieno" data-apply>Copia per l’AI</button>`;
+    const field=panel.querySelector('textarea');
+    const apply=panel.querySelector('[data-apply]');
+    const preview=panel.querySelector('pre');
+    field.placeholder=ideas[demo].text;
+    field.value=custom?.text || '';
+    const validate=()=>{
+      const text=field.value.trim();
+      apply.disabled=!text;
+      preview.textContent=text ? beatRequest({text}) : 'Scrivi la tua idea per leggere la richiesta.';
+    };
+    panel.querySelector('[data-fill]').onclick=()=>{
+      field.value=ideas[demo].text;
+      validate();
+      field.focus();
+    };
+    field.oninput=validate;
+    apply.onclick=()=>{
+      if(!field.value.trim()) return;
+      custom={text:field.value.trim()};
+      ownIdea=true;
+      showIdea();
+      updateSteps();
+      panel.close();
+      copyRequest(custom);
+    };
+    validate();
+    panel.onclose=()=>panel.remove();
+    el.append(panel);
+    panel.showModal();
+    field.focus();
+  }
+
+  async function copyRequest(current) {
+    const text=current ? beatRequest(current) : setupRequest;
+    const token=request;
+    if(current) manual=true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      if(token!==request || el.hidden) return;
+      const panel=document.createElement('dialog');
+      panel.className='king-guide';
+      panel.setAttribute('aria-label','Richiesta per l’AI');
+      panel.innerHTML=`<p>Copia la richiesta e incollala nella chat con l’AI.</p>
+        <textarea readonly rows="8" aria-label="Richiesta per l’AI"></textarea>
+        <button data-az="close">Chiudi</button>`;
+      panel.querySelector('textarea').value=text;
+      panel.onclose=()=>panel.remove();
+      el.append(panel);
+      panel.showModal();
+      panel.querySelector('textarea').select();
+      return;
+    }
+    if(token!==request || el.hidden) return;
+    copied=current;
+    showIdea();
+    updateSteps();
+    if(!current) {
+      const hint=el.querySelector('.king-start [role=status]');
+      if(hint && !busy) hint.textContent='Istruzioni copiate. Incollale nella chat della tua AI per configurare il motore. Poi copia l’idea.';
+      else actions.toast?.('Istruzioni copiate · Incollale nella chat della tua AI.');
+    }
+    else if(!el.querySelector('.king-outcome')) actions.toast?.('Richiesta copiata · Incollala nella chat con l’AI.');
+  }
+
   // ---------------------------------------------------------------- clicks
 
   el.addEventListener('click', async (e) => {
@@ -349,22 +496,23 @@ export function initFolder({ store, actions, el }) {
         break;
       }
       case 'close': b.closest('dialog')?.close(); break;
-      case 'installa': case 'copia-idea': case 'esempio': {
-        const text=b.dataset.az==='installa' ? installation : beatRequest(ideas[demo]);
+      case 'precedente': changeIdea(-1); break;
+      case 'successiva': changeIdea(1); break;
+      case 'scrivi': writeIdea(); break;
+      case 'installa': await copyRequest(null); break;
+      case 'copia-idea': case 'esempio': await copyRequest(idea()); break;
+      case 'aggiorna': {
+        if(busy) return;
+        busy=true;
+        b.disabled=true;
         try {
-          await navigator.clipboard.writeText(text);
-          actions.toast('Richiesta copiata · Incollala nella chat con l’AI.');
-        } catch {
-          const panel=document.createElement('dialog');
-          panel.className='king-guide';
-          panel.innerHTML=`<p>Copia la richiesta e incollala nella chat con l’AI.</p>
-            <textarea readonly rows="8" aria-label="Richiesta per l’AI">${esc(text)}</textarea>
-            <button data-az="close">Chiudi</button>`;
-          panel.onclose=()=>panel.remove();
-          el.append(panel);
-          panel.showModal();
-          panel.querySelector('textarea').select();
-        }
+          await actions.refreshAI();
+          if(el.contains(b)) {
+            const status=el.querySelector(b.hasAttribute('data-first')?'.king-start [role=status]':'.av-vuoto [role=status]');
+            if(status) status.textContent='Nessun progetto visibile. Verifica che la tua AI stia lavorando in questa cartella.';
+          }
+        } catch {actions.toast('Non riesco ad aggiornare i progetti. Controlla l’accesso alla cartella.','errore');}
+        finally {busy=false;b.disabled=false;}
         break;
       }
       case 'usa':

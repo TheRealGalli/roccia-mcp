@@ -4,7 +4,8 @@ import { threadMesh, mirrorRelief, bands, settings, changeEQ, changed, spectrumB
 import { createVertices, vertexHz } from './vertici.js';
 import { profile } from './macros.js';
 import { createCrystal } from './cristallo.js';
-import { gesture, response, saveSculpt, savedSculpt, protectSteps } from './gesto.js';
+import { gesture, response, saveSculpt, liveSteps, appliedReport } from './gesto.js';
+import { groupTraits, adaptGesture } from './adatta-gesto.js';
 import { variation } from './variazione.js';
 import { edit, writeAutomationConst } from './model.js';
 import { trackValues, formChange, formStroke } from './scolpisci-geo.js';
@@ -118,27 +119,49 @@ export function createMixLive(ctx, targets = null) {
       }
       if (points || !eq) {
         r.macro={};
+        r.adaptive=null;
         if (move) {
           const scope=targets && lane!==0 ? records.length>1 ? 'group' : 'single' : 'mix';
           const {x,y,band}=move;
-          const weight=response(r.family,band,r.balance);
-          const fx=gesture({...move,family:r.family,balance:r.balance,scope,lane});
+          const row=move.context?.get(r.id);
+          const balance=move.context ? row?.traits.bands : r.balance;
+          const weight=response(r.family,band,balance);
+          const fx=gesture({...move,family:r.family,balance,scope,lane});
+          // Vertex filters remain tied to their handles. Adapt dynamics and
+          // ambience here, independently for each source at contact.
+          const adapted=adaptGesture(fx,row?.traits,{band,overlap:row?.overlap[band],eq:false,
+            rack:!r.locks.includes('inserts')});
           const macro=lane ? {} : formChange(r.base,r.family,{
             x:clamp((.88*x+.24*y)*weight,-1,1),y:y*weight*.53,
           });
           if (!lane && y>0) macro.gain_db=+Math.max(Math.min(-60,r.base.gain_db),
             r.base.gain_db-Math.min(4,2.4*y*weight)).toFixed(2);
-          if (fx.steps.length && fx.steps.length<=r.capacity) macro.sculpt=protectSteps(model.arr,r.id,fx.steps);
+          if (r.locks.includes('automation')) delete macro.reverb;
+          if (r.locks.includes('automation') || r.locks.includes('eq')) delete macro.lp;
+          if (adapted && macro.reverb>(r.base.reverb || 0)) {
+            const dry=r.base.reverb || 0;
+            macro.reverb=+(dry+(macro.reverb-dry)*adapted.wetScale).toFixed(3);
+          }
+          if (fx.steps.length) {
+            const steps=liveSteps(model.arr,r.id,fx.steps);
+            if (steps.length) {
+              macro.sculpt=steps;
+              if (adapted) r.adaptive=appliedReport(model.arr,r.id,steps,adapted.report);
+            }
+          }
           r.macro=macro;
         }
       }
       if (faderChanged || points || !eq) {
         r.fader={...r.macro,...mixChange({...r.base,...r.macro},db,pan)};
+        if (r.locks.includes('gain')) delete r.fader.gain_db;
+        if (r.locks.includes('pan')) delete r.fader.pan;
       }
-      const next = eq ? r.eq : undefined;
+      const next = eq && !r.locks.includes('eq') ? r.eq : undefined;
       if (!points && r.patch && r.patch.eq === next && r.patch.gain_db === r.fader.gain_db &&
-          r.patch.pan === r.fader.pan) continue;
-      r.patch = eq ? { ...r.fader, eq:next } : r.fader;
+          r.patch.pan === r.fader.pan && r.patch.sculpt === r.fader.sculpt &&
+          r.patch.lp === r.fader.lp && r.patch.reverb === r.fader.reverb) continue;
+      r.patch = next ? { ...r.fader, eq:next } : r.fader;
     }
     if (points) lastPoints = vertices.now.slice();
     if (wide) lastBands = edits.slice();
@@ -223,7 +246,7 @@ export function createMixLive(ctx, targets = null) {
       lastBands=lastPoints=lastDb=lastPan=undefined;
       for (const r of records || []) if (r.live) {
         audio?.setLive?.(r.id, null);
-        r.live = null;
+        r.live = r.adaptive = null;
       }
       return;
     }
@@ -272,11 +295,15 @@ export function createMixLive(ctx, targets = null) {
     const choices=timbre.choices;
     const snapshot = new Map();
     for (const r of records) {
-      if (eq) {
+      if (eq && r.patch.eq) {
         if (r.vertexState) metadata[r.id] = r.vertexState;
         else delete metadata[r.id];
       }
-      snapshot.set(r.id,r.patch);
+      if (Object.keys(r.patch).length) snapshot.set(r.id,r.patch);
+    }
+    if (!snapshot.size && !choices.length) {
+      reset();
+      return actions.toast?.('Modifica bloccata · controlla le protezioni delle tracce.');
     }
     if (actions.apply(lane ? (lane===1?'Scolpisci la voce':'Scolpisci le doppie') : 'Scolpisci il suono', arr => {
       if (choices.length) {
@@ -370,12 +397,14 @@ export function createMixLive(ctx, targets = null) {
       start = settings(lane ? [] : tracks);
       edits = start.slice();
       records = tracks.map((track,index) => ({
-        capacity:32-(track.inserts?.length || 0)+(savedSculpt(model.arr,track.id)?.length || 0),
+        locks:model.arr.meta?.roccia_locks?.[track.id] || [],
         index, id: track.id, track, family:profile(track,store.services.api?.soundInfo?.(track.ref)), base: trackValues(model.arr, track.id), grid: grid.tracks[track.index],
       }));
       lastBands = lastPoints = lastDb = lastPan = undefined;
       contact.clear();
-      timbre=variation(store,model,records,()=>{redraw=0;});
+      const replaceable=records.filter(r=>!r.locks.includes('source') && !r.locks.includes('gain') &&
+        !(r.track.kind==='stem' && (r.locks.includes('timing') || r.locks.includes('notes'))));
+      timbre=variation(store,model,replaceable,()=>{redraw=0;});
       vertices = createVertices(records,model.arr);
       initial=vertices.now.slice();
       crystal = createCrystal(store, records, () => { redraw = 0; }, !!lane);
@@ -588,7 +617,8 @@ export function createMixLive(ctx, targets = null) {
           const energy=levels[band];
           const local=detailLevels[band*5+clamp(j%6-1,0,4)];
           drag.previous=contact.get(j);
-          contact.set(j,{energy,width:clamp(.65-local*.6+energy*.14,.25,1)});
+          const context=ctx.forma?.adaptive===false ? null : groupTraits(records);
+          contact.set(j,{energy,context,width:clamp(.65-local*.6+energy*.14,.25,1)});
         }
         if (drag.vertex>=0) {
           drag.point=vertices.now[vertex];
@@ -662,7 +692,7 @@ export function createMixLive(ctx, targets = null) {
     else return false;
     return true;
   }
-  return { frame, keep, undoTrial, get strips() { return records?.map(({id,family,track})=>({id,family,track})) || []; }, get pending() { return !!pending(); }, pointer: pointerEvent, key, resize() { redraw = 0; }, unmount() {
+  return { frame, keep, undoTrial, get strips() { return records?.map(({id,family,track,adaptive})=>({id,family,track,adaptive})) || []; }, get pending() { return !!pending(); }, pointer: pointerEvent, key, resize() { redraw = 0; }, unmount() {
     reset();
     timbre?.clear();
     detach();

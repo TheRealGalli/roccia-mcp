@@ -10,12 +10,13 @@ import soundfile as sf
 
 from ..core.errors import RocciaError
 from ..core.toolkit import tool_result
-from ..engine import arrangement, voice_plugins
+from ..engine import arrangement
 from ..engine.vocal_finish import _diagnostics, _spectra
 from ..engine.vocal_layers import printed_layer, vocal_stem
 from ..measure.loudness import SILENCE, integrated_lufs, true_peak_db
 from ..measure.stereo import correlation
 from .inspection import _mapping, handoff
+from .masking import context
 from .multiverse import _hash, _project, _read, _require, _scope
 
 
@@ -122,10 +123,23 @@ def _layers(arr):
     return {tid: group for group in groups.values() if len(group) > 1 for tid in group}
 
 
-def _review(track, row, state, meta, stats, layered):
+def _audition(goal, role, stats, bpm):
+    from .processor_advisor import recommend
+
+    advice = recommend(goal=goal, role=role, evidence=stats, bpm=bpm, limit=1)
+    if advice.get("hold"):
+        return dict(hold=advice["hold"])
+    if not advice["recommendations"]:
+        return {}
+    # A track-wide chain would be inappropriate for a local overlap. Return a listening test only.
+    proposal = advice["recommendations"][0]
+    return dict(audition={k: proposal[k] for k in ("processor", "native", "reason", "pitfall")})
+
+
+def _review(track, row, state, stats, layered, bpm):
     """At most one listening test for an untreated vocal. Never generate an insert chain."""
     tid = row["id"]
-    rack = _mapping(_mapping(meta.get("roccia_rack")).get(tid))
+    rack = _mapping(row["rack"])
     bus = _mapping(state["buses"].get(row["bus"]))
     if row["locks"] or rack.get("locked"):
         return dict(hold="locked")
@@ -135,21 +149,39 @@ def _review(track, row, state, meta, stats, layered):
         return dict(hold="printed_or_edited")
     if layered:
         return dict(hold="check_parallel_layers")
-    if row["inserts"] or row["automation"] or row["eq"] or bus.get("ott") or bus.get("eq") or state["master"].get("inserts"):
+    if any(row["bus"] in (sc.get("to") or []) for sc in state["sidechain"]):
+        return dict(hold="review_existing_sidechain")
+    if row["inserts"] or row["automation"] or row["eq"] or state["master"].get("inserts") or any(
+        bus.get(key) for key in ("ott", "compressor", "eq", "hp", "lp")
+    ):
         return dict(hold="review_existing_processing")
     flags = stats.get("flags", [])
     if set(flags) & {"possible_clipping", "intersample_peak", "mono_loss", "low_correlation"}:
         return dict(hold="check_source_first")
     if "vocal_level_range" in flags:
-        name, fallback = "ZL Compressor", "compressor"
-        reason = "Check phrase levels first. If words disappear, audition gentle compression at matched volume."
-    elif "possible_resonance" in flags:
-        name, fallback = "ZL Equalizer 2", "eq"
-        reason = "Check the reported frequency across different notes. Only audition a small cut if the peak persists."
-    else:
-        return {}
-    native = bool(voice_plugins.locate(name))
-    return dict(audition=dict(processor=name if native else fallback, native=native, reason=reason))
+        return _audition("dynamics", "vocal", stats, bpm)
+    if "possible_resonance" in flags:
+        return _audition("resonance", "vocal", stats, bpm)
+    return {}
+
+
+def _context(arr, paths, rows):
+    result = context(arr, paths, rows)
+    proposed = {r["id"] for r in rows if r.get("audition")}
+    for finding in result["findings"]:
+        target = finding["competing"]
+        if finding.get("holds"):
+            continue
+        if target in proposed:
+            finding["hold"] = "compare_first_audition_before_stacking"
+            continue
+        goal = finding["goal"]
+        finding.update(_audition(goal, "bass" if goal == "kick_bass" else "backing", finding, arr["bpm"]))
+        if "audition" in finding:
+            finding["audition"]["target"] = target
+            finding["audition"]["scope"] = "Listen in the flagged bars. Test only on this passage if masking is audible."
+            proposed.add(target)
+    return result
 
 
 def _number(value):
@@ -207,7 +239,7 @@ def diagnose(project_dir, version, tracks=None):
     _require(not tracks or set(tracks) <= by_id.keys(), "Unknown track ID")
     state = handoff(arr, tracks)
     layers = _layers(arr)
-    rows, sources = [], []
+    rows, sources, paths = [], [], {}
     for row in state["tracks"]:
         tid = row["id"]
         track = by_id[tid]
@@ -219,14 +251,16 @@ def diagnose(project_dir, version, tracks=None):
             sources.append(path)
             excerpt = _excerpt(path, track, arr) if path else None
             stats = _measure(excerpt, vocal_stem(track)) if excerpt else dict(status="unavailable")
+            if excerpt:
+                paths[tid] = path
         except (OSError, RocciaError, RuntimeError, ValueError):
             stats = dict(status="unavailable")
-        review = _review(track, row, state, _mapping(arr.get("meta")), stats, tid in layers)
+        review = _review(track, row, state, stats, tid in layers, arr["bpm"])
         if tid in layers:
             review["same_source_and_parts"] = [other for other in layers[tid] if other != tid]
         rows.append(dict(id=tid, **stats, **review))
     report = _report(root / "renders" / version, fingerprint, state["master"], sources)
-    return dict(version=version, fingerprint=fingerprint, sources=rows, render=report,
+    return dict(version=version, fingerprint=fingerprint, sources=rows, render=report, context=_context(arr, paths, rows),
                 scope="One high-energy source excerpt per active track before mix processing. "
                       "Render values describe the stored full mix report only. The fingerprint covers the score, not audio bytes.",
                 guidance="Check full-scale peaks on the original and fold stereo to mono before changing width. "
@@ -237,5 +271,6 @@ def register(server):
     @server.tool()
     def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None) -> dict:
         """After studio_inspect, check saved vN source excerpts for peaks, mono cancellation and dynamics.
-        Optionally limit source checks by track ID. Reads the full mix report if matched. No edits, plugins loaded or render."""
+        Locate possible kick/bass and voice/backing masking by section. Include both track IDs for a scoped comparison.
+        Reads the full mix report if matched. No edits, plugins loaded or render."""
         return tool_result(diagnose, project_dir, version, tracks)

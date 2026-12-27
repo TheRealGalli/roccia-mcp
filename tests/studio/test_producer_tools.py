@@ -245,3 +245,20 @@ def test_last_rack_stage_preserves_signal_order_and_editor_defaults(song, tools)
     result = save(fn, song, "v2", "kick", [{"action": "replace", "number": 1, "step": {"effect": "gain"}}])
     assert result["meta"]["roccia_sculpt"]["kick"][0]["params"] == {"db": 0}
     assert result["tracks"][0]["inserts"][-1] == chain[-1]
+
+
+def test_shape_adaptive_single_analysis_and_opt_out(song, tools):
+    shape = tools.studio_shape
+    args = (song, "v1", ["kick"], 0)
+    adjusted = shape(*args, y=.9)
+    original = shape(*args, y=.9, adaptive=False)
+    assert adjusted["ok"] and original["ok"]
+    row = adjusted["changes"][0]
+    assert row["adaptive"]["source_seconds"] == 1
+    assert row["adaptive"]["crestDb"] > 9
+    assert row["adaptive"]["trimDb"] < 0
+    assert "adaptive" not in original["changes"][0]
+    assert row["after"]["inserts"] != original["changes"][0]["after"]["inserts"]
+    assert "Preview again" in reject(shape, *args, y=.9, adaptive=False, save=True, preview_id=adjusted["preview_id"])
+    assert "boolean" in reject(shape, *args, y=.9, adaptive=1)
+    assert folder.version_names(song) == ["v1"]

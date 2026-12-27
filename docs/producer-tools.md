@@ -25,7 +25,13 @@ Esempio per `studio_shape` con un intervento leggero limitato alla zona richiest
 }
 ```
 
-Le bande da 0 a 3 corrispondono a fondo, calore, attacco e aria. `x` sposta il centro e `y` attenua o enfatizza la banda, entrambi tra −1 e 1. `width` ed `energy` vanno da 0 a 1. La risposta cambia con la famiglia dello strumento. Con più tracce il motore considera anche il bilanciamento delle bande nei primi 1,5 secondi delle sorgenti. Se si selezionano tutte le tracce insieme usa la risposta del mix.
+Le bande da 0 a 3 corrispondono a fondo, calore, attacco e aria. `x` sposta il centro e `y` attenua o enfatizza la banda, entrambi tra −1 e 1. `width` ed `energy` vanno da 0 a 1. La risposta cambia con la famiglia dello strumento. Se si selezionano tutte le tracce insieme usa la risposta del mix.
+
+**Adatta al suono** è attivo in Forma completa. In Catena → Impostazioni del gesto puoi disattivarlo per il prossimo tocco. Su un campione Forma legge la zona del gesto. Se i picchi lasciano poco margine, riduce la spinta. Un attacco molto marcato allunga il tempo di attacco del compressore. Su un suono già ampio interviene meno sull’ambiente. Con più sorgenti confronta il peso di ciascuna nella banda scelta per contenere le sovrapposizioni. Nel mix l’adattamento riguarda la dinamica e l’ambiente. I punti di EQ continuano a seguire la mano. I pennelli locali lavorano solo sulla zona con i parametri scelti.
+
+Anche `studio_shape` usa l’adattamento. Per ogni sorgente analizza al massimo i primi 1,5 secondi del file, anche quando `bars` limita la modifica a una sezione successiva. Con un segnale misurabile trovi in `changes[].adaptive` il motivo (`why`), la durata osservata (`source_seconds`), il picco di campione (`peakDb`, dBFS), la differenza tra picco e RMS (`crestDb`, dB) e la correzione di guadagno del rack rispetto al gesto di partenza (`trimDb`, dB). Usa `adaptive=false` per la risposta precedente.
+
+Questi valori descrivono il segnale prima degli effetti. I file lunghi in Studio sono analizzati a intervalli. Le sovrapposizioni sono stime sul materiale selezionato e possono riguardare note suonate in tempi diversi. Verifica il risultato con il render locale, soprattutto prima del master.
 
 - Omettendo `bars`, il gesto aggiunge una correzione all'EQ. Un gesto più ampio aggiorna anche la catena di Forma, conservando i processori bloccati. `eq_only=true` mantiene l'intera catena.
 - Con `bars`, il motore aggiunge effetti locali dalla prima battuta fino alla seconda esclusa, senza duplicare i processori bloccati di Forma. Il motore applica le dissolvenze entro la selezione. Il rack globale rimane invariato. Si possono usare frazioni di battuta.

@@ -17,6 +17,9 @@ MASTER_GUIDE = (
     "printed stems, Forma regions, locked controls and native-only stages. The browser approximates processing. "
     "Do not repeat baked processing, Auto or existing inserts. Preserve notes, groove, sources, takes and manual edits. "
     "Review available local plugins, synths, sounds and measurements. Choose processors only for a specific need. "
+    "Use studio_processors with diagnosis evidence and studio_audition on the isolated source before a targeted edit. "
+    "Check voice_space against actual automation to avoid double ducking. Respect the selected master_profile. "
+    "Offer studio_masters for three matched previews. Save only the requested choice against the reviewed preview_id. "
     "Use vocal_plugins(name) for ranges. If a change is needed preview a new editable version and compare it with "
     "studio_compare. Never silently replace a preset or a recording for a master. Validate, export the approved "
     "version with stems and check the report, LUFS, true peak, mono and delivery warnings. Explain native differences."
@@ -66,6 +69,7 @@ def handoff(arr, tracks=None):
     printed = bool(meta.get("auto_master") or production.get("monitor_reference_db") is not None or monitor.get("incorporato"))
     rows = [_row(arr, t) for t in arr["tracks"] if tracks is None or t["id"] in tracks]
     return dict(tracks=rows, monitor=monitor, auto_incorporated=printed, preview=meta.get("roccia_preview", "unknown"),
+                voice_space=_mapping(meta.get("voice_space")), master_profile=_mapping(meta.get("roccia_master_profile")),
                 production=production, auto_master=meta.get("auto_master"), buses=arr.get("buses", {}),
                 sidechain=arr.get("sidechain", []), master=arr.get("master", {}),
                 baked_tracks=[r["id"] for r in rows if "baked_forma" in r or r.get("edited_take")])
@@ -81,6 +85,7 @@ def _capabilities():
                 sounds=[{"library": p.get("name"), "count": p.get("count", 0)} for p in packs],
                 tools=["sounds_search", "sound_analyze", "synth_recipes", "instrument_render", "vocal_finish",
                        "vocal_plugins", "studio_diagnose", "studio_chain", "vocal_produce",
+                       "studio_processors", "studio_audition", "studio_masters",
                        "measure_mix", "measure_compare", "export_track"])
 
 
@@ -94,6 +99,10 @@ def inspect_version(project_dir, version, tracks=None):
     result = handoff(arr, tracks)
     local = _capabilities()
     flags = []
+    if result["voice_space"]:
+        flags.append("Spazio voce recorded. Check current automation before any further ducking.")
+    if result["master_profile"]:
+        flags.append("Check the selected master profile against the current master. Do not layer another profile.")
     if result["auto_incorporated"]:
         flags.append("Auto incorporated. Check monitor gain deltas only. Do not stack another preset.")
     elif result["monitor"].get("auto"):

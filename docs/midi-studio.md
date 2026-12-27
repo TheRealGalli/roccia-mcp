@@ -3,10 +3,12 @@
 Apri un brano in **Tela**, poi scegli **Azioni → MIDI** oppure premi **⇧M**. Il pannello permette di scegliere una traccia anche senza una selezione iniziale.
 
 1. Collega il controller e premi **Attiva MIDI** in Chrome o Edge. Consenti l’accesso agli ingressi e verifica quali sono attivi.
-2. Scegli una traccia strumento. Puoi provare la tastiera senza scrivere nulla.
-3. Premi **Arma MIDI** e **Riproduci**. Puoi anche chiudere il pannello e usare la barra spaziatrice. Il simbolo accanto al titolo passa da ○ MIDI a ● MIDI durante la registrazione.
+2. Scegli una traccia strumento e suona un tasto. Il pannello mostra nota, canale e intensità. Puoi continuare a provare senza scrivere nulla.
+3. Premi **Registra MIDI** per partire subito. Se vuoi partire dalla Tela, premi **Arma per dopo**, chiudi il pannello e usa la barra spaziatrice. Il simbolo accanto al titolo passa da ○ MIDI a ● MIDI durante la registrazione.
 4. Suona. Ogni attacco va alla prima traccia selezionata in quel momento. Al cambio di riga le note già premute conservano la loro destinazione. Gli stem audio non ricevono note.
-5. Fermati con **Ferma** o la barra spaziatrice in Tela. Le note diventano una nuova parte per ciascuna traccia suonata. Puoi annullare tutta la presa insieme. Premi **Disarma** per tornare al solo ascolto e salva una versione per conservare le modifiche.
+5. Fermati con **Ferma e tieni** o la barra spaziatrice in Tela. Le note diventano una nuova parte per ciascuna traccia suonata. Puoi annullare tutta la presa insieme. Premi **Disarma** per tornare al solo ascolto e salva una versione per conservare le modifiche.
+
+Se si scollega l’ultimo ingresso, lo Studio disarma il MIDI e prova a inserire le note già suonate. Se non riesce a inserirle, le mantiene in memoria. Premi **⇧M** e scegli **Riprova** dopo aver risolto il problema. **Scarta presa** richiede conferma. Prima di chiudere il browser salva una versione.
 
 ## Quanto correggere
 

@@ -15,7 +15,7 @@ async function exercise(page) {
     return route.fulfill({path:file});
   });
   await page.goto(origin+'/style.css');
-  await page.setContent('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/macros.css">');
+  await page.setContent('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/macros.css"><link rel="stylesheet" href="/forma.css"><link rel="stylesheet" href="/catena-v9.css">');
   await page.evaluate(async()=>{
     const {showChain}=await import('/js/catena-suono.js');
     const {brushSettings}=await import('/js/forma.js');
@@ -23,7 +23,11 @@ async function exercise(page) {
     const rows=[{id:'pad',track:{bus:'music',sound:'pad'}}];
     const state={version:'v2',model:{arr:{tracks:[{id:'pad',...rows[0].track}]}}};
     const settings=brushSettings();
-    const audio={engine:'anteprima',stripAt:()=>({eq:[],vol:1,gdb:0,pa:[1,1],enabled:true}),
+    const sample=new AudioBuffer({numberOfChannels:1,length:16000,sampleRate:16000});
+    const pcm=sample.getChannelData(0);
+    for(let i=0;i<pcm.length;i++) pcm[i]=.25*Math.sin(.22*i);
+    state.model.byId=new Map([['pad',{ref:'fixture.wav'}]]);
+    const audio={engine:'anteprima',sampleCached:()=>sample,stripAt:()=>({eq:[],vol:1,gdb:0,pa:[1,1],enabled:true}),
       setLive:(id,params)=>{window.trial=params;}};
     const actions={apply:(_,fn)=>{
       const next=fn(structuredClone(state.model.arr));
@@ -46,6 +50,22 @@ async function exercise(page) {
   await page.getByLabel('Raggio').fill('40');
   await page.getByLabel('Raggio').blur();
   assert.deepEqual(await page.evaluate(()=>window.settings),{explore:false,radius:40,tool:'light',native:false,align:'relative'});
+  await page.getByText('Precisione e stereo',{exact:true}).click();
+  for (const [label,v] of [['Centro · ms','150'],['Intensità · %','70'],['Sfumatura · %','35'],['Frequenza · Hz','6000']]) {
+    const input=page.getByLabel(label,{exact:true});
+    await input.fill(v);
+    await input.blur();
+  }
+  await page.getByLabel('Canale').selectOption('mid');
+  assert.deepEqual(await page.evaluate(()=>[settings.centerMs,settings.mixPct,settings.fadePct,settings.channel,settings.values.light]),
+    [150,70,35,'mid',6000]);
+  assert.match(await page.locator('.forma-zone').textContent(),/110–190 ms/);
+  assert.ok(await fit());
+  await click('Ripristina precisione');
+  assert.equal(await page.evaluate(()=>settings.centerMs),undefined);
+  await page.getByLabel('Pennello').selectOption('auto');
+  await page.getByLabel('Adatta al suono').uncheck();
+  assert.equal(await page.evaluate(()=>settings.adaptive),false);
   await rack();
   await click('+ Compressore');
   await page.getByLabel('Soglia dB').fill('-21');
@@ -53,10 +73,20 @@ async function exercise(page) {
   await page.getByLabel('Soglia dB').fill('-24');
   assert.deepEqual(await page.evaluate(()=>[first.sculpt[0].params.threshold_db,trial.sculpt[0].params.threshold_db]),[-21,-24]);
   assert.ok(await fit());
+  await click('Pareggia ascolto');
+  await page.getByRole('button',{name:'Togli pareggio'}).waitFor();
+  assert.match(await page.locator('.forma-meter').textContent(),/RMS B−A/);
+  assert.equal(await page.evaluate(()=>trial.sculpt.at(-1).effect),'gain');
+  await click('+ Saturazione');
+  assert.equal(await page.evaluate(()=>trial.sculpt.at(-1).effect),'saturate');
+  await click('Annulla modifica');
+  assert.deepEqual(await page.evaluate(()=>trial.sculpt.map(s=>s.effect)),['compressor']);
   await click('Blocca');
   await click('A · Salvata');
   assert.deepEqual(await page.evaluate(()=>trial.sculpt),[]);
   await click('B · Modifica');
+  await click('Pareggia ascolto');
+  await page.getByRole('button',{name:'Togli pareggio'}).waitFor();
   await click('Tieni catena');
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>saved.meta.roccia_rack.pad.locked),['compressor']);

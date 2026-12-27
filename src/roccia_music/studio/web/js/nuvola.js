@@ -1,5 +1,6 @@
 // The mesh follows the sample envelope. Quiet tails take less room than the
 // attack, so the cursor uses the same time map as the particle rings.
+import { regionMeasure } from './profilo.js';
 import { clamp } from './scolpisci-geo.js';
 import { solidMesh, drawSolid, pickSurface, sampleTime } from './solido.js';
 
@@ -49,6 +50,16 @@ export function createCloud() {
   };
 }
 
+// Project a sample-time window onto the same warped axis as sampleTime().
+// Bin centres map to ring.u. The two caps represent the file boundaries.
+export function timeToU(rings, time) {
+  const k = clamp(time,0,1)*rings.length - .5;
+  if (k < 0) return (2*k+1)*rings[0].u;
+  const i = Math.floor(k), left = rings[i].u;
+  if (i === rings.length-1) return left+2*(k-i)*(1-left);
+  return left+(k-i)*(rings[i+1].u-left);
+}
+
 // Invert the horizontal projection. A quiet tail has fewer pixels per second.
 export function pointAt(rings, L, pan, x) {
   const width = Math.max(1, L.x1 - L.x0);
@@ -96,7 +107,11 @@ export function brush(rings, at, duration, family, x, y) {
     light += r.strength * (r.light ?? 0);
     flux = Math.max(flux,r.flux || 0);
   }
-  const band = clamp(Math.floor(4 * (.53*at + .47*light/(energy || 1))),0,3);
+  // Choose the response from the sound around the grab, even if a low
+  // note arrives very late or a bright transient opens the recording.
+  const measured=regionMeasure(rings,(pos-2)/rings.length,(pos+3)/rings.length);
+  const band = measured?.band>=0 ? measured.band :
+    clamp(Math.floor(4 * (.53*at + .47*light/(energy || 1))),0,3);
   const drum = ['kick','snare','perc','clap','hat','cymbal','shaker'].includes(family);
   const base = drum ? .19 : family==='voice' ? .26 : .33;
   const width = clamp(base*(1-.28*flux)+.25*Math.abs(x)+.15*Math.abs(y),.1,.78);

@@ -9,8 +9,10 @@ import { store, TOKENS } from './store.js';
 import * as sg from './scolpisci-geo.js';
 import { createOndaFX } from './onda-fx.js';
 import { encodeWav } from './wav.js';
-import { brushSettings, localEdit, matchDb } from './forma.js';
-import { gesture, saveSculpt, protectSteps } from './gesto.js';
+import { brushSettings, brushParams, localEdit, matchDb } from './forma.js';
+import { gesture, saveSculpt, liveSteps, appendBells, appliedReport } from './gesto.js';
+import { drawFocus } from './forma-visual.js';
+import { sourceTraits, groupTraits, adaptGesture, adaptControls, guardPeaks } from './adatta-gesto.js';
 import { choosePatch } from './tavolozza.js';
 import { profileOf, previewProfile, bandBalance } from './profilo.js';
 import { sampleTime, pickSurface, surfaceGesture, drawSurfaceGrip } from './solido.js';
@@ -637,15 +639,23 @@ function moveRegion(d,dx,dy) {
   d.lastDb=db; d.lastTone=tone;
   const parts=new Map();
   const settings=S.brush;
+  const local=settings.tool!=='auto';
+  if (local && settings.mixPct===0) return restoreStroke(d);
+  const adaptive=!local && settings.adaptive!==false;
+  if (adaptive && d.sources.length>1) d.context ??= groupTraits(d.sources.map(r=>({
+    id:r.id,family:r.family,buffer:d.point?.parts?.get(r.id)?.buffer || r.buffer
+  })));
   let time;
   for (const r of d.sources) {
     const prev=d.point?.parts?.get(r.id) || d.point;
     const source=prev?.buffer || r.buffer;
     const original=profileOf(source);
     let at=sampleTime(original,d.column.u);
-    if (settings.align==='time') {
+    const precise=local && Number.isFinite(settings.centerMs);
+    if (precise) time=settings.centerMs/1000;
+    if (precise || settings.align==='time') {
       time ??= at*source.duration;
-      if (time>=source.duration) {
+      if (time>source.duration || time<0) {
         if (!d.warned) toast('Una sorgente finisce prima · sposta il gesto verso l’inizio.');
         d.warned=true;
         return restoreStroke(d);
@@ -659,13 +669,24 @@ function moveRegion(d,dx,dy) {
     const stroke=brush(original,at,source.duration,r.family,tone,y);
     const {band,width,energy}=stroke;
     const radius=settings.radius?Math.min(1,settings.radius/(1000*source.duration)):stroke.radius;
-    const local=settings.tool!=='auto';
-    const fx=gesture({id:r.id,family:r.family,x:tone,y,band,width,energy,
+    const locks=d.plan.meta?.roccia_locks?.[r.id] || [];
+    const eqAllowed=!local && !locks.includes('eq');
+    const fx=local ? {steps:[],eq:[]} : gesture({id:r.id,family:r.family,x:tone,y,band,width,energy,
       balance:bandBalance(source),scope:d.sources.length>1?'group':'single'});
+    const adjustment=adaptive && adaptGesture(fx,sourceTraits(source,at,radius),{
+      band,db,overlap:d.context?.get(r.id)?.overlap[band],eq:eqAllowed,rack:!locks.includes('inserts'),
+    });
     // Previous strokes belong to the same trial. Refine the EQ without
     // discarding an earlier compressor just because this move is small.
-    const eq=[...(prev?.eq || d.eq.get(r.id)),...(local?[]:fx.eq)];
-    if (!local && fx.steps.length) fx.steps=protectSteps(d.plan,r.id,fx.steps);
+    const base=prev?.eq || d.eq.get(r.id);
+    const eq=eqAllowed ? appendBells(d.plan,r.id,base,fx.eq) : base;
+    if (fx.steps.length) {
+      fx.steps=liveSteps(d.plan,r.id,fx.steps);
+      if (!fx.steps.length && !d.warned) {
+        toast('Catena protetta, piena o cambiata · mantengo gli insert.');
+        d.warned=true;
+      }
+    }
     if (!fx.steps.length && prev?.fx?.steps.length) fx.steps=prev.fx.steps;
     const saved=arrNow().meta?.roccia_forme?.[r.id];
     const info=svc().api.soundInfo?.(r.base.ref);
@@ -674,14 +695,20 @@ function moveRegion(d,dx,dy) {
     const preset=history.findLast(step=>step.preset)?.preset || info?.preset || prior?.preset;
     const synth=!!(preset || info?.category==='synth' || r.base.ref.startsWith('pack:presets/') ||
       prior?.strokes?.some(step=>step.synth));
-    const controls=timbreParams(r.family,tone,db,at,synth);
-    const params={at,radius,db,tone,y,band,family:r.family,synth,tool:settings.tool,
+    const level=adjustment?.level ?? db;
+    const params={at,radius,db:level,tone,y,band,family:r.family,synth,tool:settings.tool,
       explore:!local && settings.explore,nativeRequested:!local && settings.native};
-    if (!local) params.controls=controls;
+    if (local) Object.assign(params,brushParams(settings));
+    else {
+      params.controls=adaptControls(timbreParams(r.family,tone,level,at,synth),adjustment);
+      if (adjustment) params.adaptive=appliedReport(d.plan,r.id,fx.steps,adjustment.report);
+    }
     if (preset) params.preset=preset;
-    const buffer=d.buffers.get(r.id) || svc().audio.ctx.createBuffer(source.numberOfChannels,source.length,source.sampleRate);
+    const channels=local && settings.tool==='width' && source.numberOfChannels===1 ? 2 : source.numberOfChannels;
+    const buffer=d.buffers.get(r.id) || svc().audio.ctx.createBuffer(channels,source.length,source.sampleRate);
     d.buffers.set(r.id,buffer);
     (local ? localEdit : shapeRegion)(source,buffer,params);
+    if (!local) guardPeaks(source,buffer,params);
     const rings=previewProfile(buffer,original,prev?.rings,params);
     r.previewRings=rings;
     parts.set(r.id,{buffer,params,rings,fx:local?prev?.fx:fx,eq,history:[...history,params],ref:r.base.ref});
@@ -769,6 +796,7 @@ async function renderPreset(d,point) {
       if (preset) p.preset=preset;
       const buffer=audio.ctx.createBuffer(source.numberOfChannels,source.length,source.sampleRate);
       shapeRegion(source,buffer,p,patch,offset);
+      guardPeaks(source,buffer,p);
       const rings=previewProfile(buffer,profileOf(source),null,p);
       Object.assign(part,{buffer,rings});
       if (row===d.sources[0]) Object.assign(point,{buffer,rings});
@@ -1166,6 +1194,15 @@ function sculptMove(d, e) {
     d.control = null;
     return;
   }
+  if (d.sources && !d.checked) {
+    d.checked=true;
+    try {
+      assertLocks(arrNow(),d.plan);
+      for (const {id} of d.sources) if (d.plan.meta?.roccia_locks?.[id]?.includes('source'))
+        throw Error(id+' · sorgente bloccata. Sblocca prima di modificare.');
+    } catch (e) { d.blocked=true; toast(e.message); }
+  }
+  if (d.blocked) return;
   if (d.sources && d.edge) {
     d.trimming ??= Math.abs(dx)>Math.abs(dy);
     if (d.trimming) return trimStroke(d,dx);
@@ -1288,13 +1325,13 @@ function sculptPointer(e) {
       svc().audio?.playHit?.(preview.ids?.[0] ?? S.trackId, 1, effNote(S.now));
       S.tap = nowMs();
     }
-    if (e.raw?.pointerType === 'touch' || !gesturePoint(e)) S.pointer = null;
+    if ((d.control && S.point?.parts) || e.raw?.pointerType === 'touch' || !gesturePoint(e)) S.pointer = null;
   } else if (e.type === 'leave') {
     if (!S.drag) S.pointer = null;
   }
   if (canvas?.style) {
     const mesh=S.crystal?.mesh || S.solid;
-    const edge=S.drag?.edge || (mesh?.length && S.pointer && [mesh[0],mesh.at(-1)].some(c=>Math.abs(S.pointer.x-c.points[0].x)<=28));
+    const edge=S.drag?.edge || (S.brush.tool==='auto' && mesh?.length && S.pointer && [mesh[0],mesh.at(-1)].some(c=>Math.abs(S.pointer.x-c.points[0].x)<=28));
     canvas.style.cursor=edge ? 'ew-resize' : S.drag ? 'grabbing' : S.pointer ? 'grab' : '';
   }
 }
@@ -1672,7 +1709,9 @@ function drawSculpture(G) {
   const drag = S.drag;
   if (!S.expanded) {
     const surface=S.crystal?.mesh || S.solid;
-    if (surface?.length && regionSources()) {
+    const sources=surface?.length && regionSources();
+    drawFocus(S.foreground || G,L,S,surface,flat,sources);
+    if (sources && S.brush.tool==='auto') {
       const ink=S.foreground || G;
       for (const [edge,col] of [['start',surface[0]],['end',surface.at(-1)]]) {
         const x=col.points[0].x, hot=drag?.edge===edge || (S.pointer && Math.abs(S.pointer.x-x)<28);
@@ -1687,7 +1726,7 @@ function drawSculpture(G) {
     } else if (drag?.column || (surface?.length && S.pointer)) {
       const mesh=surface;
       const column=drag?.column || grabColumn(mesh,S.pointer);
-      if (!drag && (S.pointer.x<=mesh[0].points[0].x+28 || S.pointer.x>=mesh.at(-1).points[0].x-28)) return;
+      if (!drag && S.brush.tool==='auto' && (S.pointer.x<=mesh[0].points[0].x+28 || S.pointer.x>=mesh.at(-1).points[0].x-28)) return;
       const ink=S.foreground || G;
       const k=sg.clamp(Math.floor(column.u*(mesh.length-3))+1,1,mesh.length-3);
       const a=mesh[k], b=mesh[k+1], t=(column.u-a.u)/(b.u-a.u);
@@ -1837,6 +1876,9 @@ function openChain(id) {
   const trial=mix ? mix.pending : hasTrial();
   closeReport();
   const options={wave:!mix,native:!!svc().api?.caps?.timbro,
+    sourceBuffer:id=>S.group?.get(id)?.buffer || S.D?.buffer,
+    durationMs:(S.point?.buffer || S.D?.buffer)?.duration*1000,
+    channels:(S.point?.buffer || S.D?.buffer)?.numberOfChannels,
     change:()=>{chain.textContent=S.brush.explore?'Esplora':'· Catena';},
     compare:!mix && S.point?.parts && !S.point.rendering && !S.curve ? comparePCM : null,
     cancelNative:S.point?.rendering ? ()=>{

@@ -1,3 +1,4 @@
+import { affinityModes } from './affinita.js';
 import { buildModel } from './model.js';
 import { assignment, orchestra, palette } from './orchestra.js';
 import { instrumentFromVersion, protections, restriction, setProtections, startingRange, trialPlan } from './alternative-plan.js';
@@ -28,7 +29,11 @@ export function openAlternatives(store) {
   const p=project?.p;
   const choices=new Map(), changed=new Map(), fields=new Map();
   let active=true, engine, draft, pending=0, release, comparing=false, source=0, autoIndex=0;
-  let previousPosition=0;
+  let previousPosition=0, bank, mode='compatibili';
+  const audible=t=>!t.mute && !store.state.mute?.includes(t.id) &&
+    (!store.state.solo?.length || store.state.solo.includes(t.id));
+  const scope=new Set(rows.filter(audible).map(t=>t.id));
+  const listening={...model,tracks:model.tracks.filter(audible)};
   const dlg=node(document.body,'dialog','','alternative');
   dlg.setAttribute('aria-label','Alternative e blocchi');
   const top=node(dlg,'header');
@@ -45,18 +50,42 @@ export function openAlternatives(store) {
     input.step='any';
     input.value=range[i];
     input.oninput=invalidate;
+    input.onchange=()=>reorder(true);
     return input;
   });
   button(controls,'Righe intere',()=>{
     bounds[0].value=0;
     bounds[1].value=model.bars;
     invalidate();
+    reorder(true);
   });
   node(dlg,'p','Battute da 0 a '+model.bars+', fine esclusa. Cambiano tutti gli attacchi nell’intervallo.');
+  const modes=node(dlg,'div','','alt-modes');
+  modes.setAttribute('role','group');
+  modes.setAttribute('aria-label','Preferenza timbrica');
+  const hints={
+    simili:'Cerca un colore vicino al suono di partenza.',
+    compatibili:'Cerca un timbro che trovi spazio tra gli altri strumenti.',
+    inaspettati:'Esplora colori più lontani adatti alla parte.',
+  };
+  const buttons=new Map();
+  for (const [key,label] of Object.entries(affinityModes)) {
+    const control=button(modes,label,()=>{
+      if (mode===key) return;
+      mode=key;
+      reorder(false);
+      if (choices.size) status.textContent='B invariata. Premi Proponi per provare il nuovo ordine.';
+    });
+    control.disabled=true;
+    control.setAttribute('aria-pressed',String(key===mode));
+    buttons.set(key,control);
+  }
+  const hint=node(dlg,'p',hints[mode]);
   const sources=node(dlg,'div','','alt-controls');
   const suggest=button(sources,'Proponi',()=>{
     const span=bounds.map(input=>input.valueAsNumber);
     let issue;
+    const used=new Set();
     for (const {t,pool} of engine.rows) {
       if (!pool.length) continue;
       const field=fields.get(t.id);
@@ -67,7 +96,11 @@ export function openAlternatives(store) {
         issue=reason;
         continue;
       }
-      field.select.value=pool[autoIndex%Math.min(8,pool.length)].d.item.ref;
+      const n=Math.min(8,pool.length);
+      let ref=pool[autoIndex%n].d.item.ref;
+      for (let k=1;k<n && used.has(ref);k++) ref=pool[(autoIndex+k)%n].d.item.ref;
+      used.add(ref);
+      field.select.value=ref;
       field.choose();
     }
     autoIndex++;
@@ -83,8 +116,11 @@ export function openAlternatives(store) {
   versions.disabled=true;
   versions.onchange=borrow;
   button(sources,'Azzera B',()=>{
-    for (const {select} of fields.values()) select.value='';
-    choices.clear();
+    for (const {select,choose} of fields.values()) {
+      select.value='';
+      choose();
+    }
+    autoIndex=0;
     invalidate();
   });
   const list=node(dlg,'div','','alt-list');
@@ -97,26 +133,44 @@ export function openAlternatives(store) {
     const select=node(line,'select');
     select.setAttribute('aria-label','Timbro B · '+t.id);
     const locks=model.arr.meta?.roccia_locks?.[t.id] || [];
-    const audible=!t.mute && !store.state.mute?.includes(t.id) &&
-      (!store.state.solo?.length || store.state.solo.includes(t.id));
     const option=node(select,'option',locks.includes('source') ? 'Sorgente protetta' :
-      !audible ? 'Fuori ascolto' : t.kind==='stem' ? 'Pista audio' : 'Mantieni A');
+      !scope.has(t.id) ? 'Fuori ascolto' : t.kind==='stem' ? 'Pista audio' : 'Mantieni A');
     option.value='';
     select.disabled=true;
-    const available=new Map();
-    function add(choice,label) {
+    const info=node(row,'p','','alt-why');
+    info.hidden=true;
+    const available=new Map(), borrowed=new Map();
+    function add(choice,label,why) {
       if (available.has(choice.ref)) return;
       const option=node(select,'option',label+' · '+short(choice.ref));
       option.value=choice.ref;
       option.title=choice.ref;
-      available.set(choice.ref,choice);
+      available.set(choice.ref,{choice,why});
       select.disabled=false;
     }
     function choose() {
-      if (select.value) choices.set(t.id,available.get(select.value));
+      const current=available.get(select.value);
+      if (current) choices.set(t.id,current.choice);
       else choices.delete(t.id);
+      info.textContent=current?.why || '';
+      info.hidden=!info.textContent;
     }
-    fields.set(t.id,{add,select,choose,audible});
+    function donor(choice,label) {
+      borrowed.set(choice.ref,{choice,label});
+      add(choice,label,'Suono dalla versione '+label);
+    }
+    function options(row) {
+      const kept=choices.get(t.id);
+      for (const opt of [...select.children]) if (opt!==option) opt.remove();
+      available.clear();
+      select.disabled=true;
+      for (const {d,reason} of row.pool.slice(0,8)) add(assignment(row,d),d.item.role || 'Libreria',reason);
+      for (const {choice,label} of borrowed.values()) add(choice,label,'Suono dalla versione '+label);
+      if (kept) add(kept,'In B','Scelta mantenuta dalla prova precedente.');
+      select.value=kept?.ref || '';
+      choose();
+    }
+    fields.set(t.id,{donor,select,choose,options});
     select.onchange=()=>{ choose(); invalidate(); };
     const details=node(row,'details');
     const summary=node(details,'summary');
@@ -249,7 +303,7 @@ export function openAlternatives(store) {
         const choice=instrumentFromVersion(engine,other,row);
         if (!choice) continue;
         const field=fields.get(row.id);
-        field.add(choice,v.nome);
+        field.donor(choice,v.nome);
         field.select.value=choice.ref;
         field.choose();
         count++;
@@ -259,23 +313,33 @@ export function openAlternatives(store) {
     } catch (e) { status.textContent=e.message; }
     finally { versions.disabled=false; }
   }
+  function reorder(newSpan) {
+    if (!bank) return;
+    const [from,to]=bounds.map(input=>input.valueAsNumber);
+    if (newSpan || !engine) {
+      const span=from>=0 && from<to && to<=model.bars ? [from,to] : null;
+      engine=orchestra(listening,bank,null,scope,null,mode,span);
+    } else engine.setMode(mode);
+    autoIndex=0;
+    for (const row of engine.rows) fields.get(row.t.id).options(row);
+    suggest.disabled=!engine.rows.some(row=>row.pool.length);
+    for (const [key,control] of buttons) {
+      control.disabled=suggest.disabled;
+      control.setAttribute('aria-pressed',String(key===mode));
+    }
+    hint.textContent=hints[mode];
+  }
   async function load() {
     try {
       let data=await api.soundMap({limite:10000});
       if (active && data?.totale>10000) data=await api.soundMap({limite:data.totale});
       if (!active) return;
       const catalog=data?.punti || data?.risultati || (Array.isArray(data) ? data : []);
-      const bank=palette(catalog,ref=>api.soundInfo?.(ref));
-      const scope=new Set(rows.filter(row=>fields.get(row.id).audible).map(row=>row.id));
-      engine=orchestra(model,bank,null,scope);
-      for (const row of engine.rows) {
-        const field=fields.get(row.t.id);
-        for (const {d} of row.pool.slice(0,8)) field.add(assignment(row,d),d.item.role || 'Libreria');
-      }
-      suggest.disabled=!engine.rows.some(row=>row.pool.length);
+      bank=palette(catalog,ref=>api.soundInfo?.(ref));
+      reorder(true);
       versions.disabled=!project?.versioni?.length || !api.readJSON || !engine.rows.length;
       status.textContent=suggest.disabled ? 'Nessun timbro disponibile per queste righe. Puoi regolare i blocchi.' :
-        'Usa Proponi per alternare i timbri compatibili.';
+        'Premi Proponi per scorrere i timbri o scegline uno dalla lista.';
     } catch {
       status.textContent='Libreria non disponibile. Puoi regolare i blocchi.';
     }

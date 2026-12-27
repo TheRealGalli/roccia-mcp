@@ -151,8 +151,8 @@ export function mayOverlap(t,model,from,to) {
 // Quick preview of an existing take. Sample dry stereo at distributed
 // instants rather than scheduling thousands of offline Web Audio sources.
 // Keep the full offline render for the explicit, persistent Balance command.
-export async function sampleBacking(model,tracks,audio,project,from,to,signal,progress) {
-  const hz=6000, length=Math.ceil((to-from)*hz);
+export async function sampleBacking(model,tracks,audio,project,from,to,signal,progress,hz=6000) {
+  const length=Math.ceil((to-from)*hz);
   const left=new Float32Array(length), right=new Float32Array(length);
   let count=0;
   for (const t of tracks) {

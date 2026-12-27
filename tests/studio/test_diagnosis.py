@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from roccia_music.engine import voice_plugins
 from roccia_music.server import build_server
 from roccia_music.studio import diagnosis, folder
 from roccia_music.studio.multiverse import _hash
@@ -33,7 +34,7 @@ def project(tmp_path, monkeypatch):
     sf.write(tmp_path / "phase.wav", np.column_stack([tone(), -tone()]), SR, subtype="FLOAT")
     sf.write(tmp_path / "take.wav", np.r_[np.ones(SR), tone() * np.repeat([.03, .4], SR)], SR)
     folder.write_new_version(tmp_path, arr)
-    monkeypatch.setattr(diagnosis.voice_plugins, "locate", lambda name: None)
+    monkeypatch.setattr(voice_plugins, "locate", lambda name: None)
     return tmp_path
 
 
@@ -64,7 +65,7 @@ def test_read_only_no_render(project):
 def test_one_native_audition_when_measured(project, monkeypatch, signal, expected):
     if signal == "resonance":
         sf.write(project / "take.wav", .3 * tone(600, 3), SR)
-    monkeypatch.setattr(diagnosis.voice_plugins, "locate", lambda name: name == expected)
+    monkeypatch.setattr(voice_plugins, "locate", lambda name: name == expected)
     row, = diagnosis.diagnose(project, "v1", ["lead"])["sources"]
     assert row["audition"]["processor"] == expected
     assert row["audition"]["native"] is True
@@ -84,7 +85,7 @@ def test_never_stack(project, monkeypatch, meta, track, hold):
     raw["meta"].update(meta)
     raw["tracks"][0].update(track)
     folder.write_new_version(project, raw)
-    monkeypatch.setattr(diagnosis.voice_plugins, "locate", lambda name: pytest.fail("No new processor on a protected track"))
+    monkeypatch.setattr(voice_plugins, "locate", lambda name: pytest.fail("No new processor on a protected track"))
     row, = diagnosis.diagnose(project, "v2", ["lead"])["sources"]
     assert row["hold"] == hold and "audition" not in row
 
@@ -165,3 +166,121 @@ def test_broken_report_or_symlink_never_replaces_source_results(project):
     data = diagnosis.diagnose(project, "v1", ["lead"])
     assert data["render"] == {"status": "unverified"}
     assert data["sources"][0]["status"] == "measured"
+
+
+@pytest.fixture()
+def competition(project):
+    arr = score(project)
+    arr.update(bars=4, end={"bar": 4}, sections={"intro": [0, 1], "verse": [1, 2], "chorus": [2, 3], "end": [3, 4]})
+    arr["sounds"] = {"bd": {"file": "kick.wav", "role": "kick"}, "sub": {"file": "bass.wav", "root_midi": 48}}
+    arr["tracks"] = [
+        dict(id="bd", bus="drums", sound="bd", parts=[{"hits": [[0, 0, 1], [1, 4, 1], [2, 0, 1]]}]),
+        dict(id="sub", bus="bass", sound="sub", parts=[{"hits": [[0, 8, 1, 36], [1, 4, 1, 36], [2, 0, 1, 48]]}]),
+        dict(id="voce", bus="voce", stem="voice.wav", parts=[{"from": 1, "to": 4, "offset_s": 1}]),
+        dict(id="pad", bus="music", stem="pad.wav", parts=[{"from": 1, "to": 4}]),
+    ]
+    sf.write(project / "kick.wav", tone(60, 1)[:SR//4] * .2, SR)
+    sf.write(project / "bass.wav", tone(120, 1)[:SR//4] * .3, SR)
+    sf.write(project / "voice.wav", np.r_[tone(1500, 1), tone(1800, 6)] * .2, SR)
+    sf.write(project / "pad.wav", np.r_[tone(1680), tone(1800), tone(1680)] * .2, SR)
+    folder.write_new_version(project, arr)
+    return project, arr
+
+
+def test_section_pairs_require_simultaneous_matching_frequencies(competition):
+    project, _ = competition
+    result = diagnosis.diagnose(project, "v2")["context"]
+    assert len(result["findings"]) == 2
+    lows, voice = sorted(result["findings"], key=lambda item: item["goal"])
+    assert lows["section"] == "verse" and lows["seconds"][0] == 2.5
+    assert lows["band_hz"] == [35, 75] and lows["audition"]["target"] == "sub"
+    assert lows["overlap_ms"] >= 190 and lows["competing_dbfs"] > lows["focus_dbfs"]
+    assert voice["section"] == "chorus" and voice["bars"] == [2, 3]
+    assert voice["band_hz"] == [1500, 2200] and voice["audition"]["target"] == "pad"
+    assert voice["audition"]["processor"] == "eq" and "pitfall" in voice["audition"]
+    assert voice["spectral_overlap"] > .99 and voice["focus_dbfs"] == pytest.approx(-17, abs=.2)
+    assert all(pair["windows"] <= 8 for pair in result["pairs"])
+    assert not result["limited"] and not result["partial_tracks"]
+    json.dumps(result, allow_nan=False)
+
+
+def test_scoped_pair_honours_protection_and_sidechain(competition, monkeypatch):
+    project, arr = competition
+    arr["meta"]["roccia_locks"] = {"voce": ["source"]}
+    arr["sidechain"] = [{"from": ["bd"], "to": ["bass"], "db": -3}]
+    folder.write_new_version(project, arr)
+    monkeypatch.setattr(diagnosis, "_audition", lambda *args: pytest.fail("Protected pair"))
+    lows, voice = sorted(diagnosis.diagnose(project, "v3")["context"]["findings"], key=lambda item: item["goal"])
+    assert lows["holds"] == {"sub": "review_existing_sidechain"}
+    assert voice["holds"] == {"voce": "locked"}
+    assert not diagnosis.diagnose(project, "v3", ["voce"])["context"]["pairs"]
+
+
+def test_context_level_pan_and_time_exclusions(competition):
+    project, arr = competition
+    bd, sub, voice, pad = arr["tracks"]
+    sub["gain_db"] = -30
+    voice["pan"], pad["pan"] = -1, 1
+    folder.write_new_version(project, arr)
+    assert not diagnosis.diagnose(project, "v3")["context"]["findings"]
+    pad.update(pan=-1, mute=True)
+    sub["mute"] = True
+    folder.write_new_version(project, arr)
+    assert not diagnosis.diagnose(project, "v4")["context"]["pairs"]
+
+
+def test_repeated_context_capped_and_one_audition_per_target(competition):
+    project, arr = competition
+    arr["sections"] = {f"part-{i}": [i / 4, (i + 1) / 4] for i in range(16)}
+    sf.write(project / "pad.wav", tone(1800, 6) * .2, SR)
+    voice, pad = arr["tracks"][2:]
+    arr["tracks"] = [voice, pad, *[dict(pad, id=f"pad-{i}", gain_db=-30) for i in range(5)]]
+    folder.write_new_version(project, arr)
+    result = diagnosis.diagnose(project, "v3")["context"]
+    assert result["limited"] and len(result["sections"]) == 6 and len(result["pairs"]) == 4
+    assert result["sections"][0]["name"] == "part-0" and result["sections"][-1]["name"] == "part-15"
+    # Parallel copies block all auditions, even when only some pairs fit.
+    assert result["findings"] and all("audition" not in item for item in result["findings"])
+    folder.write_new_version(project, dict(arr, tracks=[voice, pad]))
+    findings = diagnosis.diagnose(project, "v4")["context"]["findings"]
+    assert len(findings) > 1 and sum("audition" in item for item in findings) == 1
+
+
+def test_long_section_centred_excerpt_and_pathological_placements(competition):
+    project, arr = competition
+    arr["sections"] = {"all": [0, 4]}
+    arr["tracks"] = arr["tracks"][2:]
+    arr["tracks"][1]["parts"][0].update({"from": 1, "to": 4})
+    # Co-written from 2 to 8 s, but the shared tone is confined to the middle.
+    sf.write(project / "pad.wav", np.r_[tone(1680), tone(1800, 1), tone(1680, 3)] * .2, SR)
+    folder.write_new_version(project, arr)
+    result = diagnosis.diagnose(project, "v3")["context"]
+    assert result["pairs"][0]["windows"] == 3
+    assert result["findings"][0]["seconds"] == [4., 5.]
+    arr["tracks"][1]["parts"][0].update(length_bars=1e-8)
+    folder.write_new_version(project, arr)
+    result = diagnosis.diagnose(project, "v4")["context"]
+    assert result["partial_tracks"] and result["pairs"][0]["partial"] and not result["findings"]
+
+
+def test_time_gating_within_frame(competition):
+    project, arr = competition
+    a = np.arange(SR) % (SR // 10) < SR // 20
+    sf.write(project / "kick.wav", tone(60, 1) * a * .2, SR)
+    sf.write(project / "bass.wav", tone(60, 1) * ~a * .2, SR)
+    arr["tracks"] = arr["tracks"][:2]
+    for track in arr["tracks"]:
+        track["parts"] = [{"hits": [[0, 0, 1]]}]
+    folder.write_new_version(project, arr)
+    result = diagnosis.diagnose(project, "v3")["context"]
+    assert result["pairs"][0]["windows"] == 1
+    assert not result["findings"]
+
+
+def test_bus_compression_suspends_more_vocal_processing(project, monkeypatch):
+    arr = score(project)
+    arr.update(buses={"voce": {"compressor": {"ratio": 2}}})
+    folder.write_new_version(project, arr)
+    monkeypatch.setattr(diagnosis, "_audition", lambda *args: pytest.fail("Check bus first"))
+    row, = diagnosis.diagnose(project, "v2", ["lead"])["sources"]
+    assert row["hold"] == "review_existing_processing"

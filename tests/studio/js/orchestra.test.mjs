@@ -80,3 +80,59 @@ test('a sub-drop on the bass bus does not open unrelated effects for a bass sele
   assert.ok(planner.accepts(bass));
   assert.ok(!planner.accepts(impact));
 });
+
+test('musical modes rank the full compatible bank before truncation, independent of catalog order',()=>{
+  const {model,seed}=setup();
+  const catalog=Array.from({length:105},(_,i)=>({...seed,ref:'k'+(200-i),aliases:['alias-'+i]}));
+  const privateOne={...seed,ref:'hidden',upload:true};
+  catalog.push(privateOne,{...seed,ref:'bad',role:'hat'});
+  const pick=items=>orchestra(model,palette(items),null,new Set(['kick']),null,'simili');
+  const engine=pick([...catalog,catalog[0]]), reversed=pick([...catalog].reverse());
+  for (const mode of ['simili','compatibili','inaspettati']) {
+    engine.setMode(mode);
+    reversed.setMode(mode);
+    const ranked=engine.ranked('kick');
+    assert.equal(ranked.length,80);
+    assert.deepEqual(ranked,reversed.ranked());
+    assert.ok(ranked.every(c=>c.id==='kick' && Number.isFinite(c.score) && c.reason.length));
+    const all=engine.ranked(null,null,200);
+    assert.equal(all.length,105);
+    assert.deepEqual(all.slice(0,80),ranked);
+    const last=all.at(-1);
+    const refs=new Set(['hidden','bad',last.d.item.aliases[0]]);
+    assert.deepEqual(engine.ranked(null,refs,1),[last]);
+    assert.deepEqual(engine.ranked(null,new Set()),[]);
+    assert.deepEqual(engine.ranked('unknown'),[]);
+  }
+  assert.throws(()=>engine.setMode('other'),/Modalità/);
+  assert.equal(engine.mode,'inaspettati');
+  engine.setMode();
+  assert.equal(engine.mode,null);
+  assert.deepEqual(engine.rows[0].pool,orchestra(model,palette(catalog),null,new Set(['kick'])).rows[0].pool);
+});
+
+test('best track per sound, explicit anchor, protections and repeatable cast on selected ranges',()=>{
+  const {model,seed}=setup();
+  const arr=structuredClone(model.arr);
+  const old=arr.tracks[0];
+  arr.tracks.push({...old,id:'second'},{...old,id:'third'});
+  arr.meta.roccia_locks={third:['source']};
+  const source=buildModel(arr);
+  const catalog=Array.from({length:8},(_,i)=>({...seed,ref:'k'+i}));
+  const engine=orchestra(source,palette(catalog),null,new Set(['kick','second','third']),null,'compatibili',[[0,2],[5,7]]);
+  const ranked=engine.ranked();
+  assert.equal(ranked.length,catalog.length);
+  assert.ok(ranked.every(r=>r.id!=='third'));
+  for (const {d,id} of ranked) {
+    const plan=engine.plan(d.item);
+    assert.equal(plan.id,id);
+    assert.equal(plan.choices.get(id).ref,d.item.ref);
+    assert.ok(!plan.choices.has('third'));
+    const other=id==='kick' ? 'second' : 'kick';
+    const explicit=engine.plan(d.item,{selected:other,variation:3});
+    assert.equal(explicit.id,other);
+    assert.deepEqual(explicit.arr,engine.plan(d.item,{selected:other,variation:3}).arr);
+    assert.equal(plan.choices.get(other).ref,engine.ranked(other).find(r=>r.d!==d).d.item.ref);
+  }
+  assert.deepEqual(source.arr,arr);
+});

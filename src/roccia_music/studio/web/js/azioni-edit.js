@@ -21,11 +21,10 @@ export function targets(model, selection) {
   return { tracks, active, includes };
 }
 
-export function editChoices(model, selection) {
-  const { active, includes } = targets(model, selection);
+export function editChoices(model, selection, {active, includes} = targets(model,selection)) {
   if (!active.length) return [];
   const choices = [
-    ['velocity', 'Velocity', '%', 90, 1, 200, 'Scala la forza dei colpi mantenendo gli accenti.'],
+    ['velocity', 'Intensità', '%', 90, 1, 200, 'La velocity regola la forza dei colpi. Al 90% li alleggerisci mantenendo gli accenti.'],
   ];
   if (active.every(t => Number.isFinite(t.root_midi)))
     choices.push(['pitch', 'Trasponi', 'semitoni', 1, -24, 24, 'Sposta tutte le note, compresi gli accordi.']);
@@ -41,6 +40,43 @@ export function editChoices(model, selection) {
   return choices.map(([key,label,unit,value,min,max,hint]) => ({key,label,unit,value,min,max,hint}));
 }
 
+export function editableChoices(model,selection,scope=targets(model,selection)) {
+  const locks = new Set(scope.active.flatMap(t=>model.arr.meta?.roccia_locks?.[t.id] || []));
+  return editChoices(model,selection,scope).filter(({key})=>{
+    if (key !== 'swing' && locks.has('notes')) return false;
+    return !locks.has('timing') || ['pitch','velocity'].includes(key);
+  });
+}
+
+function occupied(model,track) {
+  const taken = new Set(track.events.map(e => cellOf(e.bar,e.step)));
+  for (const p of model.arr.meta?.roccia_pauses || []) if (p.id === track.id) taken.add(p.cell);
+  return taken;
+}
+
+function ghostFits(selection,includes,id,taken,pos,cell) {
+  return cell % 4 === 0 && pos >= 1 && !taken.has(cell-1) &&
+    (selection.scope !== 'zona' || includes(id,cell-1));
+}
+
+// Check quick suggestions against events without cloning a song on dialog open.
+export function canSuggest(model,selection,{active,includes},{key,value}) {
+  if (key === 'velocity') return true;
+  const end = Math.min(model.bars, model.end.bar)*16;
+  for (const t of active) {
+    const taken = key === 'copy' || key === 'ghost' ? occupied(model,t) : null;
+    for (const e of t.events) {
+      const pos = e.bar*16+e.step, cell = Math.round(pos);
+      if (!includes(t.id,cell)) continue;
+      if (key === 'ghost' && ghostFits(selection,includes,t.id,taken,pos,cell)) return true;
+      if (key === 'copy' && (taken.has(cell+value) || pos+value >= end || cell+value >= end)) return false;
+      if (key === 'swing' && cell%2 && (Math.round(pos+value/100) !== cell || pos+value/100 >= end)) return false;
+      if (key === 'pitch' && (e.note ?? t.root_midi) + value > 127) return false;
+    }
+  }
+  return key !== 'ghost';
+}
+
 export function editSelection(model, selection, key, value) {
   const choice = editChoices(model, selection).find(c => c.key === key);
   if (!choice) throw new Error('Azione non disponibile per questa selezione.');
@@ -52,8 +88,7 @@ export function editSelection(model, selection, key, value) {
   let count = 0;
   const end = Math.min(model.bars, model.end.bar) * 16;
   for (const track of active) {
-    const taken = new Set(track.events.map(e => cellOf(e.bar,e.step)));
-    for (const p of arr.meta?.roccia_pauses || []) if (p.id === track.id) taken.add(p.cell);
+    const taken = key === 'copy' || key === 'ghost' ? occupied(model,track) : null;
     const parts = arr.tracks[track.index].parts;
     parts.forEach((source, i) => {
       const part = source.hits ? source : partToHits(source);
@@ -81,8 +116,7 @@ export function editSelection(model, selection, key, value) {
           const ghost = key === 'ghost';
           const delta = ghost ? -1 : value;
           const dest = pos + delta;
-          if (ghost && (cell % 4 || dest < 0 || taken.has(cell-1) ||
-            (selection.scope === 'zona' && !includes(track.id,cell-1)))) continue;
+          if (ghost && !ghostFits(selection,includes,track.id,taken,pos,cell)) continue;
           if (dest < 0 || dest >= end || cell + delta >= end)
             throw new Error('La copia supera la fine del brano. Riduci la distanza o seleziona meno colpi.');
           if (taken.has(cell + delta)) throw new Error('La copia incontrerebbe un colpo attivo o spento. Scegli un’altra distanza.');

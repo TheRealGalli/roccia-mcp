@@ -21,6 +21,7 @@ async function exercise(page) {
   await page.evaluate(async () => {
     const {store} = await import('/js/store.js');
     const {buildModel} = await import('/js/model.js');
+    const {openMasters} = await import('/js/master-prove.js');
     const {createMidi} = await import('/js/midi.js');
     const {initDock} = await import('/js/dock.js');
     const {selRows} = await import('/js/vista-geo.js');
@@ -31,9 +32,9 @@ async function exercise(page) {
     ]});
     window.projectStore = store;
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
-    const actions = {toast(){},select(selection){store.set({selection});},apply(label,fn){store.set({model:buildModel(fn(model.arr)),dirty:true});}};
-    Object.assign(store.services,{actions,views:{tela},audio:{stop(){},update(m){window.heard=m.tracks[0].events[0].vel;}},
-      api:{soundMap:async()=>[],saveProcessed(){}}});
+    const actions = {toast(){},masterTrials(){openMasters(store);},select(selection){store.set({selection});},apply(label,fn){store.set({model:buildModel(fn(model.arr)),dirty:true});}};
+    Object.assign(store.services,{actions,views:{tela},audio:{stop(){},sample:async()=>null,update(m){window.heard=m.tracks[0].events[0].vel;}},
+      api:{soundMap:async()=>[],saveProcessed(){},masterAuditions:async()=>null,masterAudio(){}}});
     createMidi(store);
     store.set({model,selection:selRows(['kit']),project:{p:'progetti/test'},version:'v2'});
     const G = new Proxy({w:innerWidth,h:innerHeight},{get:(obj,key)=>obj[key] ?? (()=>0)});
@@ -43,15 +44,24 @@ async function exercise(page) {
     initDock({store,actions,panel:document.querySelector('#pannello')});
   });
   const click = label => page.getByRole('button',{name:label,exact:true}).click();
-  await click('Azioni');
   const dialog = page.locator('dialog.azioni');
+  await click('Intensità');
+  assert.equal(await dialog.locator('select').inputValue(),'velocity');
+  await page.keyboard.press('Escape');
+  await click('Azioni');
   assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  const expand = name=>dialog.locator('summary').filter({hasText:name}).click();
+  assert.equal(await dialog.locator('.az-prime button').count(),2);
+  assert.equal(await dialog.locator('input').isVisible(),false);
+  await expand('Altri strumenti');
+  await dialog.getByRole('button',{name:'Intensità',exact:true}).click();
   await dialog.locator('input').fill('50');
   await click('Prova');
   assert.equal(await page.evaluate(()=>window.heard),.45);
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>window.heard),.9);
   await page.keyboard.press('Shift+A');
+  await expand('Copia per l’AI');
   await click('Tre alternative di timbro');
   assert.match(await page.evaluate(()=>window.copied),/studio_variations/);
   await click('Azioni');
@@ -65,6 +75,11 @@ async function exercise(page) {
   await page.locator('dialog.voice-tune').waitFor();
   await page.keyboard.press('Escape');
   await click('Azioni');
+  await click('Spazio voce');
+  await page.locator('dialog.spazio-voce').waitFor();
+  await page.keyboard.press('Escape');
+  await click('Azioni');
+  await expand('Copia per l’AI');
   await click('Spazio per la voce');
   assert.match(await page.evaluate(()=>window.copied),/vocal_finish/);
   await page.evaluate(()=>projectStore.set({selection:null}));
@@ -74,11 +89,22 @@ async function exercise(page) {
   await page.keyboard.press('Escape');
   await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
   await page.keyboard.press('Shift+A');
+  await click('Confronta master');
+  await page.locator('dialog.master-prove').waitFor();
+  assert.equal(await page.locator('dialog.master-prove .mp-choice').count(),3);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+A');
+  await expand('Copia per l’AI');
   await click('Intera v2 · Stem, MIDI e REAPER');
   assert.match(await dialog.locator('textarea').inputValue(),/individual_tracks=true/);
   await page.keyboard.press('Escape');
   await page.evaluate(()=>projectStore.set({selection:{scope:'riga',tracks:['kit']}}));
   await click('Azioni');
+  await click('Varia batteria');
+  await click('Prova');
+  await click('‹ Tutte le azioni');
+  assert.equal(await page.evaluate(()=>window.heard),.9);
+  await click('Varia batteria');
   await dialog.locator('select').selectOption('copy');
   await click('Applica');
   assert.equal(await page.evaluate(()=>projectStore.state.model.tracks[0].events.length),2);

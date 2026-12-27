@@ -90,3 +90,16 @@ def test_locked_edits_and_stage_identity(score):
     after = deepcopy(score)
     after["tracks"][0]["inserts"].append({"effect": "gain", "params": {"db": -2}})
     assert_locks(score, after)
+
+
+def test_master_review_preserves_space_and_choice(tmp_path, score):
+    score["meta"]["voice_space"] = {"moves": [{"id": "one", "range": [0, 1]}]}
+    score["meta"]["roccia_master_profile"] = {"id": "naturale", "base": "v1"}
+    folder.write_new_version(tmp_path, score)
+    review = inspection.inspect_version(tmp_path, "v2")
+    assert review["master_profile"]["id"] == "naturale"
+    assert review["voice_space"] == score["meta"]["voice_space"]
+    assert any("ducking" in item for item in review["review"])
+    assert any("profile" in item for item in review["review"])
+    for tool in ("studio_processors", "studio_audition", "studio_masters"):
+        assert tool in review["local"]["tools"] and tool in review["instructions"]

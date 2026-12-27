@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { studioRows } from './web/js/row-refs.js';
 import { buildModel, edit } from './web/js/model.js';
 import { montage } from './web/js/montaggio.js';
-import { melodicParts } from './web/js/affinita.js';
+import { melodicParts, explainCandidate } from './web/js/affinita.js';
 import { makeSearch } from './web/js/cerca-stelle.js';
 import { combineScores } from './web/js/spartito.js';
 import { orchestra, palette, balanceOrchestra } from './web/js/orchestra.js';
@@ -12,49 +12,63 @@ function check(value, message) {
   if (!value) throw new Error(message);
 }
 
-function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges}) {
+function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges, affinity=null}) {
   const model = buildModel(arr);
   const bytes = data => data ? Buffer.from(data, 'base64') : null;
   const notes = melodicParts(combineScores(bytes(score), bytes(versionScore)), model);
   const bank = palette(catalog);
   const scope=tracks ? new Set(tracks) : null;
-  let engine = orchestra(model, bank, notes, scope);
+  let engine = orchestra(model, bank, notes, scope, null, ranges ? null : affinity);
   if (mode==='variations' && ranges) {
     const partial=ranges.length!==1 || ranges[0][0]!==0 || ranges[0][1]!==model.bars;
     const ids=engine.rows.filter(({locks,t,attacks})=>
       !(partial && (locks.includes('notes') || locks.includes('timing') ||
         t.kind==='stem' && locks.includes('automation'))) &&
       attacks.some(at=>ranges.some(([from,to])=>at>=from && at<to))).map(r=>r.t.id);
-    engine=orchestra(model,bank,notes,new Set(ids));
+    engine=orchestra(model,bank,notes,new Set(ids),null,affinity,ranges);
   }
   const ids = engine.rows.map(r => r.t.id);
   for (const id of tracks || []) check(ids.includes(id), 'Unavailable or protected row: '+id);
   if (mode==='variations') {
     // Only the public, licensed neighbour pools. No private takes as random seeds.
     function* candidates() {
-      if (query.trim()) {
+      if (affinity) {
+        const refs=query.trim() ? new Set(makeSearch(catalog)(query).map(i=>i.ref)) : null;
+        for (const {id,d} of engine.ranked(null,refs)) yield {item:d.item,selected:id};
+      } else if (query.trim()) {
         // Search the entire eligible catalog before truncating to the best local fits.
         const allowed=new Set([...bank.pools.values()].flat().map(d=>d.item));
         const original=new Set(engine.rows.map(r=>r.source.item.ref));
         for (const item of makeSearch(catalog)(query)) {
-          if (allowed.has(item) && !original.has(item.ref) && engine.accepts(item)) yield item;
+          if (allowed.has(item) && !original.has(item.ref) && engine.accepts(item)) yield {item};
         }
       } else {
         for (let k=0;k<80;k++) for (const row of engine.rows) {
-          if (row.pool[k]) yield row.pool[k].d.item;
+          if (row.pool[k]) yield {item:row.pool[k].d.item};
         }
       }
     }
     const used=new Set(), plans=[];
-    for (const item of candidates()) {
+    const rowsById=new Map(engine.rows.map(r=>[r.t.id,r]));
+    for (const {item,selected} of candidates()) {
       if (used.has(item.ref)) continue;
       used.add(item.ref);
       const variation=plans.length;
-      const plan=engine.plan(item,{variation});
+      const plan=engine.plan(item,{variation,selected});
       if (!plan) continue;
       const choices=[...plan.choices.values()];
       const key=JSON.stringify(choices.map(c=>[c.id,c.ref]).sort());
-      if (!plans.some(p=>p.key===key)) plans.push({key,seed:item.ref,variation,choices});
+      if (plans.some(p=>p.key===key)) continue;
+      const proposal={key,seed:item.ref,variation,choices};
+      if (affinity) {
+        proposal.details=Object.fromEntries(choices.map(({id,ref})=>{
+          const d=bank.byRef.get(ref);
+          const reason=explainCandidate(rowsById.get(id),d,affinity);
+          const {role,root_midi,music_use,licence,credit}=d.item;
+          return [id,{reason,role,root_midi,music_use,licence,credit}];
+        }));
+      }
+      plans.push(proposal);
       if (plans.length===limit) break;
     }
     return {plans,rows:engine.rows.map(r=>({id:r.t.id,ref:r.t.kind==='sound' ? r.t.ref : null}))};

@@ -67,7 +67,9 @@ function studio(t, getUserMedia = async () => stream()) {
 test('canvas actions, draft after returning and retry without a duplicate upload', async t => {
   const s = studio(t);
   await s.record();
+  assert.equal(store.services.hasAudioDraft(), true);
   view.unmount();
+  assert.equal(store.services.hasAudioDraft(), true);
   s.mount();
   s.press('ASCOLTA');
   await tick();
@@ -83,6 +85,7 @@ test('canvas actions, draft after returning and retry without a duplicate upload
   assert.deepEqual(s.files, ['uno']);
   assert.equal(s.tracks[0].stem, 'parts/voce-2.wav');
   assert.deepEqual(s.views, ['tela']);
+  assert.equal(store.services.hasAudioDraft(), false);
 });
 
 test('a replaced model blocks insertion, switching project discards the draft', async t => {
@@ -263,6 +266,26 @@ test('Tela peaks match sample-by-sample maxima across split stereo blocks and fr
     }
   }
   assert.deepEqual(store.state.voiceRec.peaks, reference);
+});
+
+test('voice starts against the committed MIDI backing and waits if the previous take cannot be inserted', async t => {
+  let opened = 0;
+  const s = inline(t, async () => { opened++; return stream(); });
+  const midi = store.services.midi = {
+    pending: [{}], armed: true, arm(on) { this.armed = on; }, commit() { return 0; },
+  };
+  await s.rec.start({slot:1, from:0});
+  assert.equal(opened, 0);
+  assert.equal(store.state.voiceRec, null);
+  midi.commit = () => {
+    midi.pending = [];
+    store.set({ model: buildModel({bpm:240,bars:4,tracks:[]},{project:'uno'}) });
+    return 1;
+  };
+  await s.rec.start({slot:1, from:0});
+  assert.equal(opened, 1);
+  assert.equal(midi.armed, false);
+  assert.equal(store.state.voiceRec.phase, 'count');
 });
 
 test('Tela pre-roll, waveform, retry and a single selected voice stem', async t => {

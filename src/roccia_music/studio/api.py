@@ -94,6 +94,7 @@ class Studio:
             ("GET", "/api/progetti"): self.r_progetti,
             ("POST", "/api/progetti"): self.r_nuovo_progetto,
             ("GET", "/api/progetto"): self.r_progetto,
+            ("GET", "/api/prove-master"): self.r_prove_master,
             ("POST", "/api/titolo"): self.r_titolo,
             ("POST", "/api/cestino"): self.r_cestino,
             ("GET", "/api/file"): self.r_file,
@@ -294,6 +295,19 @@ class Studio:
 
     def r_progetto(self, q: dict) -> dict:
         return F.project_info(self.root, self._project(q.get("p")))
+
+    def r_prove_master(self, q: dict):
+        from .master_files import read_trial
+        project = self._project(q.get("p"))
+        try:
+            candidate = read_trial(project, q.get("version"), q.get("preview"), q.get("key"))
+        except ValueError as exc:
+            raise ApiError(400, str(exc)) from None
+        if "key" not in q:
+            return {"manifest": candidate}
+        if not candidate:
+            raise ApiError(404, "Prova scaduta o incompleta. Chiedi un nuovo confronto.")
+        return FileReply(candidate)
 
     def r_cestino(self, q: dict, b: Any) -> dict:
         """Move one score. Keep recordings, shared assets and renders in place for recovery."""
@@ -625,7 +639,9 @@ class Studio:
             raise ApiError(500, "La ricerca non è riuscita", self.scrub(e)) from None
 
     def r_mappa(self, q: dict) -> dict:
-        return library.sound_map(q.get("categoria"), q.get("ruolo"), q.get("q"), _int(q.get("limite"), 400, 1, 20000))
+        # Match the spectral features used by the local MCP variation planner.
+        return library.sound_map(q.get("categoria"), q.get("ruolo"), q.get("q"),
+                                 _int(q.get("limite"), 400, 1, 20000), include_bands=True)
 
     def r_simili(self, q: dict) -> dict:
         ref = q.get("ref")

@@ -310,3 +310,36 @@ test('undo replays one preview gesture at a time without committing an arrangeme
   assert.equal(mix.undoTrial(),false);
   assert.deepEqual(undo,[]);
 });
+
+test('Protected mix channels keep their automation, gain and filters while neighbors are shaped',t=>{
+  const {mix,point,live,undo}=setup(t,2,null,null,false);
+  const a=structuredClone(store.state.model.arr);
+  a.meta={roccia_locks:{track0:['automation','eq','gain','inserts']}};
+  store.set({model:buildModel(a)});
+  mix.frame(.25);
+  const p={x:850,y:325};
+  point('down',p);
+  point('move',p,105,-62);
+  point('up',p);
+  assert.deepEqual(live.find(e=>e.id==='track0').patch,{});
+  assert.ok(live.find(e=>e.id==='track1').patch.sculpt.length);
+  mix.keep();
+  assert.equal(undo.length,1);
+  assert.deepEqual(store.state.model.arr.tracks[0],a.tracks[0]);
+  assert.deepEqual(Object.keys(store.state.model.arr.meta.roccia_vertices),['track1']);
+});
+
+test('A fully gain-locked fader gesture creates no undo entry',t=>{
+  const {mix,point,loc,undo}=setup(t,1);
+  const a=structuredClone(store.state.model.arr);
+  a.meta={roccia_locks:{track0:['gain']}};
+  store.set({model:buildModel(a)});
+  mix.frame(.25);
+  const p=loc.fader;
+  point('down',p);
+  point('move',p,0,-80);
+  point('up',p);
+  mix.keep();
+  assert.equal(undo.length,0);
+  assert.equal(mix.pending,false);
+});

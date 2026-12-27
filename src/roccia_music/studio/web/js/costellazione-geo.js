@@ -297,13 +297,15 @@ export function fromScreen(x, y, A) {
 }
 
 // Labels for small result sets. Reserve every point first, then place text
-// on either side in the nearest free line. No jumping when the hover changes.
+// on either side in the nearest free line. A ranked map only labels the
+// leading few points but needs to leave room for every other star too.
 export function resultLabels(points, labels, area, measure) {
   const taken = points.map(p => ({ left:p.x-12, right:p.x+12, y:p.y }));
   const center = (area.x0+area.x1)/2;
   const found = [];
-  points.forEach((p, index) => {
-    const text = trunc(labels[index], Math.min(32, Math.max(6, Math.floor((area.x1-area.x0-24)/8))));
+  labels.forEach((name, index) => {
+    const p = points[index];
+    const text = trunc(name, Math.min(32, Math.max(6, Math.floor((area.x1-area.x0-24)/8))));
     const width = measure(text);
     const dir = p.x < center ? 1 : -1;
     for (const shift of [0,-22,22,-44,44,-66,66,-88,88,-110,110,-132,132,-154,154]) {

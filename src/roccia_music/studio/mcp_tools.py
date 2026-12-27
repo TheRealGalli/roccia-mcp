@@ -6,7 +6,10 @@ from . import multiverse
 
 
 def register(server):
-    from . import diagnosis, producer_tools, variation_tools
+    from . import diagnosis, master_trials, processor_advisor, processor_trials, producer_tools, variation_tools
+    master_trials.register(server)
+    processor_advisor.register(server)
+    processor_trials.register(server)
     producer_tools.register(server)
     diagnosis.register(server)
     variation_tools.register(server)

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
 import { selHits, selRows } from '../../../src/roccia_music/studio/web/js/vista-geo.js';
-import { editChoices, editSelection } from '../../../src/roccia_music/studio/web/js/azioni-edit.js';
+import { editChoices, editableChoices, editSelection } from '../../../src/roccia_music/studio/web/js/azioni-edit.js';
 import { requests } from '../../../src/roccia_music/studio/web/js/azioni-mcp.js';
 import { openActions } from '../../../src/roccia_music/studio/web/js/azioni.js';
 import { store } from '../../../src/roccia_music/studio/web/js/store.js';
@@ -102,12 +102,16 @@ test('MCP requests use numbered versions and actual row and take IDs, no paths, 
   assert.match(text,/vocal_finish con voice_ids=\["take"\]/);
   assert.match(text,/studio_inspect.*arrangement_validate.*stems=true.*export_track.*midi_file=true, daw_pack=true e individual_tracks=true/);
   assert.doesNotMatch(text,/private|Users|\.wav|studio_variations/);
-  assert.match(requests({...state,selection:snare}).map(r=>r.text).join('\n'),/studio_variations.*ranges=\[\[0,1\]\].*count=3.*preview_id.*save=true/);
+  assert.match(requests({...state,selection:snare}).map(r=>r.text).join('\n'),/studio_variations.*ranges=\[\[0,1\]\].*count=3.*mode="compatibili".*preview_id.*save=true/);
   assert.ok(requests({...state,selection:chord}).every(r=>!r.text.includes('studio_variations')));
   for (const patch of [{demo:true},{dirty:true},{version:'live'}]) assert.deepEqual(requests({...state,...patch}),[]);
   const all = requests({...state,selection:null});
-  assert.equal(all.length,1);
-  assert.match(all[0].text,/tutta la versione v9/);
+  assert.equal(all.length,2);
+  assert.match(all[0].text,/studio_diagnose.*studio_processors.*studio_audition.*publish=false/);
+  assert.match(all[1].text,/tutta la versione v9/);
+  const diag=requests({...state,selection:snare}).find(r=>r.key==='diagnosis');
+  assert.match(diag.text,/base zero \[0,1\]/);
+  assert.doesNotMatch(diag.text,/Users|save=true|export_track/);
 });
 
 function setup(t, selection) {
@@ -133,7 +137,7 @@ const click = (dialog,label) => elements(dialog).find(e=>e.tagName==='BUTTON' &&
 test('preview restores on escape and selection change, and applying is a single undoable edit', t => {
   const {model, heard}=setup(t,chord);
   const open = () => {
-    const dlg=openActions(store);
+    const dlg=openActions(store,{edit:'velocity'});
     const input=elements(dlg).find(e=>e.tagName==='INPUT');
     input.valueAsNumber=80;
     return dlg;
@@ -171,4 +175,72 @@ test('MIDI panel opens with no selection and leaves the project untouched', t =>
   assert.equal(dialog.open,false);
   assert.equal(opened,1);
   assert.equal(store.state.model,model);
+});
+
+const primary = dialog => elements(dialog).find(e=>e.className === 'az-prime').children.map(e=>e.textContent);
+
+test('the first two actions follow the selection, with no automatic edit or trial', t => {
+  const {model,heard}=setup(t,chord);
+  for (const [selection, expected] of [
+    [chord,['Intensità','Trasponi']],
+    [snare,['Varia batteria','Intensità']],
+    [selRows(['take']),['Intona voce','Spazio voce']],
+    [selRows(['snare']),['Alternative e blocchi','Varia batteria']],
+  ]) {
+    store.set({selection});
+    const dialog = openActions(store);
+    assert.deepEqual(primary(dialog),expected);
+    assert.ok(elements(dialog).filter(e=>e.tagName === 'DETAILS').every(d=>!d.open));
+    assert.ok(elements(dialog).filter(e=>e.className === 'az-editor').every(s=>s.hidden));
+    dialog.oncancel({preventDefault(){}});
+  }
+  assert.equal(heard.length,0);
+  assert.equal(store.state.model,model);
+});
+
+test('protected notes and timing hide incompatible tools, printed effects have no tuning suggestions', t => {
+  const {model}=setup(t,chord);
+  model.arr.meta.roccia_locks={lead:['notes']};
+  assert.deepEqual(editableChoices(model,chord).map(c=>c.key),['swing']);
+  model.arr.meta.roccia_locks={lead:['notes','timing']};
+  const dialog=openActions(store,{edit:'velocity'});
+  assert.deepEqual(primary(dialog),['Alternative e blocchi']);
+  assert.ok(!elements(dialog).some(e=>e.className==='az-editor'));
+  model.byId.get('take').role='vocal_fx';
+  store.set({selection:selRows(['take'])});
+  assert.deepEqual(primary(openActions(store)),['Alternative e blocchi']);
+});
+
+test('returning to all actions releases the preview without dismissing the dialog', t => {
+  const {model,heard}=setup(t,chord);
+  const dialog=openActions(store);
+  click(dialog,'Intensità');
+  const input=elements(dialog).find(e=>e.tagName==='INPUT');
+  input.valueAsNumber=65;
+  click(dialog,'Prova');
+  assert.notEqual(heard.at(-1),model);
+  click(dialog,'‹ Tutte le azioni');
+  assert.equal(heard.at(-1),model);
+  assert.equal(dialog.open,true);
+  assert.equal(store.state.dirty,false);
+});
+
+test('master comparison uses the whole saved version, pending edits prompt to save first', t => {
+  const {model}=setup(t,null);
+  let count=0;
+  store.services.actions={...actions,masterTrials(){ count++; }};
+  let dialog=openActions(store);
+  assert.deepEqual(primary(dialog),['Confronta master']);
+  click(dialog,'Confronta master');
+  assert.equal(dialog.open,false);
+  assert.equal(count,1);
+  assert.equal(store.state.model,model);
+  for (const dirty of [true,false]) {
+    store.services.midi={pending:dirty?[]:[{}]};
+    store.set({dirty});
+    dialog=openActions(store);
+    assert.ok(!elements(dialog).some(e=>e.textContent==='Confronta master'));
+    assert.ok(elements(dialog).some(e=>e.textContent==='Salva versione'));
+    dialog.oncancel({preventDefault(){}});
+  }
 });

@@ -191,6 +191,12 @@ function bindTake(handle, row, target, targetRow, ready, move, remove, select) {
 export function initVoiceRows(store, actions) {
   const inputs = store.services.voiceInputs = new Map();
   const bins = store.services.voiceBins = new Map();
+  let introduced = false;
+  store.on('voiceDrafts', drafts => {
+    if (introduced || !drafts?.length || store.services.api?.demo) return;
+    introduced = true;
+    store.emit('toast', { testo: 'Clic sulla riga per scegliere la partenza · ↓ prova il microfono · ● registra · Spazio ferma e tieni', tipo: 'info' });
+  });
   // Only use labels already visible to the browser. Do not request permission
   // or open a stream on startup, and never replace a manual input choice.
   const media=globalThis.navigator?.mediaDevices;
@@ -251,7 +257,15 @@ export function initVoiceRows(store, actions) {
         return b;
       }
       function inputButton() {
-        const input = button('voice-input', '↓', 'Ingresso', () => { if (!store.state.voiceRec) chooseInput(input, slot, inputs, store.services); });
+        const input = button('voice-input', '↓', 'Prova microfono', () => {
+          if (store.state.voiceRec) return;
+          const before = store.state.model;
+          chooseInput(input, slot, inputs, store.services, store.services.api?.demo ? null : () => {
+            if (store.state.model !== before || store.state.voiceRec) return;
+            if (trackId) actions.voice(slot, trackId);
+            else if (store.state.voiceDrafts.some(d => d.slot === slot)) actions.voice(slot);
+          });
+        });
         input.dataset.slot=String(slot);
         describeInput(input, slot, inputs.get(slot));
       }
@@ -320,7 +334,7 @@ export function initVoiceRows(store, actions) {
         bin.innerHTML=binIcon;
         bins.set(slot,bin);
       } else {
-        button('voice-start', '●', 'Registra · ' + voiceLabel(slot), actions.voice);
+        button('voice-start', '●', 'Registra · ' + voiceLabel(slot) + ' · Spazio ferma e tieni', actions.voice);
         inputButton();
         row.classList.add('voice-takes','take-edit');
         button('voice-bin','','Rimuovi linea vuota ' + slot,actions.removeVoiceDraft).innerHTML=binIcon;

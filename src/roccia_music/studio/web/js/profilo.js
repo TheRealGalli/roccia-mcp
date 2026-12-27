@@ -54,7 +54,7 @@ function coefficient(hz, sr) {
 
 function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
   const bins = Array.from({ length: N }, () => ({
-    peak: 0, power: 0, crossings: 0, low: 0, mid: 0, high: 0, air: 0
+    peak: 0, power: 0, width: 0, crossings: 0, low: 0, mid: 0, high: 0, air: 0
   }));
   if (prior) {
     for (let i=0;i<N;i++) if (i<lo || i>=hi) bins[i]=prior.bins[i];
@@ -64,9 +64,11 @@ function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
     }
   }
   const a = coefficient(200, sr), b = coefficient(1000, sr), c = coefficient(4000, sr);
+  let left;
   // Add channel energies so that a wide, phase-inverted sound stays visible.
   for (let ch = 0; ch < (buf.numberOfChannels ?? 1) && length; ch++) {
     const data = buf.getChannelData(ch);
+    if (!ch) left = data;
     let s0 = 0, s1 = 0, s2 = 0, prev = 0, next = -1;
     for (let i = lo; i < hi; i++) {
       const start = Math.floor(i * length / N);
@@ -77,7 +79,7 @@ function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
       const probes = length > Math.min(15 * sr, 768000) && width > 3 * WINDOW ? 3 : 1;
       const size = probes === 1 ? width : WINDOW;
       const bin = bins[i];
-      let peak = 0, power = 0, crossings = 0, low = 0, mid = 0, high = 0, air = 0;
+      let peak = 0, power = 0, side = 0, crossings = 0, low = 0, mid = 0, high = 0, air = 0;
       for (let p = 0; p < probes; p++) {
         const first = start + Math.floor(p * (width - size) / 2);
         if (first !== next) {
@@ -95,6 +97,10 @@ function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
           if (v<trace.negative[k]) trace.negative[k]=v;
           peak = Math.max(peak, Math.abs(v));
           power += v * v;
+          if (ch === 1) {
+            const l = left[j];
+            side += ((Number.isFinite(l) ? l : 0) - v) ** 2;
+          }
           if (v * prev < 0) crossings++;
           if (v) prev = v;
           const l = s0 + a * (v - s0), m = s1 + b * (v - s1), h = s2 + c * (v - s2);
@@ -110,6 +116,8 @@ function measure(buf, sr, length, trace, prior, lo=0, hi=N) {
       const n = probes * size;
       bin.peak = Math.max(bin.peak, peak);
       bin.power += power / n;
+      // Side energy as a fraction of mid + side energy, first stereo pair.
+      if (ch === 1 && bin.power) bin.width = Math.min(1, side / (2 * n * bin.power));
       bin.crossings += crossings / n * (power / n);
       bin.low += low / n;
       bin.mid += mid / n;
@@ -130,9 +138,11 @@ function analyse(buf, reference, prior, lo, hi) {
   const sr = buf.sampleRate || 48000;
   const length = buf.length ?? buf.getChannelData(0).length;
   const trace = {positive:new Float32Array(resolution*N),negative:new Float32Array(resolution*N)};
+  trace.probed = length > Math.min(15 * sr, 768000) && length > N * 3 * WINDOW;
+  trace.channels = buf.numberOfChannels || 1;
   const bins = trace.bins = measure(buf, sr, length, trace, prior, lo, hi);
   const names = ['low','mid','high','air'];
-  const channels = buf.numberOfChannels || 1;
+  const channels = trace.channels;
   const energy = names.map(band => bins.reduce((sum, bin) => sum + bin[band], 0));
   powers.set(buf, names.map(band => Float32Array.from(bins, bin => bin[band] / channels)));
   const total = energy.reduce((s,v) => s+v,0);
@@ -177,8 +187,11 @@ function analyse(buf, reference, prior, lo, hi) {
   });
   trace.rms=maxRms;
   if (reference) {
-    maxPeak=traces.get(reference).peak;
-    maxRms=traces.get(reference).rms;
+    // A width stroke can turn mono into stereo. Channel powers are summed,
+    // so two identical channels must double the reference power as well.
+    const ref=traces.get(reference);
+    maxPeak=ref.peak;
+    maxRms=ref.rms*Math.sqrt(channels/ref.channels);
   }
   let distance = 0, timbre = 0;
   for (let i = 0; i < N; i++) {
@@ -204,5 +217,42 @@ function analyse(buf, reference, prior, lo, hi) {
 export function previewProfile(buffer,original,previous,{at,radius}) {
   const lo=Math.max(0,Math.floor((at-radius)*N)-1);
   const hi=Math.min(N,Math.ceil((at+radius)*N)+1);
-  return analyse(buffer,original,traces.get(previous || original),lo,hi);
+  const prior=traces.get(previous || original);
+  if (prior.channels!==(buffer.numberOfChannels || 1)) return analyse(buffer,original);
+  return analyse(buffer,original,prior,lo,hi);
+}
+
+// The four display pigments follow the same filters as the mix view.
+// Return -1 at a rest, where filter memory alone could suggest a band.
+export function dominantBand({power,low,mid,high,air}) {
+  if (!power) return -1;
+  const max = Math.max(low,mid,high,air);
+  return max === low ? 0 : max === mid ? 1 : max === high ? 2 : 3;
+}
+
+// Aggregate cached probes in sample time. Fractional coverage avoids
+// jumping between two bins on a very narrow moving selection.
+export function regionMeasure(rings, from, to) {
+  const trace = traces.get(rings);
+  if (!trace) return null;
+  const start = Math.max(0,from) * N, end = Math.min(1,to) * N;
+  if (!(start < end)) return null;
+  let power=0, side=0, low=0, mid=0, high=0, air=0, peak=0;
+  for (let i=Math.floor(start);i<end;i++) {
+    const b=trace.bins[i], weight=Math.min(i+1,end)-Math.max(i,start);
+    power+=weight*b.power;
+    side+=weight*b.power*b.width;
+    low+=weight*b.low;
+    mid+=weight*b.mid;
+    high+=weight*b.high;
+    air+=weight*b.air;
+    if (trace.probed) peak=Math.max(peak,b.peak);
+  }
+  if (!trace.probed) {
+    for (let i=Math.floor(start*resolution);i<end*resolution;i++) {
+      peak=Math.max(peak,trace.positive[i],-trace.negative[i]);
+    }
+  }
+  const band=dominantBand({power,low,mid,high,air});
+  return {peak, band:peak ? band : -1, width:peak && power ? side/power : 0};
 }

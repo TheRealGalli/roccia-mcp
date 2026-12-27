@@ -34,3 +34,12 @@ dialog.alternative {
   .alternative button { padding:8px; letter-spacing:.03em; }
   .alt-line { grid-template-columns:minmax(0,1fr); }
 }
+.alt-modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.alt-modes button { padding:8px 4px; letter-spacing:.06em; }
+.alternative .alt-modes button[aria-pressed=true] {
+  border-color:var(--crema); background-color:var(--crema); color:var(--nero);
+}
+.alternative .alt-why { margin:6px 0 2px; color:var(--blu); font-size:12px; }
+@media (max-width:430px) {
+  .alt-modes button { font-size:10px; padding-inline:1px; letter-spacing:0; }
+}

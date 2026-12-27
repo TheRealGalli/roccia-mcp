@@ -20,7 +20,7 @@ EXPECTED_TOOLS = {
     "project_new", "arrangement_validate", "song_context", "vocal_finish", "vocal_produce", "vocal_plugins", "vocal_meter",
     "render", "measure_mix", "measure_compare", "export_track", "export_midi",
     "studio_inspect", "studio_compare", "studio_diagnose", "studio_shape", "studio_chain", "studio_automate",
-    "studio_variations",
+    "studio_variations", "studio_masters", "studio_audition", "studio_processors",
     "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_rows", "studio_live", "cinematic_sound",
 }
 

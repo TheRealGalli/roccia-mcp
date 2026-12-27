@@ -38,7 +38,9 @@ async function exercise(page) {
         for (const [k,v] of [[20,1],[22,1],[32,2],[34,16]]) view.setUint16(k,v,true);
         return data;
       },
-      async soundMap(){return ['one','two','three'].map(name=>({ref:name+'.wav',role:'kick',category:'drums'}));},
+      async soundMap(){return ['one','two','three'].map((name,i)=>({
+        ref:name+'.wav',role:'kick',category:'drums',x:[.1,.12,.9][i],
+      }));},
       async readJSON(){return {...arr,sounds:{one:{file:'three.wav',role:'kick'}}};},
     };
     store.set({liveOnly:true,project,version:'v2',model,mode:'anteprima',loop:[0,1],
@@ -55,11 +57,22 @@ async function exercise(page) {
   });
   const click=name=>page.getByRole('button',{name,exact:true}).click();
   const dialog=page.locator('dialog.alternative');
+  const selected=page.getByLabel('Timbro B · kick');
+  await click('Simili');
   await click('Proponi');
+  assert.equal(await selected.inputValue(),'two.wav');
+  await click('Inaspettati');
+  assert.equal(await selected.inputValue(),'two.wav');
+  await click('Proponi');
+  assert.equal(await selected.inputValue(),'three.wav');
+  assert.ok((await dialog.locator('.alt-why').textContent()).length);
   assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await click('B · Prova');
   await page.waitForFunction(()=>window.session.state.playing);
   assert.deepEqual(await page.evaluate(()=>window.session.state.loop),[1.5,2]);
+  await click('Compatibili');
+  assert.equal(await selected.inputValue(),'three.wav');
+  assert.equal(await page.getByRole('button',{name:'Applica B'}).isEnabled(),true);
   await click('A · Originale');
   await page.keyboard.press('Escape');
   assert.deepEqual(await page.evaluate(()=>window.session.state.loop),[0,1]);
