@@ -10,7 +10,9 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   t.after(()=>{page.hide(); dom.stop();});
   page.showFolder();
   assert.match(el.innerHTML,/Come funziona[\s\S]*data-az="demo">Demo<\/button>/);
-  assert.match(el.innerHTML,/Apri cartella.*>MCP ↗[\s\S]*Scarica MCP/);
+  const initial=el.innerHTML;
+  assert.match(initial,/Apri cartella.*data-az="scarica".*Scarica MCP/);
+  assert.doesNotMatch(initial,/king-repo|Riapri Roccia MCP/);
   assert.doesNotMatch(el.innerHTML,/king-steps|Copia per|Scrivi la tua|I tuoi progetti/i);
 
   // The download may still be pending, blocked or cancelled in the browser.
@@ -31,7 +33,9 @@ test('desktop offers a tour before installation, preserves retry and only hides 
   assert.match(el.innerHTML,/Riprendi.*>MCP ↗/);
   assert.doesNotMatch(el.innerHTML,/Scarica MCP/);
   assert.match(el.innerHTML,/data-az="demo"/);
-  store.state.folder={configurata:true,esiste:false,permesso:'prompt',nome:'Roccia MCP'};
-  page.showFolder();
-  assert.match(el.innerHTML,/Apri cartella.*Riapri Roccia MCP.*>MCP ↗/);
+  for(const permesso of ['prompt','denied','none']) {
+    store.state.folder={configurata:true,esiste:false,permesso,nome:'Roccia MCP'};
+    page.showFolder();
+    assert.equal(el.innerHTML,initial);
+  }
 });

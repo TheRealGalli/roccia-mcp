@@ -12,7 +12,7 @@ test('Studio only resumes a connected project and always links to MCP',()=>{
   const el={querySelector:s=>s.includes('canvas')?null:{addEventListener(){}},addEventListener(){}};
   const page=initFolder({store,el,actions:{}});
   page.showProjects();
-  assert.match(el.innerHTML,/Apri cartella.*github.com\/TheRealGalli\/roccia-mcp/);
+  assert.match(el.innerHTML,/Apri cartella.*data-az="scarica".*Scarica MCP/);
   assert.match(el.innerHTML,/king-head[\s\S]*RocciaMCP\.com[\s\S]*Come funziona[\s\S]*instagram\.com\/therealgallo\.recs\//);
   assert.match(el.innerHTML,/rocciamcp\.com\/Roccia%20MCP\.zip/);
   assert.doesNotMatch(el.innerHTML,/\bV[67]\b/i);

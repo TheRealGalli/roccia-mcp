@@ -26,6 +26,7 @@ async function run(page,origin) {
   });
   await page.addInitScript(()=>{
     window.showDirectoryPicker=async options=>{
+      if(window.cancelPicker) throw new DOMException('Cancel','AbortError');
       if(options.startIn!=='desktop' || options.mode!=='readwrite') throw Error('Expected Desktop');
       return navigator.storage.getDirectory();
     };
@@ -34,6 +35,17 @@ async function run(page,origin) {
   const start=page.locator('#avvio [data-az=scarica]');
   await start.waitFor();
   assert.equal(await start.getAttribute('download'),'Roccia MCP.zip');
+  const actions=page.locator('#avvio .king-actions > *');
+  const initial=['Apri cartella ↗','Scarica MCP ↓'];
+  assert.deepEqual(await actions.allTextContents(),initial);
+  await page.evaluate(()=>window.cancelPicker=true);
+  for(const button of [page.locator('#avvio [data-az=usa]'),start]) {
+    await button.click();
+    assert.deepEqual(await actions.allTextContents(),initial);
+    assert.equal(await page.locator('#avvio .king-next').innerText(),'');
+    assert(await page.locator('#avvio [data-az=usa]').isEnabled());
+  }
+  await page.evaluate(()=>window.cancelPicker=false);
   await start.click();
   const linked=page.locator('#avvio .av-brano, #avvio .king-linked');
   try { await linked.first().waitFor({timeout:100000}); }

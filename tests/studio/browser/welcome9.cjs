@@ -74,7 +74,9 @@ async function run(page) {
   const entry=async()=>{
     assert.equal(await control('demo').textContent(),'Demo');
     assert.match(await control('usa').textContent(),/^Apri cartella/);
-    assert.equal(await page.locator('.king-repo').textContent(),'MCP ↗');
+    const connected=await page.locator('.king-linked').count()>0;
+    assert.deepEqual(await page.locator('.king-actions > *').allTextContents(),
+      ['Apri cartella ↗',connected?'MCP ↗':'Scarica MCP ↓']);
     assert.equal(await page.locator('.king-location,.king-steps,.av-brano,.king-writer').count(),0);
     assert.doesNotMatch(await page.locator('#avvio').innerText(),/cerca il progetto|copia per|scrivi la tua|i tuoi progetti|senza installare/i);
   };
@@ -82,6 +84,9 @@ async function run(page) {
     await page.setViewportSize({width,height});
     await checkWidth();
     await onScreen(control('usa'));
+    await onScreen(control('scarica'));
+    const open=await control('usa').boundingBox(), download=await control('scarica').boundingBox();
+    assert(Math.abs(open.y-download.y)<2 && download.x>=open.x+open.width,'side by side at '+width);
     await onScreen(control('demo'));
   }
   await entry();

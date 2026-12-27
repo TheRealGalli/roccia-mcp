@@ -139,19 +139,17 @@ export function initFolder({ store, actions, el }) {
   function renderEntry() {
     const a=api(), c=store.state.folder || {};
     const connected=linked(c);
-    const permission=!connected && a?.mode!=='server' && c.configurata && c.permesso==='prompt';
     const unsupported=a?.mode==='cartella' && a.supported===false;
     const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>Apri cartella ↗</button>`;
-    const again=permission?`<button data-az="permesso" title="${esc(c.nome)}">Riapri Roccia MCP ↗</button>`:'';
-    const cta=access+again+repository;
+    // A remembered name without access is still the same first visit.
+    const cta=access+(connected?repository:download);
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
     const info=unsupported?'Apri Roccia MCP in Chrome o Edge per collegare la cartella.'
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">Cartella collegata</span>`:'';
     const help=`<div class="king-next">
-      ${!connected && !permission?download:''}
       ${canReturn?'<button data-az="entra">Torna ai progetti →</button>':''}
       <span role="status">${info}</span>
-      ${canCreate() && !connected && !permission ? '<a class="king-zip" href="'+archive+'" download="Roccia MCP.zip" hidden>Scarica ZIP</a>' : ''}
+      ${canCreate() && !connected ? '<a class="king-zip" href="'+archive+'" download="Roccia MCP.zip" hidden>Scarica ZIP</a>' : ''}
       <span role="alert" class="arancio">${esc(a?.note || '')}</span>
     </div>
       <form class="av-percorso" hidden>
@@ -453,6 +451,7 @@ export function initFolder({ store, actions, el }) {
           await actions.setupFolder({azione:'pacchetto',directory});
           await actions.afterFolder();
         } catch(error) {
+          if(error.name==='AbortError' && !help.textContent) break;
           const zip=el.querySelector('.king-zip');
           if(zip) zip.hidden=false;
           update(error.name==='AbortError' ? 'Download annullato. Riprova o scegli Scarica ZIP.' :
@@ -478,9 +477,6 @@ export function initFolder({ store, actions, el }) {
         } else {
           await setup({ azione: 'usa' });
         }
-        break;
-      case 'permesso':
-        await setup({ azione: 'permesso' });
         break;
       case 'entra':
         stopPoll();
