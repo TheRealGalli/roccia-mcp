@@ -18,7 +18,6 @@ import shutil
 import stat
 import threading
 from collections import Counter, OrderedDict
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -475,8 +474,7 @@ class Studio:
                             if stat.S_ISDIR(mode):
                                 pending.append(Path(entry.path))
 
-                lock = project / "arrangements" / ".live.lock"
-                with F.file_lock(lock, timeout_s=0) if lock.exists() else nullcontext():
+                with F.move_lock(project):
                     # The list can fall back to a directory name for incomplete projects.
                     # Moving one requires a real title in the manifest.
                     manifest = read_json(project / "project.json")

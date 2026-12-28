@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.4 · Windows project trash
+
+- Studio releases the internal LIVE file handle before moving a project folder on Windows. A separate lock
+  keeps LIVE writers out during the move. The revision counter and all takes stay inside the project.
+
 ## 0.11.3 · Studio and phrase review
 
 - Studio groups revisions under musical variants in one project. Open the blue revision number to

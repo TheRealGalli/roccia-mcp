@@ -179,3 +179,44 @@ def test_atomic_rename_failure_preserves_everything(setup, monkeypatch):
     assert err.value.status == 409
     assert (project / "references/idea-1.wav").read_bytes() == b"recording"
     assert not list((server.root / ".studio/cestino-progetti").iterdir())
+
+
+def test_windows_move_closes_inner_handle_and_keeps_writers_out(setup, monkeypatch):
+    from roccia_music.core.errors import RocciaError
+    from roccia_music.studio.live import _writer
+
+    server, project, _ = setup
+    monkeypatch.setattr(F, "_WINDOWS_RENAME", True)
+    lock = project / "arrangements/.live.lock"
+    lock.write_bytes(b"17")
+    row = F.project_summary(server.root, project)
+    original = Path.rename
+    with F.file_lock(lock):
+        with pytest.raises(ApiError) as err:
+            move(server, row)
+        assert err.value.status == 409
+
+    def check_rename(path, dest):
+        # The old revision file must be closed, while an MCP update still cannot start.
+        with F.file_lock(lock, timeout_s=0):
+            pass
+        with pytest.raises(RocciaError, match="Project busy"), _writer(project):
+            pytest.fail("LIVE writer entered a directory move")
+        return original(path, dest)
+
+    monkeypatch.setattr(Path, "rename", check_rename)
+    target = server.root / move(server, row)["cestino"]
+    assert (target / "arrangements/.live.lock").read_bytes() == b"17"
+    assert (target / "references/idea-1.wav").read_bytes() == b"recording"
+
+
+def test_windows_first_live_write_blocks_move_even_without_prior_revision(setup, monkeypatch):
+    from roccia_music.studio.live import _writer
+
+    server, project, _ = setup
+    monkeypatch.setattr(F, "_WINDOWS_RENAME", True)
+    with _writer(project):
+        with pytest.raises(ApiError) as err:
+            move(server, F.project_summary(server.root, project))
+        assert err.value.status == 409 and project.exists()
+    assert move(server, F.project_summary(server.root, project))["cestino"]

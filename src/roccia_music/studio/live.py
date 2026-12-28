@@ -23,7 +23,7 @@ def _writer(root: Path):
     # Clients can run in separate MCP processes. A render must not block live updates.
     path = root / "arrangements" / ".live.lock"
     _require(not path.is_symlink(), "Invalid live lock")
-    with folder._io_lock, path.open("a+b") as lock:
+    with folder._io_lock, folder.move_guard(root), path.open("a+b") as lock:
         try:
             _lock(lock)
         except OSError as error:

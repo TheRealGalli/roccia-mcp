@@ -113,6 +113,34 @@ def file_lock(path: Path, timeout_s: float = 5.0, busy: str = "Another program i
                 _unlock(f)
 
 
+_WINDOWS_RENAME = os.name == "nt"
+
+
+def move_guard(project: Path):
+    """Serialize a Windows Studio directory move with LIVE writers outside the directory being moved."""
+    if not _WINDOWS_RENAME or project.parent.name.casefold() != "progetti":
+        return contextlib.nullcontext()
+    # The directory identity is stable across case and short-name aliases. No revision data is stored here.
+    identity = project.stat().st_ino
+    guard = project.parent / f".roccia-move-{identity:x}.lock"
+    return file_lock(guard, timeout_s=0, busy="Project busy. Refresh Studio before trying again.")
+
+
+@contextlib.contextmanager
+def move_lock(project: Path):
+    """Check legacy writers too. On Windows close the inner handle before renaming its parent."""
+    lock = project / "arrangements" / ".live.lock"
+    with move_guard(project):
+        with contextlib.ExitStack() as inner:
+            if lock.exists():
+                inner.enter_context(file_lock(lock, timeout_s=0))
+                if _WINDOWS_RENAME:
+                    inner.close()
+            if (lock.parent / "live.json").exists():
+                raise RocciaError("A LIVE draft is active.")
+            yield
+
+
 class PathError(ValueError):
     """A path from the browser that is empty, absolute or climbs out with `..`."""
 
