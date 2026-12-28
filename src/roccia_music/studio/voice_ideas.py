@@ -315,6 +315,19 @@ def draft(project: Path, n: int | None = None, *, genre: str | None = None, bpm:
         _require(not (project / "arrangements" / "live.json").exists(),
                  "A live draft is open in this project. Commit or discard it with studio_live first.")
         version = F.next_version_name(project)
+        # A regeneration of the same recorded idea continues its original variant.
+        source = None
+        for name in F.version_names(project):
+            candidate = project / "arrangements" / f"{name}.json"
+            if not F._VNUM.fullmatch(name) or candidate.is_symlink():
+                continue
+            original = read_json(candidate, {})
+            old = original.get("meta") if isinstance(original, dict) else None
+            idea_record = old.get("voice_idea") if isinstance(old, dict) else None
+            if isinstance(idea_record, dict) and idea_record.get("file") == info["file"]:
+                source = name
+                break
+        out["variant"] = F.assign_variant(project, arr, source)
         path = live._publish(project, version, arr, checked)
         try:
             _remember(project, arr)

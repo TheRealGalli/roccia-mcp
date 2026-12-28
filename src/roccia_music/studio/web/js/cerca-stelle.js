@@ -1,5 +1,5 @@
 // Local index of the constellation metadata. Nothing here resolves a path or decodes audio.
-import { displayName, generatedTerms, noteTerm, packName, personal, roleWord, shortName } from './nomi-suoni.js';
+import { displayName, generatedTerms, noteTerm, packName, personal, roleWord, shortName, sourceName } from './nomi-suoni.js';
 import language from './termini-suoni.js';
 
 // Whole words only: "archi" isn't marching, and hats aren't "that".
@@ -59,8 +59,8 @@ function index(item, names) {
   const custom = names?.get(ref);
   if (cached && (!custom || custom === cached.original)) return cached;
   const original = displayName(item);
-  const label = clean(original);
-  const titles = [...new Set([names?.get(ref), item.alias, item.aliases, item.displayName, item.name, shortName(ref)]
+  const label = clean(sourceName(item));
+  const titles = [...new Set([names?.get(ref), item.alias, item.aliases, item.displayName, item.name, original, shortName(ref)]
     .filter(Boolean).map(clean).concat(label))];
   const title = ' ' + titles.join(' ') + ' ';
   // Some older samples live in an unrelated drum directory. Prefer the
@@ -98,7 +98,7 @@ function index(item, names) {
     if (calls.length && !calls.some(call=>words.has(call))) words.set(calls[0],8);
   }
   const pitch = Number.isFinite(item.root_midi) ? Math.round(item.root_midi) : noteTerm(clean(item.root_note));
-  const row = {item,original,titles,title,words,pitch,label:' '+label+' ',text:title+tagsText+' '+details+' '};
+  const row = {item,original,primary:clean(custom || item.name),titles,title,words,pitch,label:' '+label+' ',text:title+tagsText+' '+details+' '};
   if (cached === null && (!custom || custom === original)) shared.set(item,row);
   return row;
 }
@@ -141,6 +141,8 @@ function termsFor(query) {
 }
 
 function relevance(row, query, terms) {
+  // A star's own name wins even if a different patch had this title at source.
+  if (query === row.primary) return Number.MAX_SAFE_INTEGER;
   let score = 0;
   for (const {key,pitch,vowel,prefix} of terms) {
     if (pitch != null && row.pitch != null) {

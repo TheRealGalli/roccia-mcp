@@ -33,6 +33,7 @@ test('Studio only resumes a connected project and always links to MCP',()=>{
   for(const idea of ideas) {
     const prompt=beatRequest(idea);
     assert.ok(prompt.startsWith(idea.text));
+    assert.match(prompt,/Solo per un brano nuovo.*project_new.*stesso project_dir.*patch.title/);
     assert.ok(prompt.includes(idea.genre) && prompt.includes(idea.bpm+" BPM"));
     assert.match(prompt,/roccia-mcp\/tree\/main.*AGENTS\.md.*Conserva progetti.*Node\.js 22\.12.*studio_constellation.*studio_montage/);
     assert.match(prompt,/prima di scaricare.*motore.*titolo.*project_new.*v1.json.*notes.mid/);

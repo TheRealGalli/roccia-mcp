@@ -6,6 +6,7 @@ import logging
 import threading
 from pathlib import Path
 
+from ..tool_briefs import PROJECT_RULE
 from . import config
 from . import folder as F
 from .inspection import MASTER_GUIDE
@@ -14,17 +15,21 @@ from .voice_timing import studio_takes
 log = logging.getLogger("roccia_music.studio")
 
 STUDIO_INSTRUCTIONS = (
+    PROJECT_RULE + " "
     "If the user asked only for an empty project, do not compose: tell them its title and that it is in Studio. "
     "If they want to describe the beat with the voice, call voice_idea(action='open') and give them the link. "
     "For an idea already saved in Studio reuse its project_dir, call voice_idea with idea=N, and if requested "
     "use action='rename' with expected_title and title before composing in the same folder. "
-    "Use the song title for project_new and arrangement.title. Check for an existing version before writing. "
+    "Keep the project title stable. Set the version title with patch.title. Regular edits append revisions. "
+    "To start a distinct musical variant set new_variant=true on its first studio_live update only. "
     "Resolve Tela row numbers with studio_rows for the specified version. Check IDs before editing. "
     "For DJ transitions use studio_rows(cues=true). Check marked bass entries and unverified stems before suggesting a blend. "
     "To change existing notes read them first with studio_rows(notes=true, bars=[from, to]). "
     "Call studio_live after each coherent change so the user sees the work as it happens. "
-    "Start with expected_revision=0 (and base='vN' when revising a saved version). Pass the returned revision "
-    "as expected_revision on each subsequent call. Use patch for tempo, sections, sounds and mix, tracks for "
+    "Read studio_live(action='status'). Resume a matching draft with its revision. If another draft is active, "
+    "preserve it and clarify before editing. Otherwise start with expected_revision=0 and the chosen base='vN' "
+    "if versions exist. Use the returned revision as expected_revision on each subsequent write. "
+    "Use patch for tempo, sections, sounds and mix, tracks for "
     "rows with stable IDs, hits to append notes. Include a short message in the user's language. "
     "On conflict call action='status' and review the current draft. Never overwrite live.json by hand. "
     "Use cinematic_sound for custom stars. Its sound field goes directly under patch.sounds.<id>. "
@@ -38,11 +43,13 @@ STUDIO_INSTRUCTIONS = (
     '"verse1":{"title":"Strofa 1","color":"#89C9FF"},"hook1":{"title":"Ritornello 1","color":"#FF9944"}}}}. '
     "Match the actual composition. Use plain data only, no UI code. Keep timing only in sections. "
     "On edits update the ranges and corresponding titles together, keeping other metadata, user edits and takes. "
-    "Check arrangement_validate and fix section warnings. Use studio_live action='commit' to publish v1.json or the next "
-    "unused version. Use live tracks for production. Render into renders/vN only on explicit final file request, "
-    "slowed only if asked. Each Save, "
-    "including voice edits, "
-    "keeps every previous version. Use the highest version number plus one, even when branching from an older title. "
+    "Before committing music use studio_live(action='status', review=true). Check changes in source palette and "
+    "concurrent parts against the chosen base. Compare flagged bars with and without a layer at matched loudness. "
+    "For sustained notes check sound_analyze with the intended gate_ms. On abrupt cuts test track release_ms "
+    "within the note. Keep intentional doubles, rests and genre-specific accents. "
+    "Check arrangement_validate and fix section warnings. Commit each live draft once with studio_live(action='commit'). "
+    "The engine assigns the next number, even when branching from an older version. Keep all earlier versions. "
+    "Use live tracks for production. Render into renders/vN only on explicit final file request, slowed only if asked. "
     "Never copy an earlier master. Only preview project_finalize on a separate cleanup request. Apply only after approval. "
 ) + MASTER_GUIDE
 
@@ -103,19 +110,18 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "for synth swaps. Preserve meta.roccia_forme, meta.roccia_vertices, meta.roccia_sculpt, meta.voice_edits and "
           "meta.roccia_midi, edited WAVs "
           "and all voice takes with their exact start offsets. Keep previous versions intact.",
-          f"- **New pieces**: `project_new(name, language=<the user's language>)`: it goes into {c}/progetti by itself. "
-          "Choose a musical title unless supplied. Use it as name and as the arrangement title. Compose the "
-          "first loop with editable tracks and save compose/notes.mid and arrangements/v1.json. The user starts "
-          "in chat. Studio shows the title as soon as project_new creates project.json. Use studio_live for the first loop.",
+          "- For a new song only, call project_new once with the supplied or chosen song title. Omit parent_dir "
+          "for Studio. If created=false verify the existing project before continuing.",
           "- **Idea by voice**. The user can talk, hum or do the drums with the mouth. Recordings are "
           "references/idea-N.wav in the project. voice_idea(project_dir) analyses the newest one, "
           "voice_idea(action='draft', save=true) writes the first loop, voice_idea(action='open') returns the recorder "
           "link. The words are their musical brief and nothing else. Read guide(topic='voice-idea').",
           "- **Composition and canvas**. " + STUDIO_INSTRUCTIONS,
-          "- **Versions**. Look up the selected project and version in stato, then match the number and title in "
-          "versioni. Read its exact file. For a revision preserve the takes, offsets, manual sound edits and Auto "
-          "settings in meta.roccia_monitor. Use arrangement.title for the new version without renaming the project. "
-          "Check the latest number again, then create arrangements/vN.json with N = max + 1, even on a branch. "
+          "- **Versions**. An explicit song or base takes precedence over stato. Use versioni only for the open "
+          "project. Match the orange variant.id and blue variant.revision to nome, the technical vN used in tools. "
+          "Never infer a file name from a display number. Verify the source. If still ambiguous, ask before writing. "
+          "For independent alternatives start each from the same requested base. For a follow-up use the chosen "
+          "result. Verify each returned version and path. Preserve takes, offsets, manual edits and meta.roccia_monitor. "
           "Do not copy meta.studio or old print links. Studio opens your new saved version automatically when idle. "
           "Keep all earlier versions. A new version starts with no render.",
           "- **Cinematic stars**. Try cinematic_sound(preview=true) for a temporary WAV, then use save_args "
@@ -261,7 +267,7 @@ def guide_studio(port: int | None = None) -> dict:
                 render = row["render"] or {}
                 complete = render.get("report") or row["nome"] == project.get("finale")
                 versions.append({"nome": row["nome"], "titolo": row.get("titolo") or project["progetto"].get("title"),
-                                 "file": row["file"], "da": row.get("da"),
+                                 "file": row["file"], "da": row.get("da"), "variant": row.get("variant"),
                                  "master": render.get("mix") if complete else None})
         except (OSError, ValueError) as e:
             log.warning("Could not list the open project's versions: %s", e)

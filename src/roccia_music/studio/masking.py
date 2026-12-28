@@ -55,7 +55,7 @@ def _sections(arr):
     return [dict(name=spans[i][0], bars=list(spans[i][1:])) for i in indices], len(spans) > MAX_SECTIONS
 
 
-def _clips(arr, t, duration):
+def _clips(arr, t, duration, *, with_pitch=False):
     """Expand only bounded scores. Clip times, offsets, playback speeds and amplitudes follow Mixer._add."""
     bar = A.bars_to_seconds(arr, 1)
     if "stem" in t:
@@ -72,7 +72,8 @@ def _clips(arr, t, duration):
             start, skip = clip["t"], clip.get("offset_s", 0)
             stop = min(start + duration - skip, clip["cut_at"] or math.inf)
             if skip >= 0 and stop > start:
-                yield start, stop, skip, 1., clip["gain"]
+                row = (start, stop, skip, 1., clip["gain"])
+                yield (*row, None) if with_pitch else row
         return
     # Custom tunings may open external files. Leave those to the engine.
     if t.get("tuning", arr.get("tuning")) not in (None, "12-tet"):
@@ -85,7 +86,9 @@ def _clips(arr, t, duration):
     events = A.track_events(arr, t)
     for i, event in enumerate(events):
         speed = 2 ** ((event["note"] - root) / 12) if root is not None and event["note"] is not None else 1.
-        if not .25 <= speed <= 4:
+        # Score-only checks never resample. Bound aligned audio probes more tightly.
+        limit = 16 if with_pitch else 4
+        if not 1 / limit <= speed <= limit:
             raise ValueError("Extreme transposition")
         start = event["t"] - (duration / speed if event["align_end"] else 0)
         stop = max(0, start) + duration / speed
@@ -94,7 +97,8 @@ def _clips(arr, t, duration):
         if event["choke"] and i + 1 < len(events):
             stop = min(stop, events[i + 1]["t"])
         if stop > max(0, start) and event["vel"] > 0:
-            yield max(0, start), stop, 0., speed, event["vel"] * 10 ** (sound.get("gain_db", 0) / 20)
+            row = (max(0, start), stop, 0., speed, event["vel"] * 10 ** (sound.get("gain_db", 0) / 20))
+            yield (*row, event["note"] if root is not None else None) if with_pitch else row
 
 
 def _windows(left, right, lo, hi):

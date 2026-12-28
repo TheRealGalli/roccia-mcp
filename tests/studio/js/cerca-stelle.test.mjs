@@ -136,3 +136,11 @@ test('genre and instrument searches intersect and accept phrase spelling, punctu
   assert.deepEqual(find('clap trap'),[clap]);
   assert.deepEqual(find('cassa trap'),[]);
 });
+
+test('an exact star name takes priority over an old patch title without hiding the patch', () => {
+  const old = {ref:'pack:presets/surge/poly/melon',name:'Amnira',description:'Melon · Surge XT'};
+  const star = {ref:'pack:presets/surge/winds/clarinet',name:'Melon',description:'Clarinet · Surge XT'};
+  const search = makeSearch([old,star]);
+  assert.deepEqual(search('Melon'),[star,old]);
+  assert.deepEqual(search('clarinet'),[star]);
+});

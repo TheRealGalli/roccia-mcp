@@ -67,7 +67,9 @@ async function exercise(page) {
   await render();
   await snapshot('start');
   assert(await slider.isVisible());
-  await page.locator('.t10-map button').click();
+  assert.equal(await page.locator('.t10-map button').count(),0);
+  assert.match(await slider.getAttribute('aria-keyshortcuts'),/Shift\+G/);
+  await page.keyboard.press('Shift+G');
   assert.equal(await dialog.locator('.t10-parts button').count(),6);
   assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await snapshot('jump');
@@ -87,7 +89,9 @@ async function exercise(page) {
   await dialog.getByRole('button',{name:'Vai',exact:true}).click();
   assert.equal(await current(),103);
   await render();
-  await page.locator('.t9-rows').click();
+  assert.equal(await page.locator('.t9-rows').count(),0);
+  assert.equal(await page.locator('.t9-guide').getAttribute('aria-keyshortcuts'),'Shift+T');
+  await page.keyboard.press('Shift+T');
   const picker = page.locator('.t9-picker');
   await picker.locator('.t9-list input').first().check();
   await picker.locator('select').selectOption({label:'Ponte'});
@@ -132,17 +136,16 @@ async function exercise(page) {
   for (const [w,h] of [[390,844],[320,568],[667,375],[1280,800]]) {
     await page.setViewportSize({width:w,height:h});
     await render();
-    const [bar,rows,dock] = await Promise.all([slider,page.locator('.t9-rows'),page.locator('.dock')].map(el=>el.boundingBox()));
-    assert(bar && bar.y>=54 && bar.y+bar.height<=rows.y);
-    assert(bar.x+bar.width<=dock.x || rows.y+rows.height<=dock.y);
+    const [bar,dock] = await Promise.all([slider,page.locator('.dock')].map(el=>el.boundingBox()));
+    assert(bar && bar.y>=54 && bar.x>=0 && bar.x+bar.width<=w);
+    assert(bar.x+bar.width<=dock.x || bar.y+bar.height<=dock.y);
     if (w <= 390) assert(dock.height <= Math.min(224,h*.36)+1);
     if (w === 390) assert(await page.locator('.dock').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
     await snapshot('sheet');
-    await page.locator('.t10-map button').click();
+    await page.keyboard.press('Shift+G');
     assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
     if (w === 320) await snapshot('jump');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Tab');
     assert(await slider.evaluate(el=>document.activeElement===el));
   }
   await page.evaluate(()=>{ projectStore.services.api.demo = true; render(); });

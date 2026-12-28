@@ -62,7 +62,7 @@ export function localLibrary(data) {
     const musical = words.length && musicalQuery(q.q);
     if (musical) searchMusic ??= makeSearch(sounds.map(visible));
     const pool = musical ? searchMusic(q.q) : sounds;
-    return pool.filter(s => {
+    const hits = pool.filter(s => {
       if (q.personali && !personalRef.test(s.ref)) return false;
       if ((q.categoria && q.categoria !== s.category) || (q.ruolo && q.ruolo !== s.role && q.ruolo !== s.subcategory)
           || (q.tipo && q.tipo !== s.kind) || (q.genere && !s.genre_tags?.includes(q.genere))) return false;
@@ -71,6 +71,12 @@ export function localLibrary(data) {
         s.genre_tags, s.preset, generatedTerms(s)].join(' ').toLowerCase();
       return words.every(w => desc.includes(w));
     });
+    if (words.length && !musical) {
+      const term = q.q.trim().toLowerCase();
+      const rank = s => s.name?.toLowerCase() === term ? 0 : 1;
+      hits.sort((a,b) => rank(a) - rank(b));
+    }
+    return hits;
   }
   function similar(ref, n = 12) {
     const key = ref + '|' + n;

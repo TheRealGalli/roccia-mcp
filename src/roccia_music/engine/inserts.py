@@ -74,8 +74,27 @@ def _step(x, name, params, bpm, frames):
     return fx(np.ascontiguousarray(x, dtype=np.float32), SR).astype(np.float64)
 
 
-def chain(steps, bpm, frames=None, x=None):
-    """Validate without audio, or process a full, timeline-aligned stereo contribution."""
+def _crossfade(dry, wet, length, offset):
+    """Use only the part of each 5 ms ramp that falls within this slice of the selection."""
+    edge = min(SR // 200, length // 2)
+    if not edge:
+        return
+    fade = np.linspace(0, 1, edge)
+    end = offset + dry.shape[1]
+    left = min(edge, end) - offset
+    right = end - max(offset, length-edge)
+    if left > 0:
+        g = fade[offset:offset+left]
+        wet[:, :left] = dry[:, :left] * (1 - g) + wet[:, :left] * g
+    if right > 0:
+        g = fade[end-right-length+edge:end-length+edge]
+        wet[:, -right:] = dry[:, -right:] * g + wet[:, -right:] * (1 - g)
+
+
+def chain(steps, bpm, frames=None, x=None, *, origin=None):
+    """Validate or process stereo audio. For a probe pass the absolute origin and full timeline length in frames."""
+    if origin is not None and (x is None or frames is None or origin < 0 or origin + x.shape[1] > frames):
+        raise RocciaError("Invalid insert window")
     if not isinstance(steps, list) or len(steps) > 32:
         raise RocciaError("inserts must be a list of at most 32 steps")
     for i, step in enumerate(steps):
@@ -95,9 +114,17 @@ def chain(steps, bpm, frames=None, x=None):
                     or any(type(t) not in (int, float) or not 0 <= t <= 1e6 for t in bars)):
                 raise RocciaError(f"inserts[{i}].bars needs [start,end] for a non-edit effect")
             a, end = [round(t * 240 * SR / bpm) for t in bars]
-            if end <= a or (b is not None and end > b):
+            limit = b if origin is None else frames
+            if end <= a or (limit is not None and end > limit):
                 raise RocciaError(f"inserts[{i}].bars is outside the timeline or empty")
-            b = end
+            length = end - a
+            offset = 0 if origin is None else max(0, origin-a)
+            if origin is None:
+                b = end
+            else:
+                a, b = max(a-origin, 0), min(end-origin, b)
+                if a >= b:
+                    continue
         try:
             dry = None if x is None else x[:, a:b]
             y = _step(dry, step["effect"], step.get("params", {}), bpm, frames)
@@ -106,12 +133,8 @@ def chain(steps, bpm, frames=None, x=None):
                     raise RocciaError("invalid output shape or non-finite samples")
                 if "bars" in step:
                     # Crossfade the return inside the selection. Nothing outside it changes.
-                    edge = min(SR // 200, (b - a) // 2)
                     wet = y if mix == 1 else dry * (1 - mix) + y * mix
-                    if edge:
-                        fade = np.linspace(0, 1, edge)
-                        wet[:, :edge] = dry[:, :edge] * (1 - fade) + wet[:, :edge] * fade
-                        wet[:, -edge:] = dry[:, -edge:] * fade + wet[:, -edge:] * (1 - fade)
+                    _crossfade(dry, wet, length, offset)
                     x = x.copy()
                     x[:, a:b] = wet
                 else:

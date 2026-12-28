@@ -75,10 +75,14 @@ function readable(ref) {
 }
 
 export function displayName(sound, custom) {
+  return custom?.get(sound?.ref) || sound?.name || sourceName(sound);
+}
+
+export function sourceName(sound) {
   const ref = sound?.ref;
   const label = ref?.startsWith('pack:presets/') || ref?.startsWith('pack:scene/') || (sound?.category === 'choir' && ref?.includes('/epic-choir-s-oh-'));
   const name = label ? sound.description?.split(' · ')[0] : personal(ref) && String(sound.description || '').trim();
-  return custom?.get(ref) || (sound?.generated && sound.name) || name || readable(ref);
+  return name || readable(ref);
 }
 
 // Parse only complete note + octave tokens. 'La' or 'Mi' alone is a

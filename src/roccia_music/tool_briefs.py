@@ -1,7 +1,20 @@
 """First-pass routing for long tools. guide(topic='tool:<name>') reads the full callable docstring."""
 
+PROJECT_RULE = (
+    "One project per song. Use project_new only for a new song or an explicitly separate project. "
+    "Keep the same project_dir for all revisions, alternate arrangements and mixes, even with a different title. "
+    "If the target is unclear, resolve it before writing. Never create a project to work around a missing path or draft conflict."
+)
+
+PRODUCTION_RULE = (
+    "Preserve the preferred version's identity and groove. Give each section a focus. "
+    "Check the requested timbre across the actual register, accents and sustained notes. "
+    "Try subtraction, voicing or replacement first. Keep an added layer only if it improves the same phrase "
+    "at matched loudness. Treat metrics as listening cues. State what was measured and what was heard."
+)
+
 BRIEFS = {
-    "guide": "Start with topic='studio' for the current project, 'start' for the method. "
+    "guide": "Start with topic='session' for current work, 'studio' for details, 'start' for the method. "
              "Use 'tool:<name>' for one tool's full instructions and arguments, 'tools' for groups, "
              "'vocals' for recorded takes, 'genre:<name>' for styles. Render only when asked.",
     "sounds_install": "Downloads the full installation including plugins, library, ear and separation models. "
@@ -45,9 +58,11 @@ BRIEFS = {
                     "First use may download model weights. Use job_start for long songs.",
     "studio_rows": "Map Tela numbers to track IDs and active takes on vN or live. Read notes=true before score edits. "
                    "Narrow with number and zero-based bars [start,end). cues=true for DJ entries and blend suggestions.",
-    "studio_live": "Edit one live Studio draft. Read status first. For update use expected_revision=0 to start, then the returned "
-                   "revision. Set base on existing work. Global fields go inside patch. Commit or discard with the last "
-                   "revision and no edits. Commit creates a numbered version. Never edit live.json directly.",
+    "studio_live": "Revise a song in its existing project_dir. Check status. Start with expected_revision=0 and the selected "
+                   "base='vN' if saved. Set patch.title for the version. Pass the returned revision on each write. "
+                   "For a separate musical variant only, start with new_variant=true. Before commit use action='status', "
+                   "review=true to check density, doubles and cutoffs. "
+                   "Commit with the last revision and no edits. Never edit live.json directly.",
     "studio_constellation": "Search compatible sounds for saved base vN or preview a specific single/ensemble swap via seed or "
                             "overrides. Use zero-based half-open ranges or omit for full donors. Repeat with title and "
                             "save=true to branch. For several suggested casts use studio_variations.",
@@ -57,6 +72,9 @@ BRIEFS = {
     "studio_shape": "Preview Forma EQ and dynamics on saved tracks. band 0 bass, 1 warmth, 2 attack, 3 air. x/y in -1..1, "
                     "width/energy in 0..1. Optional bars [start,end) are native-only. Repeat with preview_id and save=true "
                     "for a new editable version.",
+    "studio_diagnose": "Inspect saved vN sources and mix report. Only publish full reviews with publish=true. "
+                       "For a read-only A/B on vN or live, use bars=[start,end) zero-based (0.4–8s), tracks=[focus_id], "
+                       "without=[layer_id]. Add post_bus=true to estimate the pre-master with native effects and sidechain.",
     "studio_chain": "Preview ordered insert edits on one saved track. Indices start at 1 after each edit. Preserve managed Forma "
                     "steps. Native effects require local rendering. Repeat with preview_id and save=true for a new version.",
     "studio_audition": "Compare 1–3 studio_processors candidates on one saved source, up to 4 steps each. source_seconds is file "

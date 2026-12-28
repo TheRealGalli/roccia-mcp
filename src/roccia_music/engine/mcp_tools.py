@@ -12,9 +12,9 @@ def register(server) -> None:
     @server.tool()
     def project_new(name: str, parent_dir: str | None = None, bpm: float | None = None, key: str | None = None,
                     genre: str | None = None, language: str | None = None) -> dict:
-        """Create a music project. It appears in Studio at once: call this first. Leave parent_dir out for the Studio folder.
-        For an empty project stop here. For a beat described aloud use voice_idea(action="open"). To compose use
-        studio_live and follow studio_instructions. The same title returns that project (created=false)."""
+        """Create one project for a new song or an explicitly separate project. Never call this for a revision.
+        For variants reuse project_dir and use studio_live with the selected base and patch.title.
+        Omit parent_dir for Studio. A matching title returns the existing project unchanged (created=false)."""
         from ..studio.guide import STUDIO_INSTRUCTIONS
         result = tool_result(project.new_project, name, parent_dir, bpm=bpm, key=key, genre=genre, language=language)
         if result["ok"]:
@@ -22,9 +22,12 @@ def register(server) -> None:
             result["live_path"] = result["paths"]["arrangements"] + "/live.json"
             result["in_studio"] = project.in_studio(result["project_dir"])
             result["next"] = (
-                "The project is in Studio. Empty project: done. Beat by voice: voice_idea(action='open'). To compose: studio_live."
-                if result["in_studio"] else
-                "Studio does not list this folder, so the user will not see it in the browser. Leave parent_dir out unless they chose it.")
+                "Project created. Keep this project_dir for all versions. If only an empty project was requested, you are done."
+                if result["created"] else
+                "Existing project returned. Verify the song and read studio_live(action='status') before editing. "
+                "Do not retry with a different title to save a version.")
+            if not result["in_studio"]:
+                result["next"] += " This folder is outside Studio. The user will not see it there. Verify the workspace before writing."
         return result
 
     @server.tool()

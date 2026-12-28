@@ -156,3 +156,16 @@ def test_search_tracks_browser_reclassification(tmp_path, home):
     found = search.search("shockwave", category="pad", root_midi_near=41)
     assert len(found) == 1 and found[0]["root_midi"] == 40.5 and found[0]["licence"] == "user-declared:ours"
     assert not search.search("shockwave", category="fx")
+
+
+def test_renamed_personal_star_keeps_design_notes_and_ref(tmp_path, home):
+    made = make(tmp_path)
+    wav = Path(made["file"])
+    for path in (wav.with_name("indice.json"), wav.with_suffix(".roccia.json")):
+        doc = json.loads(path.read_bytes())
+        target = doc["params"] if "params" in doc else doc["suoni"][0]
+        target.update(originalLabel=target["name"], name="Aurivessa")
+        path.write_text(json.dumps(doc))
+    found = search.search("Aurivessa")[0]
+    assert found["name"] == "Aurivessa"
+    assert found["ref"] == search.search("shockwave")[0]["ref"]

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.3 · Studio and phrase review
+
+- Studio groups revisions under musical variants in one project. Open the blue revision number to
+  switch revisions. Deleted revisions stay recoverable until manually removed.
+- Follow playable LIVE drafts during playback. Compare the selected version with a matching draft
+  using the compact session guide and the existing Studio tools.
+- Check short passages with `studio_diagnose`. Compare a virtual mute with native bus effects,
+  sidechain pre-attack and the original boundaries of track effects. The comparison preserves attacks
+  on the beat. Verify final results on a full render.
+- Search the local sound library by distinct display names. Existing references stay valid.
+  Import recordings with local signal checks and keep editable sound layers.
+- MIDI export matches drum names at word boundaries. Track reviews flag pitch doubles, releases
+  and arrangement density without adding layers or changing the score.
+
 ## 0.11.2 · Studio
 
 - Project trash on a browser-connected disk now uses verified copies even when Chrome exposes

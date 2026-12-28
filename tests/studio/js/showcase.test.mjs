@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handheld} from '../../../src/roccia_music/studio/web/js/entry.js';
+import {handheld,localEditor} from '../../../src/roccia_music/studio/web/js/entry.js';
 import {createPlayer,duration} from '../../../scripts/showcase/loops.js';
 
 test('iPad with desktop UA stays in the showcase, a regular Mac can edit',()=>{
@@ -233,4 +233,14 @@ test('tap during a pending autoplay unlocks instead of toggling to pause',async 
   await automatic;
   assert.equal(player.active,true);
   assert.equal(starts.length,2);
+});
+
+test('Narrow local Mac and Windows windows remain editable without replacing the public mobile site',()=>{
+  const laptop={platform:'Win32',maxTouchPoints:10,userAgent:'Windows NT 10.0'};
+  const mac={platform:'MacIntel',userAgent:'Macintosh',maxTouchPoints:0};
+  assert.ok(localEditor({protocol:'file:'},laptop,false));
+  assert.ok(localEditor({hostname:'127.0.0.1'},mac,false));
+  assert.ok(!localEditor({protocol:'file:'},{...mac,maxTouchPoints:5},false));
+  assert.ok(!localEditor({hostname:'localhost'},laptop,true));
+  assert.ok(!localEditor({hostname:'rocciamcp.com'},mac,false));
 });

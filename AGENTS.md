@@ -79,18 +79,24 @@ The planner runs locally with Node.js 22.12+.
 
 Resolve copied row numbers with studio_rows, verifying the project, version, revision and track IDs before editing.
 Read back the saved notes with studio_rows(notes=true, bars=[from, to]). Close Studio requests with studio_requests.
-When the user works with the portal, call `guide(topic="studio")` for the shared folder and project workflow.
-The user starts a beat in chat. Check for an existing project first. For a new beat choose a musical title
-unless supplied, use it for project_new under progetti and for the arrangement, then compose the first loop.
-Design the static canvas in the arrangement. Map the real form in sections and give every ID a short
-localised title and a coordinated #RRGGBB color in meta.roccia_scene. Follow studio_instructions from
-project_new. Keep this map in sync on revisions and check arrangement_validate.
-Save editable tracks, compose/notes.mid and a playable arrangements/v1.json before announcing the project.
-Studio lists it by title as soon as project_new writes project.json. Use studio_live immediately as you compose,
-one update per meaningful change. Start with expected_revision=0, then pass the last revision. Use tracks for
-rows, hits to append notes and patch for sounds and form. Finish with action="commit". For an existing song
-start with the user's selected base vN. Never edit live.json by hand. See docs/v7.md.
-Use cinematic_sound to create original sounds and add them to Studio and MCP. Reuse its sound field in patch.sounds. If the user is revising a song, use its existing folder.
+Use `guide(topic="session")` to resume work. Read `guide(topic="studio")` for full history, takes, monitoring
+or an unclear selection. Check studio_requests before editing.
+For a phrase comparison use studio_diagnose on vN or live with bars=[start,end], tracks=[focus_id] and
+without=[layer_id]. Add post_bus=true to estimate the pre-master with native processing and sidechain.
+Use one project per song. Call project_new once for a new song or an explicitly separate project.
+For edits keep project_dir. Resolve the orange variant and blue revision in versioni to the technical nome vN.
+Use new_variant=true only on the first update of an independent musical alternative. Other saves append revisions.
+Preserve the chosen groove and lead. Develop selected phrases before adding layers. For musical changes check
+studio_live(action="status", review=true) before commit. Compare against a mute or replacement at matched level.
+Resolve the requested project and base before writing. Use the Studio selection when applicable.
+Check studio_live(action="status"). Preserve unrelated drafts. Resume a matching draft with its revision.
+For a fresh draft use expected_revision=0 and the chosen base="vN" if versions exist. Set patch.title for
+the version. Use tracks for rows and hits to append notes. Pass the returned revision on each subsequent write.
+Commit once per version and verify the returned path. Start independent alternatives from the same requested base.
+Never edit live.json by hand. Keep compose/notes.mid and all previous arrangements. See docs/v7.md.
+Map the real form in sections and give every ID a short localised title and a coordinated #RRGGBB color in
+meta.roccia_scene. Keep the map in sync on revisions and check arrangement_validate.
+Use cinematic_sound to create original sounds and add them to Studio and MCP. Reuse its sound field in patch.sounds.
 The user may revise it in chat or in the DAW. Preserve recorded takes, timing, manual edits and older versions.
 Write a new editable arrangement for each AI revision. Keep playback live in Studio.
 Only render when the user explicitly requests the final file, and make a slowed version only if they ask for one. Each save creates a titled `arrangements/vN.json` with N equal to the highest number plus one. Read `stato` and `versioni` in the studio guide. Preserve the selected version’s voice takes, manual edits and Auto settings. Remove `meta.studio` from AI revisions for automatic loading. Only on explicit export render the chosen version into its own `renders/vN/` with mix.wav, mix.mp3 and report.json. Never inherit another master. Export stems with the final mix. Keep the processed lead on its own bus, preserve timed AI edits and automation, and publish report.json last. The editor plays the tracks and can use the isolated processed lead for compatible edits. Use the vinyl to hear the matching master.

@@ -1,12 +1,7 @@
 # The method: from an idea to a delivered track
 
-This is the workflow that produced the tracks the genre templates were measured on. Follow it in order. Every step
-has a concrete output; do not start the next step without it. Speak the user's language throughout.
-
-```
-brief -> research -> plan -> sound design / casting -> arrangement -> saved version, live in Studio -> feedback
-when the user asks for the file: render -> measure -> fix (loop) -> licence audit -> export -> delivery note
-```
+For a new piece, move from brief and research to a plan, casting, an editable arrangement and feedback.
+For a revision, start from the selected version and limit changes to the goal. Use the user's language.
 
 Render only when the user asks for the final file. Make a slowed version only when they ask for one.
 
@@ -15,66 +10,55 @@ Render only when the user asks for the final file. Make a slowed version only wh
 - `doctor()`: Python, ffmpeg, plugins, packs, disk, RAM. Read `next_steps` and act on them (ask before installing).
 - `sounds_status()`: which packs are installed. The starter set is enough for a first beat; the full free pack gives
   real instruments and much more choice (`sounds_install(...)`, after the user's OK).
-- `project_new(name, parent_dir, bpm, key, genre, language)`: one folder per track. Keep parts, arrangement, renders
-  and notes inside it. Never write outside the project folder without a reason.
+- Use one project per song. Reserve `project_new` for a new song or an explicitly separate project. For revisions
+  reuse `project_dir`, check `studio_live(action="status")` and use the selected base. Name versions with `patch.title`.
+  Save independent alternatives from the same base. Preserve previous arrangements, parts, renders and notes.
 
-## 1. Brief (one exchange with the user)
+## 1. Brief
 
-Ask only what you cannot infer. The essentials:
-- **genre** (or reference track); **theme** (story, image, mood); **main sound** idea (propose one if they have none);
-- vocals: rap verses (leave mids free, no lead in verses), a sung hook (leave a melodic gap), or instrumental;
-- length (default about 2:30-3:00 for a beat, 30-90 s for a cue) and any hard constraint (loopable, sync points).
+Establish the genre or reference, feel, theme, vocal role, duration and any sync or looping constraints.
+Ask only about unresolved choices that materially affect the result. If the user delegates, decide and continue.
 
-If the user says "you choose", decide, write the decisions in one line, and continue.
+For revisions read the request and `studio_rows` with `notes=true` on the affected bars. Identify what the user
+values in the source and what should change. Preserve recordings, approved timbres, locks, automation and timing.
+A request for more energy, detail or depth can often be met with the existing sounds.
 
 ## 2. Research
 
-- Read the genre template: `guide(topic='genre:<id>')`. It gives BPM, key, form, drum patterns, main-sound ideas,
-  measured drop bands and bounce, pitfalls. No template? Take the closest one and do the reference research below.
-- If the user gives a reference (or you need one): follow `guide(topic='research')`. Output: tempo, key, form per bar,
-  16-step patterns, bass notes per bar, drop bands, bounce, loudness, and a list "what we take".
-- Turn the theme into **three recurring sound-design gestures** (for example: a whip, a short-circuit, a pendulum
-  swing; a grip that tightens by a semitone; a stone that bounces). They fill the stops and make the track tell its
-  story. Keep them tied to the main sound or the key.
+Read `guide(topic='genre:<id>')` for pulse, typical roles, form and measurement targets. For a hybrid piece decide
+which style sets the groove and which contributes colour. Avoid stacking full instrument lists from both.
+For an available reference use `guide(topic='research')`. Compare sections with the same musical function.
+Extract general observations about accents, instrumentation, negative space and dynamics.
 
-## 3. Plan (write it before making sounds)
+## 3. Plan
 
-A short document in the project folder (`plan.md`), in the user's language if they want to read it:
-- BPM, key/mode, bar length in seconds, total bars, target duration.
-- **Form bar by bar** (bars count from 0): intro, presentation of the main sound, drops, verses/half-time, the turn,
-  stops, outro, the final hit. Blocks of 4/8/16 bars.
-- **Main sound**: what it is, how it is presented (bar, gesture), every bar where it returns (never a loop; phrases).
-- **Who leads each drop** (808/bass or the main sound) and where it is presented first (usually alone, 1-2 bars,
-  behind an opening filter).
-- **Every stop** and its filler (tape stop + downlifter, reversed main sound, impact, one of the three gestures).
-- **Phrase rules**: bar 1 of a phrase = impact or accent; bar 5 = a small variation; bar 8 = an event (stop, fill,
-  roll), always filled with sound.
-- **The ending**: which hit, which notes, how long the tail is.
-- **Slowed**: factor (0.88-0.90 typical), which sounds get long tails.
+Keep a short plan in the project for substantial work. Map tempo, meter, key, bars from zero and intended duration.
+For each section identify the foreground, rhythmic anchor, supporting parts, entrances and exits. Describe the
+change at each handover. A repeated phrase can develop by moving an accent, changing a chord inversion or resting
+a part. Check where the voice breathes, where low notes release and whether tails cross the next entry.
+Choose an ending that suits the brief, including natural decay or a clean loop where appropriate.
 
 ## 4. Sound design and casting
 
-Order: **main sound -> bass/808 -> kick and snare/clap -> hats and percussion -> real instruments (harmony, strings,
-choir, brass) -> sound design (risers, impacts, gestures) -> textures**.
+Start with the defining phrase and its rhythmic or harmonic support. Use `guide(topic='sound-casting')` for
+a weak or missing role. Try a mute or replacement before doubling. Test the actual pattern, register and note
+length. A sample containing a chord already contributes several pitches. Check its harmony before transposing
+or stacking it. Keep a layer only if its contribution is clear in the arrangement.
 
-- Make or find candidates: `sounds_search(..., licence="free")`, `instrument_render(...)` for real instruments,
-  `synth_render(...)` for recipes, `drum_make(...)` and `drum_kit_build(...)` for drums, `sound_design(...)` and
-  `fx_apply(...)` for effects and transformations.
-- Measure each candidate (`sound_analyze(...)`): pitch (tune everything to the key), envelope (t20/t60), crest,
-  bands. Compare with the numeric targets in `guide(topic='sound-casting')`.
-- Judge with `sound_listen(...)`: describe what you want AND what you do not want ("cheap 80s toy synth", "thin
-  plastic", "harsh noise"). Keep a candidate only if it scores clearly higher on the positive description.
-- Keep ONE per role and move on. A casting is a means, not a deliverable.
-- Render long parts (pads, string lines, riffs, the main-sound phrases) as stems in `parts/`, one-shots as samples.
-  Render every melodic part in the key and at the project BPM.
+Store generated parts and source manifests in `parts/`. Keep the editable score, stable IDs, reusable refs,
+licences, credits and original takes. Use the project's tempo and tuning for pitched or synchronised parts.
 
 ## 5. Arrangement
 
-- Write the arrangement JSON (`guide(topic='arrangement-format')`): sounds, tracks with parts and patterns, buses,
-  sidechain, automation (intro filters), tape stops, master, end, slowed overrides.
-- Start from the genre template's drum patterns and bus defaults.
-- Validate: `arrangement_validate(...)`. Fix every error; read every warning (main sound in more than 70 % of bars,
-  intro that does not grow, audio after the end).
+- Follow `guide(topic='arrangement-format')`. Write through `studio_live`. Keep sections and `meta.roccia_scene`
+  aligned. Check `arrangement_validate`, correct errors and inspect warnings in musical context.
+- Check a representative phrase, the busiest passage and a transition. Compare the chosen base, the proposed
+  edit and a version with the questionable part muted in preview. Keep playback settings consistent and match
+  loudness for any audio comparison. Change one variable at a time. Avoid saving scratch trials.
+- Check groove from the timing, accents and releases in the score. For dense arrangements inspect simultaneous
+  attacks and lingering tails. If parts compete, try shortening, spacing or revoicing before adding processing.
+- After committing, verify the saved number and path. Compare revisions using `studio_compare` and resolve
+  unintended changes. Distinguish score evidence from audio evidence. State what still needs listening.
 
 ## 6. Render (only when the user asks for the file)
 
@@ -92,26 +76,23 @@ choir, brass) -> sound design (risers, impacts, gestures) -> textures**.
 
 ## 8. Fix (the loop)
 
-Change one thing per problem, re-render, re-measure. Typical symptoms and levers:
+Use `target_flags` to locate questions. Compare the affected phrase to the approved base or a suitable
+reference. Test one reversible change, recheck in context and keep the original when it works better.
 
-| Symptom (measured) | Likely cause | Lever |
+| Observation | Check | First trial |
 |---|---|---|
-| Bounce < 16 dB in a drop | 808/bass tail too long, sub always on, kick and bass smeared | shorten the bass release (tail falling in ~150-200 ms), sidechain bass from kick (-4/-8 dB, 120-160 ms), leave a hole on a 16th, move the 808 up an octave and add a separate short sub |
-| 20-45 Hz far above target (e.g. -3 dB) | tonic too low (below 45 Hz), sub too loud | lower the sub gain, play the 808 an octave up, high-pass non-bass buses at 40-60 Hz |
-| 20-45 Hz far below target | key puts the tonic at 45-70 Hz | usually fine (say so in the note); if the floor is missing, tune the kick to the low fifth or add a short sub on the downbeats |
-| 200-500 Hz too high | snare body, choir, pads, guitars stacked | cut 250-400 Hz on pads/choir buses, thin the chord voicings, lower the choir |
-| 500 Hz-2 kHz too low | main sound rare, mids left for the voice | fine in verses; in drops lift the main sound or the lead by 1-2 dB |
-| 2 kHz+ too dark (> 3 dB under) | dull hats, dark snare, too much low-pass | brighter hats/open hat on the off-beats, snare with presence at 4-7 kHz, open the bus low-pass |
-| Intro does not grow (< 6 dB from bar 0 to the drop) | intro too full, master lifts a solo instrument | thin the first bars, filter automation, enter layers every 2-4 bars |
-| Integrated LUFS off target | master setting | change `master.lufs`; never push the limiter beyond ~6 dB of peak reduction |
-| Pre-master peaks +6/+8 dB, punch lost | big impacts, layered hits | lower the impacts and the loudest hits, not the whole mix |
-| Correlation < 0.5 or side below 150 Hz > -15 dB | wide bass, stereo reverbs on bass | `mono_below: 150` on every bus, bass and drums dry |
-| Tail after the end > 3 s or audio after the end | reverb tails, long FX | `end.tail_s` 1-2.5, shorter reverb on the final hit |
-| Main sound in > 70 % of bars | spammed | replace half of the occurrences with another good sound, keep the presentation and the climaxes |
-| A stop measures near silence (< -35 dB) where no voice will be | unfilled stop | fill it: tape stop + downlifter, reversed main sound, one of the theme gestures |
+| Weak pulse or low bounce | Bass extending across kick attacks, sustained bass by design, meter or tempo mismatch | Verify the grid. If attacks smear, shorten one release or adjust note placement |
+| Choppy low end | Gaps, excessive ducking, short samples | Compare a longer note or gentler recovery |
+| Excess or missing sub | Root frequency, overlaps, phase, pitch register | Check the bass in mono with and without kick. Correct tuning, timing or balance |
+| Muddy low mids | Chord inversions, overlapping tails, doubled bass notes | Mute one doubling or move the voicing |
+| Brittle or distant focus | Competing attacks, resonances, transposition, wet returns | Replace the offending timbre or shorten its tail before EQ |
+| Groove feels rigid | Uniform accents, duplicated hits, competing subdivisions | Preserve the pulse and vary supporting velocities or note lengths according to style |
+| Transition loses impact | Residual lows, long FX, accidental gaps | Compare a clean rest with a shorter release from the previous phrase |
+| Master loses punch | Peak pileups, clipping, limiter gain reduction | Trace the loudest moments to their sources. Check the same passage before limiting at matched loudness |
+| Mono fold-down loses a part | Stereo or layered sources cancelling | Isolate the weak pair and check polarity, timing and width |
+| Long or cut-off ending | Intended decay, leftover events, loop boundary | Adjust the source release or `end.tail_s` and check the boundary |
 
-Stop fixing when every number is in range or every deviation is a deliberate choice you can explain in one line
-(for example "20-45 Hz is low because the tonic is at 52 Hz").
+Stop when the musical issue is resolved and delivery checks pass. Document intentional deviations briefly.
 
 ## 9. Slowed version (only if asked, always a separate render)
 

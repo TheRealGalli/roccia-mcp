@@ -72,9 +72,8 @@ export function createOverview(root,store,setTarget) {
   ribbon.className = 't10-map';
   ribbon.hidden = true;
   ribbon.innerHTML = `
-    <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+G" title="Vai a una sezione o battuta (⇧G)">Vai a ▾</button>
     <div class="t10-ruler" role="slider" tabindex="0" aria-label="Battuta nel brano" aria-valuemin="0"
-      aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+      aria-keyshortcuts="Shift+G Shift+ArrowLeft Shift+ArrowRight"
       title="Tocca o trascina per andare a una battuta. Maiusc e frecce per le sezioni">
       <canvas aria-hidden="true"></canvas>
       <i class="t10-window" hidden></i><i class="t10-head"></i>
@@ -168,13 +167,11 @@ export function createOverview(root,store,setTarget) {
     dialog.oncancel = e => { e.preventDefault(); close(); };
     dialog.onclose = () => { if (dialog === activeDialog) close(); };
     document.body.append(dialog);
-    // Escape returns keyboard users to the ruler's adjacent button even
-    // when the dialog was opened from the canvas with Shift+G.
-    find('button').focus({preventScroll:true});
+    // Escape restores keyboard navigation on the ruler.
+    ruler.focus({preventScroll:true});
     dialog.showModal();
     list.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
   }
-  find('button').onclick = open;
 
   function preview(e) {
     const rect = ruler.getBoundingClientRect();
@@ -257,9 +254,9 @@ export function createOverview(root,store,setTarget) {
       if (ribbon.hidden) ribbon.hidden = false;
       target = next;
       if (layout !== L) {
-        ribbon.style.left = (L.gridL-90)+'px';
+        ribbon.style.left = L.gridL+'px';
         ribbon.style.top = (L.gridT-72)+'px';
-        ribbon.style.width = (L.gridW+90)+'px';
+        ribbon.style.width = L.gridW+'px';
         layout = L;
       }
       const width = Math.round(L.gridW);

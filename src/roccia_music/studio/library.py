@@ -191,7 +191,8 @@ def search(q: str | None, categoria: str | None, ruolo: str | None, tipo: str | 
     rows = [r for r in _query(_load()["rows"], q) if _match(r, categoria, ruolo)
             and (not tipo or r["sound"]["kind"] == tipo)
             and (not genere or genere.lower() in [str(g).lower() for g in r["sound"].get("genre_tags") or []])]
-    rows.sort(key=lambda r: (not r["star"], r["h"]))
+    term = (q or "").strip().casefold()
+    rows.sort(key=lambda r: (bool(term) and term != (r["sound"].get("name") or "").casefold(), not r["star"], r["h"]))
     res = [r["sound"] for r in rows[:limite]]
     return {"risultati": res, "totale": len(res), "avvisi": []}
 
@@ -216,7 +217,8 @@ def _query(rows, q):
     terms = music_terms.query(q)
     if not terms:
         ids = _fts_ids(q)
-        return [r for r in rows if (r["ix"], r["id"]) in ids]
+        term = q.strip().casefold()
+        return [r for r in rows if (r["ix"], r["id"]) in ids or term in (r["sound"].get("name") or "").casefold()]
     # Compute brightness once against the full map, before filters and limits.
     # The next catalog revision drops this derived index with the old rows.
     with _lock:

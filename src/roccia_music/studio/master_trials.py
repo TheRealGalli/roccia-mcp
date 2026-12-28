@@ -229,8 +229,9 @@ def _select(root, version, raw, arr, preview_id, choice, title, verify):
         _require(_score_digest(root, version, report["source_hash"]) == report["source_bytes_sha256"], STALE)
         if verify:
             verify()
-        name, path = folder.write_new_version(root, branch)
-    return dict(base=version, saved=True, version=name, path=str(path), preview_id=preview_id, choice=choice,
+        name, path = folder.write_new_version(root, branch, base=version)
+    return dict(base=version, saved=True, version=name, variant=branch["meta"]["roccia_variant"], path=str(path),
+                preview_id=preview_id, choice=choice,
                 master=row["master"], warnings=check["warnings"] + row["warnings"] + row["metrics"]["warnings"])
 
 

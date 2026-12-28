@@ -13,7 +13,7 @@
 export const VELOCITY = { x: 1.0, o: 0.78, g: 0.45 };
 export const DEFAULT_TAIL_S = 1.5;
 const LEGACY_MARKERS = ['battute', 'tracce', 'suoni'];
-const TRACK_PARAMS = new Set(['gain_db', 'pan', 'mute', 'note', 'max_s', 'choke', 'align_end']);
+const TRACK_PARAMS = new Set(['gain_db', 'pan', 'mute', 'note', 'max_s', 'release_ms', 'choke', 'align_end']);
 const BOOL_PARAMS = new Set(['mute', 'choke', 'align_end']);
 const AUTOMATION_RANGE = { lp: [20, 22000], hp: [20, 22000], volume: [-80, 12], reverb: [0, 1] };
 const PART_KEEP = ['vel', 'gain_db', 'note', 'choke', 'max_s', 'align_end'];
@@ -100,6 +100,8 @@ function mainIds(arr) {
 
 // ---------------------------------------------------------------- events (engine track_events)
 
+const validRelease = ms => Number.isFinite(ms) && ms >= 4 && ms <= 250;
+
 /** Events of a sound track sorted by time, as the engine computes them, plus bar/step/durSteps/part. */
 export function trackEvents(arr, track) {
   const bar = barSeconds(arr.bpm);
@@ -130,6 +132,8 @@ export function trackEvents(arr, track) {
       ev.push(makeEvent(b, s, b * bar + s * step, v * g, note0, choke, max_s, align, null, j));
     }
   }
+  // Carry the optional cut envelope through all preview plans, including solo and offline exports.
+  if (validRelease(track.release_ms)) for (const e of ev) e.release_ms = track.release_ms;
   ev.sort((a, b) => a.t - b.t); // stable, like Python's sort
   return ev;
 }
@@ -230,6 +234,8 @@ export function buildModel(arr, meta = {}) {
     if (!t || typeof t !== 'object') return;
     const kind = has(t, 'stem') ? 'stem' : 'sound';
     const snd = kind === 'sound' ? sounds[t.sound] || null : null;
+    const customRelease = kind === 'sound' && validRelease(t.release_ms);
+    if (has(t, 'release_ms') && !customRelease) warnings.push(`${t.id}: release_ms richiede una traccia suono e un valore da 4 a 250 ms`);
     const tr = {
       id: t.id, index, bus: t.bus, kind,
       soundKey: kind === 'sound' ? t.sound ?? null : null,
@@ -243,6 +249,7 @@ export function buildModel(arr, meta = {}) {
       note: t.note ?? null,
       choke: !!t.choke,
       max_s: t.max_s ?? null,
+      ...(customRelease ? { release_ms: t.release_ms } : {}),
       align_end: !!t.align_end,
       eq: t.eq || [],
       inserts: t.inserts || [],
@@ -258,7 +265,7 @@ export function buildModel(arr, meta = {}) {
     // Compare the raw defaults as trackEvents distinguishes omitted and null values.
     const source=old && previous.arr.tracks[old.index];
     if (source && !invalidScore.has(old) && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
-        (kind==='stem' || ['note','align_end','choke','max_s'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
+        (kind==='stem' || ['note','align_end','choke','max_s','release_ms'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
       tr.events=old.events;
       tr.loops=old.loops;
       tr.active=old.active;
@@ -369,7 +376,7 @@ export function diffModels(base, next) {
       if (old.ref !== t.ref || old.root_midi !== t.root_midi || old.sound_gain_db !== t.sound_gain_db || old.kind !== t.kind) {
         d.sound = { from: old.ref, to: t.ref };
       }
-      for (const k of ['bus', 'gain_db', 'pan', 'mute', 'note', 'choke', 'max_s', 'align_end', 'main']) {
+      for (const k of ['bus', 'gain_db', 'pan', 'mute', 'note', 'choke', 'max_s', 'release_ms', 'align_end', 'main']) {
         if (old[k] !== t[k]) d.params.push(k);
       }
       if (!sameJSON(old.eq, t.eq)) d.params.push('eq');
@@ -792,12 +799,15 @@ export const edit = {
     return { arr: a, layers };
   },
 
-  /** gain_db, pan, mute, note, max_s, choke, align_end. null (or false for booleans) removes the key. */
+  /** gain_db, pan, mute, note, max_s, release_ms, choke, align_end. null (or false for booleans) removes the key. */
   setTrackParam(arr, id, key, value) {
     if (!TRACK_PARAMS.has(key)) throw new Error(`parametro "${key}" non modificabile`);
     const a = clone(arr);
     const t = trackOf(a, id);
     if (value === null || value === undefined || (BOOL_PARAMS.has(key) && value === false)) delete t[key];
+    else if (key === 'release_ms' && (!t.sound || !validRelease(value))) {
+      throw new Error('release_ms richiede una traccia suono e un valore da 4 a 250 ms');
+    }
     else if (key === 'pan') t[key] = Math.max(-1, Math.min(1, Number(value)));
     else t[key] = value;
     return a;

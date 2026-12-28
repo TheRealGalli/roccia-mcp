@@ -351,7 +351,8 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
     if save:
         if not preview_id or preview_id != token or raw != path.read_bytes():
             raise RocciaError("Missing or stale preview_id. Preview again and check the version and takes.")
-        version, dest = folder.write_new_version(root, arr)
+        version, dest = folder.write_new_version(root, arr, base=path.stem)
+        result["variant"] = arr["meta"]["roccia_variant"]
         result.update(saved=True, version=version, arrangement_path=str(dest),
                       render_args={"arrangement_path": str(dest), "project_dir": str(root),
                                    "out_dir": str(root / "renders" / version), "stems": True},

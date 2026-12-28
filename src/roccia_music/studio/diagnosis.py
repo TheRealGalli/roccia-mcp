@@ -272,7 +272,14 @@ def _location(arr, track, path, stats):
         return None
 
 
-def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha256=None, studio_root=None):
+def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha256=None, studio_root=None,
+             bars=None, without=None, post_bus=False):
+    _require(type(post_bus) is bool, "Use post_bus=true or false")
+    if bars is not None or without is not None or post_bus:
+        _require(bars is not None and publish is False and expected_sha256 is None and studio_root is None,
+                 "Pass bars for a read-only phrase check. Publication requires a full saved version.")
+        from .passage import probe
+        return probe(project_dir, version, bars, tracks, without, post_bus)
     _require(type(publish) is bool and not (publish and tracks is not None), "To publish a full review, omit tracks and set publish=true")
     root = _project(project_dir)
     advise = studio_root is None
@@ -312,6 +319,8 @@ def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha25
                       "Render values describe the stored full mix report only. The fingerprint covers the score, not audio bytes.",
                 guidance="Check full-scale peaks on the original and fold stereo to mono before changing width. "
                          "Respect holds and compare one change at matched volume. Verify the final WAV with measure_mix.")
+    from .arrangement_review import review as examine
+    result["arrangement_review"] = examine(root, arr, paths)[0]
     review = result["review"] = mix_review.summarize(result, digest)
     result["published"] = publish
     if publish:
@@ -323,9 +332,19 @@ def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha25
 
 def register(server):
     @server.tool()
-    def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None, publish: bool = False) -> dict:
+    def studio_diagnose(project_dir: str, version: str, tracks: list[str] | None = None, publish: bool = False,
+                        bars: list[float] | None = None, without: list[str] | None = None, post_bus: bool = False) -> dict:
         """After studio_inspect, check saved vN source excerpts for peaks, mono cancellation and dynamics.
         Locate possible kick/bass and voice/backing masking by section. Include both track IDs for a scoped comparison.
+        Check pitch doubles and note releases. Scope to 1–8 active tracks for duration and placement details.
         Reads a matching mix report. No audio edits, plugin loading or render. Read only by default.
-        For folder mode, omit tracks and set publish=true to atomically save only .studio/diagnosi/vN.json in the project."""
-        return tool_result(diagnose, project_dir, version, tracks, publish)
+        For folder mode, omit tracks and set publish=true to atomically save only .studio/diagnosi/vN.json in the project.
+
+        For a short phrase in vN or live, pass zero-based bars=[start,end) spanning 0.4–8 seconds.
+        Use tracks for the focus and without to simulate a mute (1–8 distinct active IDs per group).
+        Compare track sums, loudness-matched residual and competing energy during focus activity.
+        Negative backing_change_db means less backing in the focus bands after muting. If focus_silent,
+        check the passage. Default excludes inserts and buses. Set post_bus=true for an estimated pre-master
+        including native inserts, sends, sidechain and bus effects with up to 4 s of history. Unsupported effects
+        return an error. Never publish a phrase or infer artistic quality."""
+        return tool_result(diagnose, project_dir, version, tracks, publish, bars=bars, without=without, post_bus=post_bus)

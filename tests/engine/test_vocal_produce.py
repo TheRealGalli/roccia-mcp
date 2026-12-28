@@ -62,7 +62,7 @@ def test_end_to_end(project):
     result = call("vocal_produce", **args, save=True, preview_id=plan["preview_id"])
     assert result["saved"] and result["version"] == "v14"
     arr = json.loads((project.parent / "v14.json").read_text())
-    assert arr["meta"] == {"roccia_midi": {"x": 1}}
+    assert arr["meta"] == {"roccia_midi": {"x": 1}, "roccia_variant": {"id": 13, "revision": 2, "title": "V13"}}
     assert arr["tracks"][0]["parts"][0]["from"] == 1
     assert arr["tracks"][2]["automation"][0]["type"] == "volume"
     assert "automation" not in arr["tracks"][3]

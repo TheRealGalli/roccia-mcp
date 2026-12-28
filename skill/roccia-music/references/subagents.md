@@ -47,13 +47,13 @@ USER TASTE (from this session):
 
 THIS TRACK:
 - title (working): <...>    genre: <...>    BPM: <...>    key/mode: <...>
-- theme: <one paragraph>    three sound-design gestures: <...>
+- theme: <one paragraph>    distinctive articulation or space: <...>
 - main sound: <what, how presented, where it returns>
 - vocals: <rap verses without hooks | sung hook in bars ... | instrumental>
 - length: <...>    references (analysis only): <paths or none>
 
 RULES:
-- choose every sound yourself (measure + sound_listen); never ask the user to audition lists.
+- check focus and groove against the approved base. Test a mute or replacement before adding a layer.
 - only free sounds (licence "free" in sounds_search), sounds you synthesise, or the user's declared samples.
 - heavy work goes through the MCP tools (they hold the machine-wide lock).
 - work only inside <project dir>. Do not touch other agents' folders.
@@ -68,13 +68,11 @@ FINAL REPORT to me: 10 lines max: choices, measurements vs targets, weak points.
 
 ## 5. Briefs for the other roles
 
-- **Casting agent**: "Find the best <role> for <genre/theme> at <key/BPM>. Gather 5-15 candidates (free search,
-  instrument_render, synth_render, drum_make, sound_design), measure them (sound_analyze) against the targets in
-  guide(topic='sound-casting'), judge with sound_listen (positive and negative descriptions). Return ONE file
-  path + licence + three numbers that justify it. Optionally one runner-up. No listening list for the user."
+- **Casting agent**: "Find the best <role> for <genre/theme> at <key/BPM>. Compare a shortlist on the intended
+  phrase at matched level. Check articulation and range with sound_analyze, use sound_listen only for semantic
+  similarity. Include the current source and a mute. Report the fit, licence and any unresolved limitation."
 - **Research agent**: "Analyse <reference> (analysis only, never reuse its audio) following guide(topic='research').
-  Return: tempo (and slowed factor if detuned), key, form bar by bar, 16-step patterns per drum, bass notes per bar,
-  drop bands, bounce, loudness per section, where the hook/main sound appears, 'what we take' (5 lines)."
+  Describe the broad form, rhythm, timbre, space and dynamics without transcribing musical passages."
 - **Sourcing agent**: "Find free <category> sounds online. Accept only CC0, public domain or CC BY (credit). Verify
   the licence on each file's official page; record URL, author, licence, credit line. Register them with
   user_samples_add (declared licence, redistributable only if the licence allows). Report what you rejected and why."

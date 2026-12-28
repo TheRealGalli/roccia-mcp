@@ -167,7 +167,8 @@ def open_project(project_dir: str) -> dict:
     d = os.path.abspath(os.path.expanduser(project_dir))
     paths = _paths(d)
     if not os.path.exists(paths["project_json"]):
-        raise RocciaError(f"not a project folder: {project_dir}", hint="create one with project_new")
+        raise RocciaError(f"not a project folder: {project_dir}",
+                          hint="Check the requested song and its project_dir in the Studio workspace before retrying.")
     with open(paths["project_json"], encoding="utf-8") as f:
         meta = json.load(f)
     renders = {}

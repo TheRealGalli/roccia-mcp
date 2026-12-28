@@ -185,11 +185,12 @@ def _publish(root, version, arr, result):
 
 
 def studio_live(project_dir: str, action="update", base=None, expected_revision=0,
-                patch=None, tracks=None, remove=None, hits=None, message=""):
+                patch=None, tracks=None, remove=None, hits=None, message="", review=False, new_variant=False):
     """Read, update, commit or discard arrangements/live.json using revision-checked writes."""
     root = _project(project_dir)
     draft = root / "arrangements" / "live.json"
     _require(not (root / "project.json").is_symlink() and not draft.is_symlink(), "Use a local project and live file")
+    _require(type(review) is bool and (not review or action == "status"), "Use review=true with action='status' only")
     _require(action in ("status", "update", "commit", "discard"), "Use status, update, commit or discard")
     _require(action == "update" or not any((patch, tracks, remove, hits, message)), "Send changes in an update first")
     with (nullcontext() if action == "status" else _writer(root)) as lock:
@@ -199,10 +200,27 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
             _require(isinstance(info, dict) and type(info.get("revision")) is int and info["revision"] > 0,
                      "Unrecognized live.json. Preserve it and inspect the file before continuing.")
         revision = info["revision"] if info else 0
+        _require(type(new_variant) is bool and (not new_variant or (action == "update" and not info)),
+                 "Set new_variant=true only on the first update of an independent alternative.")
         if action == "status":
-            return {"active": bool(info), "revision": revision, "path": str(draft), "versions": folder.version_names(root),
+            audit = {}
+            if review and info:
+                from .arrangement_review import review as examine
+                draft_score = arrangement.load(arr, str(root))
+                analysis = examine(root, draft_score)
+                audit["arrangement_review"] = analysis[0]
+                if info.get("base"):
+                    base_score = _read(root, info["base"])
+                    if _hash(base_score) == info["base_hash"]:
+                        old, used = examine(root, arrangement.load(base_score, str(root)), audio=False)
+                        audit["base_activity"] = old.get("activity")
+                        audit["shared_source_paths"] = len(used & analysis[1])
+                        audit["base_review_status"] = old["status"]
+                    else:
+                        audit["base_review_status"] = "changed"
+            return {**audit, "active": bool(info), "revision": revision, "path": str(draft), "versions": folder.version_names(root),
                     "tracks": [t["id"] for t in arr["tracks"]] if info else [],
-                    **{k: info[k] for k in ("base", "message", "updated", "changed") if info and k in info}}
+                    **{k: info[k] for k in ("base", "new_variant", "message", "updated", "changed") if info and k in info}}
         _require(expected_revision == revision,
                  f"Expected revision {expected_revision}, current revision {revision}. Read studio_live status before retrying.")
         _require(info or action == "update", "No live draft")
@@ -210,6 +228,7 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
             _require(base is None or base == info["base"], "Another base is active. Check studio_live status.")
         else:
             arr, info = _start(root, base)
+            info["new_variant"] = new_variant
         if action == "discard":
             draft.unlink()
             return {"active": False, "revision": 0, "discarded": True}
@@ -243,6 +262,7 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
             result["warnings"].append(f"The user saved another version meanwhile. {version} continues "
                                       f"{info['base'] or 'the first draft'} and does not include their latest changes: tell them.")
         _require(not (root / "renders" / version).exists(), "Destination already has a render. Draft preserved.")
+        result["variant"] = folder.assign_variant(root, arr, info["base"], new_variant=info.get("new_variant", False))
         path = _publish(root, version, arr, result)
         try:
             draft.unlink()

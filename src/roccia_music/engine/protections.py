@@ -39,7 +39,7 @@ def _value(arr, t, key):
         if key == "notes":
             return (t.get("tuning", arr.get("tuning")), t.get("tuning_root", arr.get("tuning_root")),
                     [(e["note"], e["vel"]) for e in events], pitched)
-        return [(e["t"], e["max_s"], e["choke"], e["align_end"]) for e in events]
+        return t.get("release_ms", 4), [(e["t"], e["max_s"], e["choke"], e["align_end"]) for e in events]
     return t.get(key) or []
 
 

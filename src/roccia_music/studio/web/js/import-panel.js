@@ -29,6 +29,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   const box = document.createElement('section');
   box.className = 'import-sound';
   box.innerHTML = `
+    <input class="imp-name" type="text" maxlength="160" placeholder="Nome della stella · facoltativo" aria-label="Nome della nuova stella">
     <div class="imp-line">
       <button type="button" class="imp-pick"></button>
       <select aria-label="Origine del suono" class="imp-source">
@@ -64,7 +65,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   const list = document.createElement('div');
   panel.replaceChildren(box, list);
   const el = selector => box.querySelector(selector);
-  const file = el('input'), choose = el('.imp-pick'), source = el('.imp-source');
+  const label = el('.imp-name'), file = el('input[type=file]'), choose = el('.imp-pick'), source = el('.imp-source');
   const edit = el('.imp-edit'), category = el('.imp-edit select'), status = el('.imp-status');
   const design = el('.imp-design'), recipe = el('.imp-design pre');
   const result = el('.imp-result'), close = el('.imp-close'), copy = el('.imp-copy');
@@ -102,7 +103,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   let current = null, busy = false, disposed = false;
 
   function lock(value) {
-    busy = value;
+    busy = label.disabled = value;
     for (const control of box.querySelectorAll('button,select')) control.disabled = value;
     choose.textContent = '↑ Carica';
     el('.imp-detail').textContent = api.canImport() ? 'Audio fino a 60 s · 24 MB · solo locale'
@@ -175,7 +176,9 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
     run(input.name, async () => {
       const audio = await decodeSample(input, stage);
       stage('salvataggio');
-      return api.importSound({ ...audio, originalName: input.name, licence: source.value });
+      const row = await api.importSound({ ...audio, name: label.value.trim() || audio.name, originalName: input.name, licence: source.value });
+      label.value = '';
+      return row;
     });
   };
   category.onchange = () => {

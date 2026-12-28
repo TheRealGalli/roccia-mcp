@@ -106,6 +106,7 @@ def test_source_branch_preserves_recordings_mix_and_manual_score(root):
     assert "hat" not in [t["id"] for t in arr["tracks"]]
     assert arr["meta"].pop("roccia_score") == {"file": "compose/notes-v3.mid", "stems": {"lead": "parts/take.wav"}}
     assert Path(saved["score"]).name == "notes-v3.mid"
+    assert arr["meta"].pop("roccia_variant") == saved["variant"] == {"id": 1, "revision": 2, "title": "Luna"}
     assert arr["meta"] == {"production": {"changes": []}, "voice_edits": {"take": 2}, "roccia_monitor": {"auto": True}}
     assert original.read_bytes() == before and score.read_bytes() == b"manual" and take.read_bytes() == b"untouched"
 
@@ -259,3 +260,55 @@ def test_melodic_manifest_loop_and_trim_visible_before_commit(root):
     assert events[1] == pytest.approx([4.15, 61, 0.3, 0.7])
     result = studio_live(str(root), expected_revision=result["revision"], tracks=[{"id": "pad", "mute": True}])
     assert read(result["path"])["meta"]["roccia_live"]["stem_notes"] == {}
+
+
+def test_mcp_two_titled_alternatives_keep_one_song_and_one_base(tmp_path):
+    server = build_server()
+
+    def call(tool, **kw):
+        result = asyncio.run(server.call_tool(tool, kw)).structured_content
+        assert result["ok"], result
+        return result
+
+    song = call("project_new", name="Luna", parent_dir=str(tmp_path))
+    root = Path(song["project_dir"])
+
+    def live(**kw):
+        return call("studio_live", project_dir=str(root), **kw)
+
+    for number, (title, updates) in enumerate([
+        ("Originale", loop()), ("Prima alternativa", {"bpm": 104}), ("Seconda alternativa", {"bars": 4}),
+    ], start=1):
+        status = live(action="status")
+        assert not status["active"]
+        draft = live(base="v1" if number > 1 else None, expected_revision=status["revision"], patch={**updates, "title": title})
+        saved = live(action="commit", expected_revision=draft["revision"])
+        assert saved["version"] == f"v{number}"
+        assert Path(saved["path"]) == root / "arrangements" / f"v{number}.json"
+        assert read(saved["path"])["title"] == title
+
+    assert folder.scan_projects(tmp_path) == [root]
+    assert read(root / "project.json")["title"] == "Luna"
+    assert [read(root / "arrangements" / f"v{n}.json")["bpm"] for n in (1, 2, 3)] == [120, 104, 120]
+
+
+def test_variant_identity_is_chosen_only_on_first_update(root):
+    live = build_server().roccia_functions["studio_live"]
+    first = live(str(root), patch={**loop(), "title": "Luna"})
+    initial = live(str(root), action="commit", expected_revision=first["revision"])
+    assert initial["variant"] == {"id": 1, "revision": 1, "title": "Luna"}
+    take = live(str(root), base="v1", new_variant=True, patch={"title": "Club"})
+    assert live(str(root), action="status")["new_variant"] is True
+    assert not live(str(root), expected_revision=take["revision"], new_variant=True)["ok"]
+    assert not live(str(root), expected_revision=take["revision"], action="commit", new_variant=True)["ok"]
+    next_take = live(str(root), expected_revision=take["revision"], patch={"bpm": 111})
+    saved = live(str(root), action="commit", expected_revision=next_take["revision"])
+    assert saved["variant"] == {"id": 2, "revision": 1, "title": "Club"}
+    revision = live(str(root), base="v2", patch={"title": "Edit"})
+    # A simultaneous save from this same variant reserves the next revision.
+    folder.write_new_version(root, read(saved["path"]), base="v2")
+    final = live(str(root), action="commit", expected_revision=revision["revision"])
+    assert final["variant"] == {"id": 2, "revision": 3, "title": "Club"}
+    assert final["version"] == "v4"
+    assert read(final["path"])["title"] == "Edit"
+    assert read(final["path"])["meta"]["roccia_variant"] == final["variant"]

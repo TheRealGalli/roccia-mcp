@@ -156,7 +156,7 @@ _FAMILIES = {
 }
 # Second choice when a named instrument is not installed: the nearest real thing before a synth.
 _NEAREST = {"piano": ("rhodes", "vibraphone", "guitar"), "rhodes": ("piano", "organ", "vibraphone"), "guitar": ("pluck", "piano"),
-            "strings": ("pad", "organ"), "choir": ("pad", "strings"), "brass": ("sax", "strings"), "sax": ("brass", "flute"),
+            "strings": ("pad", "organ"), "choir": ("pad", "strings"), "sax": ("brass", "flute"),
             "flute": ("whistle", "sax"), "whistle": ("flute",), "kalimba": ("vibraphone", "pluck"), "bells": ("vibraphone", "pluck")}
 _CHARACTER = {("808", "distorted"): "roccia-808-distorted", ("808", "clean"): "roccia-808-clean", ("808", "slide"): "roccia-808-glide",
               ("bass", "slide"): "roccia-808-glide", ("bass", "distorted"): "roccia-808-distorted",
@@ -167,8 +167,7 @@ _BASSES = {"808", "sub", "bass", "upright", "pick_bass", "synth_bass", "log_drum
 _RINGS = {"piano", "rhodes", "guitar", "bells", "vibraphone", "kalimba", "pluck", "cowbell"}          # they decay by themselves
 _CENTRE = {"piano": 69, "rhodes": 66, "guitar": 64, "sax": 65, "flute": 76, "bells": 76, "cowbell": 70, "kalimba": 74, "brass": 63,
            "vibraphone": 74, "whistle": 81, "pluck": 72, "organ": 67, "strings": 70}
-# Asked for by name: a recorded instrument first, the synth version only as a fallback.
-_REAL = {"brass": "trumpet-muted horn-muted"}
+_BRASS = ("trumpet", "horn", "trombone")
 _NAMES = {"dark_pad": "dark pad", "poly": "poly synth", "rhodes": "synth electric keys", "strings": "synth strings", "synth": "synth lead",
           "sub": "sub bass", "upright": "upright bass", "bass": "electric bass", "pick_bass": "picked bass", "synth_bass": "synth bass",
           "log_drum": "log drum", "bells": "bell"}
@@ -293,7 +292,9 @@ def _style(genre: str | None, read: dict, told: Notes) -> str:
 
 def _asked(wants: dict, picks: dict) -> dict:
     """Directives reduced to what changes the draft."""
-    said = {x["instrument"] for x in wants["avoid"]}
+    said = {x.get("brass_voice", x["instrument"]) for x in wants["avoid"]}
+    if said.intersection(_BRASS) and not any(x["instrument"] == "brass" for x in wants["instruments"]):
+        said.add("brass")
     if "lead" in said:                                      # words never cancel a tune that was sung, only an added one
         said = said - {"lead"} | {"motif"}
     gone = said | picks["without"]
@@ -301,7 +302,7 @@ def _asked(wants: dict, picks: dict) -> dict:
         if word in gone:
             gone.update(lanes)
     return {"avoid": gone, "only": set((wants["only"] or {}).get("instruments", ())), "sounds": picks["sounds"],
-            "want": [x for x in wants["instruments"] if x["instrument"] not in gone],
+            "want": [x for x in wants["instruments"] if x["instrument"] not in gone and x.get("brass_voice") not in gone],
             "density": (wants["density"] or {}).get("value"), "drums": {x["tag"] for x in wants["drums"]},
             "mood": [x["tag"] for x in wants["mood"]], "structure": [x["tag"] for x in wants["structure"]]}
 
@@ -1098,15 +1099,37 @@ def _wishes(part: str, asked: dict, parts: set[str]) -> list[dict]:
     return [x for x in named if x["role"] == "lead"] + solo
 
 
+def _named_brass(wish: dict, centre: float, asked: dict, told: Notes) -> dict:
+    """Only playable one-shots. An SFZ catalog entry or a trombone fall is not an open sustain."""
+    voice, character = wish.get("brass_voice"), wish.get("character", ())
+    muted = "muted" in character
+    requested = ("muted " if muted else "open ") + (voice or "brass")
+    families = [voice] if voice else [name for name in _BRASS if name not in asked["avoid"]]
+    for family in families:
+        names = f"{family}-muted" if muted else f"{family}-open {family}-sustain {family}"
+        if (row := _family(names, centre)) and row["sound"].get("category") == "brass":
+            return row
+    hint = f"Check instruments_list(family='brass', installed_only=true) or select a suitable {requested} sample."
+    # A specific mute, an acoustic performance or a ban on synths is a real constraint.
+    if not muted and "acoustic" not in character and "synth" not in asked["avoid"]:
+        options = [_family(name, centre) for name in _FAMILIES["brass"].split()]
+        if row := min(filter(None, options), key=lambda r: abs(r["sound"]["root_midi"] - centre), default=None):
+            told.assumptions.append(f"No matching {requested} one-shot in range. The draft uses synth brass.")
+            told.next.append(hint)
+            return row
+    raise RocciaError(f"No matching {requested} one-shot in range for the voice draft.", hint=hint)
+
+
 def _cast(part: str, loop: Loop, look: Look, asked: dict, parts: set[str], told: Notes) -> tuple[str, dict]:
     """(instrument word, library row) for a tuned part, always something that exists on this computer."""
     pick = asked["sounds"].get("lead" if part == "motif" else part)
     if pick and ":" in pick:
         return "chosen sound", _chosen(pick)
-    wishes = [(w["instrument"], w.get("character", [])) for w in _wishes(part, asked, parts)]
+    wishes = _wishes(part, asked, parts)
     if pick:
-        spoken = [x["instrument"] for x in style_from({}, pick)["directives"]["instruments"]]
-        wishes = [(w, []) for w in spoken or [_word(pick)]] + wishes
+        spoken = style_from({}, pick)["directives"]["instruments"]
+        explicit = [x if x["instrument"] == "brass" else {"instrument": x["instrument"]} for x in spoken]
+        wishes = (explicit or [{"instrument": _word(pick)}]) + wishes
     centre = median(e[2] for e in loop.events)
     usual = {"bass": look.bass, "chords": look.chords}.get(part, look.lead)
 
@@ -1114,11 +1137,14 @@ def _cast(part: str, loop: Loop, look: Look, asked: dict, parts: set[str], told:
         special = " ".join(v for (w, c), v in _CHARACTER.items() if w == word and c in character)
         if named and word == "bass" and look.bass[0] not in ("bass", "pick_bass"):
             special = special or _FAMILIES[look.bass[0]]    # "il basso" in a trap is the 808, not a bass guitar
-        special = f"{special} {_REAL.get(word, '')}" if named else special
         want = _CENTRE[word] if loop.mine and part == "lead" and word in _CENTRE else centre
         return _family(f"{special} {_FAMILIES.get(word, word.replace('_', '-'))}", want)
-    for word, character in wishes:
-        if row := find(word, character, True):
+    for wish in wishes:
+        word = wish["instrument"]
+        if word == "brass":
+            target = _CENTRE[word] if loop.mine and part == "lead" else centre
+            return word, _named_brass(wish, target, asked, told)
+        if row := find(word, wish.get("character", ()), True):
             return (look.bass[0] if word == "bass" else word), row
         near = next(((w, r) for w in _NEAREST.get(word, ()) if (r := find(w))), None)
         said = _NAMES.get(word, word).replace("_", " ")

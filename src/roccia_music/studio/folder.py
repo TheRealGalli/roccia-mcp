@@ -337,6 +337,17 @@ def next_version_name(pdir: Path) -> str:
 _version_cache: dict[str, tuple[int, int, dict]] = {}
 
 
+def _variant(meta, title, number):
+    """The technical vN stays the primary key. Never infer lineage from similar titles."""
+    data = meta.get("roccia_variant") if isinstance(meta, dict) else None
+    if isinstance(data, dict) and all(type(data.get(k)) is int and 0 < data[k] < 2**53 for k in ("id", "revision")):
+        ident, revision, label = data["id"], data["revision"], data.get("title")
+    else:
+        ident, revision, label = number, 1, None
+    label = next((v.strip() for v in (label, title) if isinstance(v, str) and v.strip()), f"V{ident}")
+    return dict(id=ident, revision=revision, title=label)
+
+
 def _version_fields(path: str) -> dict:
     """Read title and provenance together. Large arrangements stay off the polling path."""
     try:
@@ -352,12 +363,50 @@ def _version_fields(path: str) -> dict:
         arr = {}
     meta = arr.get("meta")
     record = meta.get("studio") if isinstance(meta, dict) else None
-    title = arr.get("title") or arr.get("titolo")
+    title = next((v.strip() for v in (arr.get("title"), arr.get("titolo")) if isinstance(v, str) and v.strip()), None)
     fields = {"studio": isinstance(meta, dict) and "studio" in meta,
               "titolo": title if isinstance(title, str) else None,
               "da": record.get("da") if isinstance(record, dict) else None}
+    name = Path(path).stem
+    if re.fullmatch(r"v[1-9][0-9]*", name):
+        fields["variant"] = _variant(meta, title, int(name[1:]))
     _version_cache[path] = (*key, fields)
     return fields
+
+
+def _trash_rows(pdir):
+    rows = []
+    for name in trashed_versions(pdir):
+        path = pdir / "arrangements" / ".cestino" / f"{name}.json"
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            continue
+        rows.append(dict(nome=name, file=f"arrangements/.cestino/{name}.json", modificato=stamp, **_version_fields(str(path))))
+    return rows
+
+
+def assign_variant(pdir, arr, base=None, *, new_variant=False):
+    """Allocate at publication time, including recoverable revisions. Ignore inherited or edited counters."""
+    adir = pdir / "arrangements"
+    if adir.is_symlink() or (adir / ".cestino").is_symlink():
+        raise ValueError("Percorso delle versioni non valido")
+    active = {entry.name[:-5]: entry.path for entry in _arrangement_files(pdir) if not entry.is_symlink()}
+    if base is not None and (not isinstance(base, str) or base not in active):
+        raise ValueError("La versione di partenza non è disponibile. Riapri il progetto.")
+    variants = {name: _version_fields(path).get("variant") for name, path in active.items() if _VNUM.fullmatch(name)}
+    history = [v for v in list(variants.values()) + [r.get("variant") for r in _trash_rows(pdir)] if v]
+    parent = variants.get(base)
+    if parent and not new_variant:
+        latest = max(v["revision"] for v in history if v["id"] == parent["id"])
+        variant = {**parent, "revision": latest + 1}
+    else:
+        ident = max((v["id"] for v in history), default=0) + 1
+        variant = _variant(None, arr.get("title") or arr.get("titolo"), ident)
+    if max(variant["id"], variant["revision"]) >= 2**53:
+        raise ValueError("Numero di variante o revisione troppo grande")
+    arr["meta"] = {**(arr.get("meta") or {}), "roccia_variant": variant}
+    return variant
 
 
 # ------------------------------------------------------------------------------------------------ renders being written
@@ -592,9 +641,11 @@ def project_info(root: Path, pdir: Path) -> dict:
     except OSError:
         pass
     confirmed = read_json(pdir / ".studio-final.json", {})
+    trash = _trash_rows(pdir)
     return {"p": rel_of(root, pdir), "progetto": meta if isinstance(meta, dict) else {}, "versioni": versions,
             "live": live_info(pdir),
-            "cestino": trashed_versions(pdir), "base": confirmed.get("base") if isinstance(confirmed, dict) else None,
+            "cestino": [row["nome"] for row in trash], "trashed_versions": trash,
+            "base": confirmed.get("base") if isinstance(confirmed, dict) else None,
             "finale": confirmed.get("final") if isinstance(confirmed, dict) else None,
             "ultima": versions[-1]["nome"] if versions else None, "parti": _parts(pdir), "note": notes}
 
@@ -615,31 +666,19 @@ def empty_arrangement(title: str, bpm: float, key: str | None = None, genre: str
     return a
 
 
-def save_working(pdir: Path, arr: dict, source: str, modified: float) -> tuple[str, Path]:
-    """Reuse the latest unrendered Studio draft. AI proposals and published files are immutable."""
+def save_working(pdir: Path, arr: dict, source: str, modified: float, *, new_variant=False) -> tuple[str, Path]:
+    """Legacy working-save clients also append. Previous revisions always remain selectable."""
     with _io_lock:
-        if not isinstance(source, str) or not _VNUM.fullmatch(source):
-            raise ValueError("Versione di lavoro non valida")
         adir = pdir / "arrangements"
+        if adir.is_symlink() or not isinstance(source, str) or source not in version_names(pdir):
+            raise ValueError("Versione di lavoro non valida")
         path = adir / f"{source}.json"
-        if adir.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_mtime != modified:
+        if path.is_symlink() or not path.is_file() or path.stat().st_mtime != modified:
             raise ValueError("La versione è cambiata su disco. Riaprila prima di salvare.")
-        versions = [v for v in list_versions(pdir) if _VNUM.fullmatch(v["nome"])]
-        last = versions[-1]
-        protected = read_json(pdir / ".studio-final.json", {})
-        if (source in (protected.get("final"), protected.get("base")) or len(versions) == 1 or source != last["nome"]
-                or not last["studio"] or last["render"]
-                or (pdir / "renders" / source).exists() or source == "v1"):
-            return write_new_version(pdir, arr)
-        previous = read_json(path, {}).get("meta", {}).get("studio")
-        if not isinstance(previous, dict):
-            raise ValueError("Versione di lavoro non riconosciuta")
-        arr["meta"]["studio"]["da"] = previous.get("da")
-        write_json_atomic(path, arr)
-        return source, path
+        return write_new_version(pdir, arr, base=source, new_variant=new_variant)
 
 
-def write_new_version(pdir: Path, arr: dict) -> tuple[str, Path]:
+def write_new_version(pdir: Path, arr: dict, *, base=None, new_variant=False) -> tuple[str, Path]:
     """Publish a complete arrangements/v<max+1>.json without replacing another writer."""
     from ..engine.project import publish_json
 
@@ -649,6 +688,8 @@ def write_new_version(pdir: Path, arr: dict) -> tuple[str, Path]:
         for _ in range(1000):
             name = next_version_name(pdir)
             path = adir / f"{name}.json"
+            if base is not None or new_variant:
+                assign_variant(pdir, arr, base, new_variant=new_variant)
             try:
                 publish_json(path, arr)
                 return name, path

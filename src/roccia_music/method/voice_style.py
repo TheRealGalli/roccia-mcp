@@ -125,7 +125,8 @@ instrument rhodes = rhodes | rods | roads | piano elettrico | electric piano | w
 instrument organ = organo | organ | organetto | hammond
 instrument guitar = chitarr* | guitar | guitars | ghitarr*
 instrument strings = archi | violin* | viola | violoncell* | cello | strings | string section | orchestra
-instrument brass = fiati | ottoni | tromba | trombe | trombone | tromboni | trumpet* | brass | horns | corni | corno
+instrument brass = fiati | ottoni | tromba | trombe | trombone | tromboni | trombones | trumpet* | brass | horn | horns
+    | french horn | french horns | corni | corno
 instrument sax = sax | sassofon* | saxofon* | saxophone
 instrument flute = flaut* | flute
 instrument whistle = fischi* | whistle*
@@ -444,6 +445,34 @@ def _characters(tokens: list[str], at: int, end: int) -> list[str]:
             if any(re.fullmatch(w.replace("*", r"\w*"), t) for w in words.split() for t in near)]
 
 
+def _brass_voice(word: str) -> str | None:
+    if word in ("tromba", "trombe") or word.startswith("trumpet"):
+        return "trumpet"
+    if word in ("corno", "corni", "horn", "horns"):
+        return "horn"
+    if word.startswith("trombon"):
+        return "trombone"
+    return None
+
+
+def _brass_character(tokens: list[str], at: int, end: int) -> list[str]:
+    """Keep articulation local to the instrument, including 'senza sordina'."""
+    tags = []
+    after = tokens[end:end + 3]
+    stop = {",", "and", "e", "ma", "but", "poi", "then"}
+    near = tokens[max(0, at - 1):at] + after[:next((i for i, t in enumerate(after) if t in stop or _brass_voice(t)), len(after))]
+    text = " ".join(near)
+    if re.search(r"\b(?:senza|without|no|non|not) (?:la )?(?:sordin\w*|muted?)\b", text):
+        tags.append("open")
+    elif any(t.startswith("sordin") or t in {"mute", "muted", "harmon"} for t in near):
+        tags.append("muted")
+    elif any(t.startswith("apert") or t in {"open", "unmuted"} for t in near):
+        tags.append("open")
+    if any(re.fullmatch("acustic(?:[ao]|h[ei])|acoustic|ver[aoei]|real", t) for t in near):
+        tags.append("acoustic")
+    return tags
+
+
 def _role_near(rows: list[dict], row: dict) -> str | None:
     """"giro di piano", "la melodia con il flauto": the role word within four tokens, before the instrument first."""
     best = None
@@ -464,16 +493,24 @@ def _directives(plain: str, rows: list[dict]) -> dict:
     for r in rows:
         # "senza accordi" refuses a part; in "senza giro di piano" it is the piano that goes
         part = r["kind"] == "role" and r["polarity"] < 0 and not any(abs(at - r["at"]) < 4 for at in refused)
-        if not (part or r["kind"] == "instrument") or (r["value"], r["polarity"] > 0) in seen:
+        voice = _brass_voice(tokens[r["end"] - 1]) if r["value"] == "brass" else None
+        key = (r["value"], voice, r["polarity"] > 0)
+        if not (part or r["kind"] == "instrument") or key in seen:
             continue
-        seen.add((r["value"], r["polarity"] > 0))
+        seen.add(key)
+        entry = {"instrument": r["value"], "words": r["words"]}
+        if voice:
+            entry["brass_voice"] = voice
         if r["polarity"] < 0:
-            avoided.append({"instrument": r["value"], "words": r["words"]})
+            avoided.append(entry)
             continue
-        entry = {"instrument": r["value"], "words": r["words"], "role": _role_near(rows, r)}
+        entry["role"] = _role_near(rows, r)
         if r["polarity"] < 1:
             entry["amount"] = "little"
-        if character := _characters(tokens, r["at"], r["end"]):
+        character = _characters(tokens, r["at"], r["end"])
+        if r["value"] == "brass":
+            character.extend(_brass_character(tokens, r["at"], r["end"]))
+        if character:
             entry["character"] = character
         wanted.append(entry)
 

@@ -14,7 +14,8 @@ Full reference with examples: docs/arrangement-format.md.
   "tracks": [
     {"id": "kick", "bus": "drums", "sound": "kick", "gain_db": 0, "pan": 0.0,
      "note": 31,                                # default MIDI note to tune the sample to
-     "choke": true,                             # a new hit cuts the previous one (4 ms fade)
+     "choke": true,                             # a new hit cuts the previous one
+     "release_ms": 4,                           # fade within cut sample hits (4..250 ms)
      "max_s": null,                             # max length of each hit
      "align_end": false,                        # true: the sound ENDS at the hit time (risers, reverses)
      "eq": [[90, 2, 0.8]],                      # optional track bells [Hz, dB, Q] for both sounds and stems
@@ -91,7 +92,7 @@ TOP_KEYS = {"schema", "title", "bpm", "bars", "key", "genre", "sounds", "tracks"
             "master", "end", "slowed", "sections", "intro", "main", "notes", "description", "meta", "tuning", "tuning_root",
             "_loaded"}
 SOUND_KEYS = {"file", "root_midi", "gain_db", "role", "description", "licence"}
-TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "align_end", "parts",
+TRACK_KEYS = {"id", "bus", "sound", "stem", "gain_db", "pan", "note", "choke", "max_s", "release_ms", "align_end", "parts",
               "eq", "inserts", "automation", "main", "mute", "role", "description", "tuning", "tuning_root"}
 PART_KEYS = {"from", "to", "pattern16", "last", "vel", "note", "gain_db", "choke", "max_s", "align_end", "hits", "length_bars", "offset_s"}
 AUTOMATION_KEYS = {"type", "points", "q", "reverb", "v5_window"}
@@ -476,6 +477,10 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             E.append(f"{where}: give exactly one of 'sound' (one-shot) or 'stem' (rendered part)")
         if "sound" in t and t["sound"] not in sounds:
             E.append(f"{where}: sound {t['sound']!r} is not defined in 'sounds'")
+        if "release_ms" in t:
+            release = t["release_ms"]
+            if "sound" not in t or type(release) not in (int, float) or not 4 <= release <= 250:
+                E.append(f"{where}.release_ms: expected 4..250 ms on a sound track")
         if "stem" in t:
             check_file(t["stem"], where)
         if "inserts" in t and bpm and nbars:

@@ -1,154 +1,110 @@
-# Quality rules (with numbers)
+# Production quality checks
 
-These rules come from tracks that listeners judged finished and strong. Each rule says what to do, how to measure it,
-and the target. Genre templates may override a number (their `targets`); when they do, the template wins. The user
-may break any rule on purpose: then note it and follow them.
+Judge the result against the musical brief, the selected version and the intended playback context. Use the
+genre template as a reference. An instrument list, density warning or target deviation alone never justifies
+an edit. Respect the user's chosen sound, manual work, locks, master profile and delivery constraints.
 
-## 1. Sounds
+## 1. Compare a change fairly
 
-### 1.1 One main sound, presented, not spammed
-- Every track has **one** main sound with a clear identity (a bowed vibraphone glide, a melodic cowbell, a screech, a
-  whistle, a real piano motif, a distorted real guitar...). It carries the theme.
-- **Presentation**: the first time, it plays alone or almost alone (1-2 bars), or with a gesture that says "this is
-  the sound" (a bell hit and three notes opening into a reverb, a solo note that bends into the key's colour note).
-- **Use in phrases**, never as a carpet: 1-bar calls and answers, one phrase every 2-4 bars in a drop, rest in verses.
-  Target: present in **at most ~40-50 % of the bars**; `arrangement_validate` warns above 70 %.
-- Where the arrangement needs more, use **another good sound** (real brass answering, strings, a choir), not more of
-  the main sound.
-- Vary it: an octave lower and darker in the turn, in a scale run in the build, one last big gesture at the end.
+1. Identify the section and the problem. Keep the requested base intact. Mark the elements that already work.
+2. Check a representative phrase, the busiest passage and its transition. Include pickups and release tails.
+   Use `studio_rows` with `notes=true` to check the selected bars. Use `studio_compare` for two saved scores.
+3. Preview the base and proposed edit with the same playback chain. For a questionable layer also try a temporary
+   mute. If the role is needed, compare a replacement in the same slot. Never delete an original take for a test.
+4. For available audio, align the passages and match playback loudness. If one passage measures 2 LU louder,
+   attenuate its monitoring gain by about 2 dB for comparison. Leave the saved mix untouched. Compare the
+   foreground, groove, depth and transition. Check quiet playback and mono where possible.
+5. Keep the change only when it serves its stated purpose without compromising a protected decision.
+   If a simpler arrangement works equally well, keep it. If evidence is limited, report what needs listening.
 
-### 1.2 The leader of the drop is presented first
-- Whoever leads the drop (the 808/bass, or the main sound) is heard **before** the drop: typically alone for 1-2 bars
-  behind a low-pass that opens (for example 140 Hz -> open), or a fade-in from -9 to -2 dB.
+A score reveals timing and intended overlaps. Audio reveals how those notes, samples, effects and tails interact.
+Use the appropriate evidence. Never claim an audition based on metadata or similarity scores. Render only when
+the user asks for the final file. A Studio preview may omit native processing.
 
-### 1.3 Real instruments where they matter
-- Piano, strings (section and solo, sustain, tremolo, staccato), brass (horns, trombones, trumpets, "braams"), Rhodes,
-  clean and distorted guitar (through an amp chain), choir and voice sections, orchestral and world percussion:
-  render them from sampled libraries (`instrument_render(...)`), with sections (several voices) for width.
-- Synths only where they are the genre's identity (reese, screech, synthwave poly, G-funk whistle) and always
-  checked against "cheap" descriptions with `sound_listen(...)`.
+## 2. Arrangement and focus
 
-### 1.4 Nothing toy-like, nothing "cheap 80s"
-Rejected repeatedly by listeners unless explicitly requested:
-- clean sine or square **beeps** as a lead or "Morse" motif;
-- generic **acid 303** lines and **trance supersaw** stabs, when they sound like a preset;
-- a **distorted synth bass layered under the 808** to make it audible on phones (it sounds broken and "not an 808");
-  instead raise the 808's own harmonics slightly and add a clean octave;
-- **synthetic formant choirs** (use a sampled voice section instead);
-- **text-to-speech / AI voices** as hooks or shouts;
-- shouted chants that sound comic; a filter-only "throat singing" must be checked;
-- gated 80s snares in genres that are not synthwave.
+- Identify what carries each section. A pulse, texture, voice, motif or combination can lead. Check what
+  supports it, what answers it and what can rest. Protect vocal consonants and melodic space.
+- Review actual simultaneous events. Many alternating parts can leave space. A few sustained parts can obscure
+  each other. Check the harmony across chord changes, including sampled chords and pitched delays.
+- For a repeated idea, compare changes in articulation, inversion, accent, register or duration. If repetition
+  drives the style, preserve it. Let a musical need determine whether another voice enters.
+- Check the opening, changes of section, stops and ending against the form. Silence may create contrast.
+  Verify accidental gaps, clicks, cut tails and loop seams. A transition can work by removing an element.
+- For an ensemble or layered timbre, check the combined gesture. Determine what each layer contributes
+  at its actual gain. Shared attacks can reinforce a beat or obscure it. Compare in context.
 
-Check: `sound_listen(files, describe=["<what you want>", "cheap 80s toy synth", "thin plastic"])`. Keep the
-candidate only if the positive description wins clearly (for example 0.47 vs 0.34). In a full mix, "toy synth"
-should score far below the genre description (for example 0.01-0.12 vs 0.25-0.35).
+## 3. Groove and bounce
 
-### 1.5 Every sound in its own place
-- No crowded mids. One element owns each band at a time; protagonists 8-12 dB above the bed.
-- **One sub at a time** below 60 Hz: the 808 or the drone or the impact, never stacked.
-- High-pass every non-bass layer at 40-100 Hz.
-- With rap or singing: in verses keep 300 Hz-3 kHz free (no lead, thin pads, main sound resting).
+Establish the pulse, half-time or double-time interpretation and subdivision. Check the strongest accents,
+syncopation, velocity contours, pickups and note lengths. Preserve intentional pushes, delays and performed
+swing. Check for quantisation or additional swing applied to an already swung source.
 
-### 1.6 Drum one-shots that sound "today" (numeric targets)
-- **Kick (hard genres)**: attack <= 2 ms; click 3-8 ms in 1-4 kHz; pitch drop from hundreds of Hz to the tonic in
-  20-40 ms; saturated tonal tail (harmonics 2-8 at -5/-14 dB); crest 5-8 dB; -20 dB at 130-550 ms (short in verses,
-  longer in drops); mono below 150 Hz.
-- **Kick (round / boom bap / synthwave)**: from ~90 Hz down to 45-50 Hz, -20 dB at ~90 ms, -40 dB at ~330 ms.
-- **Snare / clap**: body 180-300 Hz, noise 1-4 kHz (synthwave: strong 4-7 kHz), -20 dB within 90-110 ms
-  (gated reverb ~250 ms only where the genre wants it), crest ~8-9 dB.
-- **Percussion**: centred 1-4 kHz, -20 dB within 60 ms, light clip.
-- **Melodic one-shots (bells, plucks, stabs)**: attack <= 2 ms, -20 dB within ~250 ms, **no reverb baked in**: space
-  is added in the mix, the same for all.
-- **Coherence**: the whole kit goes through the same final chain (same saturation/clip), so crests land in these
-  ranges with one colour.
+| Musical setting | What to check in the phrase |
+|---|---|
+| House or techno | Steady kick, placement of offbeats, bass release and the return of the next downbeat |
+| Hardtekk or hardstyle | Tonal kick tail, offbeat bass and any overlap between successive low attacks |
+| Trap or drill | Half-time backbeat, space around the vocal, 808 slides and where the low note releases |
+| Boom bap or jungle | Played break, ghost notes and accent hierarchy before adding a second percussion pattern |
+| Amapiano or Afrobeats | Interlocking percussion, low syncopations and the spaces between answers |
+| Orchestral, ambient or picture-led music | Phrase contour, sustained harmony, cue timing and decay across cuts |
 
-### 1.7 The 808: alive, not distorted
-- Sine body plus a light 2nd/3rd harmonic; a 8-10 ms pitch punch; saturation only on a layer **above ~95 Hz** (phones
-  hear the harmonics, the sub stays clean); mono; glides done by varispeed (resampling) for smooth slides.
-- The tail falls fast (~150-200 ms to a low floor): this is what makes the bounce.
-- Tonic below ~45 Hz (C1-E1)? Put the 808 an octave higher and add a separate short sine sub an octave below
-  (phase-coherent). A too-low, too-loud sub killed the bounce (8 dB) in one of our tracks; moving it up fixed it.
+In `measure_mix`, bounce is the median across beats of the peak-to-valley difference in the 30–110 Hz
+mono RMS envelope, sampled in 10 ms windows. This measures low-band dynamics. It cannot determine swing,
+rhythmic interest or whether a performance feels right. Check the tempo and enough complete beats first.
+A sustained bass can lower this value. Sparse hits or deep gating can raise it. A passage with little bass
+offers weak evidence either way. Compare similar sections using the relevant genre's `targets.bounce`.
+For a weak attack, check the note length, onset and tail before changing gain or adding ducking. Check its
+recovery at the next accent. Preserve intentional overlaps.
 
-## 2. Measurements of the drop
+## 4. Source and mix clarity
 
-Measured with `measure_mix(...)` on each drop section.
+- Check tuning and articulation at the played pitches. For a sampled chord, identify its built-in intervals.
+  Playing it as several simultaneous voices may produce unintended harmony. Test a single trigger or a
+  pitched single-note source. See `guide(topic='sound-casting')`.
+- Check timing against the audible onset. Leading silence, a slow sample attack or a long release can shift
+  the perceived beat even with correct score timing. Inspect dry and processed versions separately.
+- For a weak or harsh phrase, isolate the competing pair, mute one in the mix and inspect the same passage.
+  Try an edit to note placement, length, voicing, source or level before EQ. For resonances, check whether
+  the problem follows the note or stays at one frequency. Avoid blanket filters.
+- For layered lows, check attack polarity, pitch motion and cancellation in mono across multiple hits.
+  A timing adjustment that helps one pitch can hurt another. Try one clear bass foundation before doubling.
+- For space, account for room tone in the source, send levels and delay or reverb tails. Shorten a return or
+  automate it between phrases if it covers the next entry. Keep width where it survives mono playback.
 
-### 2.1 Band balance
-Seven bands, energy in dB relative to the total: **20-45, 45-70, 70-110, 110-200, 200-500, 500-2k, 2k+ Hz**.
-- Generic reference for a bass-driven drop: **about [-7, -5, -7, -10, -11, -10, -13]**, tolerance about +/-2.5 dB.
-- The key moves the low bands: a tonic at 45-70 Hz (F#1-C#2) puts the energy in 45-70 and leaves 20-45 at -11/-16.
-  That is fine; say so in the note.
-- Mids left lower on purpose for a voice (200-500 or 500-2k at -13/-15) are fine in verses; drops should be fuller.
-- Genre targets: see each template (`drop_bands`, `band_tolerance_db`).
+## 5. Measurement and delivery
 
-### 2.2 Bounce
-- Definition: envelope of 30-110 Hz in 10 ms windows; per beat, peak minus valley; median over the section.
-- **Target 16-25 dB** for most genres. Galloping hardstyle bass with a hole can reach 30-45 dB; deliberately
-  "leaning" sections (half-time, turns, choir drops) measure 10-14 dB and that is acceptable if intended.
-- Levers: shorter bass tail, sidechain from the kick, a hole on a 16th, kick and bass not overlapping.
+For a suspected clash, check the exact phrase before changing the arrangement. Use
+`studio_diagnose(project_dir=…, version="live", bars=[start,end], tracks=[focus_id], without=[layer_id])`.
+Use a saved vN or a matching live revision. Bars start at zero and exclude the end. Choose 0.4–8 seconds.
+If the focus is silent, find its actual entry first. Compare the backing in the focus bands during active
+50 ms frames. Negative `backing_change_db` means less competing energy after muting. Check `listen_bar`,
+try a local trim or different articulation, and verify an unaffected section. Use matched gains for listening.
+The default probe omits inserts, sends, buses, sidechain, tape stops and mastering. If processing can affect
+the decision, repeat the same bars with `post_bus=true` before editing. Compare `focus_over_backing_db` with
+`focus_over_backing_after_db`. Removing a trigger may raise both the lead and the backing. Check
+`focus_change_db` and `muted_triggers`. A tail without direct notes is not a new entry.
+This is a pre-master estimate with four seconds of prior context where available. Long tails, dynamics and
+saturation can differ from a full pass. If a processor is unsupported, describe the limitation. Never bypass it
+in the score to obtain a result. Use the complete render for final checks. Leave artistic choices to the user.
 
-### 2.3 Loudness and peaks
-- **Master: -9/-10 LUFS integrated** (accepted range about -10.5 to -8.5), **true peak <= -1 dBTP**.
-- MP3 encoding can push peaks over the ceiling: lower 0.6-0.8 dB before encoding (export does it); report both numbers.
-- Section loudness: drops -8 to -10 LUFS; turns and breaks 1-4 LU quieter.
-- Pre-master peaks above +6 dB mean the limiter is crushing the big hits: lower the impacts, not the mix.
+Use `studio_inspect` and `studio_diagnose` for the exact saved version before mastering. Check source
+availability, printed edits, monitor settings and native plugins. Preserve the requested delivery profile.
 
-### 2.4 Stereo
-- L/R correlation positive (typical 0.7-0.95 on the whole track); below 150 Hz practically mono (side -15 dB or less;
-  our drops measure -20 to -26 dB). Width lives in reverbs, pads, choir, FX.
+For an available WAV, pass real section ranges to `measure_mix`. Read both measurements and flags.
 
-## 3. Form
+- **Bands.** Energy relative to total in 20–45, 45–70, 70–110, 110–200, 200–500, 500–2000 and 2000–20000 Hz.
+  Check the bass register and key when a band differs. A gap may be intentional space for a voice.
+  Overlapping spectra alone cannot prove masking.
+- **Dynamics.** Compare per-bar levels with the intended opening and transitions. Check whether the loudest
+  hits are losing definition through limiting. Review integrated LUFS and true peak against the selected
+  profile. Check the actual encoded file for overs. Roccia genre templates commonly use a −1 dBTP ceiling.
+- **Stereo.** Review correlation, side energy below 150 Hz and mono fold-down loss together. Investigate the
+  affected source. Phone simulations model filtered playback and cannot certify device quality.
+- **Comparison.** With `measure_compare`, give `mix_section` in bars and `reference_section_s` in seconds.
+  Compare equivalent passages. The comparison uses one BPM for both. When tempos differ, measure each
+  passage with its own BPM before interpreting bounce.
 
-### 3.1 The intro is born quietly and grows
-- Start 10-20 dB under the drop (per-bar RMS), grow in steps every 2-4 bars: textures -> main sound presentation ->
-  bass presentation -> filtered drums -> drop. It takes about 10 s more than a dry intro.
-- Typical measured intros (dB RMS per bar): -23, -21, -16, -17, -15, -16, -12, -11 -> drop -10; or -29 ... -13 -> -10.
-- Target: **growth >= 6 dB** from the first bars to the drop (genre template `intro_growth_db`). A solo-piano intro
-  lifted by the master may only grow 5-6 dB: thin the first bars if it should feel fragile.
-
-### 3.2 Phrases and blocks
-- Blocks of 4/8/16 bars. Drops of 16 (2 x 8). Phrase rules: bar 1 = impact/accent (double kick, crash, the main
-  sound's call), bar 5 = small variation (extra kick, fill), **bar 8 = event** (stop, roll, fill).
-
-### 3.3 Stops are filled
-- Every stop (end of phrase, before a drop, a tape stop) is **filled** with sound design: tape stop + downlifter,
-  reversed main sound or reversed cymbal, impact, a theme gesture, a tuned FX, a choir swell.
-- Allowed near-silence: one beat (or less) right before a drop as a breath (-33/-41 dB), or where the voice will be.
-  No dead air elsewhere.
-
-### 3.4 Variety and the turn
-- Drops differ: different groove (A/B/C/D), bass figure, register of the main sound, added instruments.
-- **A turn in the middle**: half-time, a breakdown with the main sound's full phrase, a different groove, a "boss"
-  moment. Then a bigger final drop.
-- The rhythm should not die in outros of energetic tracks: keep the groove and close on a hit.
-
-### 3.5 Dry, hard ending
-- End on the last hit (all layers together, often on the tonic), let its **natural tail** ring (1-3 s above -50 dB),
-  then nothing. No fade-outs, no empty seconds. `end.tail_s` 1-2.5.
-
-## 4. Space and the slowed version
-
-### 4.1 Per-bus reverbs
-- Characteristic sounds get their **own** reverb bus (main sound, strings, choir, FX). Bass and drums stay dry (a
-  short room on drums is fine). High-pass reverb returns at 150-250 Hz; low-pass at 4-8 kHz for dark spaces.
-- Pre-delay in time: 1/64-1/32 note keeps sources in front. Decay in bars: 1-2 bars for "instrument" tails.
-- Synthetic IRs cover any length without licence issues; recorded free IRs give character (concrete, stone, metal).
-
-### 4.2 The slowed version is a separate render
-- Rendered from the same arrangement with the `slowed` overrides: **longer tails** on the characteristic sounds and
-  one shared space for music and FX; **bass and drums dry**.
-- Then varispeed of the whole mix: factor **0.88-0.90** (tempo x factor, pitch 12*log2(factor) semitones; 0.89 =
-  -2 semitones). 0.8 is the classic "slowed + reverb"; 0.5 is "hyper slowed" (then compose the 808 an octave up).
-- Master to the same LUFS target; check the ending still ends.
-
-## 5. Checklist before delivery
-
-- [ ] Main sound presented alone/with a gesture, in <= ~50 % of the bars, varied.
-- [ ] Drop leader presented before the drop.
-- [ ] Drop bands within tolerance (or deviations explained); bounce 16-25 dB (or genre range).
-- [ ] Intro grows >= 6 dB (or genre value); stops filled; a turn; drops differ.
-- [ ] Master -9/-10 LUFS, true peak <= -1 dBTP; correlation positive; lows mono.
-- [ ] Hard ending, tail <= ~3 s.
-- [ ] Slowed rendered separately, measured.
-- [ ] `licence_audit` clean; credits listed.
-- [ ] Note written in the user's language, with an honest "to judge by ear" list.
+For a requested slowed version, use a separate render and the correct `speed_factor`. Check the changed
+pitch, low-end spacing, timing and ending again. Validate the final version, licences, credits, files and
+reports. Summarise the main change, evidence, intentional trade-offs and what still needs the user's ears.

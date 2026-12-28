@@ -13,6 +13,7 @@ import json
 from ..core.errors import RocciaError
 from ..core.paths import package_dir
 from ..core.toolkit import tool_result
+from ..tool_briefs import PRODUCTION_RULE, PROJECT_RULE
 from . import genres, loader
 
 LANG_RULE = ("Talk to the user in {language}; if that is 'auto', use the language of the user's last message. "
@@ -57,7 +58,8 @@ def guide_text(topic: str = "start") -> dict:
     t = (topic or "start").strip().lower()
     topics = loader.method_topics()
     if t in ("start", "skill", "help", ""):
-        return {"topic": "start", "text": loader.read("SKILL.md"), "topics": ["start", *topics, "genres", "genre:<id>", "studio"]}
+        return {"topic": "start", "text": loader.read("SKILL.md"),
+                "topics": ["start", *topics, "genres", "genre:<id>", "session", "studio"]}
     if t == "genres":
         return {"topic": t, "text": genres_index(), "genres": genres.list_genres()}
     if t.startswith("genre:") or t.startswith("genre "):
@@ -65,6 +67,9 @@ def guide_text(topic: str = "start") -> dict:
         return _genre(name)
     if t == "arrangement-format":
         return {"topic": t, "text": arrangement_doc()}
+    if t == "session":
+        from ..studio.session import session
+        return session()
     if t == "studio":   # starts Roccia MCP (the browser interface) if it is not running; never raises
         from ..studio.guide import guide_studio
         return guide_studio()
@@ -89,7 +94,8 @@ def register(server) -> None:
     def guide(topic: str = "start") -> dict:
         """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement; render only when
         the user asks for the file), where the user decides, quality rules with numbers, subagents, genre templates.
-        topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
+        topic: session (current selection and versions without launching Studio) |
+        start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
         synth-recipes | delivery | voice-idea (a beat described with the voice) | genres | genre:<id or common name> |
         studio (the browser interface: link, folder, what the user has open, their open requests).
         tools lists available groups. tool:<name> gives the full manual and defaults. Answer in the user’s language."""
@@ -138,9 +144,9 @@ def register(server) -> None:
     def make_track_prompt(idea: str, genre: str = "", language: str = "auto") -> str:
         return (f"Make this track with Roccia MCP: {idea}\n"
                 f"Genre: {genre or 'propose one (call guide topic genres) and confirm it with the user in one line'}.\n"
-                "Follow guide(topic='method') step by step and the rules of guide(topic='quality'). Read the genre "
-                "template (guide topic 'genre:<id>'). Choose the sounds yourself (measure them, judge them with "
-                "sound_listen); do not send the user lists of candidates. Save a version they can hear live in Studio "
+                + PROJECT_RULE + " Read guide(topic='session') and check studio_requests. "
+                + PRODUCTION_RULE + " Read guide topics method, quality and genre:<id>. "
+                "Use studio_live(action='status', review=true) before commit. Save a version they can hear live in Studio "
                 "and tell them the form, the main sound and what to listen for. Render, measure and export only when "
                 "they ask for the final file, and make a slowed version only if they ask for one. " + _lang(language))
 
@@ -149,7 +155,7 @@ def register(server) -> None:
         source = (f"The recording is {recording}. Import it with voice_idea(recording=...)." if recording else
                   "Call voice_idea(action='open'), give the user the recorder link and wait until they say it is recorded.")
         return ("The user wants to describe a beat with the voice: words, humming, mouth drums. Read "
-                "guide(topic='voice-idea'). Reuse the project for an existing idea. For a new one use project_new"
+                "guide(topic='voice-idea'). Keep new takes and variations in the same project. Only for a new song use project_new"
                 f"{' titled ' + repr(title) if title else ', choosing a short title'}. {source} "
                 "Then listen, say in two sentences what you understood, and build the first loop around their rhythm "
                 "and notes. " + _lang(language))
@@ -158,25 +164,24 @@ def register(server) -> None:
     def research_reference_prompt(path: str, language: str = "auto") -> str:
         return (f"Study the reference at {path} with the Roccia research method (guide topic 'research'). "
                 "Use reference_analyze (separate=true if the separation extra is installed) and measure_compare. "
-                "Report: tempo (and whether it is a slowed version: tuning offset in cents), key, form bar by bar, drum "
-                "patterns in 16 steps, bass notes per bar, drop bands and bounce, loudness, where the main sound "
-                "appears, and a short list 'what we take'. The reference audio is for analysis only: never put it, "
-                "or pieces of it, into the music. " + _lang(language))
+                "Compare tempo, section contrast, rhythmic feel, articulation, register, space and loudness. "
+                "Describe broad production choices without reproducing notes, patterns or audio. " + _lang(language))
 
-    @server.prompt(name="sound_casting", description="Choose the best sound for one role, by measurement and CLAP")
+    @server.prompt(name="sound_casting", description="Check an instrument and its articulation in the intended phrase")
     def sound_casting_prompt(role: str, genre: str = "", language: str = "auto") -> str:
         return (f"Cast the {role}{' for ' + genre if genre else ''} following guide(topic='sound-casting'). Gather "
-                "candidates (sounds_search with licence 'free', instrument_render, synth_render, drum_make, "
-                "sound_design), measure them with sound_analyze against the numeric targets, judge them with "
-                "sound_listen (descriptions of what you want AND what you do not want, e.g. 'cheap 80s toy synth'), "
-                "and pick ONE. Return the winner with a two-line reason and its licence. Do not ask the user to "
-                "listen to a list of candidates. " + _lang(language))
+                "a short list from licensed local sources. Check instrument family, articulation and availability. "
+                "Test the actual register and note lengths with sound_analyze(gate_ms=..., clap=false). "
+                "Use sound_listen only for semantic similarity. Compare against the current choice and a mute "
+                "in the phrase at matched level. For a live balance check use studio_diagnose with version='live', "
+                "bars=[start,end], tracks=[focus_id], without=[layer_id]. "
+                "Keep the best fit or state the gap. Name substitutions and licence. " + _lang(language))
 
     @server.prompt(name="review_mix", description="Measure a render, compare with the targets and fix it")
     def review_mix_prompt(render_dir: str, genre: str = "", language: str = "auto") -> str:
         return (f"Review the render in {render_dir}. Read its report, then run measure_mix with the sections of the "
                 f"arrangement, the intro bars, end_bar{', and genre=' + repr(genre) if genre else ' and the genre'}. "
-                "Check every rule of guide(topic='quality'): drop bands and bounce, LUFS and true peak, intro growth, "
-                "filled stops, main sound not spammed, lows in mono, dry ending, tails. For each flag, apply the fix "
-                "from the table in guide(topic='method'), re-render and re-measure. Stop when the numbers are in range "
-                "or a deviation is a deliberate choice you can explain. " + _lang(language))
+                "Use guide(topic='quality'). Compare with the preferred version via studio_compare. "
+                "Check the focus, rhythmic accents, space, low end, mono compatibility and release tails by section. "
+                "Low-band movement alone cannot judge groove. Report the two most useful checks with bars. "
+                "Change only requested work. Render only when asked for a final file. " + _lang(language))

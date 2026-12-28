@@ -75,3 +75,13 @@ def test_plain_arrangement_unchanged(tmp_path):
     r = arrangement_to_midi(_write(tmp_path, hits), str(tmp_path / "c.mid"))
     types = {m.type for _, m in _msgs(r["midi"], 1)}
     assert types == {"note_on", "note_off"}
+
+
+def test_percussion_fallback_uses_instrument_words():
+    from roccia_music.export.midi import drum_role
+    assert drum_role({"id": "aria"}, {"file": "parts/prima-aria.wav"}) is None
+    assert drum_role({"id": "pad"}, {"file": "open-brass.wav"}) is None
+    assert drum_role({"id": "rimshot02"}, {}) == "rim"
+    assert drum_role({}, {"file": "kit_bd-3.wav"}) == "kick"
+    assert drum_role({}, {"file": "hh_open2.wav"}) == "hat_open"
+    assert drum_role({"role": "snare"}, {"file": "kit_bd-3.wav"}) == "snare"

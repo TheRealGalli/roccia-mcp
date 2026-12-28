@@ -321,7 +321,7 @@ class Studio:
         pdir = Path(res["project_dir"])
         p = F.rel_of(self.root, pdir)
         if inizio == "vuoto":
-            F.write_new_version(pdir, F.empty_arrangement(name, bpm, key, genre))
+            F.write_new_version(pdir, F.empty_arrangement(name, bpm, key, genre), new_variant=True)
         if idea:
             F.add_request(self.root, p, "v1" if inizio == "vuoto" else None, f"prima bozza: {idea}", {})
         self.projects.invalidate()
@@ -677,18 +677,21 @@ class Studio:
         meta["studio"] = {"da": b.get("da"), "modifiche": mods, "quando": F.now_iso()}
         out["meta"] = meta
         p = F.rel_of(self.root, pdir)
-        if b.get("lavoro") is True:
-            if any(j["p"] == p and j["stato"] in ("in coda", "in corso") for j in self.jobs.list()):
-                raise ApiError(409, "Attendi la fine del lavoro in corso prima di salvare.")
-            try:
-                name, _path = F.save_working(pdir, out, b.get("da"), b.get("modificato"))
-            except ValueError as exc:
-                raise ApiError(409, str(exc)) from exc
-        else:
-            name, _path = F.write_new_version(pdir, out)
+        separate = b.get("new_variant", False)
+        if type(separate) is not bool:
+            raise ApiError(400, "new_variant deve essere un valore booleano")
+        try:
+            if b.get("lavoro") is True or b.get("modificato") is not None:
+                if any(j["p"] == p and j["stato"] in ("in coda", "in corso") for j in self.jobs.list()):
+                    raise ApiError(409, "Attendi la fine del lavoro in corso prima di salvare.")
+                name, _path = F.save_working(pdir, out, b.get("da"), b.get("modificato"), new_variant=separate)
+            else:
+                name, _path = F.write_new_version(pdir, out, base=b.get("da"), new_variant=separate or b.get("da") is None)
+        except ValueError as exc:
+            raise ApiError(409, str(exc)) from exc
         F.append_log(self.root, {"azione": "versione", "progetto": p, "da": b.get("da"), "a": name, "modifiche": mods})
         return {"nome": name, "file": f"arrangements/{name}.json", "avvisi": warns,
-                "modificato": _path.stat().st_mtime}
+                "modificato": _path.stat().st_mtime, "variant": out["meta"]["roccia_variant"]}
 
     def r_finale(self, q: dict, b: Any) -> dict:
         from .revisions import project_finalize
@@ -735,7 +738,10 @@ class Studio:
             versions = F.list_versions(pdir)
             if (versions[-1]["nome"] if versions else None) != b.get("ultima"):
                 raise ApiError(409, "È arrivata una nuova versione. Controllala prima di proseguire.")
-            name, _ = F.write_new_version(pdir, out)
+            try:
+                name, _ = F.write_new_version(pdir, out, base=b.get("da"), new_variant=b.get("da") is None)
+            except ValueError as exc:
+                raise ApiError(409, str(exc)) from exc
             req.update(stato="fatta", risposta=str(b.get("risposta") or "Proposta pronta")[:500],
                        versione_risposta=name, aggiornata=F.now_iso())
             F.write_json_atomic(F.studio_dir(self.root) / "richieste.json", doc)

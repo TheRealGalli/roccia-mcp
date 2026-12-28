@@ -1904,3 +1904,33 @@ test('plugin notices keep the fast path and unreadable parts keep their diagnost
   assert.equal(model.byId.get('a').events,base.byId.get('a').events);
   assert.deepEqual(model.warnings,base.warnings);
 });
+
+test('personal stars persist their name in the shared library, without a browser alias', async t => {
+  const {G,punti,log} = setup({selected:[]});
+  const panel = catalogPanel(), ref = '../../suoni-miei/loops/test.wav';
+  const old = globalThis.window;
+  const labels = [];
+  globalThis.window = { localStorage:{ getItem:()=>null, setItem:(key,v)=>labels.push(JSON.parse(v)) } };
+  t.after(() => {
+    view.unmount();
+    if (old === undefined) delete globalThis.window;
+    else globalThis.window = old;
+  });
+  punti[8] = {...punti[8], ref, name:'Luce', upload:true};
+  const calls = [];
+  store.services.api.renameSound = async (target, name, previous) => {
+    calls.push([target,name,previous]);
+    return punti[8] = {...punti[8], name};
+  };
+  view.mount({G,store,panel,opts:{}});
+  await tick();
+  panel.send('focus',{'data-ref':ref});
+  panel.send('rename');
+  panel.send('alias',{value:'Luce blu'},'input');
+  panel.send('save-name');
+  await tick();
+  assert.deepEqual(calls,[[ref,'Luce blu','Luce']]);
+  assert.ok(labels.every(names=>!(ref in names)));
+  assert.match(panel.innerHTML,/Luce blu/);
+  assert.equal(log.apply.length,0);
+});

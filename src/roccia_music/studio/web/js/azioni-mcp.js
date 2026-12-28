@@ -11,7 +11,7 @@ export function requests(state) {
   const { tracks } = targets(model,selection);
   const title = String(project.p || project.titolo || model.title).split(/[\\/]/).pop();
   const header = 'Roccia MCP · ' + JSON.stringify(title) + ' · ' + version +
-    '\nVerifica progetto e versione con studio_inspect. Fermati se la corrispondenza è incerta. Mantieni intatti gli originali.';
+    '\nVerifica progetto e versione con studio_inspect. Fermati se la corrispondenza è incerta. Conserva gli originali e salva eventuali varianti nello stesso project_dir.';
   const rows = studioRows(model);
   const selected = rows.flatMap(r => r.tracks.filter(t => tracks.some(track => track.id === t.id))
     .map(t => '#' + rowLabel(r.number) + ' · ID ' + JSON.stringify(t.id) + (t.take ? ' · take ' + t.take + '/' + t.takes : '')));
@@ -77,7 +77,7 @@ export function requests(state) {
   }
   result.push({label:'Intera ' + version + ' · Stem, MIDI e REAPER', scope:'song', text: header +
     '\nEsporta tutta la versione ' + version + '. Verifica con studio_inspect e studio_diagnose i processori disponibili in locale, Forma, Auto, sorgenti e take già trattate. Evita doppi trattamenti e rispetta la catena salvata. ' +
-    'Esegui arrangement_validate e render con stems=true in una nuova cartella. Controlla report e plugin mancanti prima della consegna. ' +
+    'Esegui arrangement_validate e render con stems=true in renders/' + version + '/ dello stesso progetto. Preserva i render esistenti. Controlla report e plugin mancanti prima della consegna. ' +
     'Usa export_track con render_dir del render appena verificato, export_dir nuovo, arrangement_path della stessa versione, titolo, genere e BPM del progetto, stems=true, midi_file=true, daw_pack=true e individual_tracks=true. ' +
     'Per lavori lunghi usa job_start e job_status. Verifica licenze e file prodotti e indicami i percorsi degli stem, del MIDI e delle sessioni REAPER.'});
   return result;

@@ -184,3 +184,29 @@ test('a V7 design keeps its original fractional root and role when retuned',asyn
   assert.equal(doc.params.role,'bass');
   assert.deepEqual(doc.params.recipe,params.recipe);
 });
+
+test('rename survives reopening, preserves the WAV and rejects stale or failed edits', async () => {
+  const { root, files, fail } = memoryFolder();
+  const api = folderApi(root);
+  const a = await api.importSound(sample);
+  const wav = files.get(a.file);
+  const metadata = a.file.replace(/\.wav$/, '.roccia.json');
+  const before = JSON.parse(await files.get(metadata).text());
+  const renamed = await api.renameSound(a.ref, '  Luce d’estate  ', a.name);
+  assert.equal(renamed.name, 'Luce d’estate');
+  const read = async file => JSON.parse(await files.get(file).text());
+  assert.equal((await read(personalIndex)).suoni[0].name, renamed.name);
+  const part = await read(metadata);
+  assert.equal(part.params.name, renamed.name);
+  assert.deepEqual(part.sources, before.sources);
+  assert.equal(renamed.ref, a.ref);
+  const reopened = folderApi(root);
+  await assert.rejects(reopened.renameSound(a.ref, 'Stale', a.name));
+  fail.add(personalIndex);
+  await assert.rejects(reopened.renameSound(a.ref, 'Failed', renamed.name), /disk full/);
+  assert.deepEqual(await read(metadata), part);
+  fail.clear();
+  const reset = await reopened.renameSound(a.ref, '', renamed.name);
+  assert.equal(reset.name, a.name);
+  assert.equal(files.get(a.file), wav);
+});

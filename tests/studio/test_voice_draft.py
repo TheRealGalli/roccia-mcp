@@ -239,3 +239,42 @@ def test_a_poor_report_still_gives_a_loop_and_says_it_is_a_guess(odd):
     out = write(odd)
     assert validate(out["arrangement"], ".")["errors"] == [] and out["from_voice"] == []
     assert any("guess" in x for x in out["assumptions"])
+
+
+def _brass_pick(monkeypatch, text, bank, *, choice=None):
+    """Use the real directive parser and selector without audio or an installed pack."""
+    from roccia_music.studio import voice_draft as vd
+    families = {name: [(root, {"id": name, "sound": {"category": "brass", "root_midi": root}})]
+                for name, root in bank.items()}
+    monkeypatch.setattr(vd, "_sounds", lambda: ([], families))
+    asked = vd._asked(vd.style_from({}, text)["directives"], vd._choices({"lead": choice} if choice else None))
+    told = vd.Notes()
+    loop = vd.Loop("lead", 1, [[0, .6, 63, 2]], mine=True)
+    _, row = vd._cast("lead", loop, vd._BOOM, asked, {"lead"}, told)
+    return row["id"], told
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("trombe epiche", "trumpet"), ("trombe aperte senza corni", "trumpet"), ("corno senza sordina", "horn"),
+    ("trombe con sordina", "trumpet-muted"), ("muted French horn", "horn-muted"), ("tromboni", "trombone"),
+])
+def test_named_brass_preserves_instrument_and_articulation(monkeypatch, text, expected):
+    bank = {"trumpet": 60, "horn": 63, "trombone": 56, "trumpet-muted": 63, "horn-muted": 60, "jx-brass": 63}
+    picked, told = _brass_pick(monkeypatch, text, bank)
+    assert picked == expected
+    assert not told.assumptions
+
+
+def test_brass_draft_discloses_nearest_synth_and_respects_override(monkeypatch):
+    bank = {"trumpet-muted": 60, "horn-muted": 63, "jx-brass": 72, "jupiter-brass": 60}
+    picked, told = _brass_pick(monkeypatch, "trombe epiche", bank)
+    assert picked == "jupiter-brass"
+    assert "open trumpet" in told.assumptions[0] and "synth brass" in told.assumptions[0]
+    assert _brass_pick(monkeypatch, "trombe epiche", bank, choice="corno con sordina")[0] == "horn-muted"
+
+
+@pytest.mark.parametrize("text", ["trombe acustiche", "tromba senza synth", "tromba con sordina", "muted trombone"])
+def test_missing_brass_does_not_substitute_other_instrument_or_unwanted_synth(monkeypatch, text):
+    with pytest.raises(RocciaError, match="one-shot in range") as exc:
+        _brass_pick(monkeypatch, text, {"horn-muted": 63, "jx-brass": 63, "trombone-fall": 63, "trumpet-muted": 89})
+    assert "installed_only=true" in exc.value.hint

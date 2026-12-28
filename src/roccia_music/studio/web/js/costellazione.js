@@ -129,16 +129,42 @@ function nameOf(sound) {
   return geo.displayName(sound, S.names);
 }
 
-function saveName() {
-  if (!S.renaming) return;
-  const { ref, value } = S.renaming;
+function portableName(ref) {
+  return geo.personal(ref) && !svc().api?.demo && !!svc().api?.renameSound;
+}
+
+async function saveName() {
+  const edit = S.renaming;
+  if (!edit || edit.saving) return;
+  const { ref, value } = edit;
+  const next = value.trim();
+  let saved;
+  if (portableName(ref)) {
+    edit.saving = true;
+    try {
+      saved = await svc().api.renameSound(ref, next, S.catalog.get(ref)?.name ?? S.uploads?.current?.name);
+    } catch (error) {
+      edit.saving = false;
+      toast(error.message, 'errore');
+      return;
+    }
+  }
   const names = readNames();
-  const next = value.trim().slice(0, 60);
-  if (next && next !== geo.displayName(S.catalog.get(ref))) names.set(ref, next);
+  if (!saved && next && next !== geo.displayName(S.catalog.get(ref))) names.set(ref, next);
   else names.delete(ref);
   if (svc().api?.demo) svc().api.demo.names = names;
   else try { globalThis.window.localStorage.setItem(nameKey, JSON.stringify(Object.fromEntries(names))); }
-  catch { toast('Il browser non può salvare il nome locale.', 'errore'); return; }
+  catch {
+    toast('Il browser non può salvare il nome locale.', 'errore');
+    if (!saved) return;
+  }
+  if (saved) {
+    mapCache.clear();
+    if (S.renaming !== edit) { store.emit('soundPublished', {}); return; }
+    S.catalog.set(ref, saved);
+    if (S.uploads?.current?.ref === ref) S.uploads.show(saved);
+    if (S.candidate?.ref === ref) S.candidate = { ...S.candidate, ...saved };
+  }
   S.index = indexCatalog(names);
   S.names = S.index.names;
   layout(true);
@@ -152,6 +178,7 @@ function saveName() {
     if (candidate) S.focus = S.byRef.get(candidate.ref) ?? -1;
   }
   renderPanel();
+  if (saved) store.emit('soundPublished', {});
 }
 
 function resetData(keepName = false) {
@@ -1462,10 +1489,10 @@ function chosenSound() {
 function placementTools() {
   const sound = chosenSound();
   if (S.renaming) return `<div class="cs-tools">
-    <input maxlength="60" data-act="alias" aria-label="Nome locale del suono" value="${esc(S.renaming.value)}">
+    <input maxlength="${portableName(S.renaming.ref) ? 160 : 60}" data-act="alias" aria-label="Nome del suono" value="${esc(S.renaming.value)}">
     <button class="cs-keep" data-act="save-name">Salva</button>
     <button data-act="reset-name">Originale</button><button data-act="cancel-name">Annulla</button>
-    <span class="cs-d">Per i progetti di questo browser</span></div>`;
+    <span class="cs-d">${portableName(S.renaming.ref) ? 'Nella libreria personale' : 'Per i progetti di questo browser'}</span></div>`;
   const disabled = sound ? '' : 'disabled';
   const label = sound && !S.candidate && S.uploads?.current ? `<div class="cs-d">Porta · ${esc(geo.trunc(nameOf(sound), 30))}</div>` : '';
   return label + `<div class="cs-actions">

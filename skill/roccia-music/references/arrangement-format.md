@@ -48,6 +48,9 @@ Use the same IDs in both maps. Keep other metadata intact. See `guide(topic='stu
 - Sound references: `pack:<pack>/<id>`, `starter:<id>`, `user:<alias>/<file>` or a path relative to the project.
 - `align_end: true` on a track makes each sound END at its hit time: use it for risers, reverses, downlifters.
 - `choke: true` lets a new hit cut the previous one (kicks, 808s).
+- Optional `release_ms` on a **sound track** sets a linear fade inside notes cut by `choke`, `max_s` or hit duration.
+  Range 4–250 ms, default 4. Try a longer fade for abrupt sustained chords. It never extends a note or fades an
+  uncut sample. The fade is capped at the played length, so check short attacks before keeping the change.
 
 ## 2b. Optional keys worth using
 

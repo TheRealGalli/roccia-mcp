@@ -145,6 +145,21 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
         run: run(() => actions.openView('scolpisci', { track, selection: sel })),
       });
     }
+    // Request history is available on demand, never replayed at startup.
+    for (const r of st.requests || []) {
+      if (!proj || r.progetto!==proj.p || r.stato!=='aperta') continue;
+      const current=()=>store.state.project?.p===proj.p &&
+        store.state.requests?.find(q=>q.id===r.id && q.stato==='aperta');
+      if (store.services.api?.propose) extras.push({label:'USA IN CHAT · '+r.testo,keys:'richiesta ai',
+        run:run(async()=>{
+          try {
+            const {openChat}=await import('./chat.js');
+            if (current()) await openChat(store,r);
+          } catch (error) { actions.toast(error.message,'errore'); }
+        })});
+      extras.push({label:'ANNULLA RICHIESTA · '+r.testo,keys:'richiesta ai',
+        run:run(()=>{ if (current()) actions.cancelRequest(r.id); })});
+    }
     extras.push({ label: 'I TUOI BRANI', keys: 'brani progetti lista elenco', run: run(() => actions.showProjects()) });
     if (store.services.api?.mode !== 'cartella') extras.push({ label: 'COPIA L’INTERFACCIA NELLA CARTELLA', keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
     extras.push({ label: 'CAMBIA CARTELLA', keys: 'cambia cartella folder', run: run(() => actions.changeFolder()) });

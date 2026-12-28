@@ -199,3 +199,43 @@ test('a named shout stays vocal when pitched and explicit instrument names win',
   assert.equal((await decodeSample(file('Scream Lead.wav'))).category,'synth');
   assert.equal((await decodeSample(file('Urlo_loop.wav'))).category,'loop');
 });
+
+test('only the adapted copy gains headroom and the stereo ratio stays constant', () => {
+  const input = tone(240, .98);
+  const [left, right] = adaptSample([input, input.map(v => -.25*v)], 48000, 'kick');
+  assert.ok(Math.abs(Math.max(...left.map(Math.abs)) - 10**(-.05)) < 1e-6);
+  assert.ok(right.every((v,i) => v === -.25*left[i]));
+  assert.deepEqual(input, tone(240, .98));
+});
+
+test('AIFF fallback preserves signed 24-bit PCM, stereo and chunk padding, rejects truncation', async t => {
+  const original = globalThis.OfflineAudioContext;
+  t.after(() => {
+    if (original === undefined) delete globalThis.OfflineAudioContext;
+    else globalThis.OfflineAudioContext = original;
+  });
+  globalThis.OfflineAudioContext = class {
+    async decodeAudioData() { throw new Error('AIFF not native'); }
+    createBuffer(numberOfChannels,length,rate) {
+      assert.equal(rate,48000);
+      const channels = Array.from({length:numberOfChannels},()=>new Float32Array(length));
+      return {numberOfChannels,length,getChannelData:i=>channels[i]};
+    }
+  };
+  const n = 1200, data = Buffer.alloc(64 + 6*n);
+  data.write('FORM'); data.writeUInt32BE(data.length-8,4); data.write('AIFFANNO',8);
+  data.writeUInt32BE(1,16); data.write('COMM',22); data.writeUInt32BE(18,26);
+  data.writeUInt16BE(2,30); data.writeUInt32BE(n,32); data.writeUInt16BE(24,36);
+  data.write('400ebb80000000000000',38,'hex');
+  data.write('SSND',48); data.writeUInt32BE(8 + 6*n,52);
+  for (let i=64; i<data.length; i+=6) {
+    data.writeIntBE(-4194304,i,3);
+    data.writeIntBE(2097152,i+3,3);
+  }
+  const input = {size:data.length,name:'hit.aiff',arrayBuffer:async()=>data.buffer.slice(data.byteOffset,data.byteOffset+data.length)};
+  const wav = parseWav((await decodeSample(input)).wav);
+  assert.ok(Math.abs(wav.channels[0][0]+.5)<1e-6);
+  assert.ok(Math.abs(wav.channels[1][0]-.25)<1e-6);
+  data.writeUInt32BE(n+1,32);
+  await assert.rejects(decodeSample(input), /AIFF/);
+});

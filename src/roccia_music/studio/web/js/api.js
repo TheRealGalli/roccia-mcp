@@ -32,6 +32,34 @@ import { nextVersionName, sortVersionNames, clone, VELOCITY } from './model.js';
 const BUNDLED_INDEX = 'motore/libreria.json';
 const LIVE_FILE = 'arrangements/live.json';
 const WATCH_MS = 350;
+const DRAFT_MS = 160;
+
+// Serial polling. On returning from another window, catch up immediately,
+// including when a slower read was still outstanding at the time.
+function watchChanges(tick, period) {
+  let stopped=false, busy=false, again=false, timer;
+  const cancelled=()=>stopped;
+  async function run() {
+    if (stopped) return;
+    if (busy) { again=true; return; }
+    clearTimeout(timer);
+    busy=true;
+    try { await tick(cancelled); }
+    finally {
+      busy=false;
+      if (!stopped) timer=setTimeout(run,again ? 0 : period());
+      again=false;
+    }
+  }
+  const visible=()=>{ if (!globalThis.document?.hidden) run(); };
+  globalThis.document?.addEventListener?.('visibilitychange',visible);
+  run();
+  return ()=>{
+    stopped=true;
+    clearTimeout(timer);
+    globalThis.document?.removeEventListener?.('visibilitychange',visible);
+  };
+}
 const KEY_STORE = 'roccia.studio.key';
 export const SENZA_MCP = "collega l'MCP: apri lo studio con «roccia-mcp studio»";
 const AUDIO_EXT = /\.(wav|flac|mp3|ogg|aif|aiff|m4a)$/i;
@@ -220,6 +248,7 @@ export function serverApi(key, base = '') {
     return res.json();
   }
 
+  let watching=false;
   const api = {
     mode: 'server',
     caps: {},
@@ -243,8 +272,8 @@ export function serverApi(key, base = '') {
     readSound: (ref, p) => req('GET', '/api/suono', { q: { ref, p }, as: 'buffer' }),
     wave: (ref, p, hop_ms = 10) => req('GET', '/api/onda', { q: { ref, p, hop_ms } }),
     propose: (p, o) => req('POST', '/api/proposta', { body: { ...o, p } }),
-    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) =>
-      req('POST', '/api/versione', { body: { p, da, arrangement, modifiche, lavoro, modificato } }),
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato, new_variant }) =>
+      req('POST', '/api/versione', { body: { p, da, arrangement, modifiche, lavoro, modificato, new_variant } }),
     finalize: (p, final, plan) => req('POST', '/api/finale', {body: {p,final,base:plan?.base,
       apply:!!plan,preview_id:plan?.preview_id}}),
     validate: (p, arrangement) => req('POST', '/api/valida', { body: { p, arrangement } }),
@@ -295,30 +324,22 @@ export function serverApi(key, base = '') {
     exportMix: (p, versione) => req('POST', '/api/esporta', { body: { p, versione } }),
     jobs: () => req('GET', '/api/lavori',{q:{senza_idee:1}}),
     copyInterface: () => req('POST', '/api/interfaccia/copia'),
-    watchProject() { /* the server watches the whole folder */ },
+    watchProject(p) { watching=!!p; },
 
     /** Use one outstanding request at a time, including on a slow filesystem. */
     watch(cb, every = WATCH_MS) {
       let token = null;
-      let stopped = false;
-      let timer = null;
-      const tick = async () => {
-        if (stopped) return;
+      const tick = async stopped => {
         try {
           const r = await req('GET', '/api/cambiamenti', { q: token ? { dopo: token } : {} });
-          if (stopped) return;
+          if (stopped()) return;
           const first = token === null;
           token = r.token ?? token;
           if (r.reset || first) cb(r.cambiati || [], { reset: true });
           else if (r.cambiati && r.cambiati.length) cb(r.cambiati, { reset: false });
         } catch { /* health() reports it; keep polling */ }
-        if (!stopped) timer = setTimeout(tick, every);
       };
-      tick();
-      return () => {
-        stopped = true;
-        clearTimeout(timer);
-      };
+      return watchChanges(tick,()=>watching && every===WATCH_MS && !globalThis.document?.hidden ? 220 : every);
     },
   };
   // A development tab can be open before new packs were installed. Read the
@@ -600,7 +621,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     if (reset) { studioCache.clear(); recent.length = 0; }
     return true;
   }
-  const studioCache = new Map(); // "p/file|mtime" → meta.studio present?
+  const studioCache = new Map(); // file + stamp → immutable version metadata
   const healthFns = new Set();
   const health = (ok, err) => healthFns.forEach((fn) => {
     try {
@@ -663,9 +684,15 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   async function writeFile(rel, data, { overwrite = true } = {}) {
     if (!overwrite && (await exists(rel))) throw new ApiError(`esiste già: ${rel}`, 409);
     const fh = await fileAt(rel, true);
-    const w = await fh.createWritable();
-    await w.write(data);
-    await w.close();
+    const w = await fh.createWritable(overwrite ? {} : {mode:'exclusive'});
+    try {
+      if (!overwrite && (await fh.getFile()).size) throw new ApiError(`esiste già: ${rel}`,409);
+      await w.write(data);
+      await w.close();
+    } catch (err) {
+      try { await w.abort(); } catch { /* already closed */ }
+      throw err;
+    }
   }
 
   async function readJSONMaybe(rel, dflt) {
@@ -676,12 +703,15 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }
   }
 
-  async function list(rel) {
+  async function list(rel, strict = false) {
     const out = [];
     try {
       const d = await dirAt(rel);
       for await (const [name, h] of d.entries()) out.push({ name, kind: h.kind, h });
-    } catch { /* missing folder */ }
+    } catch (error) {
+      // A partial history must never be treated as free version numbers.
+      if (strict && error?.name !== 'NotFoundError') throw error;
+    }
     return out;
   }
 
@@ -715,9 +745,69 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }
   }
 
-  async function trashed(p) {
-    return (await list(p+'/arrangements/.cestino')).filter(e=>e.kind==='file' && /^v[0-9]+[.]json$/.test(e.name))
-      .map(e=>e.name.slice(0,-5)).sort((a,b)=>Number(b.slice(1))-Number(a.slice(1)));
+  // One writer across tabs for revision allocation and bin moves. The local
+  // queue covers environments without Web Locks and survives failed writes.
+  let pendingHistory = Promise.resolve();
+  function editHistory(p, edit) {
+    const folder = need();
+    const run = () => wrap(async () => {
+      if (folder !== need()) throw new ApiError('Cartella cambiata. Riapri il progetto.',409);
+      return edit();
+    });
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request('roccia-versions:' + cleanRel(p).join('/'), run);
+    const op = pendingHistory.then(run, run);
+    pendingHistory = op.then(() => {}, () => {});
+    return op;
+  }
+
+  const numbered = /^v[1-9]\d*$/;
+  const positive = n => Number.isSafeInteger(n) && n > 0;
+  const label = text => typeof text === 'string' ? text.trim() : '';
+
+  function variantOf(nome, titolo, stored) {
+    if (!numbered.test(nome)) return null;
+    if (positive(stored?.id) && positive(stored?.revision))
+      return {id:stored.id, revision:stored.revision, title:label(stored.title) || titolo || 'V' + stored.id};
+    return {id:Number(nome.slice(1)),revision:1,title:titolo || nome.toUpperCase()};
+  }
+
+  async function metadata(p, version) {
+    const {nome, file, modificato, f} = version;
+    const key = p + '/' + file + '|' + modificato + ':' + f.size;
+    if (!studioCache.has(key)) {
+      let doc;
+      try { doc = JSON.parse(await f.text()); }
+      catch (err) { if (!(err instanceof SyntaxError)) throw err; }
+      const titolo = label(doc?.title) || label(doc?.titolo) || undefined;
+      const variant = variantOf(nome, titolo, doc?.meta?.roccia_variant);
+      const studio = doc?.meta?.studio;
+      studioCache.set(key, {studio:!!studio, titolo, da:studio?.da ?? null, variant});
+    }
+    const {studio, titolo, da, variant} = studioCache.get(key);
+    return {nome, file, modificato, studio, titolo, da, ...(variant && {variant:{...variant}})};
+  }
+
+  async function history(p) {
+    const [active, bin] = await Promise.all([versionFiles(p), versionFiles(p, true)]);
+    const versioni = [], trashed_versions = [];
+    for (const item of active) versioni.push(await metadata(p, item));
+    for (const item of bin) trashed_versions.push(await metadata(p, item));
+    trashed_versions.sort((a,b) => Number(b.nome.slice(1)) - Number(a.nome.slice(1)));
+    return {versioni, trashed_versions};
+  }
+
+  function nextVariant(rows, base, title) {
+    let highId = 0, highRevision = 0;
+    for (const {variant} of rows) {
+      if (!variant) continue;
+      highId = Math.max(highId, variant.id);
+      if (base?.id === variant.id) highRevision = Math.max(highRevision, variant.revision);
+    }
+    const id = base?.id ?? highId + 1;
+    const revision = highRevision + 1;
+    if (!positive(id) || !positive(revision)) throw new ApiError('Numero di variante o revisione non valido.',409);
+    return {id, revision, title:base?.title || title || 'V' + id};
   }
 
   // File System Access exposes only a coarse lastModified. Include content
@@ -733,7 +823,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     let f;
     try { f = await getFile(p + '/' + LIVE_FILE); }
     catch (e) {
-      if (e?.name === 'NotAllowedError') throw e;
+      // A Windows sharing violation during replacement is not a discard.
+      if (e?.name==='NotAllowedError' || (p===watched && e?.name!=='NotFoundError')) throw e;
       return null;
     }
     return { nome:'live', file:LIVE_FILE, modificato:f.lastModified/1000,
@@ -743,12 +834,13 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   const isVersion = e => e.kind === 'file' && !e.name.startsWith('.') &&
     e.name.toLowerCase() !== 'live.json' && /\.json$/i.test(e.name);
 
-  async function versionFiles(p) {
-    const files = (await list(`${p}/arrangements`)).filter(isVersion);
+  async function versionFiles(p, bin = false) {
+    const folder = bin ? 'arrangements/.cestino' : 'arrangements';
+    const files = (await list(p + '/' + folder, true)).filter(e => isVersion(e) && (!bin || numbered.test(e.name.slice(0,-5))));
     const out = [];
     for (const e of files) {
       const f = await e.h.getFile();
-      out.push({ nome: e.name.replace(/\.json$/i, ''), file: `arrangements/${e.name}`, modificato: f.lastModified / 1000, f });
+      out.push({ nome: e.name.replace(/\.json$/i, ''), file: folder + '/' + e.name, modificato: f.lastModified / 1000, f });
     }
     return out;
   }
@@ -909,25 +1001,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       watched = p;
       const progetto = await readJSONMaybe(`${p}/project.json`, null);
       if (!progetto) throw new ApiError('progetto non trovato', 404);
-      const [live, vs] = await Promise.all([liveInfo(p), versionFiles(p)]);
-      const renders = await renderOf(p);
+      const [live, {versioni, trashed_versions}, renders] = await Promise.all([liveInfo(p), history(p), renderOf(p)]);
       if (watched === p) {
         openedMixes = new Map([...renders.values()].map(r => [p + '/' + r.mix, Math.round(r.modificato * 1000)]));
       }
-      const versioni = [];
-      for (const v of vs) {
-        const ck = `${p}/${v.file}|${v.modificato}`;
-        if (!studioCache.has(ck)) {
-          let studio = false, titolo;
-          try {
-            const j = JSON.parse(await v.f.text());
-            titolo = j?.title || j?.titolo;
-            studio = !!(j && j.meta && typeof j.meta === 'object' && j.meta.studio);
-          } catch { /* unreadable version */ }
-          studioCache.set(ck, {studio,titolo});
-        }
-        versioni.push({ nome: v.nome, file: v.file, modificato: v.modificato, ...studioCache.get(ck), render: renders.get(v.nome) || null });
-      }
+      for (const version of versioni) version.render = renders.get(version.nome) || null;
       const order = sortVersionNames(versioni.map((v) => v.nome), (n) => versioni.find((v) => v.nome === n).modificato);
       versioni.sort((a, b) => order.indexOf(a.nome) - order.indexOf(b.nome));
       const parti = (await list(`${p}/parts`)).filter((e) => e.kind === 'file' && AUDIO_EXT.test(e.name)).map((e) => `parts/${e.name}`).sort();
@@ -936,7 +1014,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         note = await (await getFile(`${p}/NOTES.md`)).text();
       } catch { /* no notes */ }
       const confirmed=await readJSONMaybe(p+'/.studio-final.json',null);
-      return { p, progetto, live, versioni, ultima: order[order.length - 1] || null, parti, note, cestino:await trashed(p), base:confirmed?.base || null, finale:confirmed?.final || null };
+      return { p, progetto, live, versioni, ultima: order[order.length - 1] || null, parti, note, trashed_versions, cestino:trashed_versions.map(v => v.nome), base:confirmed?.base || null, finale:confirmed?.final || null };
     }),
 
     masterAuditions: (p,version) => wrap(async () => {
@@ -962,39 +1040,36 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return api.readFile(ref, p);
     },
 
-    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato }) => wrap(async () => {
+    saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato, new_variant = false }) => editHistory(p, async () => {
       if (da === 'live') throw new ApiError('Attendi la pubblicazione della versione in lavorazione.',409);
       const check = lightValidate(arrangement);
       if (check.errori.length) throw new ApiError('la versione non è valida', 422, { errore: 'la versione non è valida', errori: check.errori });
-      const versions = await versionFiles(p);
-      const names = sortVersionNames(versions.map(v=>v.nome),n=>versions.find(v=>v.nome===n).modificato);
-      const origin=versions.find(v=>v.nome===da);
-      if (lavoro && (!origin || origin.modificato!==modificato)) {
+      if (typeof new_variant !== 'boolean') throw new ApiError('Scelta variante non valida.',400);
+      const {versioni, trashed_versions} = await history(p);
+      const rows = versioni.concat(trashed_versions);
+      const origin = versioni.find(v => v.nome === da);
+      if (((da != null || lavoro) && !origin) || ((lavoro || modificato != null) && origin?.modificato !== modificato))
         throw new ApiError('La versione è cambiata su disco. Riaprila prima di salvare.',409);
-      }
-      const previous=lavoro && da===names.filter(n=>/^v\d+$/.test(n)).at(-1) && da!=='v1' && /^v\d+$/.test(da) && names.length>1
-        ? JSON.parse(await origin.f.text()).meta?.studio : null;
-      const protectedVersions=await readJSONMaybe(p+'/.studio-final.json',{});
-      const reuse=previous && typeof previous==='object' && ![protectedVersions.base,protectedVersions.final].includes(da) &&
-        !(await renderOf(p)).has(da) &&
-        !(await list(p+'/renders')).some(e=>e.name===da);
-      names.push(...await trashed(p));
-      let nome = reuse ? da : nextVersionName(names);
-      while (!reuse && await exists(`${p}/arrangements/${nome}.json`)) nome = nextVersionName([...names, nome]);
+      const nome = nextVersionName(rows.map(v => v.nome));
+      if (!positive(Number(nome.slice(1)))) throw new ApiError('Numero di versione non valido.',409);
       const arr = clone(arrangement);
       const meta = arr.meta && typeof arr.meta === 'object' && !Array.isArray(arr.meta) ? arr.meta : {};
-      arr.meta = { ...meta, studio: { da: (reuse ? previous.da : da) ?? null, modifiche: modifiche || [], quando: isoNow() } };
+      // The selected on-disk base owns the lineage, even after undo or a
+      // save from an old revision. A stale editor copy cannot rename a variant.
+      const variant = nextVariant(rows, new_variant ? null : origin?.variant, label(arr.title) || label(arr.titolo));
+      arr.meta = { ...meta, roccia_variant:variant, studio: { da: da ?? null, modifiche: modifiche || [], quando: isoNow() } };
       const path=`${p}/arrangements/${nome}.json`;
-      if (reuse && (await getFile(path)).lastModified/1000!==modificato) throw new ApiError('Versione modificata su disco',409);
-      await writeFile(path, JSON.stringify(arr, null, 1), { overwrite: !!reuse });
+      if (origin && (await getFile(p + '/' + origin.file)).lastModified / 1000 !== origin.modificato)
+        throw new ApiError('Versione modificata su disco',409);
+      await writeFile(path, JSON.stringify(arr, null, 1), { overwrite:false });
       await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), azione: 'versione', progetto: p, da: da ?? null, a: nome, modifiche: modifiche || [] })}\n`);
-      return { nome, file: `arrangements/${nome}.json`, avvisi: check.avvisi, modificato:(await getFile(path)).lastModified/1000 };
+      return { nome, variant, file: `arrangements/${nome}.json`, avvisi: check.avvisi, modificato:(await getFile(path)).lastModified/1000 };
     }),
 
     validate: async (_p, arr) => lightValidate(arr),
 
-    moveVersion: (p,nome,modificato,ripristina=false) => wrap(async () => {
-      if (!/^v[0-9]+$/.test(nome)) throw new ApiError('Versione non valida',400);
+    moveVersion: (p,nome,modificato,ripristina=false) => editHistory(p, async () => {
+      if (!numbered.test(nome)) throw new ApiError('Versione non valida',400);
       const active=p+'/arrangements', bin=active+'/.cestino';
       const from=ripristina?bin:active, to=ripristina?active:bin;
       const file=nome+'.json', source=from+'/'+file, dest=to+'/'+file;
@@ -1003,8 +1078,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       if (!ripristina) {
         const keep=p+'/.studio-final.json';
         const marker=await exists(keep)?JSON.parse(await (await getFile(keep)).text()):{};
-        if ([marker.base,marker.final].includes(nome)) throw new ApiError('Versione protetta',409);
-        if ((await versionFiles(p)).length<=1) throw new ApiError('Conserva almeno una versione',409);
+        if (!marker || typeof marker !== 'object' || Array.isArray(marker) || [marker.base,marker.final].includes(nome)) throw new ApiError('Versione protetta',409);
+        if (!(await versionFiles(p)).some(v=>numbered.test(v.nome) && v.nome!==nome)) throw new ApiError('Conserva almeno una versione',409);
         if (original.lastModified/1000!==modificato) throw new ApiError('Versione modificata altrove',409);
       }
       // Directory handles do not universally support move. Verify both copies before removing one.
@@ -1056,7 +1131,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         if (!(await exists(`${p}/NOTES.md`))) await writeFile(`${p}/NOTES.md`, NOTES_TEMPLATE(nome, pj.genre, pj.bpm, pj.key));
         if (o.inizio === 'vuoto') {
           const arr = emptyArrangement({ title: nome, bpm: bpm || 120, key: pj.key, genre: pj.genre });
-          arr.meta = { studio: { da: null, modifiche: ['nuovo brano vuoto'], quando: isoNow() } };
+          arr.meta = { roccia_variant: {id:1, revision:1, title:nome}, studio: { da: null, modifiche: ['nuovo brano vuoto'], quando: isoNow() } };
           await writeFile(`${p}/arrangements/v1.json`, JSON.stringify(arr, null, 1), { overwrite: false });
         }
         if (o.idea && String(o.idea).trim()) {
@@ -1214,14 +1289,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       watched = p;
     },
 
-    /** Follow the standard project folder and AI drafts on every tick.
-     *  Legacy nested layouts and the heavier render tree need less frequent scans. */
+    /** Independently sample the selected mutable draft between catalogue scans. */
     watch(cb, every = WATCH_MS) {
       let prev = null, previousProject = null;
-      let stopped = false;
-      let timer = null;
       let n = 0;
-      let legacy = [];
+      let legacy = [], scannedAt=0, activeLive=null;
       const snap = async (project) => {
         const m = new Map();
         const stat = async (rel, index = false) => {
@@ -1249,6 +1321,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
           await stat(path);
           if (!m.has(path)) return;
           const [live, files] = await Promise.all([liveInfo(p), list(p+'/arrangements')]);
+          if (p===project) activeLive=live;
           if (live) m.set(p+'/'+LIVE_FILE,live.rev);
           const versions = files.filter(isVersion);
           if (p === project) {
@@ -1274,13 +1347,31 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         n++;
         return m;
       };
-      const tick = async () => {
-        if (stopped) return;
+      const tick = async stopped => {
         try {
           if (root && permission === 'granted') {
             const project = watched;
+            const key=project+'/'+LIVE_FILE;
+            const fullDelay=prev?.has(key) ? WATCH_MS*3 : WATCH_MS;
+            // Do not wait for a catalogue scan to show the next stroke.
+            // A disappearance always needs the history, even on a fast tick.
+            if (every===WATCH_MS && project && project===previousProject && prev &&
+                Date.now()-scannedAt<fullDelay && !globalThis.document?.hidden) {
+              const draft=await liveInfo(project);
+              if (stopped() || project!==watched) return;
+              if (draft || !prev.has(key)) {
+                if (draft && draft.rev!==prev.get(key)) {
+                  cb([key],{reset:false,live:draft});
+                  prev.set(key,draft.rev);
+                }
+                health(true);
+                return;
+              }
+            }
+            activeLive=null;
             const cur = await snap(project);
-            if (stopped) return;
+            if (stopped() || project!==watched) return;
+            scannedAt=Date.now();
             if (!prev) cb([], { reset:true });
             else {
               const changed = [];
@@ -1291,7 +1382,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
                 if (!prev.has(k) || prev.get(k) !== v) changed.push(k);
               }
               for (const k of prev.keys()) if (!cur.has(k)) changed.push(k);
-              if (changed.length) cb(changed, { reset: false });
+              if (changed.length) cb(changed, {reset:false,live:activeLive});
             }
             prev = cur;
             previousProject = project;
@@ -1300,13 +1391,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         } catch (err) {
           health(false, err);
         }
-        if (!stopped) timer = setTimeout(tick, every);
       };
-      tick();
-      return () => {
-        stopped = true;
-        clearTimeout(timer);
-      };
+      return watchChanges(tick,()=>watched && every===WATCH_MS && !globalThis.document?.hidden ? DRAFT_MS : every);
     },
   };
   bindReviews(api,ApiError,{

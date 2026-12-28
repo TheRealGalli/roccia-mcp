@@ -98,7 +98,7 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
       id:t.id, bus:t.bus, ref:t.ref, midi:!!events, attacks:(events || t.events).length
     })), sounds:results.slice(0,limit).map(item => {
       const {ref,role,category,description,root_midi,duration_s,licence}=item;
-      const summary={ref,role,category,description,root_midi,duration_s,licence};
+      const summary={ref,name:item.name,role,category,description,root_midi,duration_s,licence};
       if (!item.generated) return summary;
       const {name,mcp_ref,recipe,genre_tags,bands,star,music_use,credit,peak_db,loudness_lufs,width_db,centroid_hz}=item;
       return {...summary,generated:true,name,mcp_ref,recipe,genre_tags,bands,star,music_use,credit,

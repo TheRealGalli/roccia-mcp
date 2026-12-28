@@ -52,17 +52,18 @@ def register(server) -> None:
         return tool_result(index.info, ref)
 
     @server.tool()
-    def sound_analyze(ref_or_path: str, bpm: float | None = None) -> dict:
-        """Analyse a sound: pitch/note, envelope (attack, decay times), loudness, crest, band balance, stereo width,
-        loop/bpm/key guesses and CLAP tags (what the ear thinks it is). Use it to choose sounds."""
-        return tool_result(_an.analyze, ref_or_path, bpm=bpm)
+    def sound_analyze(ref_or_path: str, bpm: float | None = None, gate_ms: float | None = None,
+                      transpose: float = 0, clap: bool = True) -> dict:
+        """Measure pitch, envelope, loudness, stereo and bands. Set clap=false to skip semantic tags.
+        For a dry one-shot, pass the intended gate_ms and sampler transpose in semitones (-48 to 48)
+        to check attack, sustain and energy before note-off. Measurements cannot certify timbre or quality."""
+        return tool_result(_an.analyze, ref_or_path, bpm=bpm, gate_ms=gate_ms, transpose=transpose, clap=clap)
 
     @server.tool()
     def sound_listen(files: list[str], describe: list[str] | None = None, references: list[str] | None = None,
                      seconds: float = 4.0) -> dict:
-        """CLAP "artificial ear": how close each file sounds to text descriptions and/or reference files. Use it to pick
-        between candidates, to check a sound against a reference and to check that a kit is coherent. It does not
-        judge a mix (use measure_mix). Heavy: waits for the heavy-job lock; the first call loads the model."""
+        """CLAP semantic similarity to text or reference files. Use to narrow candidates, never to score quality
+        or claim listening. Check the actual phrase in context. Heavy model load on first call."""
         def run():
             if not ear.available():
                 from ..core import NotInstalled

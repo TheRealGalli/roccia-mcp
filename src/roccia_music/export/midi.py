@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 
 from ..core.errors import MissingSound
 from ..core.manifest import read_manifest
@@ -12,7 +13,7 @@ BEND_RANGE = 2.0     # semitones; set on every channel that carries pitch bend (
 BEND_EPS = 0.005     # semitones (0.5 cent): smaller deviations are written as plain notes
 GM_DRUMS = {"kick": 36, "snare": 38, "rim": 37, "clap": 39, "hat_closed": 42, "hat": 42, "hat_open": 46, "tom": 45,
             "crash": 49, "ride": 51, "cymbal": 49, "perc": 39, "shaker": 70, "cowbell": 56, "tambourine": 54}
-_WORDS = [("open", "hat_open"), ("hat", "hat"), ("hh", "hat"), ("kick", "kick"), ("bd", "kick"), ("snare", "snare"),
+_WORDS = [("hat", "hat"), ("hh", "hat"), ("kick", "kick"), ("bd", "kick"), ("snare", "snare"),
           ("sn", "snare"), ("clap", "clap"), ("rim", "rim"), ("tom", "tom"), ("crash", "crash"), ("ride", "ride"),
           ("cymbal", "cymbal"), ("shaker", "shaker"), ("cowbell", "cowbell"), ("tamb", "tambourine"), ("perc", "perc")]
 
@@ -32,8 +33,16 @@ def drum_role(track: dict, sound: dict) -> str | None:
         if r in GM_DRUMS:
             return r
     text = f"{track.get('id', '')} {track.get('sound', '')} {os.path.basename(str(sound.get('file', '')))}".lower()
+    # Match instrument tokens, including numbered takes and familiar compounds.
+    # A filename prefix such as "prima" must never turn a texture into a rimshot.
+    words = set(re.findall(r"[^\W\d_]+", text))
+    aliases = {"rimshot": "rim", "rimshots": "rim", "hihat": "hat", "closedhat": "hat", "kickdrum": "kick",
+               "snaredrum": "snare", "tambourine": "tamb", "percussion": "perc", "hats": "hat"}
+    words.update(aliases[w] for w in words.copy() if w in aliases)
+    if words & {"openhat", "openhh", "ohh", "openhihat"} or ("open" in words and words & {"hat", "hh"}):
+        return "hat_open"
     for w, r in _WORDS:
-        if w in text:
+        if w in words:
             return r
     return None
 

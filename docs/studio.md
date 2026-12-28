@@ -8,15 +8,21 @@ versione puoi modificarla, registrare e salvarne una copia. Il master della vers
 
 Segui i [primi passi](primi-passi.md). Sul computer scegli **Scarica MCP** e autorizza la Scrivania oppure estrai lo ZIP. Apri **Roccia MCP**, la cartella che contiene `motore`. Usa **Come funziona → Copia istruzioni di installazione** per completare l’installazione e collegare il client. Se hai già una cartella, usa **Apri cartella**.
 
-Chiedi un beat alla tua AI. Il brano appare in **I tuoi progetti** appena il modello crea `project.json`. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
+Chiedi un beat alla tua AI. Il brano appare in **I tuoi progetti** appena il modello crea `project.json`. Dalla Home libera, la prima bozza di un solo nuovo progetto apre la Tela. Per un progetto già presente seleziona **LIVE**. Studio segue gli aggiornamenti di `studio_live` e conserva le modifiche locali in corso. **Riprendi** torna al progetto aperto o al più recente. Il browser richiede l’accesso alla cartella sul computer.
 
 Studio aggiorna in sottofondo una bozza delle modifiche confermate, anche quando torni da Suono alla Tela. La trovi nella cartella del brano in `.studio/bozza-vN.json`. Quando riapri la stessa versione, Studio ti propone di recuperarla. Le prove temporanee di ascolto restano fuori dalla bozza. Usa **Salva** prima di chiedere il master o di chiudere la pagina.
 
-Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. Il numero accanto al titolo apre la cronologia. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
+Clicca sul titolo per rinominare la versione. L’icona del dischetto o **⌘S** salva le modifiche con il primo numero successivo al più alto. La V arancione identifica la variante musicale. La V blu apre le revisioni della variante. Puoi ascoltare una stesura precedente e salvarne un’altra. Le revisioni esistenti restano disponibili. Il cestino consente di spostare e recuperare la singola revisione. Il loop in alto a sinistra torna ai progetti. **Spazio** avvia e mette in pausa. **⌘Z** annulla l’ultima modifica.
 
-Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registrazioni, modifiche di Suono e livelli di Auto. Sceglila per numero e titolo dal progetto. Lo Studio carica le nuove versioni dell’AI appena la sessione è libera. Il vinile compare solo quando il master della versione aperta è pronto. Per esempio, `arrangements/v21.json` usa `renders/v21/`. Salvando la V22 parti senza vinile. I file precedenti restano disponibili.
+Ogni versione ha il proprio titolo e conserva tracce, riferimenti alle registrazioni, modifiche di Suono e livelli di Auto. Sceglila per numero e titolo dal progetto. Lo Studio carica le nuove versioni dell’AI appena la sessione è libera. Nell’elenco delle varianti compare un disco accanto alla revisione il cui master è pronto. Per ascoltarlo dalla Tela scegli **Menu → Ascolta il vinile**. Per esempio, `arrangements/v21.json` usa `renders/v21/`. Salvando la V22 parti senza vinile. I file precedenti restano disponibili.
 
 Quando hai scelto la versione definitiva, con il motore collegato apri **⌘K → Conferma finale e pulisci**. La pulizia conserva anche le versioni necessarie al confronto con Auto spento e alla voce elaborata. Controlla la base, la versione finale, l’elenco delle vecchie versioni e lo spazio recuperabile. Solo la conferma elimina definitivamente gli arrangiamenti e i render generati elencati. Il comando conserva base, finale, eventuali versioni successive, registrazioni, MIDI ed esportazioni. Anche l’AI può mostrarti l’anteprima tramite `project_finalize`.
+
+## Varianti e revisioni
+
+Nella pagina del progetto, seleziona il titolo per rinominare il brano. Il nome della cartella rimane invariato.
+La V arancione identifica una variante musicale. Apri la V blu per scegliere una sua revisione o spostarla
+nel cestino. Puoi ripristinarla in seguito. Salvare una nuova revisione conserva le precedenti.
 
 ## Spostare un progetto nel cestino
 
@@ -121,6 +127,18 @@ Trascina la singola take sul cestino per toglierla dall’arrangiamento. Il file
 
 Con un client collegato al server locale MCP puoi chiedere a Claude di leggere la versione salvata e proporre interventi sulla base dopo una registrazione. Il comando `vocal_finish` analizza e propone regolazioni. Decidi quali applicare. L’apertura della Libreria e le prove nella base funzionano localmente.
 
+### Controllare una frase
+
+Chiedi di confrontare una frase con e senza una traccia a volume compensato. La diagnosi legge
+una versione salvata o la bozza LIVE senza cambiare la musica. Per esempio, chiedi di controllare
+se togliere il raddoppio modifica il rapporto tra voce e accompagnamento durante la strofa.
+
+Per il client MCP, `studio_diagnose` accetta `bars=[inizio,fine]` da zero con fine esclusa, per 0,4–8 secondi.
+Indica gli ID in `tracks` per la parte da seguire e in `without` per simulare il muto.
+Con `post_bus=true` la stima include gli effetti nativi compatibili e il sidechain. Considera fino a quattro
+secondi precedenti alla frase. Code più lunghe, compressione e saturazione possono cambiare sul mix completo.
+Il master resta escluso. Per la verifica finale misura il file esportato.
+
 ### Dalla riga alla richiesta
 
 Su **Tela** seleziona una sola riga intera in una versione salvata. Apri **⇧A → Copia per l’AI** oppure digita il comando in **⌘K**. La copia contiene versione, numero di riga e ID. Le registrazioni restano sul computer. Incolla tu il testo in chat quando vuoi avviare la prova.
@@ -146,8 +164,9 @@ Call `guide(topic="studio")`. It starts the studio inside the MCP process if non
 it to the user), `cartella` (the folder), `stato` (what the user has open and selected), `richieste_aperte` (do these)
 and `registro_recente` (recent hand changes: do not undo them), plus the rules:
 
-- New pieces: `project_new(name, parent_dir="<folder>/progetti")`.
-- Write each AI proposal as a NEW `arrangements/v<N+1>.json`; never edit an old one. Do not add `meta.studio`: the studio
+- Call `project_new` only for a new song or an explicitly separate project.
+- Keep the same `project_dir` for revisions. Check `studio_live(action="status")`, use the chosen base and
+  set `patch.title`. Commit to append the next version. Do not add `meta.studio`: the studio
   marks its own versions with it, and its absence marks yours.
 - Render into `renders/<version name>/` so the studio pairs the render with its version.
 - After a request: close it with `studio_requests(action="done", id=..., answer=..., version=...)`. Answer in one sentence,

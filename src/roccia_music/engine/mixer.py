@@ -3,7 +3,7 @@
 Behaviour to preserve from the original (tested by acceptance tests):
   * buffer length = (bars + 2) bars; hits placed at round(t * SR);
   * sample retune by resampling (pitch+length) from root_midi to note; cache per semitone offset;
-  * choke: a hit ends where the next hit of the same track starts (4 ms fade); max_s caps length;
+  * choke: a hit ends where the next hit of the same track starts (4 ms default fade); max_s caps length;
   * align_end: the sound is placed so it ENDS at the hit time;
   * stems loop every length_bars from "from", last loop cut at "to" (4 ms fade);
   * automation: track rendered to a temporary bus, then in order: filtered with core.dsp.svf_automated ("lp"/"hp"),
@@ -53,7 +53,8 @@ class Mixer:
         return self.buses[name]
 
     def place(self, bus: str, x: np.ndarray, t: float, g: float, pan: float = 0.0,
-              until: float | None = None, capture: TrackAudio | None = None, skip: int = 0) -> None:
+              until: float | None = None, capture: TrackAudio | None = None, skip: int = 0,
+              release_ms: float = 4) -> None:
         i = int(round(t * SR))
         if i >= self.n:
             return
@@ -65,7 +66,7 @@ class Mixer:
             if m < x.shape[1]:
                 cut = True
                 x = x[:, :m].copy()
-                f = min(m, int(0.004 * SR))
+                f = min(m, round(release_ms * SR / 1000))
                 if f:
                     x[:, -f:] *= np.linspace(1, 0, f)
         if pan:
@@ -191,7 +192,8 @@ class Mixer:
             until = ev[j + 1]["t"] if (e["choke"] and j + 1 < len(ev)) else None
             if e["max_s"]:
                 until = min(until, t + e["max_s"]) if until is not None else t + e["max_s"]
-            self.place(bus, x, max(0.0, t), g0 * e["vel"], pan, until=until, capture=capture)
+            self.place(bus, x, max(0.0, t), g0 * e["vel"], pan, until=until, capture=capture,
+                       release_ms=T.get("release_ms", 4))
 
     # ------------------------------------------------------------------ sidechain / tape stop
     def sidechain_curve(self, sc: dict) -> np.ndarray | None:

@@ -6,7 +6,7 @@ import os
 
 import numpy as np
 
-from ..core.errors import MissingSound
+from ..core.errors import MissingSound, RocciaError
 from . import _measure as M
 
 CLAP_TAGS = ["kick drum", "snare drum", "clap", "closed hi-hat", "open hi-hat", "crash cymbal", "808 bass", "sub bass",
@@ -29,6 +29,29 @@ def _load(ref_or_path: str) -> tuple[np.ndarray, int, str]:
     except Exception:
         from ..core.audio import SR, load
         return load(p), SR, p
+
+
+def signal_checks(x):
+    """Technical cues only. A single loud sample is not evidence of clipping."""
+    if not x.size or not np.isfinite(x).all():
+        return dict(flags=["empty_or_nonfinite"])
+    if not x.any():
+        return dict(flags=["silent"])
+    flags = []
+    mono_db = None
+    if len(x) == 2:
+        mid = (x[0]+x[1])*.5
+        mono_db = round(float(10*np.log10(max(1e-12, np.mean(mid**2, dtype=np.float64) /
+                                              max(1e-24, np.mean(x*x, dtype=np.float64))))), 2)
+        if mono_db < -4:
+            flags.append("check_mono")
+    for ch in x:
+        high = np.flatnonzero(np.abs(ch) >= .99996)
+        if len(high) >= 3 and np.any((high[2:] - high[:-2] == 2) &
+                                     (np.abs(ch[high[2:]] + ch[high[1:-1]] + ch[high[:-2]]) >= 2.99988)):
+            flags.append("check_full_scale_run")
+            break
+    return dict(flags=flags, mono_vs_stereo_db=mono_db)
 
 
 def analyze_array(x: np.ndarray, sr: int, bpm: float | None = None) -> dict:
@@ -110,14 +133,55 @@ def _harmonics(m: np.ndarray, sr: int, f0: float | None) -> list[float] | None:
     return [round(M.db(amp(k) / a1), 1) for k in range(2, 9) if k * f0 < sr / 2]
 
 
-def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True) -> dict:
+def articulation(x, sr, gate_ms, transpose=0):
+    """Sample dry energy in source time. Transposition changes playback speed, not gain."""
+    speed = 2 ** (transpose / 12)
+    samples_ms = sr * speed / 1000
+    data = M.as2(x)
+    length = data.shape[1]
+    end = max(1, round(samples_ms * gate_ms))
+    heard = data[:, :end]
+    if not heard.size or not np.isfinite(heard).all():
+        return {"status": "invalid_source"}
+    power = np.mean(heard ** 2, axis=0)
+    hop = max(1, round(samples_ms * 10))
+    n = len(power) // hop
+    frames = power[:n*hop].reshape(n, hop).mean(axis=1) if n else np.array([power.mean()])
+    peak = float(frames.max())
+    if peak < 1e-12:
+        return {"status": "silent_gate"}
+    # Report dB against the strongest 10 ms in this note, preserving both channels.
+    def relative(block):
+        return round(float(10 * np.log10(max(1e-12, float(block.mean()) / peak))), 1)
+    result = dict(status="ok", source_ms=round(length/samples_ms, 1), gate_ms=gate_ms,
+                  peak_window_ms=round(int(frames.argmax())*hop/samples_ms, 1),
+                  source_ends_early_ms=round(max(0, gate_ms-length/samples_ms), 1),
+                  scope="Dry sampler, no loop, FX or release fade. Relative to the loudest 10 ms inside the gate.")
+    if end < length:
+        result["before_cut_db"] = relative(power[-hop:])
+    for ms in (100, 300, 600):
+        i = round(ms * samples_ms)
+        if hop <= i <= len(power):
+            result[f"at_{ms}ms_db"] = relative(power[i-hop:i])
+    return result
+
+
+def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True, *,
+            gate_ms: float | None = None, transpose: float = 0) -> dict:
     """{"duration_s", "root_midi", "root_note", "pitch_confidence", "lufs", "peak_db", "crest_db",
     "attack_ms", "t20_ms" (time to -20 dB), "t60_ms", "bands": [7], "centroid_hz", "stereo_width",
     "is_loop": bool, "bpm_guess", "key_guess", "clap_tags": [[tag, score], ...]}.
     Ported from the original sound-analysis and drum-measurement code."""
+    if gate_ms is not None and not 0 < gate_ms <= 60000:
+        raise RocciaError("gate_ms must be positive and at most 60000")
+    if not -48 <= transpose <= 48 or (transpose and gate_ms is None):
+        raise RocciaError("Use transpose within -48..48 semitones together with gate_ms")
     x, sr, p = _load(ref_or_path)
     out = {"path": p, **analyze_array(x, sr, bpm)}
+    out["signal_checks"] = signal_checks(M.as2(x))
     out["stereo_width"] = out.get("stereo_width_db")
+    if gate_ms is not None:
+        out["articulation"] = articulation(x, sr, gate_ms, transpose)
     out["clap_tags"] = None
     if clap:
         from . import ear

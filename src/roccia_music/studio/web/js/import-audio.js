@@ -196,17 +196,77 @@ async function preflight(file) {
   }
 }
 
+// Chromium may lack native AIFF support. Decode only bounded, uncompressed PCM
+// here and use Web Audio for sample-rate conversion, just like native imports.
+async function decodeAiff(bytes) {
+  const view = new DataView(bytes);
+  const u32 = offset => view.getUint32(offset);
+  const invalid = () => { throw new Error('File AIFF incompleto o non valido.'); };
+  const end = 8 + u32(4);
+  if (end > bytes.byteLength) invalid();
+  const aifc = u32(8) === 0x41494643;
+  let frames, count, bits, rate, little = false, start, stop;
+  for (let i = 12; i + 8 <= end;) {
+    const tag = u32(i), size = u32(i+4), p = i+8;
+    if (p + size > end) invalid();
+    if (tag === 0x434f4d4d) { // COMM
+      if (count != null || size < (aifc ? 22 : 18)) invalid();
+      count = view.getUint16(p);
+      frames = u32(p+2);
+      bits = view.getUint16(p+6);
+      const exponent = view.getUint16(p+8) - 16383;
+      rate = Math.round((u32(p+10) / 2**31 + u32(p+14) / 2**63) * 2**exponent);
+      const codec = aifc ? u32(p+18) : 0x4e4f4e45;
+      little = codec === 0x736f7774; // sowt
+      if (!little && codec !== 0x4e4f4e45 && codec !== 0x74776f73)
+        throw new Error('AIFF compresso non supportato. Esporta in AIFF PCM o WAV.');
+    } else if (tag === 0x53534e44) { // SSND
+      if (start != null || size < 8) invalid();
+      start = p + 8 + u32(p);
+      stop = p + size;
+    }
+    i = p + size + (size & 1);
+  }
+  if (!frames || !start || ![8,16,24,32].includes(bits) || !(rate >= 8000 && rate <= 192000)) invalid();
+  if (![1,2].includes(count)) throw new Error('Scegli un file mono o stereo.');
+  if (frames > rate * 60) throw new Error(tooLong);
+  const stride = bits / 8;
+  if (start + frames * count * stride > stop) invalid();
+  const ctx = new OfflineAudioContext(count, Math.round(frames * RATE / rate) || 1, RATE);
+  const pcm = ctx.createBuffer(count, frames, rate);
+  for (let ch = 0; ch < count; ch++) {
+    const out = pcm.getChannelData(ch);
+    for (let i = 0, pos = start + ch * stride; i < frames; i++, pos += count * stride) {
+      // Accumulate into a signed 32-bit word, retaining the original sign bit.
+      let word = 0;
+      for (let j = 0; j < stride; j++)
+        word = (word << 8) | view.getUint8(pos + (little ? stride-1-j : j));
+      out[i] = (word << (32-bits)) / 2**31;
+    }
+  }
+  if (rate === RATE) return pcm;
+  const source = ctx.createBufferSource();
+  source.buffer = pcm;
+  source.connect(ctx.destination);
+  source.start();
+  return ctx.startRendering();
+}
+
 export async function decodeSample(file, onStep) {
   if (!file?.size) throw new Error('Il file è vuoto.');
   if (file.size > 24 * 1024 ** 2) throw new Error('Scegli un campione di massimo 24 MB.');
   if (typeof OfflineAudioContext === 'undefined') throw new Error('Questo browser non supporta la conversione audio.');
   await preflight(file);
   const bytes = await file.arrayBuffer();
+  const header = bytes.byteLength >= 12 && new DataView(bytes);
+  const aiff = header && header.getUint32(0) === 0x464f524d && [0x41494646,0x41494643].includes(header.getUint32(8));
   let buffer;
   try {
-    buffer = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes);
+    // Native decode detaches the input. Keep bytes only for the AIFF fallback.
+    buffer = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(aiff ? bytes.slice(0) : bytes);
   } catch {
-    throw new Error('Il browser non riesce a leggere il file. Prova con un WAV o un MP3 valido.');
+    if (!aiff) throw new Error('Il browser non riesce a leggere il file. Prova con un WAV o un MP3 valido.');
+    buffer = await decodeAiff(bytes);
   }
   if (!buffer.length) throw new Error('Il file è vuoto.');
   if (buffer.length > RATE * 60) throw new Error(tooLong);
@@ -259,7 +319,10 @@ export function adaptSample(channels, sampleRate, category) {
     }
     return copy;
   });
-  if (peak > 1) for (const ch of out) for (let i = 0; i < ch.length; i++) ch[i] /= peak;
+  // Only derived copies: leave 1 dB of peak headroom and lift quiet takes by
+  // at most 6 dB. A single fixed gain preserves transients and stereo balance.
+  const gain = Math.min(10 ** (.3), 10 ** (-.05) / (peak || 1));
+  if (gain !== 1) for (const ch of out) for (let i = 0; i < ch.length; i++) ch[i] *= gain;
   return out;
 }
 

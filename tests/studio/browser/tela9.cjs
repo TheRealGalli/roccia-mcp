@@ -64,7 +64,9 @@ async function exercise(page, width) {
   const picker = page.locator('.t9-picker');
   await page.evaluate(()=>document.fonts.ready);
   await snapshot('start');
-  await page.locator('.t9-rows').click();
+  assert.equal(await page.locator('.t9-rows').count(),0);
+  assert.equal(await page.locator('.t9-guide').getAttribute('aria-keyshortcuts'),'Shift+T');
+  await page.keyboard.press('Shift+T');
   assert.equal(await picker.locator('.t9-list label').first().textContent(),'01Cassadrums');
   assert.equal(await picker.locator('[type=submit]').isDisabled(),true);
   await picker.locator('[type=search]').fill('drums');
@@ -106,6 +108,9 @@ async function exercise(page, width) {
   assert.equal(await picker.count(),0);
   await page.evaluate(()=>empty());
   await snapshot('empty');
+  assert.equal(await page.locator('.t9-guide').getAttribute('aria-keyshortcuts'),null);
+  await page.keyboard.press('Shift+T');
+  assert.equal(await picker.count(),0);
   await click('Libreria suoni');
   await click('+ Voce');
   assert.deepEqual(await page.evaluate(()=>[window.added,window.destination]),[true,'costellazione']);

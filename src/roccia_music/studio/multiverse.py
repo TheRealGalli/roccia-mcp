@@ -174,8 +174,8 @@ def _finish(root, source, base, result, title, save, render, meta):
     _require(_hash(_read(root, source)) == _hash(base), "The source version changed. Preview again.")
     if render:
         _require(not (root / "renders" / folder.next_version_name(root)).exists(), "Destination already exists")
-    version, path = folder.write_new_version(root, arr)
-    response.update(version=version, saved=True, path=str(path))
+    version, path = folder.write_new_version(root, arr, base=source)
+    response.update(version=version, saved=True, path=str(path), variant=arr["meta"]["roccia_variant"])
     if render:
         from ..engine.render import render as produce
         out = root / "renders" / version

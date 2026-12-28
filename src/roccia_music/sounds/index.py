@@ -47,6 +47,7 @@ from pathlib import Path
 
 from ..core import paths
 from ..core.errors import MissingSound
+from . import sky
 
 SCHEMA_VERSION = "roccia.index/1"
 GENERATED_SOURCE = "roccia-cinematic"
@@ -421,6 +422,7 @@ def info(ref: str | list[str]) -> dict:
                 "note": "plain file, not in any index: its licence is unknown"}
     row, p, ix = _lookup(ref)
     out = decode_row(row)
+    out.update(sky.fields(ref_for(ix, row["id"])))
     out.update(preset_fields(ix, row))
     out.update(generated_fields(ix, row, path=p))
     out.update({"ref": ref, "rel_path": row["path"], "path": os.path.abspath(p), "exists": os.path.exists(p),

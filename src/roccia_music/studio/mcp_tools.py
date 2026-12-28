@@ -27,7 +27,8 @@ def register(server):
     @server.tool()
     def studio_compare(project_dir: str, base: str, candidate: str) -> dict:
         """Compare two saved vN scores by stable track ID, sources, timing, inserts and global settings.
-        No render. Verify protected decisions before mastering. Use measure_compare for exported audio."""
+        Includes scheduled activity, source reuse and pitch doubles. Checks low-band movement on compatible,
+        verified renders only. Use measure_compare for other audio. No render or edits."""
         from .inspection import compare
         return tool_result(compare, project_dir, base, candidate)
 
@@ -56,10 +57,16 @@ def register(server):
     def studio_live(project_dir: str, action: Literal["status", "update", "commit", "discard"] = "update",
                     base: str | None = None,
                     expected_revision: int = 0, patch: dict | None = None, tracks: list[dict] | None = None,
-                    remove: list[str] | None = None, hits: dict[str, list[list]] | None = None, message: str = "") -> dict:
-        """Publish each composition step to Studio immediately after project_new. One live draft per project.
-        action=update: pass expected_revision=0 to start, then the returned revision on each write.
-        For an existing piece start from the user's selected numbered base, e.g. v3. status reads the current revision.
+                    remove: list[str] | None = None, hits: dict[str, list[list]] | None = None, message: str = "",
+                    review: bool = False, new_variant: bool = False) -> dict:
+        """Edit one live draft in the song's existing project_dir. Read status first. Resume only a matching draft.
+        Start with expected_revision=0 and the chosen base (e.g. v3) when saved versions exist. For independent
+        alternatives set new_variant=true on the first update only and commit each separately from the same base.
+        Otherwise append a revision of the base variant. Set patch.title for the revision or new variant.
+        Always use the actual saved vN as base, distinct from variant.id and variant.revision.
+        For subsequent writes set expected_revision to the returned revision.
+        Before committing a musical change, action=status with review=true checks the draft against its saved base.
+        Inspect activity, pitch doubles and high-energy note cuts in context. No render or automatic edits.
         patch sets arrangement fields (bars, bpm, sounds, sections, meta, etc.). Merge maps, replace sections and
         meta.roccia_scene together. tracks upserts rows by id, preserving omitted fields. parts replaces a row's notes.
         hits={"bass":[[0,4,0.9,36,2]]} APPENDS [bar,step16,velocity,midi,durationSteps] to a sound track.
@@ -67,7 +74,7 @@ def register(server):
         commit validates and publishes the draft as a new numbered version, without rendering. discard abandons only
         the draft. For commit/discard pass the last expected_revision and no edits. Never edit live.json by hand."""
         from .live import studio_live as run
-        return tool_result(run, project_dir, action, base, expected_revision, patch, tracks, remove, hits, message)
+        return tool_result(run, project_dir, action, base, expected_revision, patch, tracks, remove, hits, message, review, new_variant)
 
     @server.tool()
     def studio_constellation(project_dir: str, base: str, mode: Literal["search", "single", "ensemble"] = "search",

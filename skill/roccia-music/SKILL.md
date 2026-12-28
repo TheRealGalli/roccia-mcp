@@ -8,18 +8,26 @@ description: Make real music through code with the Roccia MCP - beats, songs, fi
 Use the same **Roccia MCP** folder as the browser. The default is `~/Desktop/Roccia MCP`.
 Keep the engine in `motore/`, each song in `progetti/<slug>/`, reusable sounds in `suoni-miei/`
 and session state in `.studio/`. Resolve displayed rows with `studio_rows` before editing. Check version, track IDs and take.
-Compose with the user in chat or through Vibe Producer. For a shared project call `guide(topic="studio")`.
-For a new song choose a title when none was given. Use project_new in the shared progetti folder,
-immediately, before composing. The user can open it as soon as project.json exists. Call studio_live after each
-track or group of notes, with a short message. Begin with expected_revision=0 and pass the returned revision on
-each subsequent call. Use patch.sounds, tracks and hits. Use cinematic_sound for original cinematic stars.
+Compose with the user in chat or through Vibe Producer. For a shared project start with `guide(topic="session")`.
+Read `guide(topic="studio")` for full history, takes, monitoring or an unclear selection.
+**One project per song.** Call `project_new` once for a new song or an explicitly separate project.
+For every revision, alternate arrangement or mix, reuse the existing `project_dir`. Give each version its own
+`patch.title`. Resolve the requested song and base first, then consult the Studio selection if needed.
+If still ambiguous, ask before writing. Read `studio_live(action="status")`. Resume only a matching draft.
+For a fresh draft use `expected_revision=0` and the selected `base="vN"` if saved versions exist. Pass the
+returned revision on each subsequent write. Use patch.sounds, tracks and hits. Use cinematic_sound for original stars.
 When the user wants to describe the beat with the voice (talk, hum, mouth drums) or gives you a voice memo, use `voice_idea`
 and read `guide(topic="voice-idea")`. When they ask only for an empty project, `project_new` is the whole job.
-Commit once the loop is ready. Keep compose/notes.mid and arrangements/v1.json.
+Resolve the orange variant and blue revision through `versioni[].variant` and use the matching `nome` for the file.
+Edits append revisions. Set `new_variant=true` only on the first update of an independent musical alternative.
+Before committing a musical draft, check `studio_live(action="status", review=true)`. Verify the returned version
+and path. Keep compose/notes.mid and previous arrangements.
 **One render rule everywhere: render only when the user asks for the final file, a slowed version only when they ask for one.**
-Until then the song plays live in Studio. For revisions read the current version and the request, keep the individual tracks and score editable,
-and give the user a version to audition. They can record, swap sounds and reshape the audio in the DAW.
-Follow studio_instructions from project_new. Give each musical section a short localised title and a
+Start revisions from the selected version. Preserve what works. Identify the musical problem and first try
+a mute, a shorter note, a different voicing or a better source. Add a layer only for a distinct job in a named
+passage. Compare the same phrase at matched loudness and keep the simpler option when the change adds no value.
+Keep the score and tracks editable for playback, recording and sound changes in Studio.
+Follow the Studio guide. Give each musical section a short localised title and a
 coordinated color in meta.roccia_scene. Match the actual bars in sections, including after edits.
 Validate the arrangement before delivery. Carry their changes into the next version. Never replace a recorded take or a previous arrangement.
 Before placing effects around recorded lyrics, call song_context on the current arrangement. Use find for a lyric cue.
@@ -84,75 +92,55 @@ measure it. What shall we make?"
 
 ## 1. Where the user decides (and where they do not have to)
 
-The user decides:
-- **Genre** (or a reference track), and the tempo feel if they care.
-- **Theme**: the story, image or mood. Every track gets a theme; it shapes the main sound and the sound design.
-- **Main sound**: the one sound people will remember (a whistle, a screech, a piano motif, a bowed-metal glide...).
-  Propose one in a sentence; they accept it, change it or say "you choose".
-- **Taste**: what they like and dislike (sounds, references, "no 80s synths"...). Remember it for the session.
-- **The final listen**: only they have ears. Their verdict beats every number.
+Respect the user's genre, reference, tempo feel, theme and taste. Identify the voice, motif, rhythm or
+texture that gives the piece its identity. Preserve it when revising. The user's listening verdict takes
+priority over scores and defaults.
 
-You decide everything else: sound choices, form details, mix, master. **Never send long castings of candidate sounds
-to listen to. Deliver the TRACK.** You judge sounds yourself, by measurement and with the CLAP "ear"
-(`sound_listen(...)`); the user listens to the result. Ask for an isolated listen only when one sound is truly decisive
-(usually the main sound), keep it to a few seconds, and only if the user wants to be involved at that level.
-
-If the user says "just make it", pick sensible defaults from the genre template, state them in one line, and go.
+Handle casting, arrangement and mix decisions. Use `sound_listen` for timbral similarity only.
+For an optional audition present a short passage in context. Keep long candidate lists internal.
+If the user delegates, pick sensible defaults, state them in one line and continue.
 
 ## 2. What you deliver
 
 - While you work: a saved version that plays live in Studio, every track editable. No audio file.
 - When they ask for the file: `<Title> - <genre> (<bpm>).mp3`, plus WAV, stems per bus, MIDI and `CREDITS.txt` (via
   `export_track(...)` and `export_midi(...)`). `<Title> - <genre> (slowed <bpm>).mp3` only if they asked for it.
-- A short note in the user's language: the form bar by bar, the main sound and where it appears, where every new
-  sound comes from and its licence, the measurements (drop bands, bounce, LUFS, intro per bar), and an honest list of
-  what still needs to be judged by ear. You cannot hear: say so plainly instead of claiming it "sounds great".
-- Details: `guide(topic='delivery')`.
+- Briefly describe the musical choices and what still needs listening. Include sources and licences at delivery.
+  Report only measurements made on the actual audio. Distinguish score analysis from a listening comparison.
+- Details in `guide(topic='delivery')`.
 
 ## 3. The method in one screen
 
-Full version: `guide(topic='method')`. Quality rules with numbers: `guide(topic='quality')`.
+See `guide(topic='method')` and `guide(topic='quality')` for details.
 
-1. **Brief** (one exchange): genre, theme, main sound idea, reference, vocals or instrumental, length.
-2. **Research**: read the genre template (`guide(topic='genre:<id>')`; list with `guide(topic='genres')`). If the
-   user gives a reference, analyse it (`reference_analyze(...)`, `measure_compare(...)`); see `guide(topic='research')`.
-   Write a plan: BPM, key, form bar by bar, the main sound and every bar where it appears, who leads each drop and
-   where it is presented first, every stop and what fills it, the turn in the middle, the ending.
-3. **Sound design and casting**: main sound first, then bass/808, drums, real instruments, sound design. Make or
-   find candidates (`sounds_search(..., licence="free")`, `instrument_render(...)`, `synth_render(...)`,
-   `drum_make(...)`, `sound_design(...)`, `fx_apply(...)`), measure them (`sound_analyze(...)`), judge them with
-   `sound_listen(...)`, keep ONE per role. See `guide(topic='sound-casting')`.
-4. **Arrangement**: `project_new(...)`, then write the arrangement JSON (`guide(topic='arrangement-format')`) and
-   check it with `arrangement_validate(...)`.
-   Save it (`studio_live` with action="commit") and let the user listen. **Steps 5-9 start when they ask for the file.**
-5. **Render**: `render(..., variant="normal")`.
-6. **Measure**: `measure_mix(...)` with the sections, the intro bars, the end bar and `genre=`; compare with the
-   targets and, if there is one, with the reference.
-7. **Fix**: change the arrangement or the parts, re-render, re-measure. Usually 1-3 rounds.
-8. **Slowed**, only if asked: a separate render, `render(..., variant="slowed")`, with longer tails on the characteristic sounds;
-   bass and drums stay dry. Measure it too (`speed_factor`).
-9. **Deliver**: `licence_audit(...)`, `export_track(...)`, `export_midi(...)`, and the note from section 2.
+1. **Brief**. Establish genre, feel, theme, focus, vocals and length. For revisions identify the desired change.
+2. **Research**. Read `guide(topic='genre:<id>')`. For an available reference use `reference_analyze`
+   and `guide(topic='research')`. Map tempo, key and form. Mark the foreground, pulse and rests by section.
+3. **Casting**. Reuse the strongest material. For a missing role search or design a short list. Check the source
+   with `sound_info` and `sound_analyze`, then test its actual phrasing against the bass, groove and foreground.
+   See `guide(topic='sound-casting')`.
+4. **Arrangement**. Update the selected project with `studio_live` and check `arrangement_validate`.
+   For parallel alternatives start each from the same requested base. Commit each once and let the user listen. **Steps 5-9 start when they ask for the file.**
+5. **Render**. Use `render(..., variant="normal")` for the requested version.
+6. **Measure**. Supply the actual section ranges and genre to `measure_mix`. For comparable audio use `measure_compare`.
+7. **Fix**. Address a specific defect, check the affected passage and remeasure the approved delivery.
+8. **Slowed**. Only if asked, use a separate `render(..., variant="slowed")` and measure it with `speed_factor`.
+9. **Deliver**. Use `licence_audit`, `export_track` and `export_midi`. Include the note from section 2.
 
 ## 4. The quality bar (short version)
 
-These rules separate a finished track from a demo. Numbers and fixes: `guide(topic='quality')`.
+Use `guide(topic='quality')` for measurement details and the genre template as a starting point.
 
-- **One main sound**, presented well the first time (alone, or with a gesture that says "this is the sound"), then
-  used in phrases, never looped everywhere. Where there is too much of it, use another good sound instead.
-- **The leader of the drop** (808/bass or the main sound) is presented before the drop.
-- **Full, bouncing bass**: measure the drop bands and the bounce (16-25 dB for most genres).
-- **The intro is born quietly and grows** (start 10-20 dB under the drop; open filters, add layers).
-- **Stops are filled** with sound design (tape stop, reversed main sound, impacts, tuned FX): no dead air where no
-  voice will be.
-- **Variety**: the drops differ from each other; a turn in the middle.
-- **Dry, hard ending** on the last hit: its natural tail, then nothing.
-- **Real instruments where they matter** (piano, strings, brass, Rhodes, guitar, choir, percussion from sampled
-  libraries). Nothing toy-like or "cheap 80s": no clean sine beeps, no generic acid line or trance supersaw, no
-  synthetic formant choir, no text-to-speech voices, unless the user explicitly wants that colour.
-- **Every sound in its own frequency place**; leave the mids to the voice in vocal sections.
-- **Per-bus reverbs** for the characteristic sounds; bass and drums dry; lows mono below 150 Hz.
-- **Master about -9/-10 LUFS integrated, true peak <= -1 dBTP.**
-- **Slowed (if asked) = separate render** with long tails, then varispeed (factor about 0.88-0.90), not a time-stretch.
+- **Focus**. Give each section a clear foreground. Try a change in articulation, register or rhythm before
+  introducing a timbre. Leave space for the voice. Rests, repetition and sustained textures can be deliberate.
+- **Groove**. Match the style's pulse, accents, subdivision and note lengths. Check the kick against bass attacks
+  and releases. Bounce measures low-band dynamics. Assess swing, syncopation and phrasing separately.
+- **Clarity**. Check overlapping pitches, transients, resonances, phase in mono and tails across transitions.
+  For a crowded phrase, mute competing parts one at a time. Preserve intentional ensemble writing and user edits.
+- **Form**. Build contrast through phrasing and dynamics. Check the outgoing section, transition and next entry
+  together. Let the brief determine the opening, ending and use of silence.
+- **Verification**. Use `studio_compare` for score changes. For available audio compare matching passages at equal
+  perceived level. A louder master can hide weaker choices. Respect the selected profile and check true peak.
 
 ## 5. Subagents (offer them)
 
@@ -235,7 +223,8 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 | Synths | `synth_voice(...)` (built-in, no plugins), `synth_recipes(...)`, `synth_render(...)`, `synth_recipe_save(...)` |
 | Sound design, effects | `sound_design(...)`, `fx_apply(...)` (also stretch, pitch_shift, paulstretch, multiband) |
 | Drums | `drum_make(...)`, `drum_kit_build(...)` |
-| Arrange | `project_new(...)`, `studio_live(...)`, `studio_rows(notes=true)` reads the score back, `arrangement_validate(...)` |
+| New song only | `project_new(...)` |
+| Arrange | `studio_live(...)`, `studio_rows(notes=true)` reads the score back, `arrangement_validate(...)` |
 | Requests from Studio | `studio_requests(...)` |
 | Final file, on request | `render(...)` |
 | Measure | `measure_mix(...)`, `measure_compare(...)` |

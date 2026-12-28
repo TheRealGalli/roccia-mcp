@@ -146,3 +146,40 @@ def test_stem_trim_keeps_the_file_time_and_stops_at_the_right_edge(tmp_path):
     for bad in (-1, True, "1", float("inf")):
         a["tracks"][0]["parts"][0]["offset_s"] = bad
         assert any("offset_s" in msg for msg in A.validate(a)["errors"])
+
+
+def test_sample_release_inside_hit_boundaries_and_timing_lock(snd):
+    from copy import deepcopy
+
+    from roccia_music.core.errors import RocciaError
+    from roccia_music.engine.protections import assert_locks
+
+    a = A.load({"bpm": 120, "bars": 5, "sounds": {"test": {"file": "dc.wav"}},
+                "tracks": [{"id": "test", "bus": "music", "sound": "test",
+                            "parts": [{"hits": [[0, 0, 1, None, 2]]}, {"hits": [[1, 0, 1]], "max_s": .25},
+                                      {"hits": [[2, 0, 1], [2, 2, 1]], "choke": True}]}],
+                "meta": {"roccia_locks": {"test": ["timing"]}}}, snd["dir"])
+    original = Mixer(a).run()["music"][0]
+    b = deepcopy(a)
+    row = b["tracks"][0]
+    row["release_ms"] = 4
+    assert_locks(a, b)
+    np.testing.assert_array_equal(Mixer(b).run()["music"][0], original)
+    row["release_ms"] = 100
+    assert A.validate(b, snd["dir"])["errors"] == []
+    with pytest.raises(RocciaError, match="timing locked"):
+        assert_locks(a, b)
+    actual = Mixer(b).run()["music"][0]
+    for start in [0, 2 * SR, 4 * SR]:
+        end = start + SR // 4
+        np.testing.assert_array_equal(actual[start:end - SR // 10], original[start:end - SR // 10])
+        np.testing.assert_allclose(actual[end - SR // 10:end], .5 * np.linspace(1, 0, SR // 10), atol=1e-6)
+        assert actual[end] == original[end]
+    # The last hit reaches the sample's natural end, without a new fade.
+    np.testing.assert_array_equal(actual[end:], original[end:])
+    for value in [False, "40", None, float("nan"), 3.99, 251]:
+        row["release_ms"] = value
+        assert any("release_ms" in err for err in A.validate(b, snd["dir"])["errors"])
+    stem = A.load(_dc_track([]), snd["dir"])
+    stem["tracks"][0]["release_ms"] = 25
+    assert any("release_ms" in err for err in A.validate(stem, snd["dir"])["errors"])

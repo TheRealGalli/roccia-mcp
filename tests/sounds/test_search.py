@@ -96,3 +96,20 @@ def test_component_search_covers_late_entries_without_loading_audio(home):
         search_ex(component="bad")
     with pytest.raises(RocciaError):
         search_ex(component="body", text_clap="bass")
+
+
+def test_sky_names_are_unique_and_searchable_without_renaming_files(home):
+    from roccia_music.sounds import index, search, sky
+    names = sky._registry()
+    assert len(names) == len({n.casefold() for n in names.values()})
+    assert all(n.isascii() and n.isalpha() for n in names.values())
+    assert not sky.fields("user:mine/sample.wav")
+    ref = next(r for r in names if r.startswith("pack:core/"))
+    hit = _row(1, "CC0-1.0")
+    hit["id"] = ref.removeprefix("pack:core/")
+    other = _row(2, "CC0-1.0", desc=names[ref])
+    _fake_pack(home, [hit, other])
+    results = search.search(names[ref].upper())
+    assert [r["ref"] for r in results] == [ref, "pack:core/" + other["id"]]
+    assert index.info(ref)["name"] == search.search("punchy")[0]["name"] == names[ref]
+    assert not search.search(names[ref], category="pad")

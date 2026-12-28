@@ -183,7 +183,7 @@ def production(args):
     configure_engine()
     if args.cmd == "versione":
         from roccia_music.engine import arrangement
-        from roccia_music.studio.folder import write_new_version
+        from roccia_music.studio.folder import list_versions, write_new_version
         inside(p, "arrangements")
         arr = json.loads(inside(ROOT, args.file).read_bytes())
         if not isinstance(arr, dict) or not isinstance(arr.get("meta", {}), dict):
@@ -193,8 +193,25 @@ def production(args):
         check = arrangement.validate(arrangement.load(arr, str(p)), str(p))
         if check["errors"]:
             raise ValueError(" · ".join(check["errors"][:5]))
-        version, _ = write_new_version(p, arr)
-        return {"versione": version, "avvisi": check["warnings"]}
+        base = getattr(args, "base", None)
+        separate = getattr(args, "new_variant", False)
+        if base:
+            version_file(p, base)
+        elif not separate:
+            # Older clients supply a proposal copied from a numbered revision. Use an
+            # unambiguous source only. Never infer lineage from the proposal's title.
+            rows = [r for r in list_versions(p) if r.get("variant")]
+            origin = arr["meta"].get("roccia_variant")
+            if rows:
+                matching = [r for r in rows if r["variant"] == origin]
+                if len(matching) == 1:
+                    base = matching[0]["nome"]
+                elif len(rows) == 1 and origin is None:
+                    base = rows[0]["nome"]
+                else:
+                    raise ValueError("Indica la versione di partenza con --base vN o usa --new-variant.")
+        version, _ = write_new_version(p, arr, base=base, new_variant=separate or base is None)
+        return {"versione": version, "variant": arr["meta"]["roccia_variant"], "avvisi": check["warnings"]}
     version = args.version
     src = version_file(p, version)
     if args.cmd == "voce":
@@ -393,6 +410,9 @@ def main():
         p = sub.add_parser(cmd)
         p.add_argument("project")
         p.add_argument("file" if cmd == "versione" else "version")
+        if cmd == "versione":
+            p.add_argument("--base", help="File di partenza nel progetto, per esempio v3")
+            p.add_argument("--new-variant", action="store_true", help="Apri una variante musicale con la sua prima revisione")
     voice = sub.add_parser("voce", help="Analizza le voci e suggerisci dove alleggerire la base, senza modifiche")
     voice.add_argument("project")
     voice.add_argument("version")

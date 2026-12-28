@@ -144,10 +144,14 @@ def compare(project_dir, base, candidate):
         if changed:
             delta[tid] = changed
     meta = [_mapping(arr.get("meta")) for arr in (before, after)]
+    from .arrangement_review import contrast, review
     from .diagnosis import _report, _source
-    reports = {}
+    from .groove_review import compare_mixes
+    reports, activities, scores = {}, [], []
     for version, score in ((base, before), (candidate, after)):
         norm = arrangement.load(score, str(root))
+        scores.append(norm)
+        activities.append(review(root, norm, audio=False))
         paths = []
         for t in norm["tracks"]:
             if not t.get("mute"):
@@ -162,8 +166,12 @@ def compare(project_dir, base, candidate):
                 paths.append(path)
         else:
             reports[version] = _report(root / "renders" / version, _hash(score), norm["master"], paths)
+    movement = {"status": "requires_matched_renders"}
+    if all(r["status"] == "matched_score" for r in reports.values()):
+        movement = compare_mixes(root / "renders" / base / "mix.wav", root / "renders" / candidate / "mix.wav", *scores)
     return dict(base=base, candidate=candidate, global_changes=changes, track_changes=delta, reports=reports,
+                arrangement_review=contrast(*activities), groove_review=movement,
                 metadata_changes=sorted(k for k in meta[0].keys() | meta[1].keys() if meta[0].get(k) != meta[1].get(k)),
                 unchanged_rows=sum(tid not in delta for tid in a),
                 fingerprints=[_hash(arr) for arr in (before, after)],
-                scope="Saved decisions and matching render reports. Use measure_compare for audio.")
+                scope="Saved decisions and matched render evidence. Use measure_compare for other audio.")

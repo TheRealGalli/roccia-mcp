@@ -79,7 +79,8 @@ Every track has an `id` (unique), a `bus` and exactly one of `sound` or `stem`.
 | `pan` | 0 | -1 left .. +1 right (balance law: the opposite side is turned down) |
 | `eq` | `[]` | Bell filters for this sound or stem, applied before automation. Each band is `[Hz, dB, Q]` with 20–22000 Hz, −24 to +24 dB and Q from 0.1 to 30. A zero-dB band has no effect. |
 | `note` | – | default MIDI note for the hits (sound tracks) |
-| `choke` | false | a new hit cuts the previous one (4 ms fade): monophonic 808s, bass |
+| `choke` | false | a new hit cuts the previous one for monophonic bass or percussion |
+| `release_ms` | 4 | sampler track only, fade within a shortened note (4–250 ms). Applies to choke, max_s or event duration. Does not extend the note. |
 | `max_s` | – | maximum length of each hit in seconds |
 | `align_end` | false | the sample ENDS at the hit time (risers, reverse cymbals, "into the drop" sounds) |
 | `automation` | – | a list of moves, applied in this order to the track rendered alone, then added to its bus: `{"type": "lp"|"hp", "points": [[bar, hz], ...], "q": 0.8}` filter (log-interpolated cutoff); `{"type": "volume", "points": [[bar, dB], ...]}` fades and swells (-80..+12 dB, straight lines in dB); `{"type": "pan", "points": [[bar, -1..1], ...]}` the sound moves left/right (balance law); `{"type": "reverb", "points": [[bar, send 0..1], ...], "reverb": {"room", "hp", "damping", "width"} or {"ir", "tail_s", ...}}` a reverb send whose level moves (a throw on the last word of a phrase): the tail keeps ringing after the send closes. Before the first point and after the last the value is held |

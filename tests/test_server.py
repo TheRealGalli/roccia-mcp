@@ -84,7 +84,9 @@ def test_project_instructions(server, tmp_path):
     for created in (True, False):
         result = asyncio.run(server.call_tool("project_new", args)).structured_content
         assert result["created"] is created
+        assert ("Existing project" in result["next"]) is not created
         guide = result["studio_instructions"]
+        assert "same project_dir" in guide and "patch.title" in guide
         assert all(term in guide for term in ("meta.roccia_scene", "compose/notes.mid", "arrangement_validate"))
 
 

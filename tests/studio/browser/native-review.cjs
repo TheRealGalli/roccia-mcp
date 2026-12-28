@@ -153,7 +153,8 @@ async function exercise(page, {url, project, relative}) {
     assert.equal(saved.body.save, true);
     assert.notEqual(saved.result.id, prep.result.id);
     await master.waitFor({state:'hidden'});
-    await opened('V2');
+    await page.locator('.hud-revision',{hasText:'V2'}).waitFor();
+    await opened('V1');
     await shot('saved');
     const versionDigest = digest(read('arrangements/v2.json'));
     await action('Mix e master');
@@ -163,13 +164,23 @@ async function exercise(page, {url, project, relative}) {
     const render = mix.getByRole('button', {name:/Crea WAV, MP3 e stem/i});
     const rendered = await submit('/api/render', () => render.click());
     assert.deepEqual(rendered.body, {p:relative,versione:'v2',source_bytes_sha256:versionDigest});
-    await page.locator('.hud-vinile').waitFor({timeout:90000});
+    await page.waitForFunction(async()=>{
+      const {store}=await import('./js/store.js');
+      return store.state.project?.versioni.find(v=>v.nome==='v2')?.render?.report;
+    },null,{timeout:90000});
+    assert.equal(await page.locator('#alto .hud-vinile').count(),0);
     assert.equal(digest(read('arrangements/v2.json')), versionDigest);
     assert.deepEqual(posts.filter(p => p === '/api/render'), ['/api/render']);
     await shot('rendered');
     await page.locator('.hud-numero').click();
-    await history('v1').waitFor();
     await history('v2').waitFor();
+    assert.equal(await page.locator('.av-riga-versione').count(),1);
+    await page.locator('.av-vinile').click();
+    await page.locator('dialog.vinile[open] .disc-deck').waitFor();
+    await page.locator('dialog.vinile .disc-close').click();
+    await page.locator('.av-revision').click();
+    assert.equal(await page.locator('.rv-open').count(),2);
+    await page.keyboard.press('Escape');
     await shot('versions');
     assert.equal(await history('v2').getAttribute('aria-current'), 'true');
     assert.deepEqual(posts.filter(p => p === endpoint), [endpoint, endpoint]);

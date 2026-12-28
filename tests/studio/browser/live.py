@@ -1,6 +1,9 @@
 """Opt-in full V7 smoke test. Run with PYTHONPATH=src python tests/studio/browser/live.py.
 
 Append --folder to test File System Access via the browser's private storage.
+Set STUDIO_TIMELINE=1 to follow a new project from idle Home through a burst
+of revisions during playback. STUDIO_STRESS=1 adds a 32-track test dataset.
+For --folder, STUDIO_HTML can point to the installed standalone HTML.
 Requires Node with Playwright and local Chrome. All writes, including the user
 sound index and the Studio run file, are isolated in a temporary directory.
 """
@@ -58,6 +61,11 @@ if __name__ == "__main__":
         for directory in ("progetti", "suoni-miei", "motore", ".studio"):
             (root / directory).mkdir()
         (root / ".studio/claude-live.json").write_text('{"attivo":false}')
+        (root / ".studio/richieste.json").write_text(json.dumps({
+            "schema": "roccia.studio.requests/1", "richieste": [
+                {"id": "old", "stato": "aperta", "testo": "Previous session"},
+                {"id": "reply", "stato": "fatta", "testo": "Earlier reply"},
+            ]}))
         (root / "suoni-miei/loops").mkdir()
         (root / "suoni-miei/loops/indice.json").write_text('{"schema":"roccia.library/1","suoni":[]}')
         asyncio.run(run(root))

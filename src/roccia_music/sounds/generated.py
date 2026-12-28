@@ -216,13 +216,14 @@ def publish(studio_dir, name, audio, sr, recipe, *, role, category, root_midi=No
 
 
 def sync_edits(db):
-    """Refresh searchable categories and tuning changed by the offline Studio.
+    """Refresh searchable names, categories and tuning changed by the offline Studio.
 
     Only update rows already registered by publish. The portable library cannot
     register a new path or modify the original rights through this operation.
     """
     with closing(index.connect(db, readonly=True)) as reader:
         folders = list(reader.execute("SELECT alias, path FROM folders WHERE licence=?", (index.GENERATED_FOLDER,)))
+    labels = {}
     for alias, directory in folders:
         catalog = Path(directory) / "indice.json"
         if catalog.is_symlink() or not catalog.is_file():
@@ -242,14 +243,29 @@ def sync_edits(db):
             root = point.get("root_midi")
             if root is not None and (type(root) not in (int, float) or not 0 <= root <= 127):
                 continue
-            edits.append((*tags, root, ref[5:], GENERATOR))
+            # Keep sound design notes intact while making renamed stars discoverable in FTS.
+            description = None
+            label, notes = point.get("name"), point.get("description")
+            if isinstance(label, str) and 0 < len(label) <= 160:
+                labels[ref] = label
+                if point.get("originalLabel"):
+                    description = label if not isinstance(notes, str) or notes == label else f"{label} · {notes}"
+            edits.append((*tags, root, description, ref[5:], GENERATOR))
         if not edits:
             continue
         with closing(index.connect(db, readonly=True)) as reader:
             old = {r[0]: tuple(r[1:]) for r in reader.execute(
-                "SELECT id,category,subcategory,role,root_midi FROM sounds WHERE source=?", (GENERATOR,))}
-        changes = [e for e in edits if e[4] in old and old[e[4]] != e[:4]]
+                "SELECT id,category,subcategory,role,root_midi,description FROM sounds WHERE source=?", (GENERATOR,))}
+        changes = []
+        for *settings, description, sid, source in edits:
+            if sid not in old:
+                continue
+            values = (*settings, description or old[sid][-1])
+            if values != old[sid]:
+                changes.append((*values, sid, source))
         if changes:
             with closing(index.connect(db)) as writer, writer:
-                writer.executemany("UPDATE sounds SET category=?,subcategory=?,role=?,root_midi=? WHERE id=? AND source=?", changes)
+                writer.executemany("UPDATE sounds SET category=?,subcategory=?,role=?,root_midi=?,description=? "
+                                   "WHERE id=? AND source=?", changes)
                 writer.execute("INSERT INTO sounds_fts(sounds_fts) VALUES ('rebuild')")
+    return labels

@@ -346,6 +346,7 @@ def _edit(project_dir, base, tracks, op, options, title, save, preview_id):
         path = root / "arrangements" / f"{target}.json"
         try:
             # Even an unrelated writer racing us must invalidate the preview, never silently renumber it.
+            response["variant"] = folder.assign_variant(root, arr, base)
             publish_json(path, arr)
         except FileExistsError as exc:
             raise RocciaError(stale) from exc

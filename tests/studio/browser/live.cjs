@@ -37,8 +37,10 @@ async function mirror(page, root, paths, remove) {
 
 async function main() {
   const {url,root,folder,fixtures} = await receive();
+  const timeline=process.env.STUDIO_TIMELINE==='1';
+  const standalone=folder && process.env.STUDIO_HTML;
   const chrome = await chromium.launch({channel:'chrome', args:['--mute-audio']});
-  const page = await chrome.newPage({viewport:{width:1440,height:900}});
+  const page = await chrome.newPage({viewport:{width:Number(process.env.STUDIO_WIDTH || 1440),height:900}});
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on('pageerror', e => { console.error(e); errors.push(e.message); });
@@ -67,25 +69,43 @@ async function main() {
       return result;
     };
     console.error(folder ? 'File System Access' : 'HTTP');
+    if (standalone) {
+      // Chrome's private file system needs a regular origin. Also check the
+      // file URL itself before using the same bytes with a disposable picker.
+      await page.goto(require('node:url').pathToFileURL(standalone).href);
+      await page.locator('#avvio [data-az=usa]').waitFor();
+      assert.equal(await page.locator('.showcase,#alto .hud-vinile').count(),0);
+      loads=0;
+      await page.route(new URL(url).origin+'/',route=>route.fulfill({contentType:'text/html',path:standalone}));
+    }
     await page.goto(folder ? new URL(url).origin : url);
     if (folder) {
-      await mirror(page,root,['motore/libreria.json',personal,...fixtures]);
+      await mirror(page,root,['motore/libreria.json',personal,'.studio/richieste.json',...fixtures]);
       await page.locator('[data-az=usa]').click();
     }
     await page.locator('#avvio.av-brani .king-linked').waitFor();
     const {project_dir} = await call('project_new', {name:'Prova Vega',bpm:112,language:'it',parent_dir:path.join(root,'progetti')});
     const card = page.locator('.av-brano[data-az=segui]',{hasText:'PROVA VEGA'});
     await observe('empty project', () => card.waitFor());
-    await card.click();
-    await page.locator('#avvio').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#claude .blu,.cl-richiesta,.cl-risposta').count(),0);
+    if (!timeline) {
+      await card.click();
+      await page.locator('#avvio').waitFor({state:'hidden'});
+    }
+    await page.evaluate(async standalone=>{
+      window.studioStore=(await import(standalone?'loops/store.js':'./js/store.js')).store;
+    },!!standalone);
     const draft = args => call('studio_live',{project_dir,...args});
     const step = async (revision,message) => {
-      await observe(message, () => page.locator('.hud-numero',{hasText:'LIVE '+revision}).waitFor());
+      await observe(message, () => page.waitForFunction(rev=>{
+        const el=document.querySelector('.hud-numero');
+        return el?.offsetWidth && el.textContent.endsWith('LIVE '+rev) && document.querySelector('#avvio').hidden;
+      },revision));
       assert.equal(await page.locator('.hud-salva').isVisible(),false);
       assert.ok((await page.locator('.hud-titolo').getAttribute('title')).includes(message));
     };
     const events = () => page.evaluate(async () => {
-      const {store} = await import('./js/store.js');
+      const store=window.studioStore;
       return store.state.model.tracks.map(t=>[t.id,t.events.map(e=>[e.bar,e.step,e.note])]);
     });
     const kick = 'Cassa sul primo movimento', bass = 'Aggiunto il basso';
@@ -96,20 +116,66 @@ async function main() {
     await step(a.revision,kick);
     assert.deepEqual(await events(),[['kick',[[0,0,31]]]]);
     await page.locator('.hud-play').click();
-    await page.waitForFunction(async () => (await import('./js/store.js')).store.state.playing);
+    await page.waitForFunction(async () => window.studioStore.state.playing);
     const b = await draft({expected_revision:a.revision,
       patch:{sounds:{bass:{file:'starter:bass/misc/roccia-hardtekk-bass-808-g1',root_midi:31}}},
       tracks:[{id:'bass',sound:'bass',bus:'bass'}],hits:{kick:[[0,8,.7,31,2]],bass:[[1,4,.9,36,3]]},message:bass});
     await step(b.revision,bass);
     const score = [['kick',[[0,0,31],[0,8,31]]],['bass',[[1,4,36]]]];
     assert.deepEqual(await events(),score);
-    assert.equal(await page.evaluate(async ()=>(await import('./js/store.js')).store.state.playing),true);
+    assert.equal(await page.evaluate(async ()=>window.studioStore.state.playing),true);
+    let last=b;
+    const stress=timeline && process.env.STUDIO_STRESS==='1';
+    if (stress) {
+      // Many quiet test impulses, spread over a minute of score data.
+      const tracks=Array.from({length:30},(_,i)=>({
+        id:'meter_'+i,bus:'drums',sound:'kick',gain_db:-48,parts:[{
+          hits:Array.from({length:128},(_,j)=>[j>>1,(i+j*8)%16,0.1,31,1])
+        }]
+      }));
+      last=await draft({expected_revision:last.revision,patch:{bars:64,sections:{loop:[0,64]}},tracks,message:'32 tracce'});
+      await step(last.revision,'32 tracce');
+      assert.equal((await events()).length,32);
+    }
+    if (timeline) {
+      await page.evaluate(()=>{
+        window.frameGaps=[];
+        let last=performance.now();
+        requestAnimationFrame(function tick(t){
+          window.frameGaps.push(t-last);last=t;
+          requestAnimationFrame(tick);
+        });
+      });
+      for(let i=0;i<10;i++) {
+        const message='Passo '+i;
+        last=await draft({expected_revision:last.revision,patch:{title:'Prova '+i},
+          ...(stress?{hits:{meter_0:[[62,i,.1,31,1]]}}:{}),message});
+        if (i===9 || i<3) await step(last.revision,message);
+      }
+      const timing=await page.evaluate(()=>{
+        const frames=window.frameGaps.sort((a,b)=>a-b);
+        return {playing:window.studioStore.state.playing,title:window.studioStore.state.model.title,
+          frames:frames.length,p95:frames[Math.floor(frames.length*.95)],max:frames.at(-1)};
+      });
+      console.error('burst during playback',timing);
+      assert.equal(timing.playing,true);
+      assert.equal(timing.title,'Prova 9');
+    }
     await page.locator('.hud-play').click();
-    const commit = await draft({expected_revision:b.revision,action:'commit'});
+    const commit = await draft({expected_revision:last.revision,action:'commit'});
     assert.equal(commit.version,'v1');
-    await observe('commit', () => page.locator('.hud-numero',{hasText:/^V1$/}).waitFor());
-    assert.deepEqual(await events(),score);
+    await observe('commit', () => page.waitForFunction(()=>document.querySelector('.hud-numero')?.textContent==='V1'));
+    const saved=await events();
+    assert.deepEqual(saved.slice(0,2),score);
+    if(stress) assert.equal(saved[2][1].length,138);
     assert.ok(await page.locator('.hud-salva').isVisible());
+    assert.equal(await page.locator('#alto .hud-vinile,.t9-rows,.t10-map>button,.cl-blocco.blu').count(),0);
+    if (timeline) {
+      assert.equal(loads,1);
+      assert.deepEqual(errors,[]);
+      if(process.env.STUDIO_SHOT) await page.screenshot({path:process.env.STUDIO_SHOT});
+      return;
+    }
     await page.locator('[data-v=costellazione]').click();
     await page.locator('[data-act=lens]').click();
     await page.locator('[data-act=scope][data-filter=mine]').click();
@@ -123,7 +189,7 @@ async function main() {
     await info.waitFor();
     assert.match(await info.innerText(), /"seed": 77/);
     const decoded = await page.evaluate(async ref => {
-      const {store} = await import('./js/store.js');
+      const store=window.studioStore;
       const data = await store.services.api.readSound(ref);
       const audio = await new OfflineAudioContext(2,48000,48000).decodeAudioData(data);
       return [audio.numberOfChannels,audio.length,audio.getChannelData(0).some(v => Math.abs(v) > 0.01)];

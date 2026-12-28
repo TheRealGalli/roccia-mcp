@@ -24,7 +24,7 @@ const personal = {
 const catalogue = (...suoni) => ({schema:'roccia.library/1',suoni});
 
 test('folder API follows project_new, same-size live edits, commit, discard and catalogue',async t=>{
-  t.mock.timers.enable({apis:['setTimeout']});
+  t.mock.timers.enable({apis:['setTimeout','Date']});
   const projects=dir(), loops=dir();
   const api=folderApi(dir({progetti:projects,'suoni-miei':dir({loops})}));
   const events=[];
@@ -124,4 +124,45 @@ test('HTTP can show generated sounds beside server packs before a bundled catalo
   base=catalogue({...pack,ref:'pack:live/two.wav'});
   assert.equal(await api.refreshLibrary(['motore/libreria.json']),true);
   assert.deepEqual((await api.soundMap()).punti.map(s=>s.ref),[personal.ref,'pack:live/two.wav']);
+});
+
+test('A busy Windows draft is retried, never reported as discarded, and the next tick skips history',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const scores=dir({'live.json':file({rev:1})});
+  const song=dir({'project.json':file({schema:'roccia.project/1'}),arrangements:scores});
+  const api=folderApi(dir({progetti:dir({aurora:song})}));
+  const p='progetti/aurora', key=p+'/arrangements/live.json';
+  api.watchProject(p);
+  const changes=[];
+  const stop=api.watch((paths,info)=>{if(!info.reset)changes.push(paths);});
+  t.after(stop);
+  await settle();
+  const enumerate=t.mock.method(scores,'entries');
+  scores.items['live.json']={kind:'file',getFile:async()=>{throw new DOMException('locked','NotReadableError');}};
+  t.mock.timers.tick(160);
+  await settle();
+  assert.deepEqual(changes,[]);
+  scores.items['live.json']=file({rev:2});
+  t.mock.timers.tick(160);
+  await settle();
+  assert.deepEqual(changes,[[key]]);
+  assert.equal(enumerate.mock.calls.length,0);
+});
+
+test('Returning to a visible tab immediately checks changes, and stop removes the listener',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const doc=new EventTarget(), before=globalThis.document;
+  globalThis.document=doc;
+  t.after(()=>{if(before===undefined) delete globalThis.document;else globalThis.document=before;});
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({token:String(++calls),cambiati:[]}));
+  const stop=serverApi('test').watch(()=>{});
+  await settle();
+  doc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.equal(calls,2);
+  stop();
+  doc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.equal(calls,2);
 });

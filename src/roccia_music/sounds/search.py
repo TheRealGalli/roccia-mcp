@@ -11,7 +11,7 @@ import sqlite3
 import numpy as np
 
 from ..core.errors import RocciaError
-from . import index
+from . import index, sky
 from ._measure import midi_name
 from .policy import FREE_LICENCES
 
@@ -54,7 +54,8 @@ def _compact(ix: dict, r: dict) -> dict:
         alias = r["id"].split("/")[0]
         f = index.user_folder(alias)
         p = os.path.join(f["path"], *r["path"].split("/")) if f else None
-    return {"ref": index.ref_for(ix, r["id"]), "kind": r["kind"], "category": r["category"],
+    ref = index.ref_for(ix, r["id"])
+    return {"ref": ref, **sky.fields(ref), "kind": r["kind"], "category": r["category"],
             "subcategory": r.get("subcategory"), "role": r.get("role"),
             "root_note": midi_name(r.get("root_midi")), "root_midi": r.get("root_midi"), "key": r.get("key"),
             "bpm": r.get("bpm"), "duration_s": r.get("duration_s"), "licence": r["licence"], "music_use": r["music_use"],
@@ -139,6 +140,9 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
         where.append("root_midi IS NOT NULL")
 
     rows: list[tuple[dict, dict, float]] = []
+    labels = {}
+    named = sky.ref_for_name(query)
+    priority = {named: 0} if named else {}
     fallback = []
     searched = []
     seen = set()
@@ -153,7 +157,7 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
         if ix["kind"] == "user":
             from .generated import sync_edits
             try:
-                sync_edits(ix["db"])
+                labels.update(sync_edits(ix["db"]))
             except (OSError, sqlite3.Error, RocciaError) as error:
                 warnings.append(f"Using previous local star metadata: {error}")
         try:
@@ -166,13 +170,27 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             exact = query and query.strip().lower().startswith(("surge:", "dexed:"))
             if exact and not preset_bank:
                 continue
+            prefix = index.ref_for(ix, "")
+            name_ids = [named[len(prefix):]] if named and named.startswith(prefix) else []
+            if query and ix["kind"] == "user":
+                term = query.strip().casefold()
+                matches = [ref for ref, label in labels.items() if label.casefold() == term]
+                priority.update(dict.fromkeys(matches, 1))
+                name_ids = [ref[len(prefix):] for ref in matches]
             modes = ("AND", "OR") if query and not exact and len(re.findall(r"[\w#]+", query)) > 1 else ("AND",)
+            # A source preset may share its old title with another star.
+            # Try exact display names first, then retain ordinary text matches.
+            if name_ids:
+                modes = ("NAME", *modes)
             for mode in modes:
                 w, p = list(where), list(params)
                 if exact:
                     w.append("lower(source) = lower(?)")
                     p.append(query.strip())
-                if query and not exact:
+                if mode == "NAME":
+                    w.append("id IN (" + ",".join("?" for _ in name_ids) + ")")
+                    p.extend(name_ids)
+                if query and not exact and mode != "NAME":
                     fq = _fts_query(query, mode)
                     if not fq:
                         break
@@ -218,7 +236,7 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                     got.append(entry)
                     if not full_rank and len(got) >= want:
                         break
-                if got:
+                if got and mode != "NAME":
                     break
         except sqlite3.Error as e:
             warnings.append(f"search failed on {ix['kind']}:{ix['name']}: {e}")
@@ -254,7 +272,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             distance = abs(row["root_midi"] - root_midi_near) if root_midi_near is not None else 0
             return distance - row["component_db"]
         rows.sort(key=relevance)
+    if priority:
+        rows.sort(key=lambda t: priority.get(index.ref_for(t[0], t[1]["id"]), 2))
     out = [_compact(ix, r) for ix, r, _ in rows[:limit]]
+    for hit in out:
+        if hit.get("generated") and hit["ref"] in labels:
+            hit["name"] = labels[hit["ref"]]
     if component:
         for hit, (_, row, _) in zip(out, rows[:limit], strict=True):
             hit["component_db"] = row["component_db"]

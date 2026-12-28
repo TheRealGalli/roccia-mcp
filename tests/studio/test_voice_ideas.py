@@ -141,7 +141,9 @@ def test_draft_previews_then_appends_versions(project, ear):
     assert (project / "compose/notes.mid").is_file()
     meta = json.loads((project / "project.json").read_text())
     assert (meta["bpm"], meta["genre"], meta["title"]) == (100, "boom-bap", "Città di notte")
-    assert V.voice_idea(str(project), "draft", save=True)["version"] == "v2"
+    variation = V.voice_idea(str(project), "draft", save=True)
+    assert variation["version"] == "v2"
+    assert variation["variant"] == {**done["variant"], "revision": 2}
     assert json.loads((project / "project.json").read_text())["bpm"] == 100
     meta["genre"] = "musica strana mia"                       # free text in the project: the style comes from the voice
     (project / "project.json").write_text(json.dumps(meta))
