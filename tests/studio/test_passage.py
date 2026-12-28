@@ -61,7 +61,20 @@ def test_same_phrase_as_native_mixer(project, kind):
         x = passage._Window(a, i, j).track(t, project / "a.wav")
         reference = m.buses[t["bus"]][:, i:j]
         assert np.any(reference)
-        np.testing.assert_allclose(x, reference, rtol=0, atol=1e-8)
+        # Float32 EQ filter tails differ between ARM and x86. Keep the unfiltered
+        # stem comparison tighter and check both peak and RMS on the wet path.
+        np.testing.assert_allclose(x, reference, rtol=0, atol=2e-8 if kind.startswith("stem") else 1e-8)
+        if kind.startswith("stem"):
+            assert np.sqrt(np.mean((x-reference)**2)) < 1e-9
+            dry = dict(t, eq=[], automation=[], pan=0, gain_db=0)
+            native = Mixer(a)
+            native.add_track(dry)
+            clip = passage._Window(a, i, j).track(dry, project / "a.wav")
+            expected = native.buses[t["bus"]][:, i:j]
+            if kind == "stem48":
+                np.testing.assert_array_equal(clip, expected)
+            else:
+                np.testing.assert_allclose(clip, expected, rtol=0, atol=1e-8)
 
 
 def test_same_signal_level_match_and_silent_focus(project):
