@@ -23,7 +23,8 @@ import { pyRound } from './model-split.js';
 
 export const HORIZON = 0.12;          // s scheduled ahead
 export const TICK_MS = 25;
-export const FADE = 0.004;            // engine cut fade (choke, max_s, stem cut)
+export const FADE = 0.004;            // default cut fade, also used for transport and stems
+const sampleRelease = ms => Number.isFinite(ms) && ms >= 4 && ms <= 250 ? ms / 1000 : FADE;
 export const LIMITER_DELAY = 0.006;   // look-ahead of Chrome's DynamicsCompressor on the master path
 export const CHASE = { minLen: 1.0, minRest: 0.1 };   // on a jump, hits still sounding are restarted mid-way
 const NYQ_OFF = 1e9;                  // "no filter" markers
@@ -234,7 +235,7 @@ export function eventRules(track, e, arrTrack, stepS) {
 /**
  * The hits of a sound track, as the engine places them (mixer._add + place):
  *   start = t, or t − length for align_end (then placed at max(0, start));
- *   choke: ends at the next event's t; max_s: ends at start + max_s; a cut fades over 4 ms;
+ *   choke: ends at the next event's t; max_s: ends at start + max_s; release_ms fades inside the cut (default 4 ms);
  *   gain = event vel (part vel × part gain already in it) × sound gain.
  * events sorted by t: [{t, vel, note, ...}], rules(e, j) → {choke, max_s, align_end}.
  * Returns [{start, dur, fade, gain, rate, t, choke, i, open, full}] sorted by start; open = the length without
@@ -254,14 +255,14 @@ export function planSound(events, { bufDur, root_midi = null, soundGain = 1, rul
     if (r.max_s) until = until != null ? Math.min(until, start + r.max_s) : start + r.max_s;
     const at = Math.max(0, start);
     let len = dur0;
-    let cut = false;
-    if (until != null && until - at < len) { len = until - at; cut = true; }
-    if (at + len > endS) { len = endS - at; cut = true; }
+    let fade = 0;
+    if (until != null && until - at < len) { len = until - at; fade = sampleRelease(e.release_ms); }
+    if (at + len > endS) { len = endS - at; fade = FADE; }
     if (!(len > 1e-6)) continue;
     let open = dur0;
     if (chokeAt != null && chokeAt - at < open) open = chokeAt - at;
     if (at + open > endS) open = endS - at;
-    hits.push({ start: at, dur: len, fade: cut ? Math.min(FADE, len) : 0, gain: (e.vel ?? 1) * soundGain, rate,
+    hits.push({ start: at, dur: len, fade: Math.min(fade, len), gain: (e.vel ?? 1) * soundGain, rate,
       t: e.t, choke: r.choke, i: j, open: Math.max(len, open), full: dur0 });
   }
   hits.sort((a, b) => a.start - b.start || a.i - b.i);
@@ -1547,7 +1548,7 @@ export function createAudio(store) {
 
   function scoreSignature(t) {
     const row = S.arrById.get(t.id);
-    return JSON.stringify([t.kind, t.mute, t.sound_gain_db, t.choke, t.max_s, t.align_end, t.note,
+    return JSON.stringify([t.kind, t.mute, t.sound_gain_db, t.choke, t.max_s, t.release_ms, t.align_end, t.note,
       row?.choke, row?.max_s, row?.align_end, row?.parts?.map(p => [p.choke, p.max_s, p.align_end]),
       t.kind === 'stem' ? t.loops : null, S.model.barS, S.model.stepS, songEndOf(S.model)]);
   }
@@ -1570,7 +1571,7 @@ export function createAudio(store) {
     for (let i = 0; i < a.length; i++) {
       const x = a[i], y = b[i];
       if (x.t !== y.t || x.vel !== y.vel || x.note !== y.note || x.part !== y.part ||
-          x.choke !== y.choke || x.align_end !== y.align_end || x.max_s !== y.max_s ||
+          x.choke !== y.choke || x.align_end !== y.align_end || x.max_s !== y.max_s || x.release_ms !== y.release_ms ||
           (x.durSteps ?? x.dur_steps) !== (y.durSteps ?? y.dur_steps)) return false;
     }
     return true;
@@ -1701,10 +1702,39 @@ export function createAudio(store) {
   }
 
   // ---------------------------------------------------------------- scheduler (anteprima)
-  function inListeningGroup(id) {
+  function inListeningGroup(id, group=S.libraryGroup, isolation=S.isolation) {
     const parent=S.previewParents?.get(id) ?? id;
-    return (!S.libraryGroup || S.libraryGroup.has(parent)) &&
-      (!S.isolation || S.isolation.solo.includes(parent));
+    return (!group || group.has(parent)) && (!isolation || isolation.solo.includes(parent));
+  }
+
+  // A change of listening rows is a gain change, not a seek. Keep the
+  // scheduler, effects and attacks on shared rows. Only chase added rows.
+  function changeListeningRows(oldGroup, oldIsolation) {
+    const now=S.ctx.currentTime;
+    const fresh=new Set();
+    const limit=!oldIsolation && S.isolation && activeLoop(S.tr);
+    for (const {id} of S.model.tracks) {
+      const was=inListeningGroup(id,oldGroup,oldIsolation);
+      if (!inListeningGroup(id)) {
+        const n=S.tracks.get(id);
+        if (was && n?.voices.size) fadeVoices(n,now,true);
+      } else if (!was) {
+        fresh.add(id);
+      } else if (limit) {
+        // Already scheduled before Solo: honour the same boundary as startHit.
+        for (const v of S.tracks.get(id)?.voices ?? []) {
+          const end=v.when+limit[1]-songAt(v.when,S.tr);
+          if (!v.stopping && v.end>end && end>now) {
+            retimeTail(v,end-v.when,true,now);
+            if (!v.stem) v.limit=(v.elapsed || 0)+end-v.when;
+          }
+        }
+      }
+    }
+    if (fresh.size) {
+      loadAnteprima();
+      if (S.playing) reschedule({fresh,gone:[],stem:[],sound:[]},0);
+    }
   }
 
   function scheduleRange(c0, c1, onlyIds = null, chaseIds = null, firstChase = CHASE) {
@@ -1768,7 +1798,7 @@ export function createAudio(store) {
 
   // A queued source retains its old stop() even after Esc. Replace the
   // envelope and stop in place so the attack isn't retriggered on each drag.
-  function retimeTail(v, len, cut, now) {
+  function retimeTail(v, len, cut, now, release = FADE) {
     if (v.stopping) return;
     if (!cut && !v.hasStop) {
       v.end = v.when + len;
@@ -1780,7 +1810,7 @@ export function createAudio(store) {
     gain.cancelScheduledValues(at);
     gain.setValueAtTime(v.gain, at);
     if (cut) {
-      gain.setValueAtTime(v.gain, end - FADE);
+      gain.setValueAtTime(v.gain, Math.max(at, end - release));
       gain.linearRampToValueAtTime(0, end);
     }
     v.src.stop(end + .005);
@@ -2632,19 +2662,7 @@ export function createAudio(store) {
       if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       evaluateMode();
       applyAudibility();
-      if (runningLive && S.wantMode==='anteprima') {
-        loadAnteprima();
-        // Chase long parts only on rows just added. Do not retrigger any
-        // voice that was already audible across the change of selection.
-        const fresh=new Set();
-        for (const t of S.model.tracks) {
-          if (!inListeningGroup(t.id)) {
-            const n=S.tracks.get(t.id);
-            if (n?.voices.size) fadeVoices(n,S.ctx.currentTime,true);
-          } else if (old && !old.has(t.id)) fresh.add(t.id);
-        }
-        if (S.playing && fresh.size) reschedule({fresh,gone:[],stem:[],sound:[]});
-      }
+      if (runningLive && S.wantMode==='anteprima') changeListeningRows(old ?? null,S.isolation);
       scheduleEnvelopePass();
     },
 
@@ -2658,6 +2676,7 @@ export function createAudio(store) {
     },
 
     setIsolation(range, transport) {
+      const old=S.isolation;
       S.isolation = range;
       if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       // Publish all three transport settings together. Changing them one by
@@ -2667,14 +2686,19 @@ export function createAudio(store) {
         S.mute = [...transport.mute];
         S.loopBars = transport.loop && [...transport.loop];
       }
-      S.wantMode = null;
       evaluateMode();
-      if (transport && S.playing && S.engine === 'anteprima' && S.wantMode === 'anteprima') {
-        const at = S.ctx.currentTime + 0.03;
-        const position = isolationPosition(at);
+      if (!transport || !S.model || !S.ctx) return;
+      applyAudibility();
+      if (S.engine !== 'anteprima' || S.wantMode !== 'anteprima') return;
+      const at = S.ctx.currentTime + 0.03;
+      const position = isolationPosition(at);
+      if (S.playing && (!sameList(S.tr.loop, loopSeconds()) || !sameList(S.tr.repeat, repeatSeconds()) ||
+          position !== songAt(at,S.tr))) {
+        loadAnteprima();
         stopEngine(at);
-        syncTrackNodes();
         startEngine(at, position, { jump: true });
+      } else {
+        changeListeningRows(S.libraryGroup,old);
       }
     },
 
@@ -3023,7 +3047,8 @@ export function createAudio(store) {
         const maxS = lv.max_s ?? t.max_s;
         const dur = maxS ? Math.min(full, maxS) : full;
         if (key?.released) return;
-        const voice = startVoice(n, buf, { when, dur, fade: FADE, gain: Math.max(0, Math.min(1.5, vel)) * sampleGain(t, ref),
+        const fade = sampleRelease(t.release_ms);
+        const voice = startVoice(n, buf, { when, dur, fade, gain: Math.max(0, Math.min(1.5, vel)) * sampleGain(t, ref),
           rate, base, choke: !key && !!t.choke });
         if (key && voice) key.release = () => {
           const end = Math.max(voice.when, c.currentTime) + FADE;
@@ -3148,11 +3173,11 @@ export function createAudio(store) {
           if (hit) {
             v.base = hit.rate / k;
             const len = Math.min(hit.dur, v.limit) - v.elapsed;
-            retimeTail(v, len, len < hit.full - v.elapsed - 1e-6, now);
+            retimeTail(v, len, len < hit.full - v.elapsed - 1e-6, now, hit.dur <= v.limit && hit.fade ? hit.fade : FADE);
           } else if (timing && v.index == null) {
             const full = v.src.buffer.duration / (v.base * k);
             const cap = lv?.max_s ?? track.max_s ?? Infinity;
-            retimeTail(v, Math.min(full, cap), cap < full, now);
+            retimeTail(v, Math.min(full, cap), cap < full, now, sampleRelease(track.release_ms));
           }
           if (timing || rateChanged) v.src.playbackRate.setTargetAtTime(v.base * k, now, 0.01);
           if (timing || previous?.bake !== lv?.bake) softenAttack(v, lv?.bake);

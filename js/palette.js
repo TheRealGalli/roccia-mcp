@@ -137,13 +137,28 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     const track = (sel.tracks && sel.tracks[0]) || (sel.cell && sel.cell.track);
     if (track) {
       focus.push({
-        label: `LIBRERIA PER «${track}»`, hint: 'TAB', keys: 'costellazione suono cambia libreria simili compatibili inaspettati scopri', tipo: views.costellazione ? '' : 'spenta',
+        label: `LIBRERIA PER «${track}»`, hint: 'TAB', keys: 'costellazione suono cambia libreria cerca preferiti recenti', tipo: views.costellazione ? '' : 'spenta',
         run: run(() => actions.openView('costellazione', { track, selection: sel })),
       });
       focus.push({
         label: `SUONO DI «${track}»`, hint: viewInfo.scolpisci?.tasto, keys: 'suono scolpisci effetti onda forma pennelli catena rack', tipo: views.scolpisci ? '' : 'spenta',
         run: run(() => actions.openView('scolpisci', { track, selection: sel })),
       });
+    }
+    // Request history is available on demand, never replayed at startup.
+    for (const r of st.requests || []) {
+      if (!proj || r.progetto!==proj.p || r.stato!=='aperta') continue;
+      const current=()=>store.state.project?.p===proj.p &&
+        store.state.requests?.find(q=>q.id===r.id && q.stato==='aperta');
+      if (store.services.api?.propose) extras.push({label:'USA IN CHAT · '+r.testo,keys:'richiesta ai',
+        run:run(async()=>{
+          try {
+            const {openChat}=await import('./chat.js');
+            if (current()) await openChat(store,r);
+          } catch (error) { actions.toast(error.message,'errore'); }
+        })});
+      extras.push({label:'ANNULLA RICHIESTA · '+r.testo,keys:'richiesta ai',
+        run:run(()=>{ if (current()) actions.cancelRequest(r.id); })});
     }
     extras.push({ label: 'I TUOI BRANI', keys: 'brani progetti lista elenco', run: run(() => actions.showProjects()) });
     if (store.services.api?.mode !== 'cartella') extras.push({ label: 'COPIA L’INTERFACCIA NELLA CARTELLA', keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
@@ -155,6 +170,30 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
       ['Mix e master',mix], ['Viste',navigation], ['Voce',voice], ['Ascolto',play], ['Studio',extras]
     ];
     return groups.flatMap(([group,rows])=>rows.map(row=>({...row,group})));
+  }
+
+  // Shared with Shift+A. Resolve again on Enter in case the active take,
+  // version or unsaved state changed while the palette was open.
+  function copyCommands(words) {
+    const requests=views.tela?.copyRequests;
+    const ready=()=>requests && store.state.view==='tela' && !store.services.api?.demo && !store.services.midi?.pending?.length &&
+      !store.state.voiceRec && store.state.selection?.scope==='riga';
+    if (!ready() || !words.length) return [];
+    return requests(store.state).filter(r=>r.keys && matches(r,words)).map(r=>({
+      label:r.label.toUpperCase()+' · COPIA PER L’AI',
+      run:run(async()=>{
+        if (!ready() || !requests(store.state).some(x=>x.key===r.key && x.text===r.text)) {
+          actions.toast('La selezione è cambiata. Riapri il menu.');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(r.text);
+          actions.toast('Richiesta copiata · Incollala in chat.');
+        } catch {
+          window.prompt('Copia la richiesta e incollala nella chat con l’AI.',r.text);
+        }
+      }),
+    }));
   }
 
   function freeItem(text) {
@@ -176,7 +215,10 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
             return;
           }
         }
-        if (!store.state.liveClaude) return;
+        if (!store.state.liveClaude) {
+          actions.toast('Nessuna corrispondenza in questa vista.');
+          return;
+        }
         pending = text;
         go('chiedi', text);
       },
@@ -191,8 +233,9 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     if (mode === 'comandi') {
       const L = commands().filter((c) => matches(c, words));
       if (words.length) {
+        L.push(...copyCommands(words));
         L.sort((a, b) => Number(norm(b.label).startsWith(words[0])) - Number(norm(a.label).startsWith(words[0])));
-        if (st.liveClaude || ['tela','costellazione'].includes(st.view)) L.push(freeItem(text));
+        if (st.liveClaude || typeof store.services.views?.[st.view]?.query==='function') L.push(freeItem(text));
       }
       items = L;
       input.placeholder = st.liveClaude ? 'Comando, ricerca o messaggio per l’AI' : 'Cerca un comando o una sezione';

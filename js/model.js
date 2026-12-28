@@ -13,7 +13,7 @@
 export const VELOCITY = { x: 1.0, o: 0.78, g: 0.45 };
 export const DEFAULT_TAIL_S = 1.5;
 const LEGACY_MARKERS = ['battute', 'tracce', 'suoni'];
-const TRACK_PARAMS = new Set(['gain_db', 'pan', 'mute', 'note', 'max_s', 'choke', 'align_end']);
+const TRACK_PARAMS = new Set(['gain_db', 'pan', 'mute', 'note', 'max_s', 'release_ms', 'choke', 'align_end']);
 const BOOL_PARAMS = new Set(['mute', 'choke', 'align_end']);
 const AUTOMATION_RANGE = { lp: [20, 22000], hp: [20, 22000], volume: [-80, 12], reverb: [0, 1] };
 const PART_KEEP = ['vel', 'gain_db', 'note', 'choke', 'max_s', 'align_end'];
@@ -100,6 +100,8 @@ function mainIds(arr) {
 
 // ---------------------------------------------------------------- events (engine track_events)
 
+const validRelease = ms => Number.isFinite(ms) && ms >= 4 && ms <= 250;
+
 /** Events of a sound track sorted by time, as the engine computes them, plus bar/step/durSteps/part. */
 export function trackEvents(arr, track) {
   const bar = barSeconds(arr.bpm);
@@ -130,6 +132,8 @@ export function trackEvents(arr, track) {
       ev.push(makeEvent(b, s, b * bar + s * step, v * g, note0, choke, max_s, align, null, j));
     }
   }
+  // Carry the optional cut envelope through all preview plans, including solo and offline exports.
+  if (validRelease(track.release_ms)) for (const e of ev) e.release_ms = track.release_ms;
   ev.sort((a, b) => a.t - b.t); // stable, like Python's sort
   return ev;
 }
@@ -170,6 +174,19 @@ export function shareParts(arr,previous) {
   });
   return tracks ? {...arr,tracks} : arr;
 }
+
+// Auditions receive a finished draft. A timbre swap can reuse the score,
+// but changed notes and timing still go through buildModel. Recompute any warnings.
+export function previewModel(arr, base) {
+  if (!base?.byId?.get) return buildModel(arr, base || {});
+  return buildModel(arr, {
+    previous: base, project: base.project, version: base.version, file: base.file,
+  });
+}
+
+// Never reuse a failed expansion. A plugin notice or a tuning warning
+// on another row, however, has no impact on the event timeline.
+const invalidScore = new WeakSet();
 
 // ---------------------------------------------------------------- the model
 
@@ -217,6 +234,8 @@ export function buildModel(arr, meta = {}) {
     if (!t || typeof t !== 'object') return;
     const kind = has(t, 'stem') ? 'stem' : 'sound';
     const snd = kind === 'sound' ? sounds[t.sound] || null : null;
+    const customRelease = kind === 'sound' && validRelease(t.release_ms);
+    if (has(t, 'release_ms') && !customRelease) warnings.push(`${t.id}: release_ms richiede una traccia suono e un valore da 4 a 250 ms`);
     const tr = {
       id: t.id, index, bus: t.bus, kind,
       soundKey: kind === 'sound' ? t.sound ?? null : null,
@@ -230,6 +249,7 @@ export function buildModel(arr, meta = {}) {
       note: t.note ?? null,
       choke: !!t.choke,
       max_s: t.max_s ?? null,
+      ...(customRelease ? { release_ms: t.release_ms } : {}),
       align_end: !!t.align_end,
       eq: t.eq || [],
       inserts: t.inserts || [],
@@ -244,8 +264,8 @@ export function buildModel(arr, meta = {}) {
     const old=previous?.byId.get(tr.id);
     // Compare the raw defaults as trackEvents distinguishes omitted and null values.
     const source=old && previous.arr.tracks[old.index];
-    if (old && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
-        (kind==='stem' || ['note','align_end','choke','max_s'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
+    if (source && !invalidScore.has(old) && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
+        (kind==='stem' || ['note','align_end','choke','max_s','release_ms'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
       tr.events=old.events;
       tr.loops=old.loops;
       tr.active=old.active;
@@ -253,6 +273,7 @@ export function buildModel(arr, meta = {}) {
       try {
         tr.events = trackEvents(calc, t);
       } catch (err) {
+        invalidScore.add(tr);
         warnings.push(`${t.id}: parti illeggibili (${err.message})`);
       }
       for (const e of tr.events) {
@@ -355,7 +376,7 @@ export function diffModels(base, next) {
       if (old.ref !== t.ref || old.root_midi !== t.root_midi || old.sound_gain_db !== t.sound_gain_db || old.kind !== t.kind) {
         d.sound = { from: old.ref, to: t.ref };
       }
-      for (const k of ['bus', 'gain_db', 'pan', 'mute', 'note', 'choke', 'max_s', 'align_end', 'main']) {
+      for (const k of ['bus', 'gain_db', 'pan', 'mute', 'note', 'choke', 'max_s', 'release_ms', 'align_end', 'main']) {
         if (old[k] !== t[k]) d.params.push(k);
       }
       if (!sameJSON(old.eq, t.eq)) d.params.push('eq');
@@ -524,6 +545,44 @@ function replaceSound(a,id,ref,opts) {
 function cleanUnusedSound(a, key) {
   if (key == null || !a.sounds || !has(a.sounds, key)) return;
   if (!(a.tracks || []).some((t) => t && t.sound === key)) delete a.sounds[key];
+}
+
+function applySounds(a, choices) {
+  for (const {id,ref,options,events,tonic} of choices) {
+    if (events) {
+      const row=trackOf(a,id);
+      const {stem,parts}=row;
+      if (!stem || !events.length) throw new Error('Partitura mancante');
+      a.meta ??= {};
+      a.meta.roccia_midi ??= {};
+      a.meta.roccia_midi[id]={stem,parts,score:'compose/notes.mid'};
+      delete row.stem;
+      row.sound=null;
+      row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
+    }
+    replaceSound(a,id,ref,options);
+    // Give a pitched accent a default note. Written parts and hits keep their own pitch.
+    if (Number.isFinite(tonic) && !events) trackOf(a,id).note ??= tonic;
+  }
+  return a;
+}
+
+// Only for immutable Studio previews. Copy every branch written by
+// replaceSound, stem conversion and Auto. Never copy or edit the score.
+export function previewSounds(arr, choices) {
+  const draft={...arr, tracks:arr.tracks.map(t=>t && {...t})};
+  if (arr.sounds) draft.sounds={...arr.sounds};
+  if (arr.meta) {
+    const meta=draft.meta={...arr.meta};
+    if (meta.roccia_midi) meta.roccia_midi={...meta.roccia_midi};
+    if (meta.roccia_vertices) {
+      meta.roccia_vertices={...meta.roccia_vertices};
+      for (const [id,shape] of Object.entries(meta.roccia_vertices)) {
+        if (shape) meta.roccia_vertices[id]={...shape};
+      }
+    }
+  }
+  return applySounds(draft, choices);
 }
 
 export const edit = {
@@ -702,23 +761,7 @@ export const edit = {
   // A complete orchestration gets one private copy, including shared sound keys.
   setSounds(arr, choices) {
     const a=clone(arr);
-    for (const {id,ref,options,events,tonic} of choices) {
-      if (events) {
-        const row=trackOf(a,id);
-        const {stem,parts}=row;
-        if (!stem || !events.length) throw new Error('Partitura mancante');
-        a.meta ??= {};
-        a.meta.roccia_midi ??= {};
-        a.meta.roccia_midi[id]={stem,parts,score:'compose/notes.mid'};
-        delete row.stem;
-        row.sound=null;
-        row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
-      }
-      replaceSound(a,id,ref,options);
-      // Give a pitched accent a default note. Written parts and hits keep their own pitch.
-      if (Number.isFinite(tonic) && !events) trackOf(a,id).note ??= tonic;
-    }
-    return a;
+    return applySounds(a, choices);
   },
 
   /** "+": a copy of the track (id "<id>+2", same parts) that plays the new sound, right after it. */
@@ -756,12 +799,15 @@ export const edit = {
     return { arr: a, layers };
   },
 
-  /** gain_db, pan, mute, note, max_s, choke, align_end. null (or false for booleans) removes the key. */
+  /** gain_db, pan, mute, note, max_s, release_ms, choke, align_end. null (or false for booleans) removes the key. */
   setTrackParam(arr, id, key, value) {
     if (!TRACK_PARAMS.has(key)) throw new Error(`parametro "${key}" non modificabile`);
     const a = clone(arr);
     const t = trackOf(a, id);
     if (value === null || value === undefined || (BOOL_PARAMS.has(key) && value === false)) delete t[key];
+    else if (key === 'release_ms' && (!t.sound || !validRelease(value))) {
+      throw new Error('release_ms richiede una traccia suono e un valore da 4 a 250 ms');
+    }
     else if (key === 'pan') t[key] = Math.max(-1, Math.min(1, Number(value)));
     else t[key] = value;
     return a;

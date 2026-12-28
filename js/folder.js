@@ -1,4 +1,5 @@
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
+import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
 import { canCreate, downloadFolder } from './download.js';
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
@@ -15,10 +16,10 @@ const setupRequest=installation.replace('Usa la cartella Roccia MCP sulla Scriva
 export function beatRequest(idea) {
   const style=idea.genre && idea.bpm ? ' Stile '+idea.genre+', '+idea.bpm+' BPM. ' : '\n\n';
   return idea.text+style+setupRequest+
-    ' Scegli un titolo originale, crea subito il progetto nella cartella condivisa con project_new e componi il primo giro.'+
-    ' Pubblica ogni nuova parte in studio_live con patch, tracks o hits, usando expected_revision=0 inizialmente e poi la revision restituita.'+
+    ' Verifica il brano con guide(topic="studio"). Solo per un brano nuovo scegli un titolo e usa project_new una volta. Per le varianti mantieni lo stesso project_dir.'+
+    ' Controlla studio_live con action="status". Per una nuova bozza usa expected_revision=0 e la base scelta se esiste. Riprendi solo la bozza pertinente. Usa poi la revision restituita.'+
     ' Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate.'+
-    ' Usa studio_live con action="commit" per salvare le parti modificabili in arrangements/v1.json, conserva le note in compose/notes.mid e lascia il mix modificabile.'+
+    ' Imposta patch.title e salva con studio_live e action="commit". Verifica la versione restituita, da arrangements/v1.json in avanti. Conserva compose/notes.mid e il mix modificabile.'+
     ' Crea il render soltanto quando ti chiedo il file finale.'+
     ' Per il master segui AGENTS.md, verifica la versione scelta con studio_inspect e studio_diagnose, rispetta Forma e i blocchi'+
     ' e valuta suoni e plugin locali anche se assenti in anteprima, senza sostituire le sorgenti o duplicare gli effetti. Conserva i progetti esistenti.';
@@ -99,6 +100,7 @@ export function initFolder({ store, actions, el }) {
   }
 
   function resume() {
+    api()?.watchProject?.(store.state.project?.p ?? null);
     if (!api()?.demo && typeof window!=='undefined' && window.history?.pushState && !window.history.state?.studioView)
       window.history.pushState({studioView:store.state.view},'');
     hide();
@@ -319,6 +321,52 @@ export function initFolder({ store, actions, el }) {
     el.scrollTop=scroll;
   }
 
+  // The song owns its heading. Version titles, paths and the working score stay untouched.
+  let editingProject;
+  function editProjectTitle(button, path, previous, backend) {
+    if (editingProject?.isConnected || busy || store.state.voiceRec || backend!==api()) return;
+    ++request; // Ignore an older in-flight refresh while typing.
+    const field=document.createElement('input');
+    editingProject=field;
+    field.className='av-project-name';
+    field.setAttribute('aria-label','Titolo del progetto');
+    field.maxLength=120;
+    field.value=previous ?? button.textContent;
+    let closed=false;
+    async function close(save) {
+      if (closed) return;
+      closed=true;
+      const title=field.value.trim();
+      field.replaceWith(button);
+      editingProject=null;
+      if (!save || !title || title===previous || backend!==api()) return;
+      button.disabled=true;
+      try {
+        const updated=await backend.renameProject(path,title,previous);
+        if (backend!==api()) return;
+        const {project,projects}=store.state;
+        const patch={projects:projects.map(p=>p.p===path?{...p,titolo:updated.title}:p)};
+        if (project?.p===path) patch.project={...project,progetto:updated};
+        button.textContent=updated.title;
+        store.set(patch);
+      } catch (error) {
+        actions.toast?.(error.message,'errore');
+        if (screen==='versioni' && browsing===path && backend===api()) showVersions(path);
+      } finally { button.disabled=false; }
+    }
+    field.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if (e.isComposing || !['Enter','Escape'].includes(e.key)) return;
+      e.preventDefault();
+      close(e.key==='Enter');
+      if (!button.disabled) button.focus();
+    });
+    field.addEventListener('blur',()=>close(true));
+    button.replaceWith(field);
+    field.focus();
+    field.select();
+  }
+
   // Read only the chosen project's titles. Older servers expose the
   // arrangement path without a title, so use bounded parallel reads there.
   async function showVersions(path) {
@@ -342,50 +390,71 @@ export function initFolder({ store, actions, el }) {
       }
       await Promise.all(Array.from({length:Math.min(4,versions.length)},fill));
       if (token!==request || backend!==api()) return;
+      const current=store.state.project?.p===path ? store.state.version : null;
+      const groups=groupsFor(versions.map((v,i)=>({...v,titolo:titles[i]})),current);
+      const deleted=binRows(project);
+      const canRename=!backend.demo && backend.renameProject && project.progetto?.schema==='roccia.project/1';
+      const heading=canRename
+        ? `<button type="button" class="av-project-name" title="Rinomina il progetto">${esc(fallback)}</button>`
+        : esc(fallback);
       const scroll=screen==='versioni' && browsing===path ? el.scrollTop : 0;
       show('versioni');
       browsing=path;
       el.innerHTML=`<section class="av-pagina av-storia">
         <header class="av-testa"><button data-az="indietro">← I tuoi progetti</button>
         ${store.state.model?'<button data-az="chiudi">Torna alla sessione ↗</button>':''}</header>
-        <div class="av-nome-progetto"><div><small>VERSIONI · ${versions.length}</small><h2>${esc(fallback)}</h2></div>
+        <div class="av-nome-progetto"><div><small>VARIANTI · ${groups.length}</small><h2>${heading}</h2></div>
           ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}Elimina progetto</button>`:''}
         </div>
         <div class="av-lista">
           ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
             <span>LIVE</span><strong>Segui il lavoro dell’AI</strong><span>Bozza</span><span>Ascolto</span><time>${esc(when(project.live.modificato))}</time>
           </button>` : ''}
-          ${versions.map((v,i)=>{
-          const current=store.state.project?.p===path && store.state.version===v.nome;
+          ${groups.map(({row:v,variant},i)=>{
           const ready=v.render?.mix && (v.render.report || v.nome===project.finale);
-          const protectedRow=[project.finale,project.base].includes(v.nome);
-          const why=versions.length===1?'Unica versione':protectedRow?'Versione protetta':
-            !/^v[0-9]+$/.test(v.nome)?'Versione non numerata':'';
-          const label=why || 'Sposta '+v.nome.toUpperCase()+' nel cestino';
-          return `<div class="av-riga-versione"><button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current}">
-            <span>${esc(v.nome.toUpperCase())}</span><strong>${esc(titles[i])}</strong>
-            <span>${current?'Aperta':i===0?'Ultima':''}</span><span>${ready?'◉ Master':''}</span><time>${esc(when(v.modificato))}</time>
+          const title=variant?.title || v.titolo;
+          return `<div class="av-riga-versione"><button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current===v.nome}">
+            <span>${variant?'V'+variant.id:esc(v.nome.toUpperCase())}</span><strong>${esc(title)}</strong>
+            <span>${current===v.nome?'Aperta':v.nome===project.ultima?'Ultima':''}</span><span></span><time>${esc(when(v.modificato))}</time>
           </button>
-          ${why || backend.demo?'':`<button type="button" class="av-trash" data-bin="${i}" title="${label}" aria-label="${label}">${binIcon}</button>`}</div>`;
+          ${variant?`<button type="button" class="av-revision" data-revisions="${i}" aria-haspopup="dialog" aria-expanded="false"
+              title="Revisioni · ${esc(title)}" aria-label="${esc(revisionLabel(v))} · Tutte le revisioni">V${variant.revision}</button>`:''}
+          ${ready?`<button type="button" class="av-vinile" data-disc="${i}" title="Ascolta il master · ${esc(title)}" aria-label="Ascolta il master · ${esc(title)}"></button>`:''}</div>`;
         }).join('')}</div>
-        ${project.cestino?.length?`<details class="av-bin"><summary>Cestino · ${project.cestino.length}</summary>
-          ${project.cestino.map(n=>`<button type="button" data-restore="${esc(n)}">↶ Ripristina ${esc(n.toUpperCase())}</button>`).join('')}
+        ${deleted.length?`<details class="av-bin"><summary>Cestino · ${deleted.length}</summary>
+          ${deleted.map((row,i)=>`<button type="button" data-restore="${i}">↶ Ripristina ${esc(row.variant?revisionLabel(row)+' · '+(row.titolo || ''):row.nome.toUpperCase())}</button>`).join('')}
         </details>`:''}</section>`;
-      for (const button of el.querySelectorAll('[data-bin],[data-restore]')) button.onclick=async()=>{
-        if (busy || backend!==api()) return;
-        const restore=!!button.dataset.restore;
-        const row=restore?{nome:button.dataset.restore}:versions[Number(button.dataset.bin)];
-        if (!restore && !window.confirm('Spostare '+row.nome.toUpperCase()+' · '+titles[button.dataset.bin]+
-          ' nel cestino? Potrai ripristinarla qui. Le registrazioni e i master restano sul disco.')) return;
+      const nameButton=el.querySelector('.av-project-name');
+      if (nameButton) nameButton.onclick=()=>editProjectTitle(nameButton,path,project.progetto?.title,backend);
+      const valid=()=>screen==='versioni' && browsing===path && backend===api();
+      async function select(row) {
+        if (!valid()) return;
+        if (store.state.project?.p===path) {
+          if (store.state.version!==row.nome) await actions.openVersion(row.nome);
+          if (store.state.version===row.nome) resume();
+        } else await actions.openProject(path,row.nome);
+      }
+      async function move(row,restore) {
+        if (busy || !valid()) return;
         busy=true;
-        button.disabled=true;
         try { await actions.moveVersion(path,row,restore); }
         catch (error) { actions.toast?.(error.message,'errore'); }
         finally {
           busy=false;
-          if (screen==='versioni' && browsing===path && backend===api()) await showVersions(path);
+          if (valid()) await showVersions(path);
         }
+      }
+      for (const button of el.querySelectorAll('[data-disc]')) button.onclick=()=>{
+        if (!valid()) return;
+        const {row,variant}=groups[button.dataset.disc];
+        actions.playMaster(project,row.nome,variant?.title || row.titolo);
       };
+      for (const button of el.querySelectorAll('[data-restore]'))
+        button.onclick=()=>move(deleted[button.dataset.restore],true);
+      for (const button of el.querySelectorAll('[data-revisions]'))
+        button.onclick=()=>showRevisions(button,project,groups[button.dataset.revisions],{
+          current,select,move:backend.moveVersion && !backend.demo ? move : null,
+        });
       el.scrollTop=scroll;
     } catch (e) { if (token===request) actions.toast?.(e.message,'errore'); }
   }
@@ -528,14 +597,24 @@ export function initFolder({ store, actions, el }) {
     }
   });
 
+  store.on('files', paths=>{
+    // A render can finish while browsing another song without opening it.
+    if (screen==='versioni' && !editingProject?.isConnected && browsing!==store.state.project?.p &&
+        paths?.some?.(path=>path.startsWith(browsing+'/renders/'))) showVersions(browsing);
+  });
+
   store.on('change', (keys) => {
-    if (screen === 'versioni' && (keys.includes('projects') || keys.includes('project'))) showVersions(browsing);
+    if (screen === 'versioni' && !editingProject?.isConnected && (keys.includes('projects') || keys.includes('project'))) showVersions(browsing);
     if (screen === 'brani' && keys.some(k=>k==='projects' || k==='project' || (k==='folder' && !busy))) renderProjects();
     if (screen === 'cartella' && keys.includes('folder') && !busy && !el.querySelector('dialog[open]') &&
         linked(store.state.folder)!==!!el.querySelector('.king-linked')) renderEntry();
   });
 
-  return { showFolder, showProjects, showVersions, hide, isShown };
+  function idleHome() {
+    return screen==='brani' && !busy && !openingTour && !query && !el.hidden && !el.inert &&
+      !el.querySelector('input:focus, dialog[open]') && !api()?.demo;
+  }
+  return { showFolder, showProjects, showVersions, hide, isShown, idleHome };
 }
 
 export default { initFolder };

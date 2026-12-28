@@ -80,7 +80,7 @@ function targetOf(name) {
       return new DOMRect(left, top, Math.min(width, innerWidth-left-410), height);
     }
     case 'daw': return find('#palette .pal-voce.attiva');
-    case 'master': return find(album+' .disc-deck') || find('.hud-vinile');
+    case 'master': return find(album+' .disc-deck');
     case 'finale': return null;
     default: return timeline(name);
   }

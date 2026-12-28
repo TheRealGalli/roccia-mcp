@@ -73,7 +73,6 @@ export function openMix(store) {
       if(saved && s.project?.p===project.p && s.version===saved.nome && !s.dirty) openMix(store);
     });
   } else {
-    if(printed) link(list,'Ascolta il master','Apri il disco di questa versione.',actions.vinyl);
     link(list,'Diagnosi del mix',native?'Trova i punti da riascoltare sul computer.':'Leggi il rapporto o chiedilo all’AI.',actions.diagnose);
     link(list,'Confronta master','Naturale, Definito e Potente allo stesso volume.',actions.masterTrials);
     if (ready) link(list,'Crea WAV, MP3 e stem','Elabora il brano intero con il profilo scelto.',async()=>{

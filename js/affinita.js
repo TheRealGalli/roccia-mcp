@@ -1,5 +1,6 @@
 // Match a library sound to one playable line without decoding the entire bank.
-import { trackAudible, planSound, eventRules, automationAt, songEndOf, hitsInSpan, CHASE } from './audio.js';
+import { trackAudible, planSound, rateFor, eventRules, automationAt, songEndOf, hitsInSpan, CHASE } from './audio.js';
+import { inRegion } from './montaggio.js';
 import { guessRole } from './costellazione-geo.js';
 import { layerTonic } from './frase.js';
 import { scoreEvents } from './spartito.js';
@@ -252,11 +253,11 @@ export function adaptReplacement(arr, id, item) {
 
 // A stem is only replaceable when the composer supplied its own part.
 // Never infer notes from a vocal, an audio loop, or a filename alone.
-export function melodicParts(score,model) {
+export function melodicParts(score,model,from=0,to=model?.bars) {
   const notes=new Map();
-  if (score) for (const t of model?.tracks || []) {
+  if (score || model?.arr?.meta?.roccia_live?.stem_notes) for (const t of model?.tracks || []) {
     if (t.kind!=='stem' || !['music','bass','musica','basso'].includes(t.bus)) continue;
-    const events=scoreEvents(score,t,model,0,model.bars);
+    const events=scoreEvents(score,t,model,from,to);
     if (events.length) notes.set(t.id,events);
   }
   return notes;
@@ -356,7 +357,7 @@ export function bestExcerpt(track,model,sound,loop,at=0,duration,onset=0) {
   const hits=planSound(track.events,{bufDur:duration || sound.duration_s || .5,
     root_midi:track.root_midi ?? sound.root_midi, endS:songEnd,
     rules:e=>eventRules(track,e,model.arr?.tracks?.[track.index],model.stepS)});
-  const volume=(track.automation || []).filter(a=>a.type==='volume' && a.points?.length);
+  const volume=volumeCurve(track,0);
   const bars=new Map();
   // The transport can resume a long swell already under way at the loop
   // boundary. A short tail that the scheduler drops is not a playable cue.
@@ -365,11 +366,11 @@ export function bestExcerpt(track,model,sound,loop,at=0,duration,onset=0) {
     if (h.gain<=0 || (stop-h.start)*h.rate<=onset) continue;
     const start=h.start+offset, bar=Math.floor(start/B);
     const pos=(h.start+Math.max(offset,onset/h.rate))/B;
-    const db=volume.reduce((db,a)=>db+automationAt(a.points,pos),0);
-    if (db<=-60) continue;
+    const level=volume ? volume(pos,stop/B) : 1;
+    if (!(level>0)) continue;
     if (!bars.has(bar)) bars.set(bar,{start,end:0,weight:0,notes:new Set()});
     const bucket=bars.get(bar);
-    bucket.weight+=h.gain*Math.min(1,10**(db/20));
+    bucket.weight+=h.gain*Math.min(1,level);
     bucket.end=Math.max(bucket.end,stop);
     bucket.notes.add(track.events[h.i].note);
   }
@@ -410,10 +411,25 @@ const measured = d => Array.isArray(d?.item.bands) && d.item.bands.length===7 &&
 
 // A sample played an octave up will occupy different bands. Project each
 // geometric centre (sounds/_measure.py) onto its two neighbours in log Hz.
-// Use the mean written note for this estimate, not the catalogue pitch.
+// Tone uses the phrase mean. For overlap the same projection is applied
+// separately to each simultaneous note on both sides of the comparison.
 const edges=[20,45,70,110,200,500,2000,20000];
 const centres=edges.slice(1).map((right,i)=>6*Math.log2(edges[i]*right));
 const projections=new WeakMap();
+function project(src,offset,out,transpose=false) {
+  for (let i=0;i<7;i++) {
+    const centre=centres[i]+offset;
+    let j=0;
+    while (j<6 && centres[j]<centre) j++;
+    const left=j ? unit((centres[j]-centre)/(centres[j]-centres[j-1])) : 0;
+    if (transpose) {
+      out[i]+=(j ? src[j-1]*left : 0)+src[j]*(1-left);
+    } else {
+      if (j) out[j-1]+=src[i]*left;
+      out[j]+=src[i]*(1-left);
+    }
+  }
+}
 function profileAt(d,shift) {
   const offset=Math.round(shift);
   if (!offset) return d;
@@ -421,14 +437,7 @@ function profileAt(d,shift) {
   const cache=projections.get(d);
   if (!cache.has(offset)) {
     const color=new Float64Array(7);
-    for (let i=0;i<7;i++) {
-      const centre=centres[i]+offset;
-      let j=0;
-      while (j<6 && centres[j]<centre) j++;
-      const left=j ? unit((centres[j]-centre)/(centres[j]-centres[j-1])) : 0;
-      if (j) color[j-1]+=d.color[i]*left;
-      color[j]+=d.color[i]*(1-left);
-    }
+    project(d.color,offset,color);
     cache.set(offset,{color,bright:color.reduce((sum,x,i)=>sum+x*i/6,0)});
   }
   return cache.get(offset);
@@ -440,88 +449,259 @@ function overlapWith(others,profile) {
   return total;
 }
 
-// The duration of one note is affected by transposition and the written
-// gate. A chord occupies one rhythmic slot, but contributes all its pitches.
-function phraseStats(row, ranges, model) {
+// Sum weight * min(limit, sampleSeconds * stretch) over the phrase.
+// Each note saturates at limit/stretch. Store the saturated prefix and
+// the remaining slope so a full bank needs no per-candidate note scan.
+function durationCurve(notes,field,pitched) {
+  const knots=notes.map(n=>{
+    const stretch=pitched ? 1/rateFor(n.note,60) : 1;
+    return {at:n[field]/stretch,seconds:n.weight*n[field],slope:n.weight*stretch};
+  }).sort((a,b)=>a.at-b.at);
+  let total=0, slope=0;
+  for (const k of knots) k.seconds=total+=k.seconds;
+  for (let i=knots.length-1;i>=0;i--) knots[i].slope=slope+=knots[i].slope;
+  return x=>{
+    let lo=0, hi=knots.length;
+    while (lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if (knots[mid].at<=x) lo=mid+1;
+      else hi=mid;
+    }
+    return (lo ? knots[lo-1].seconds : 0)+(lo<knots.length ? knots[lo].slope*x : 0);
+  };
+}
+
+function durationProfile(notes) {
+  const total=notes.reduce((sum,n)=>sum+n.weight,0);
+  for (const n of notes) n.weight/=total;
+  const held=notes.reduce((sum,n)=>sum+(n.gated ? n.length*n.weight : 0),0);
+  function build(group,pitched) {
+    const shared=durationCurve(group,'length',pitched);
+    const gated=group.filter(n=>n.gated);
+    return {
+      played:durationCurve(group,'cap',pitched), shared,
+      held:gated.length===group.length ? shared : durationCurve(gated,'length',pitched),
+    };
+  }
+  const tuned=notes.filter(n=>Number.isFinite(n.note));
+  const keyed=build(tuned,true);
+  const plain=build(notes.filter(n=>!Number.isFinite(n.note)),false);
+  let unpitched=tuned.length ? null : plain;
+  return (len,root,tonic)=>{
+    if (!Number.isFinite(root)) {
+      unpitched ??= build(notes,false);
+      return {played:unpitched.played(len),shared:unpitched.shared(len),held,covered:unpitched.held(len)};
+    }
+    // At MIDI 60 the duration is independent of the written note.
+    const at60=len/rateFor(60,root), raw=len/rateFor(tonic,root);
+    return {played:keyed.played(at60)+plain.played(raw),shared:keyed.shared(at60)+plain.shared(raw),
+      held,covered:keyed.held(at60)+plain.held(raw)};
+  };
+}
+
+// A chord occupies one rhythmic slot, but contributes all its pitches.
+function phraseStats(row, ranges, model, levels) {
   const {t, source} = row;
-  let count=0, duration=0, gates=0, gate=0, pitches=0, mean=0, variance=0;
+  let mass=0, duration=0, pitches=0, mean=0, variance=0;
   let previous=-Infinity, lastRange=null;
-  const volume=t.automation.filter(a=>a.type==='volume' && a.points?.length);
-  const gaps=[];
-  for (const e of row.events || t.events) {
+  const gaps=[], notes=[], events=row.events || t.events, endS=songEndOf(model);
+  for (const [i,e] of events.entries()) {
     if (!(e.vel>0)) continue;
     const at=e.bar+(e.step ?? 0)/16;
-    const window=ranges.find(([lo,hi])=>e.align_end ? at>lo && at<=hi : at>=lo && at<hi);
-    if (!window || volume.reduce((db,a)=>db+automationAt(a.points,at),t.gain_db+t.sound_gain_db)<=-60) continue;
+    const window=ranges.find(([lo,hi])=>inRegion(at,e.align_end,lo,hi));
+    if (!window) continue;
+    const weight=e.vel*(levels?.[i] ?? amplitude(t.gain_db+t.sound_gain_db));
+    if (!(weight>0)) continue;
+    const gate=positive(e.max_s) ? e.max_s : Infinity;
+    const next=e.choke ? events[i+1]?.t : null;
+    const cap=e.align_end ? gate : Math.min(gate,endS-e.t,(next ?? Infinity)-e.t);
+    if (cap<=1e-6) continue;
+    // A scored stem supplies MIDI gates, not one whole stem per note.
+    const length=positive(source.len) && t.kind!=='stem'
+      ? Math.min(cap,source.len/rateFor(e.note,t.root_midi)) : positive(gate) ? cap : null;
     if (at>previous && window===lastRange) gaps.push((at-previous)*model.barS);
     previous=at;
     lastRange=window;
-    let length=source.len;
     if (Number.isFinite(e.note)) {
+      const w=weight*(positive(length) ? length : model.stepS);
       const delta=e.note-mean;
-      mean+=delta/++pitches;
-      variance+=delta*(e.note-mean);
-      if (Number.isFinite(t.root_midi)) length*=2**((t.root_midi-e.note)/12);
+      pitches+=w;
+      mean+=delta*w/pitches;
+      variance+=w*delta*(e.note-mean);
     }
-    if (positive(e.max_s)) {
-      gates++;
-      gate+=e.max_s;
-      length=positive(length) ? Math.min(e.max_s,length) : e.max_s;
+    if (positive(length)) {
+      mass+=weight;
+      duration+=length*weight;
+      notes.push({note:e.note,cap,length,weight,gated:positive(e.max_s)});
     }
-    if (positive(length)) {duration+=length; count++;}
   }
   gaps.sort((a,b)=>a-b);
   return {
     pitch:pitches ? mean : null,
     variance:pitches ? variance/pitches : 0,
-    duration:count ? duration/count : null,
-    gate:gates && gates===count ? gate/gates : Infinity,
+    duration:mass ? duration/mass : null,
+    compareDuration:notes.length ? durationProfile(notes) : null,
     gap:gaps.length ? gaps[Math.floor(gaps.length/2)] : Infinity,
     bpm:model.bpm,
   };
 }
 
-// A bounded 16th-note occupancy estimate over the selected windows. This
-// is a score + index heuristic. No file decoding or inference from a vocal
-// filename, no scoring the target against itself. Include other audible
-// instruments even if the user will replace just one of the rows.
-function activity(t, events, d, ranges, model, resolution) {
-  const cells=new Map();
-  const lanes=t.automation.filter(a=>a.type==='volume' && a.points?.length);
-  function paint(start,end,vel) {
-    for (const [lo,hi] of ranges) {
-      const a=Math.max(start,lo), b=Math.min(end,hi);
-      if (b<=a) continue;
-      const db=lanes.reduce((sum,lane)=>sum+automationAt(lane.points,a), t.gain_db+t.sound_gain_db);
-      if (db<=-60) continue;
-      const level=vel*10**(Math.min(12,db)/20);
-      for (let i=Math.floor(a*resolution); i<Math.ceil(b*resolution); i++) {
-        const overlap=Math.min(b*resolution,i+1)-Math.max(a*resolution,i);
-        cells.set(i,(cells.get(i) || 0)+overlap*level);
-      }
+const amplitude=db=>db<=-60 ? 0 : 10**(Math.min(12,db)/20);
+const lnGain=Math.LN10/20;
+
+// Average linear gain of a straight dB ramp, with the same silence floor
+// and ceiling as the ranking. A falling ramp has the same area in reverse.
+function ramp(a,b) {
+  if (a===b) return amplitude(a);
+  const lo=Math.min(a,b),hi=Math.max(a,b);
+  if (hi<=-60 || lo>=12) return amplitude(lo);
+  const x=Math.max(-60,lo),y=Math.min(12,hi);
+  return (Math.exp(x*lnGain)*Math.expm1((y-x)*lnGain)/lnGain+
+    Math.max(0,hi-12)*amplitude(12))/(hi-lo);
+}
+
+// Sum lanes in dB first. A prefix integral gives the average for any
+// subrange in two binary searches, even with breakpoints inside a cell.
+function volumeCurve(t,base=t.gain_db+t.sound_gain_db) {
+  const lanes=(t.automation || []).filter(a=>a.type==='volume' && a.points?.length)
+    .map(a=>a.points.slice().sort((x,y)=>x[0]-y[0]));
+  if (!lanes.length) return null;
+  const times=[...new Set(lanes.flatMap(points=>points.map(p=>p[0])))].sort((a,b)=>a-b);
+  const db=times.map(at=>lanes.reduce((v,points)=>v+automationAt(points,at),base));
+  const area=[0],last=times.length-1;
+  for (let i=1;i<=last;i++) area.push(area[i-1]+(times[i]-times[i-1])*ramp(db[i-1],db[i]));
+  function integral(x) {
+    if (x<=times[0]) return (x-times[0])*amplitude(db[0]);
+    if (x>=times[last]) return area[last]+(x-times[last])*amplitude(db[last]);
+    let i=0, j=last;
+    while (j>i+1) {
+      const m=(i+j)>>>1;
+      if (times[m]<=x) i=m;
+      else j=m;
     }
+    const width=x-times[i];
+    return area[i]+width*ramp(db[i],db[i]+(db[j]-db[i])*width/(times[j]-times[i]));
   }
-  if (positive(d?.len)) {
-    // Share playback placement, including choke, gate and reverse starts.
+  return (a,b)=>b>a ? Math.max(0,(integral(b)-integral(a))/(b-a)) : 0;
+}
+
+// Keep gate, transposition, choke, reverse and song boundaries in sync
+// with playback. Scored stems supply MIDI durations, not one stem per note.
+function spans(t,events,d,model,visit) {
+  if (t.kind!=='stem' && positive(d?.len)) {
     const hits=planSound(events,{bufDur:d.len,root_midi:t.root_midi,endS:songEndOf(model)});
-    for (const hit of hits) {
-      if (hit.gain>0) paint(hit.start/model.barS,(hit.start+hit.dur)/model.barS,hit.gain);
-    }
+    for (const h of hits) if (h.gain>0) visit(h.start/model.barS,(h.start+h.dur)/model.barS,h.gain,h.i);
   } else {
-    for (const e of events) {
+    for (const [i,e] of events.entries()) {
       if (!(e.vel>0)) continue;
       const at=e.bar+(e.step ?? 0)/16;
       const dur=positive(e.max_s) ? e.max_s/model.barS : 1/16;
-      paint(e.align_end ? at-dur : at,e.align_end ? at : at+dur,e.vel);
+      visit(e.align_end ? at-dur : at,e.align_end ? at : at+dur,e.vel,i);
     }
   }
-  if (!events.length && t.kind==='stem') {
-    for (const p of t.loops) paint(p.bar,p.toBar,p.gain);
+}
+
+export function automatedLevels(t,events,d,model,ranges) {
+  const mean=volumeCurve(t);
+  if (!mean) return null;
+  const levels=new Float64Array(events.length);
+  spans(t,events,d,model,(a,b,vel,i)=>{
+    const e=events[i],at=e.bar+(e.step ?? 0)/16;
+    const window=ranges.find(([lo,hi])=>inRegion(at,e.align_end,lo,hi));
+    if (window) levels[i]=mean(Math.max(a,window[0]),Math.min(b,window[1]));
+  });
+  return levels;
+}
+
+function shiftOf(note,root) {
+  return Number.isFinite(note) && Number.isFinite(root) ? Math.round(note-root) : 0;
+}
+
+// A bounded 16th-note grid. Keep the target's own spectrum for exact
+// subtraction, and its individual note weights for testing replacements.
+function activity(t,events,d,ranges,model,resolution,grid,target) {
+  const cells=target ? new Map() : null, known=measured(d);
+  const mean=volumeCurve(t),fixed=amplitude(t.gain_db+t.sound_gain_db);
+  function paint(start,end,vel,index) {
+    const note=events[index]?.note ?? null;
+    const color=known && profileAt(d,shiftOf(note,t.root_midi)).color;
+    for (const [lo,hi] of ranges) {
+      const a=Math.max(start,lo),b=Math.min(end,hi);
+      if (b<=a) continue;
+      for (let i=Math.floor(a*resolution); i<Math.ceil(b*resolution); i++) {
+        const left=Math.max(a,i/resolution),right=Math.min(b,(i+1)/resolution);
+        const level=vel*(right-left)*resolution*(mean ? mean(left,right) : fixed);
+        if (!(level>0)) continue;
+        if (target) {
+          if (!cells.has(i)) cells.set(i,{bands:new Float64Array(7),level:0,note,chord:null});
+          const cell=cells.get(i);
+          if (!cell.chord && cell.note!==note) cell.chord=new Map([[cell.note,cell.level]]);
+          if (cell.chord) cell.chord.set(note,(cell.chord.get(note) || 0)+level);
+          cell.level+=level;
+          if (color) for (let j=0;j<7;j++) cell.bands[j]+=color[j]*level;
+        } else {
+          if (!grid.has(i)) grid.set(i,new Float64Array(7));
+          const bands=grid.get(i);
+          for (let j=0;j<7;j++) bands[j]+=color[j]*level;
+        }
+      }
+    }
+  }
+  spans(t,events,d,model,paint);
+  if (!events.length && t.kind==='stem') for (const p of t.loops) paint(p.bar,p.toBar,p.gain);
+  if (target && known) for (const [i,cell] of cells) {
+    if (!grid.has(i)) grid.set(i,new Float64Array(7));
+    const bands=grid.get(i);
+    for (let j=0;j<7;j++) bands[j]+=cell.bands[j];
   }
   return cells;
 }
 
-export function prepareAffinity(model, bank, rows, loop) {
+// A short or quiet rival should not move the ranking as much as a full
+// phrase at equal level. Cap its influence separately in each time cell.
+function spaceProfile(cells,grid) {
+  const byNote=new Map();
+  let total=0,shared=0;
+  function add(note,weight,bands) {
+    if (!byNote.has(note)) byNote.set(note,new Float64Array(7));
+    const block=byNote.get(note);
+    for (let j=0;j<7;j++) block[j]+=weight*bands[j];
+  }
+  for (const [i,{level,bands,note,chord}] of cells) {
+    total+=level;
+    const mix=grid.get(i);
+    if (!mix) continue;
+    let other=0;
+    for (let j=0;j<7;j++) {
+      bands[j]=Math.max(0,mix[j]-bands[j]);
+      other+=bands[j];
+    }
+    if (other<=1e-10) continue;
+    const norm=Math.max(level,other);
+    shared+=level*other/norm;
+    if (chord) for (const [pitch,weight] of chord) add(pitch,weight/norm,bands);
+    else add(note,level/norm,bands);
+  }
+  if (!(shared>0)) return null;
+  // Transpose the linear projection once per distinct tuning. Each
+  // descriptor then costs a single seven-band dot product, chords included.
+  const cache=new Map();
+  const integral=[...byNote.keys()].every(n=>n==null || Number.isInteger(n));
+  return {weight:unit(shared/total),overlap(d,root,tonic=null) {
+    // For integer notes round(note-root) == note + round(-root), even
+    // at a half step. Keep exact rates for playback and duration.
+    const tuning=integral && (tonic==null || Number.isInteger(tonic)) ? -Math.round(-root) : root;
+    const key=!Number.isFinite(root) ? null : tonic==null ? tuning : tuning+'/'+tonic;
+    if (!cache.has(key)) {
+      const bands=new Float64Array(7);
+      for (const [note,block] of byNote) project(block,shiftOf(note ?? tonic,root),bands,true);
+      cache.set(key,bands);
+    }
+    return overlapWith(cache.get(key),d)/shared;
+  }};
+}
+
+export function prepareAffinity(model,bank,rows,loop) {
   if (!rows.length) return;
   const end=songEndOf(model)/model.barS;
   const ranges=(loop?.length ? Array.isArray(loop[0]) ? loop : [loop] : [[0,end]])
@@ -531,33 +711,22 @@ export function prepareAffinity(model, bank, rows, loop) {
   const resolution=Math.min(16,8192/Math.max(1,end));
   for (const t of model.tracks) {
     if (t.mute || !t.ref) continue;
-    const row=targets.get(t.id), d=bank.byRef.get(t.ref);
+    const row=targets.get(t.id),d=bank.byRef.get(t.ref);
     const known=measured(d);
     if (!row && !known) continue;
-    const stats=phraseStats(row || {t,source:d},ranges,model);
-    const shift=stats.pitch!=null && Number.isFinite(t.root_midi) ? stats.pitch-t.root_midi : 0;
-    stats.original=known ? profileAt(d,shift) : null;
-    const cells=activity(t,row?.events || t.events,d,ranges,model,resolution);
-    if (row) active.set(row,{cells,stats});
-    if (known) for (const [i,level] of cells) {
-      if (!grid.has(i)) grid.set(i,new Float64Array(7));
-      const bands=grid.get(i);
-      for (let j=0;j<7;j++) bands[j]+=stats.original.color[j]*level;
-    }
+    const cells=activity(t,row?.events || t.events,d,ranges,model,resolution,grid,!!row);
+    if (row) active.set(row,cells);
   }
-  for (const row of rows) {
-    if (!active.has(row)) continue;
-    const {cells,stats}=active.get(row);
-    const own=stats.original?.color;
-    const bands=new Float64Array(7);
-    for (const [i,weight] of cells) {
-      const mix=grid.get(i);
-      if (!mix) continue;
-      for (let j=0;j<7;j++) bands[j]+=weight*(mix[j]-(own ? weight*own[j] : 0));
-    }
-    const total=bands.reduce((a,b)=>a+b,0);
-    if (total>1e-8) stats.others=bands.map(x=>Math.max(0,x)/total);
+  for (const [row,cells] of active) {
+    const levels=row.levels && loop && !Array.isArray(loop[0])
+      ? automatedLevels(row.t,row.events || row.t.events,row.source,model,ranges) : row.levels;
+    const stats=phraseStats(row,ranges,model,levels);
+    const root=row.t.root_midi;
+    stats.original=measured(row.source) ? profileAt(row.source,shiftOf(stats.pitch,root)) : null;
+    stats.space=spaceProfile(cells,grid);
+    if (stats.original && stats.space) stats.reference=stats.space.overlap(row.source,root);
     affinityContexts.set(row,stats);
+    cells.clear();
   }
 }
 
@@ -577,10 +746,15 @@ function affinity(row,d,mode,explain) {
   const distance=shifted ? Math.sqrt(shift**2+(context?.variance || 0)) : 0;
   const register=shifted ? 1-unit(distance/18) : .5;
   const rate=2**(shift/12);
-  const played=positive(d.len) ? Math.min(d.len/rate,context?.gate ?? Infinity) : 0;
+  const profile=positive(d.len) && context?.compareDuration?.(d.len,root,tonic);
+  const played=profile ? profile.played : positive(d.len) ? d.len/rate : 0;
   const length=context ? context.duration : row.duration;
   const comparable=played>0 && positive(length);
-  const lengthFit=comparable ? 1-unit(Math.abs(Math.log2(played/length))/3) : .5;
+  // Extra tail on one note cannot compensate for a missing ending on another.
+  const shared=profile ? profile.shared : Math.min(length,played);
+  // Missing a written sustain matters more than shortening a free tail.
+  const lost=profile && comparable && keyed ? unit((profile.held-profile.covered)/length) : 0;
+  const lengthFit=comparable ? (1-lost)*(1-unit(Math.log2((played+length-shared)/shared)/3)) : .5;
   const gap=context?.gap ?? row.spacing;
   const rhythmic=d.family==='drums' || d.family==='bass';
   const crowded=rhythmic && Number.isFinite(gap) && gap>0 ? unit(played/gap-1) : 0;
@@ -601,13 +775,14 @@ function affinity(row,d,mode,explain) {
     for (let i=0;i<7;i++) color+=.5*Math.abs(source.color[i]-candidate.color[i]);
   } else if (axis) color=Math.abs(s.item.x-d.item.x);
   const tone=spectra || axis ? unit(color*1.6) : .5;
-  const overlap=context?.others && candidate ? overlapWith(context.others,candidate) : null;
-  const space=overlap==null ? .5 : unit(.5+2*(1/7-overlap));
+  const scene=context?.space;
+  const overlap=scene && candidate && mode!=='simili' ? scene.overlap(d,root,tonic) : null;
+  const space=overlap==null ? .5 : .5+scene.weight*(unit(.5+2*(1/7-overlap))-.5);
   if (explain) {
     const reasons=[];
     const delta=spectra ? candidate.bright-source.bright : axis ? d.item.x-s.item.x : 0;
     if (mode==='compatibili' && overlap!=null && source) {
-      const change=overlap-overlapWith(context.others,source);
+      const change=scene.weight*(overlap-context.reference);
       if (change<-.025) reasons.push('Meno sovrapposizione stimata');
       if (change>.025) reasons.push('Più sovrapposizione stimata');
     }
@@ -619,10 +794,14 @@ function affinity(row,d,mode,explain) {
     if (mode==='inaspettati' && s.group && d.group && s.group!==d.group) reasons.push('Ruolo diverso');
     if (shifted && distance<5) reasons.push(tonic!=null?'Vicino alla tonica':'Registro vicino');
     if (timed && beatFit>.9) reasons.push('Tempo affine');
-    if (comparable) reasons.push(lengthFit>.83 ? 'Durata simile' : played>length ? 'Più lungo' : 'Più corto');
+    const short=keyed && profile && profile.covered<.75*profile.held;
+    const tail=comparable && keyed && !short && shared<.75*length;
+    if (comparable && !short && !tail) reasons.push(lengthFit>.83 ? 'Durata simile' : played>length ? 'Più lungo' : 'Più corto');
     if (role===1) reasons.push('Stesso ruolo');
     if (crowded>.6) reasons.unshift('Coda lunga fra i colpi');
+    if (tail) reasons.unshift('Coda più breve');
     if (distance>12) reasons.unshift('Trasposizione ampia');
+    if (short) reasons.unshift('Durata insufficiente stimata');
     if (!reasons.length) reasons.push('Stessa famiglia');
     return reasons.slice(0,2).join(' · ');
   }

@@ -20,7 +20,7 @@ function value(arr,t,k) {
     const ev=trackEvents(arr,t);
     if(k==='notes') return [Object.hasOwn(t,'tuning')?t.tuning:arr.tuning,t.tuning_root??arr.tuning_root,
       ev.map(e=>[e.note,e.vel]),pitched];
-    return ev.map(e=>[e.t,e.max_s,e.choke,e.align_end]);
+    return [t.release_ms ?? 4,ev.map(e=>[e.t,e.max_s,e.choke,e.align_end])];
   }
   return t[k] || [];
 }

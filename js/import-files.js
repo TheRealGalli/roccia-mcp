@@ -133,23 +133,42 @@ async function add(dir, rows, sample, slugify, rollback) {
   return row;
 }
 
-async function reclassify(dir, rows, ref, category, rollback, pitch) {
+async function editMetadata(dir, rows, ref, rollback, change) {
   const row = rows.find(item => item.ref === ref);
   if (!row) throw new Error('Suono non presente nella libreria.');
   const { name, raw, doc } = await part(dir, ref);
-  category ??= row.category;
-  checkCategory(category);
-  const patch = {category, ...tuning(row,category,pitch)};
-  // Changing the root keeps a designed sound's finer role, e.g. pad / freeze.
-  if (row.generated && category !== row.category) patch.role = patch.subcategory = category;
+  const patch = change(row, doc.params);
   Object.assign(doc.params,patch);
   const data = JSON.stringify(doc, null, 1);
   const handle = await dir.getFileHandle(name);
   await write(handle, data, async () => { if (await read(dir, name) !== raw) throw conflict(); });
   rollback.push(async () => { if (await read(dir, name) === data) await write(handle, raw); });
   Object.assign(row,patch);
-  if (!row.generated) row.role = category;
+  if (!row.generated && patch.category) row.role = patch.category;
   return row;
+}
+
+function reclassify(dir, rows, ref, category, rollback, pitch) {
+  return editMetadata(dir, rows, ref, rollback, row => {
+    category ??= row.category;
+    checkCategory(category);
+    const patch = {category, ...tuning(row,category,pitch)};
+    // Changing the root keeps a designed sound's finer role, e.g. pad / freeze.
+    if (row.generated && category !== row.category) patch.role = patch.subcategory = category;
+    return patch;
+  });
+}
+
+function rename(dir, rows, ref, rollback, value, previous) {
+  return editMetadata(dir, rows, ref, rollback, (row, params) => {
+    if (row.name !== previous || params.name !== previous) throw conflict();
+    const originalLabel = params.originalLabel || row.name;
+    const name = value.trim() || originalLabel;
+    if (!name || name.length > 160) throw new Error('Scegli un nome di massimo 160 caratteri.');
+    const patch = { name, originalLabel };
+    if (!row.description || row.description === row.name) patch.description = name;
+    return patch;
+  });
 }
 
 async function update(root, change) {
@@ -182,7 +201,7 @@ async function update(root, change) {
     if (row && current !== raw) {
       let published;
       try { published = JSON.parse(current)?.suoni?.find(s => s.ref === row.ref); } catch { /* unreadable */ }
-      if (published?.file === row.file && published.category === row.category &&
+      if (published?.file === row.file && published.name === row.name && published.category === row.category &&
           published.root_midi === row.root_midi && published.pitch_choice === row.pitch_choice) return published;
     }
     for (const undo of rollback.reverse()) {
@@ -208,6 +227,7 @@ export function importMethods(ready, directory, refresh, slugify) {
     canImport: ready,
     async prepareImport() { await directory(); },
     importSound: sample => publish((dir, rows, rollback) => add(dir, rows, sample, slugify, rollback)),
+    renameSound: (ref, value, previous) => publish((dir, rows, rollback) => rename(dir, rows, ref, rollback, value, previous)),
     tuneSound: (ref, pitch) => publish((dir, rows, rollback) => reclassify(dir, rows, ref, null, rollback, pitch)),
     recategorizeSound: (ref, category) => publish((dir, rows, rollback) => reclassify(dir, rows, ref, category, rollback)),
   };

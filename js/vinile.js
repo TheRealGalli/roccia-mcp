@@ -83,10 +83,11 @@ export function drawVinyl(canvas) {
   ctx.putImageData(image,0,0);
 }
 
-export async function playRecord(store,record,title) {
+export async function playRecord(store,record,title,sourceProject) {
   if (document.querySelector('dialog[open]')) return;
   const {audio,api}=store.services;
-  const project=store.state.project.p;
+  const sessionProject=store.state.project?.p;
+  const project=sourceProject ?? sessionProject;
   if (store.state.playing) audio.stop();
   audio.preview?.(null);
   const el=document.createElement('dialog');
@@ -288,7 +289,7 @@ export async function playRecord(store,record,title) {
     }
   };
   const off=store.on('change',()=>{
-    if (store.state.project?.p!==project || store.state.playing || store.state.voiceRec) el.close();
+    if (store.state.project?.p!==sessionProject || store.state.playing || store.state.voiceRec) el.close();
   });
   el.onclose=()=>{
     closed=true;

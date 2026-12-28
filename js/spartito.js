@@ -5,6 +5,60 @@ function check(ok) {
   if (!ok) throw new Error('Partitura MIDI non compatibile');
 }
 
+// Named parts describe independent instruments. Keep physical keys separate
+// from notes sounding under the damper, and pair releases by unbent key.
+function channelState() {
+  const keys=new Map(), sustained=new Map();
+  let pedal=false, wheel=0, coarse=2, fine=0, msb=127, lsb=127;
+  function lift(tick) {
+    pedal=false;
+    for (const event of sustained.values()) event.stop=tick;
+    sustained.clear();
+  }
+  function control(cc,value,tick) {
+    if (cc===64) {
+      if (value>=64) pedal=true;
+      else lift(tick);
+    } else if (cc===120 || cc===123) {
+      // Match the Studio keyboard's emergency release, scoped to this lane.
+      lift(tick);
+      for (const event of keys.values()) event.stop=tick;
+      keys.clear();
+    } else if (cc===121) {
+      lift(tick);
+      wheel=0;
+      msb=lsb=127;
+    } else if (cc===101) msb=value;
+    else if (cc===100) lsb=value;
+    else if (cc===98 || cc===99) msb=lsb=127; // Non-registered parameter
+    else if (msb===0 && lsb===0) {
+      if (cc===6) coarse=value;
+      else if (cc===38) fine=value;
+    }
+  }
+  return {
+    keys, control, lift,
+    bend(low,high) { wheel=((high<<7)+low-8192)/8192; },
+    attack(key,velocity,tick) {
+      // The arrangement stores a single pitch per attack, like live MIDI.
+      // Use the same signed 14-bit scale as export/midi.py.
+      const note=Math.min(127,Math.max(0,key+wheel*(coarse+fine/100)));
+      const event={start:tick,note,velocity,stop:null};
+      const previous=sustained.get(key);
+      if (previous) { previous.stop=tick; sustained.delete(key); }
+      keys.set(key,event);
+      return event;
+    },
+    release(key,tick) {
+      const event=keys.get(key);
+      if (!event) return;
+      keys.delete(key);
+      if (pedal) sustained.set(key,event);
+      else event.stop=tick;
+    },
+  };
+}
+
 export function readScore(buffer) {
   const b = new Uint8Array(buffer);
   check(b.length >= 14 && b.length <= 2 * 1024 * 1024);
@@ -39,7 +93,7 @@ export function readScore(buffer) {
   for (let t = 0; t < tracks; t++) {
     chunk('MTrk');
     let tick = 0, running = 0, name = '', ambiguous = false;
-    const notes = [], held = new Map();
+    const notes = [], channels = [];
     while (i < end) {
       tick += variable();
       if (b[i] >= 128) running = byte();
@@ -59,22 +113,20 @@ export function readScore(buffer) {
       const cmd = running >> 4;
       const note = byte(), velocity = cmd === 12 || cmd === 13 ? 0 : byte();
       check(note < 128 && velocity < 128);
-      if (cmd !== 8 && cmd !== 9) continue;
-      const id = (running & 15) * 128 + note;
-      if (cmd === 9 && velocity > 0) {
+      if (cmd!==8 && cmd!==9 && cmd!==11 && cmd!==14) continue;
+      const lane=channels[running & 15] ??= channelState();
+      if (cmd===11) lane.control(note,velocity,tick);
+      else if (cmd===14) lane.bend(note,velocity);
+      else if (cmd === 9 && velocity > 0) {
         check(++count <= 65536);
-        if (held.has(id)) ambiguous = true;
-        const event = { start: tick, note, velocity, stop: null };
-        held.set(id, event);
-        notes.push(event);
-      } else if (held.has(id)) {
-        held.get(id).stop = tick;
-        held.delete(id);
-      }
+        if (lane.keys.has(note)) ambiguous = true;
+        notes.push(lane.attack(note,velocity,tick));
+      } else lane.release(note,tick);
     }
     i = end;
     if (!name || !notes.length) continue;
-    if (held.size || ambiguous || score.has(name)) score.set(name,null);
+    channels.forEach(lane=>lane.lift(tick));
+    if (channels.some(lane=>lane.keys.size) || ambiguous || score.has(name)) score.set(name,null);
     else score.set(name, { notes, ppq });
   }
   return score;

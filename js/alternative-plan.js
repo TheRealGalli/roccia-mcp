@@ -1,7 +1,7 @@
 // One editable audition. A numbered version lends only an indexed instrument.
 // The current notes, rack, routing, mix and other rows remain authoritative.
 import { edit, cellOf } from './model.js';
-import { montage } from './montaggio.js';
+import { inRegion, montage } from './montaggio.js';
 import { balanceOrchestra } from './orchestra.js';
 
 export const protections = {
@@ -36,7 +36,7 @@ export function restriction(base,id,[from,to]) {
   if (!row || row.kind!=='sound' || locks.includes('source')) return 'Sorgente protetta · '+id;
   if ((from!==0 || to!==base.bars) && (locks.includes('notes') || locks.includes('timing')))
     return 'Note o tempo protetti · scegli la riga intera per '+id;
-  if (!row.events.some(e=>e.vel>0 && from<=e.bar+e.step/16 && e.bar+e.step/16<to))
+  if (!row.events.some(e=>e.vel>0 && inRegion(e.bar+e.step/16,e.align_end,from,to)))
     return 'Nessun attacco nell’intervallo · '+id;
 }
 

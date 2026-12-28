@@ -45,7 +45,7 @@ export const steps = [
   ['versions', 'Ritrova una versione',
     'Dal numero accanto al titolo puoi riaprire una versione. Confronta Voce, Doppie e Montaggio. Per il master scegli la versione che vuoi tenere.'],
   ['master', 'Ascolta il master',
-    'Nel tuo progetto apri Mix e master per confrontare le prove locali. Alcuni effetti si sentono solo nel render. Qui trascina il bordo del vinile per spostarti nel brano.'],
+    'Quando il master è pronto, compare il vinile accanto al titolo. Qui trascina il bordo del vinile per spostarti nel brano.'],
   ['stems', 'Separa le parti',
     'Gli stem sono file audio separati per gruppo, prima del master. Chiedili alla tua AI specificando quali parti vuoi poter regolare separatamente.'],
   ['daw', 'Prosegui in un’altra DAW',

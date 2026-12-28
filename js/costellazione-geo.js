@@ -3,7 +3,7 @@
 // Node-testable (tests/studio/js/costellazione.test.mjs).
 
 import { fmtNum } from './scolpisci-geo.js';
-import { displayName, noteTerm, personal, roleWord, shortName } from './nomi-suoni.js';
+import { displayName, sourceName, noteTerm, personal, roleWord, shortName } from './nomi-suoni.js';
 export { displayName, noteTerm, packName, personal, roleWord, shortName } from './nomi-suoni.js';
 
 // ------------------------------------------------------------------ names
@@ -124,7 +124,7 @@ function searchText(sound) {
     const words = tags.flatMap(key => [roleWord(key), ...String(key).toLowerCase().split(/[_-]/)
       .flatMap(part => aliases[part] ? [roleWord(part), aliases[part]] : [])]);
     const ref = sound.category === 'choir' && sound.ref?.includes('/epic-choir-s-oh-') ? shortName(sound.ref) : sound.ref;
-    text = clean([ref, displayName(sound), sound.name, sound.description, sound.preset, sound.genre_tags, ...tags, ...words].join(' '));
+    text = clean([ref, displayName(sound), sourceName(sound), sound.description, sound.preset, sound.genre_tags, ...tags, ...words].join(' '));
     names.set(sound, text);
   }
   return text;
@@ -139,7 +139,7 @@ export function matchName(text, custom) {
   // Substring matching "o" in "coro" would always return the entire choir.
   const vowel = terms.some(t => ['coro','cori','choir'].includes(t)) && terms.find(t => /^[aeiou]$/.test(t));
   return sound => {
-    if (vowel && !clean(displayName(sound)).split(' ').includes(vowel)) return false;
+    if (vowel && !clean(sourceName(sound)).split(' ').includes(vowel)) return false;
     const alias = custom?.get(sound.ref);
     const name = alias ? searchText(sound) + ' ' + clean(alias) : searchText(sound);
     return terms.every((t,i) => pitches[i] != null && Number.isFinite(sound.root_midi)

@@ -1,11 +1,6 @@
-/* The row picker sits over the label strip only. Leave hit testing to Tela. */
+/* Leave hit testing to Tela outside the ruler and guide controls. */
 .t9-guide { position:fixed; inset:0; z-index:1; pointer-events:none; }
 .t9-guide button { pointer-events:auto; }
-.t9-rows {
-  position:absolute; width:80px; height:32px; padding:0; white-space:nowrap;
-  font-size:10px; letter-spacing:.11em; color:var(--testo2); border-color:var(--grigio4);
-  background:var(--nero);
-}
 .t9-help,.t9-empty {
   position:absolute; left:50%; transform:translateX(-50%); top:65px; width:max-content;
   max-width:calc(100vw - 20px); display:flex; align-items:center; gap:8px;
@@ -111,16 +106,8 @@
   .t9-scope button { height:32px; }
 }
 
-/* The song map shares the same left margin and time axis as Righe. */
-.t10-map {
-  position:absolute; display:grid; grid-template-columns:80px minmax(0,1fr);
-  gap:10px; height:34px; align-items:center;
-}
-.t10-map > button {
-  height:32px; padding:0; color:var(--crema); border-color:var(--grigio3);
-  font-size:10px; letter-spacing:.11em; white-space:nowrap;
-}
-.t10-map > button:hover { border-color:var(--crema); }
+/* Keep the ruler aligned with the note grid. */
+.t10-map { position:absolute; height:34px; }
 .t10-ruler {
   position:relative; height:34px; cursor:ew-resize; pointer-events:auto;
   touch-action:none; background:#100f0e;

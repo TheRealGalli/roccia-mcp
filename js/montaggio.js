@@ -15,9 +15,14 @@ function equal(a,b) {
 }
 
 const position = hit => hit[0]+hit[1]/16;
-const contains = (intervals,t) => intervals.some(([lo,hi])=>lo<=t && t<hi);
-function select(parts, keep) {
-  return parts.map(partToHits).map(p=>({...p,hits:p.hits.filter(h=>keep(position(h)))}))
+// A rise ending on the downbeat belongs to the preceding section. A
+// forward hit at that exact position starts the following section.
+export function inRegion(at,alignEnd,from,to) {
+  return alignEnd ? from<at && at<=to : from<=at && at<to;
+}
+const contains = (intervals,t,end) => intervals.some(([lo,hi])=>inRegion(t,end,lo,hi));
+function select(row,parts,keep) {
+  return parts.map(partToHits).map(p=>({...p,hits:p.hits.filter(h=>keep(position(h),p.align_end ?? row.align_end))}))
     .filter(p=>p.hits.length);
 }
 
@@ -26,13 +31,13 @@ function select(parts, keep) {
 function preserveChokes(row,parts,belongs) {
   const events=[];
   for (const p of parts) {
-    for (const h of p.hits) events.push({h,pos:position(h),choke:p.choke ?? row.choke});
+    for (const h of p.hits) events.push({h,pos:position(h),choke:p.choke ?? row.choke,end:p.align_end ?? row.align_end});
   }
   events.sort((a,b)=>a.pos-b.pos);
   for (let i=0;i<events.length-1;i++) {
-    const {h,pos,choke}=events[i], next=events[i+1].pos;
-    if (!choke || next<=pos || belongs(pos)===belongs(next)) continue;
-    const steps=(next-pos)*16;
+    const {h,pos,choke,end}=events[i], next=events[i+1];
+    if (!choke || end || next.pos<=pos || belongs(pos,end)===belongs(next.pos,next.end)) continue;
+    const steps=(next.pos-pos)*16;
     if (!h[4] || h[4]>steps) {
       if (h.length===3) h.push(null);
       h[4]=steps;
@@ -97,7 +102,7 @@ export function montage(arr, donors, regions) {
         const old=arr.sounds?.[original.sound]?.gain_db;
         check((old ?? 0)===(donor.sounds[row.sound].gain_db ?? 0), 'Gain protected on '+id);
       }
-      const part=select(row.parts,t=>from<=t && t<to);
+      const part=select(original.stem ? row : original,row.parts,(t,end)=>inRegion(t,end,from,to));
       if (!part.length) continue;
       if (!groups.has(version)) groups.set(version,{donor,row,ranges:[]});
       groups.get(version).ranges.push([from,to]);
@@ -111,8 +116,8 @@ export function montage(arr, donors, regions) {
     check(!scoreLocked || (full && !original.stem && groups.size===1), 'Score protected on '+id);
     check(!original.stem || full || !locks.includes('automation'), 'Automation protected on '+id);
     const source=original.stem ? null : preserveChokes(original,original.parts.map(partToHits),
-      t=>spans.find(s=>t>=s.from && t<s.to)?.version);
-    const left=source && select(source,t=>!contains(active,t));
+      (t,end)=>spans.find(s=>inRegion(t,end,s.from,s.to))?.version);
+    const left=source && select(original,source,(t,end)=>!contains(active,t,end));
     const reuse=original.stem ? full : !left.length;
     if (!reuse && original.stem) {
       for (const span of active) original.automation=volumeDip(original.automation,...span);
@@ -120,7 +125,7 @@ export function montage(arr, donors, regions) {
     let first=true, insert=out.tracks.indexOf(original)+1;
     for (const [version,{donor,row,ranges}] of groups) {
       const parts=full && groups.size===1 && source ? structuredClone(original.parts) :
-        select(source || row.parts,t=>contains(ranges,t));
+        select(source ? original : row,source || row.parts,(t,end)=>contains(ranges,t,end));
       if (!source) {
         for (const p of parts) for (const h of p.hits) {
           const pos=position(h);

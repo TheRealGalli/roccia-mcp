@@ -1571,7 +1571,7 @@ function valoriLines() {
   const pa = sg.val.pan(a.pan);
   const pd = sg.val.pan(d.pan);
   add(sg.valoreLine('PAN', pa, pd), changed(pa, pd) ? 'chg' : 'same');
-  if (S.now && S.now.ref !== a.ref) add(`SUONO ${shortName(S.now.ref).toUpperCase()}`, 'chg');
+  if (S.now && S.now.ref !== a.ref) add(`SUONO ${(svc().api?.soundInfo?.(S.now.ref)?.name || shortName(S.now.ref)).toUpperCase()}`, 'chg');
   for (const c of S.cooked) add(`COTTO · ${c}`, 'chg');
   return lines;
 }
@@ -1791,7 +1791,7 @@ function draw(G) {
   G.text(left, L.titleY, title, { color: TOKENS.testo, size: 11, spacing: 2 });
   const nowRef = (S.now || a).ref;
   const file = S.crystal ? [...S.group.keys()].join(' · ').toUpperCase()
-    : (shortName(nowRef) + ' · ' + packName(nowRef)).toUpperCase();
+    : ((svc().api?.soundInfo?.(nowRef)?.name || shortName(nowRef)) + ' · ' + packName(nowRef)).toUpperCase();
   const limit = Math.max(12, Math.floor((G.w / 2 - left - 12) / 8));
   if (!narrow) G.text(left, L.titleY + 20, file.length > limit ? file.slice(0, limit - 1) + '…' : file,
     { color: TOKENS.grigio2, size: 10, spacing: 2 });

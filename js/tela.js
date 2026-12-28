@@ -12,6 +12,7 @@ import { voiceLabel, voiceTakes } from './linee-voce.js';
 import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
 import { openActions } from './azioni.js';
+import { requests } from './azioni-mcp.js';
 import {rowLabel,studioRows} from './row-refs.js';
 import {editableChoices} from './azioni-edit.js';
 import { createOverview, namedSections, wantsOverview } from './tela-mappa.js';
@@ -343,10 +344,9 @@ function drawRowHandles({ L, sel, dmap, st }) {
   const selected = st.pinnedRows && !S.drag?.rows ? new Set(st.pinnedRows)
     : sel?.scope === 'riga' ? new Set(sel.tracks) : null;
   const right = L.gridL - 12;
-  if (L.rows.length && !S.guide?.hasRows()) {
-    const title = S.drag?.rows ? selected.size + (selected.size === 1 ? ' RIGA' : ' RIGHE') : 'RIGHE ↕';
-    G.text(right, L.gridT - 20, title, { align: 'right', size: 9, spacing: 1.2,
-      color: S.drag?.rows ? T.arancio : hover >= 0 ? T.crema : T.testo2 });
+  if (L.rows.length && S.drag?.rows) {
+    const title = selected.size + (selected.size === 1 ? ' RIGA' : ' RIGHE');
+    G.text(right, L.gridT - 20, title, { align: 'right', size: 9, spacing: 1.2, color: T.arancio });
   }
   for (const [i, row] of L.rows.entries()) {
     if (row.voice && st.voiceRec) continue;
@@ -1046,12 +1046,13 @@ function mountGuide() {
   if (!S.canvas?.parentNode || typeof document === 'undefined' || !document.body?.append) return;
   const guide = document.createElement('div');
   guide.className = 't9-guide';
+  guide.setAttribute('role','group');
+  guide.setAttribute('aria-label','Tracce e battute');
   guide.hidden = true;
   guide.onkeydown = e => {
     if (e.key === 'Tab' || e.key === ' ' && e.target.tagName === 'BUTTON') e.stopPropagation();
   };
   guide.innerHTML = `
-    <button class="t9-rows" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+T" title="Scegli tracce e battute (⇧T)">Righe ▾</button>
     <div class="t9-help">
       <span></span><button type="button" aria-label="Nascondi suggerimento">×</button>
     </div>
@@ -1062,7 +1063,6 @@ function mountGuide() {
         <button type="button" class="t9-voice">+ Voce</button></div>
     </div>`;
   const overview = createOverview(guide,S.store,setTarget);
-  const rows = guide.querySelector('.t9-rows');
   const tip = guide.querySelector('.t9-help');
   const empty = guide.querySelector('.t9-empty');
   const voice = guide.querySelector('.t9-voice');
@@ -1073,12 +1073,11 @@ function mountGuide() {
     try { localStorage.setItem(GUIDE_KEY,'1'); } catch {}
   }
   tip.querySelector('button').onclick = dismiss;
-  rows.onclick = openSelection;
   guide.querySelector('.t9-library').onclick = () => services().actions?.openView('costellazione');
   voice.onclick = () => services().actions?.addVoice();
   const idea = guide.querySelector('.t9-idea');
   idea.onclick = () => services().actions?.recordIdea();
-  let prevLayout = null;
+  let hasRows = false;
   let prevTip = '';
   S.guide = {
     hide() { overview.hide(); guide.hidden = true; },
@@ -1090,13 +1089,12 @@ function mountGuide() {
       if (!hide && S.mapVisible) overview.draw(L,S.grid,S.cam,S.target,now);
       else overview.hide();
       if (hide) return;
-      if (prevLayout !== L) {
-        rows.style.left = (L.gridL - 90)+'px';
-        rows.style.top = (L.gridT - 36)+'px';
-        prevLayout = L;
+      if (hasRows !== !!L.rows.length) {
+        hasRows = !!L.rows.length;
+        if (hasRows) guide.setAttribute('aria-keyshortcuts','Shift+T');
+        else guide.removeAttribute('aria-keyshortcuts');
       }
       const showEmpty = blank && !S.paused.size && st.version !== 'live' && !st.selection?.scope;
-      if (rows.hidden !== !L.rows.length) rows.hidden = !L.rows.length;
       if (empty.hidden !== !showEmpty) empty.hidden = !showEmpty;
       if (showEmpty) {
         const hideVoice = !!services().api?.demo || !services().actions?.addVoice;
@@ -1113,7 +1111,7 @@ function mountGuide() {
         if (text !== prevTip) tip.querySelector('span').textContent = prevTip = text;
       }
     },
-    hasRows() { return !guide.hidden && !rows.hidden; },
+    hasRows() { return !guide.hidden && hasRows; },
   };
   document.body.append(guide);
 }
@@ -1135,6 +1133,7 @@ const tela = {
     else setTarget(V.fitCam(S.L.total));
   },
   canAdjustIntensity: (model,sel) => editableChoices(model,sel).some(c => c.key === 'velocity'),
+  copyRequests: requests,
   openActions: options => openActions(S.store,options),
 
   mount(ctx = {}) {
