@@ -76,7 +76,7 @@ Esempio per `studio_audition`. Sostituisci progetto, versione, ID e intervallo c
 
 ## Scegliere prima di salvare
 
-Dopo la pubblicazione, nella versione aperta scegli **Mix e master → Confronta effetti**. Premi **Ascolta** e passa da A a una delle B mantenendo la posizione. Se ci sono più prove della stessa versione, qui appare l’ultima riuscita. Le precedenti restano nella cartella `auditions`. Se il brano è cambiato riapri la versione e chiedi un nuovo confronto.
+Dopo la pubblicazione, nella versione aperta scegli **Menu ⌘K → Mix e master → Confronta effetti**. Premi **Ascolta** e passa da A a una delle B mantenendo la posizione. Se ci sono più prove della stessa versione, qui appare l’ultima riuscita. Le precedenti restano nella cartella `auditions`. Se il brano è cambiato riapri la versione e chiedi un nuovo confronto.
 
 1. **Ascolta la stessa frase a volume pareggiato.** Con `publish=true` l’agente prepara in locale l’originale A e le alternative B confrontabili nella nuova cartella `auditions/ab-…` del progetto. Ogni prova ammette da una a tre alternative con un massimo di quattro effetti ciascuna. Puoi tenere A e lasciare intatta la versione. Con `comparable=0` leggi il motivo dell’esclusione. Rispetta blocchi, Auto e trattamenti già impressi.
 2. **Controlla il punto di ascolto.** `source_seconds` indica da 20 ms a 10 secondi nel file attivo. `apply_bars` limita la proposta nel brano, con battute da zero e fine esclusa. Lascia spazio alle code. La prova isolata precede il guadagno della traccia, gli altri insert, i gruppi e il master. La compensazione `monitor_gain_db` serve solo per il confronto.

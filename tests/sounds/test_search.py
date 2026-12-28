@@ -76,3 +76,23 @@ def test_tools_return_ok(home):
     _fake_pack(home, [_row(1, "CC0-1.0", 31.0)])
     st = tool_result(lambda: {**pack.status(), "user_folders": user.list_folders()})
     assert st["ok"] and st["installed"][0]["name"] == "core" and st["disk_free_gb"] > 0
+
+
+def test_component_search_covers_late_entries_without_loading_audio(home):
+    import pytest
+
+    from roccia_music.core.errors import RocciaError
+    from roccia_music.sounds.search import search_ex
+    rows = [dict(_row(i, "CC0-1.0", 48), bands=[-26, -25, -10, -5, -12, -6, -6]) for i in range(160)]
+    rows += [dict(_row(999, "CC0-1.0", 47.8), bands=[-2, -5, -24, -45, -44, -33, -42]),
+             dict(_row(998, "CC0-1.0", 48), bands=[None] * 7),
+             dict(_row(997, "CC0-1.0", 48), bands=[-100] * 7)]
+    _fake_pack(home, rows)
+    hit = search_ex(query="kick", root_midi_near=48, component="sub", limit=1, available_only=True)["results"][0]
+    assert hit["ref"].endswith("/s999") and hit["pitch"] == .2
+    assert -1 < hit["component_db"] <= 0
+    assert not search_ex(query="kick", component="highs", limit=1)["results"][0]["ref"].endswith("/s999")
+    with pytest.raises(RocciaError):
+        search_ex(component="bad")
+    with pytest.raises(RocciaError):
+        search_ex(component="body", text_clap="bass")

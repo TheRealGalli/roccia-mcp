@@ -119,6 +119,13 @@ test('solo and backing use the densest phrase, keeping a loop and the written me
   assert.ok(loop.start>=20 && loop.end<=24);
 });
 
+test('a rising audition is playable even when the attack itself is under the floor',()=>{
+  const row={bus:'music',events:[{t:0,vel:1}],automation:[{type:'volume',points:[[0,-70],[.25,-70],[.5,0]]}]};
+  const sound={ref:'pad.wav',category:'synth'};
+  assert.ok(bestExcerpt(row,{barS:2,bars:2},sound,null,0,1));
+  assert.equal(bestExcerpt(row,{barS:2,bars:2},sound,null,0,.5),null);
+});
+
 test('a room impulse becomes a convolution on a real instrument',()=>{
   const m=buildModel({bars:4,bpm:120,sounds:{clap:{file:'clap.wav'}},tracks:[{id:'clap',sound:'clap',bus:'drums',parts:[{hits:[[0,0,1]]}]}]});
   const ir={ref:'room.wav',category:'ir'};

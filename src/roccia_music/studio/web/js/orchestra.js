@@ -1,10 +1,11 @@
 // Plan with indexed measurements only. Never fetch the whole bank to try a sound.
 import { personal } from './costellazione-geo.js';
 import { generatedAlias } from './libreria-locale.js';
-import { profile, affinityModes, prepareAffinity, scoreCandidate, explainCandidate } from './affinita.js';
-import { automationAt, songEndOf } from './audio.js';
+import { profile, affinityModes, prepareAffinity, scoreCandidate, explainCandidate, automatedLevels } from './affinita.js';
+import { songEndOf } from './audio.js';
 import { layerTonic } from './frase.js';
-import { edit } from './model.js';
+import { previewSounds } from './model.js';
+import { inRegion } from './montaggio.js';
 import { clamp } from './vista-geo.js';
 
 function hash(s) {
@@ -57,7 +58,7 @@ export function palette(items,info) {
   return {pools,byRef,seeds};
 }
 
-function line(t,notes,bank,model,scoped,loop) {
+function line(t,notes,bank,model,scoped,loop,ranges) {
   const scored=t.kind==='stem', events=scored ? notes?.get(t.id) : t.events;
   const locks=model.arr.meta?.roccia_locks?.[t.id] || [];
   if (locks.includes('source') || scored && (locks.includes('notes') || locks.includes('timing'))) return;
@@ -90,20 +91,19 @@ function line(t,notes,bank,model,scoped,loop) {
   const weights=sections.map(()=>0);
   let length=0,n=0,reverse=false;
   const pitches=[], attacks=[];
-  const volume=t.automation.filter(a=>a.type==='volume' && a.points?.length);
   const end=songEndOf(model)/model.barS;
   const from=loop?.[0] ?? 0, to=Math.min(loop?.[1] ?? end,end);
+  const windows=ranges ? ranges.map(([a,b])=>[Math.max(a,from),Math.min(to,b)]) : [[from,to]];
+  const levels=automatedLevels(t,events,source,model,windows);
   let gap=Infinity,last=-Infinity;
-  for (const e of events) if (e.vel>0) {
+  for (const [index,e] of events.entries()) if (e.vel>0) {
     const at=e.bar+(e.step ?? 0)/16;
     gap=Math.min(gap,at-last);
     last=at;
     if (Number.isFinite(e.note)) pitches.push(e.note);
     reverse ||= !!e.align_end;
-    if (e.align_end ? at>from && at<=to : at>=from && at<to) {
-      const gain=volume.reduce((db,a)=>db+automationAt(a.points,at),t.gain_db);
-      if (gain>-60) attacks.push(at);
-    }
+    if (levels ? levels[index]>0 : t.gain_db+t.sound_gain_db>-60 &&
+        windows.some(([a,b])=>inRegion(at,e.align_end,a,b))) attacks.push(at);
     const gate=e.max_s || t.max_s || source.len || model.barS/4;
     length+=Math.min(gate,model.barS);
     n++;
@@ -120,7 +120,7 @@ function line(t,notes,bank,model,scoped,loop) {
   const gain=10**(clamp(t.gain_db+t.sound_gain_db,-36,6)/20);
   for (let i=0;i<weights.length;i++) weights[i]=gain*Math.sqrt(weights[i]/Math.max(1,sections[i].to-sections[i].from));
   return {t,source,locks,events:scored?events:null,weights,priority:sum(weights),reverse,
-    attacks,accent,spacing:gap*model.barS,key:model.key,
+    attacks,levels,accent,spacing:gap*model.barS,key:model.key,
     pitch:pitches.length ? sum(pitches)/pitches.length : t.note,
     duration:length/n,density:n/model.bars};
 }
@@ -195,8 +195,17 @@ function shortlist(pool,d,score,limit,mode) {
   pool.splice(lo,0,{d,score});
 }
 
+// The MCP can resolve a partial selection and its locks before ranking
+// thousands of samples. The editor keeps its rows when the loop moves.
+export function playableRows(model,bank,notes,scope,loop,ranges=null) {
+  return model.tracks.filter(t=>!t.mute && (!scope || scope.has(t.id)))
+    .map(t=>line(t,notes,bank,model,!!scope,loop,ranges)).filter(Boolean).sort((a,b)=>b.priority-a.priority);
+}
+
 export function orchestra(model,bank,notes,scope=null,loop=null,initialMode=null,ranges=null) {
-  const rows=model.tracks.filter(t=>!t.mute && (!scope || scope.has(t.id))).map(t=>line(t,notes,bank,model,!!scope,loop)).filter(Boolean).sort((a,b)=>b.priority-a.priority);
+  // An explicit list scopes the MCP edit. The editor's single [from,to]
+  // span changes the analysis while keeping its existing row controls.
+  const rows=playableRows(model,bank,notes,scope,loop,Array.isArray(ranges?.[0]) ? ranges : null);
   const originals=new Set(rows.map(r=>r.source.item.ref));
   const total=rows[0]?.weights.map((_,i)=>sum(rows.map(r=>r.weights[i]))) || [];
   const compatible=new Set();
@@ -324,7 +333,7 @@ export function orchestra(model,bank,notes,scope=null,loop=null,initialMode=null
       if (winner) pick(r,winner);
     }
     if (!choices.size) return null;
-    return {id:anchor.t.id,choices,variation,arr:edit.setSounds(model.arr,choices.values()),base:model};
+    return {id:anchor.t.id,choices,variation,arr:previewSounds(model.arr,choices.values()),base:model};
   }
   // Explicit recalls use the user's order and the full eligible bank. They
   // never rewrite a shortlist, affect a score or grant a private sample access.

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from ..core.toolkit import tool_result
 from . import analyze as _an
 from . import ear, index, licences, pack, user
@@ -11,9 +13,14 @@ def register(server) -> None:
     def sounds_search(query: str | None = None, category: str | None = None, role: str | None = None,
                       genre: str | None = None, key: str | None = None, near_note: str | None = None,
                       bpm: float | None = None, licence: str | None = None, kind: str | None = None,
-                      similar_to: str | None = None, describe: str | None = None, limit: int = 20) -> dict:
+                      similar_to: str | None = None, describe: str | None = None, limit: int = 20,
+                      component: Literal["sub", "body", "mids", "highs"] | None = None) -> dict:
         """Search the sound library (installed pack + starter set + the user's registered folders) by text, category,
         role, genre, key, nearest note, bpm, licence ("free" = CC0/PD only), kind (oneshot|loop|multisample|ir|preset).
+        For cinematic_sound layers, component ranks measured local audio by relative energy in sub (20-70 Hz),
+        body (70-500), mids (500-2000) or highs (2000-20000). Filter with query/category/role and near_note.
+        component_db closer to zero means a greater share. With near_note, pitch gives a sample layer's semitone
+        shift when within 24 semitones. Use separately from describe/similar_to. No model or download required.
         kind="preset" searches installed Surge XT and Dexed previews. Their ref plays the rendered note,
         and their preset id is the recipe for synth_render to play any melody. Similarity accepts either id.
         With only query/role/limit, kind="preset" also returns catalog.presets from native synths, including
@@ -27,8 +34,8 @@ def register(server) -> None:
             result = _s.search_ex(query, category=category, role=role, genre=genre, key=key,
                                   root_midi_near=note_to_midi(near_note) if near_note else None, bpm=bpm,
                                   licence=licence, kind=kind, similar_to=similar_to, text_clap=describe, limit=limit,
-                                  available_only=True)
-            if kind == "preset" and not any((category, genre, key, near_note, bpm, licence, similar_to, describe)):
+                                  available_only=True, component=component)
+            if kind == "preset" and not any((category, genre, key, near_note, bpm, licence, similar_to, describe, component)):
                 from ..synth import presets
                 result["catalog"] = presets.find(query, role=role, limit=limit)
             return result

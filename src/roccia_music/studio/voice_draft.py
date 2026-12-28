@@ -21,7 +21,7 @@ from statistics import median
 from ..core.errors import RocciaError
 from ..core.notes import midi_to_note, parse_key
 from ..method import genres
-from ..method.voice_style import style_from, styles
+from ..method.voice_style import fixed_tempo, style_from, styles
 from . import library
 
 BAR, HALF = 16, 8
@@ -336,7 +336,7 @@ def _tempo(report, given, spoken, style, wants, told) -> tuple[float, float]:
     low, high = style["bpm"]
     if given and not 40 <= given <= 240:
         raise RocciaError(f"bpm must be from 40 to 240, not {given:g}", hint="Leave it out to use the tempo of the recording")
-    if fixed := given or spoken:
+    if fixed := given or fixed_tempo(heard) or spoken:
         ratio = fixed / value if value and performed else 1.
         return round(float(fixed), 2), next((f for f in (2., .5) if abs(ratio / f - 1) < .08), 1.)
     if value and (trust >= MIN_BPM or performed):
@@ -382,7 +382,8 @@ def _key(report, given, spoken, lines, style, told) -> tuple[str, tuple[int, str
     """(name, scale, True when it was given, said or clearly heard and is not our guess)."""
     heard = report.get("key") or {}
     sure = (_number(heard.get("confidence")) or 0.) >= MIN_KEY
-    for name in (given, spoken, heard.get("key") if sure else None):
+    corrected = heard.get("key") if heard.get("source") == "provided" else None
+    for name in (given, corrected, spoken, heard.get("key") if sure else None):
         if name:
             try:
                 return name, parse_key(name), True
@@ -449,7 +450,8 @@ def _raw_hits(part: dict, role: str | None, factor: float) -> list[tuple[float, 
         vel, sure = (_number(hit[2]) if len(hit) > 2 else None), (_number(hit[3]) if len(hit) > 3 else None)
         if beat is not None and (1. if sure is None else sure) >= MIN_HIT:
             out.append((beat * 4 * factor, kind, vel or .7))
-    if not out:
+    if not part.get("hits"):
+        # A compact grid has no confidence values. Never restore rejected hits from it.
         level = {"x": 1., "o": .78, "g": .45}
         out = [((b * BAR + i) * factor, kind, level[c]) for kind, rows in (part.get("pattern16") or {}).items()
                for b, row in enumerate([rows] if isinstance(rows, str) else rows or []) for i, c in enumerate(row[:BAR]) if c in level]
@@ -460,6 +462,17 @@ def _raw_hits(part: dict, role: str | None, factor: float) -> list[tuple[float, 
 
 def _segments(report: dict) -> dict[str, dict]:
     return {str(s.get("id")): s for s in report.get("segments") or [] if isinstance(s, dict)}
+
+
+def _trust(part: dict) -> float:
+    value = _number(part.get("confidence"))
+    return 1. if value is None else value
+
+
+def has_performance(report: dict) -> bool:
+    """Use the writer's thresholds before proposing a draft. No casting or quantisation."""
+    return (any(_trust(p) >= MIN_LINE and p.get("notes") for p in report.get("melodies") or [])
+            or any(_trust(p) >= MIN_HIT and _raw_hits(p, None, 1.) for p in report.get("drums") or []))
 
 
 def _user_drums(report: dict, roles: dict, factor: float, limit: int) -> Kit:
@@ -667,8 +680,7 @@ def _user_lines(report: dict, roles: dict, factor: float, limit: int, asked: dic
     segments = _segments(report)
     found: dict[str, list[tuple[float, Loop]]] = defaultdict(list)
     for part in report.get("melodies") or []:
-        trust = _number(part.get("confidence"))
-        trust = 1. if trust is None else trust
+        trust = _trust(part)
         role = _role_of(part, segments.get(str(part.get("segment")), {}), roles)
         if role == "none" or role in asked["avoid"] or trust < MIN_LINE:
             continue

@@ -6,27 +6,46 @@ import { montage } from './web/js/montaggio.js';
 import { melodicParts, explainCandidate } from './web/js/affinita.js';
 import { makeSearch } from './web/js/cerca-stelle.js';
 import { combineScores } from './web/js/spartito.js';
-import { orchestra, palette, balanceOrchestra } from './web/js/orchestra.js';
+import { orchestra, palette, balanceOrchestra, playableRows } from './web/js/orchestra.js';
 
 function check(value, message) {
   if (!value) throw new Error(message);
 }
 
+function writtenParts(model,score,versionScore,bars) {
+  const bytes = data => data ? Buffer.from(data, 'base64') : null;
+  const end=Number.isFinite(bars?.[1]) ? Math.min(model.bars,bars[1]) : model.bars;
+  return melodicParts(combineScores(bytes(score), bytes(versionScore)),model,bars?.[0] ?? 0,end);
+}
+
+// Project the same written gates that a replacement will use. Do not fetch
+// the sample catalogue or open a second Node process for a row inspection.
+function rowInfo({arr,number,bars,score,versionScore,includeScore}) {
+  const model=buildModel(arr),rows=studioRows(model);
+  if (!includeScore) return rows;
+  const ids=number==null ? null : new Set(rows[number-1]?.tracks.map(t=>t.id));
+  const tracks=model.tracks.filter(t=>(!ids || ids.has(t.id)) && !arr.meta?.voice_takes?.[t.id]);
+  const written=writtenParts({...model,tracks},score,versionScore,bars);
+  const parts=[];
+  for (const [id,events] of written) {
+    parts.push([id,events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s/model.stepS])]);
+  }
+  return {rows,parts:Object.fromEntries(parts)};
+}
+
 function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges, affinity=null}) {
   const model = buildModel(arr);
-  const bytes = data => data ? Buffer.from(data, 'base64') : null;
-  const notes = melodicParts(combineScores(bytes(score), bytes(versionScore)), model);
+  const notes = writtenParts(model,score,versionScore);
   const bank = palette(catalog);
-  const scope=tracks ? new Set(tracks) : null;
-  let engine = orchestra(model, bank, notes, scope, null, ranges ? null : affinity);
+  let scope=tracks ? new Set(tracks) : null;
   if (mode==='variations' && ranges) {
     const partial=ranges.length!==1 || ranges[0][0]!==0 || ranges[0][1]!==model.bars;
-    const ids=engine.rows.filter(({locks,t,attacks})=>
+    const ids=playableRows(model,bank,notes,scope,null,ranges).filter(({locks,t})=>
       !(partial && (locks.includes('notes') || locks.includes('timing') ||
-        t.kind==='stem' && locks.includes('automation'))) &&
-      attacks.some(at=>ranges.some(([from,to])=>at>=from && at<to))).map(r=>r.t.id);
-    engine=orchestra(model,bank,notes,new Set(ids),null,affinity,ranges);
+        t.kind==='stem' && locks.includes('automation')))).map(r=>r.t.id);
+    scope=new Set(ids);
   }
+  const engine=orchestra(model,bank,notes,scope,null,affinity,ranges);
   const ids = engine.rows.map(r => r.t.id);
   for (const id of tracks || []) check(ids.includes(id), 'Unavailable or protected row: '+id);
   if (mode==='variations') {
@@ -132,7 +151,7 @@ function balance(arr, choices, buffers, trims) {
 }
 
 function run(q) {
-  if (q.op==='rows') return studioRows(buildModel(q.arr));
+  if (q.op==='rows') return rowInfo(q);
   if (q.op==='plan') return planning(q);
   if (q.op==='montage') return montage(q.arr,q.donors,q.regions);
   const donor=balance(q.arr,q.choices,q.buffers,q.trims);

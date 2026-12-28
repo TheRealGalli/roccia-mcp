@@ -687,8 +687,17 @@ def _word_evidence(rows: list[dict], bpm: float | None, score: dict, why: dict) 
                     why[sid].append(f'{label} "{r["words"]}"')
 
 
+def fixed_tempo(tempo: dict) -> float | None:
+    """A user correction or metronome overrides any number in the transcript."""
+    if tempo.get("source") in ("provided", "click") and tempo.get("bpm"):
+        return float(tempo["bpm"])
+    return None
+
+
 def _style_bpm(report: dict, said: float | None) -> tuple[float | None, str, float]:
     tempo = report.get("tempo") or {}
+    if fixed := fixed_tempo(tempo):
+        return fixed, tempo["source"], 1.
     if said:
         return said, "spoken", 1.
     bpm, confidence = tempo.get("bpm"), float(tempo.get("confidence") or 0)

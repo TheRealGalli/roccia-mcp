@@ -239,3 +239,42 @@ def test_studio_macro_remains_editable_after_first_vocal_production(project):
     for t in version["tracks"]:
         if t["id"] in macro:
             assert t["inserts"][-1:] == macro[t["id"]]
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_phone_cleanup_measured_and_dry(project, monkeypatch, available):
+    from roccia_music.engine import voice_plugins
+    if available and not voice_plugins.locate("RNNoise"):
+        pytest.skip("RNNoise not installed")
+    if not available:
+        monkeypatch.setattr(voice_plugins, "locate", lambda name: None)
+    file = project.parent.parent / "parts/take.wav"
+    dry, sr = sf.read(file)
+    signal = dry + np.random.default_rng(42).normal(0, .004, len(dry))
+    sf.write(file, signal, sr)
+    original = file.read_bytes(), project.read_bytes()
+    args = dict(arrangement_path=str(project), cleanup="phone", duck=False)
+    result = asyncio.run(build_server().call_tool("vocal_produce", args)).structured_content
+    assert result["ok"], result
+    lead, double = result["voices"]
+    assert lead["analysis"]["noise_detected"]
+    assert double["cleanup"]["rnnoise_mix"] == 0
+    steps = result["plan"]["tracks"]["take"]["append_inserts"]
+    assert not any(s["effect"] in ("delay", "reverb") for s in steps)
+    wet = lead["cleanup"]["rnnoise_mix"]
+    if available:
+        assert .18 <= wet < .5 and steps[1]["params"]["name"] == "RNNoise"
+    else:
+        assert wet == 0 and any("RNNoise unavailable" in s for s in result["warnings"])
+    assert any(s["effect"] == "gate" for s in steps)
+    stereo = np.column_stack((signal, signal)).T
+    out = chain(steps, 120, x=stereo)
+    assert np.isfinite(out).all() and out.shape == stereo.shape
+    def contrast(x):
+        return np.std(x[:, sr//2:sr]) / np.std(x[:, -sr//8:])
+    assert contrast(out) > contrast(stereo)
+    assert (file.read_bytes(), project.read_bytes()) == original
+    custom = vocal_produce(**args, chains={"take": []})
+    assert "take" not in custom["plan"]["tracks"]
+    with pytest.raises(RocciaError, match="cleanup"):
+        vocal_produce(project, cleanup="invalid")

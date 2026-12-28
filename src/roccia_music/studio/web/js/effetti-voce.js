@@ -7,7 +7,7 @@ const recipes = {
   intimate_lead:['Intima','Avvicina la voce mantenendo il respiro naturale.'],
   pop_forward:['Pop in primo piano','Porta le parole davanti alla base senza indurire le esse.'],
   trap_bright:['Trap brillante','Dai luce alle sillabe tenendo a bada le sibilanti.'],
-  phone_adlib:['Telefono','Stringi la banda per far risaltare una risposta breve.'],
+  phone_adlib:['Effetto telefono','Stringi la banda per far risaltare una risposta breve.'],
   wide_doubles:['Doppia larga','Allarga la doppia e lascia libero il centro. Controlla la resa in mono.'],
   ambient_backing:['Cori in profondità','Porta il coro dietro la voce principale senza coprire le parole.'],
   synth_vocoder:['Vocoder','Fondi voce e sintetizzatore a nota fissa, mantenendo chiare le consonanti.'],
@@ -66,7 +66,7 @@ export function voicePrompt(trial,recipe) {
     'Per il confronto locale usa studio_audition con project_dir del progetto, base="'+version+'", track='+target+
       ', candidates=[{"label":"'+recipe+'","steps":steps}], publish=true'+(bars?', apply_bars='+range:'')+
       '. Usa source_seconds in secondi del file, da 20 ms a 10 s di durata. Se B non è comparable o published non è true, segnalami il motivo e fermati.',
-    'Invitami ad aprire Mix e master → Confronta effetti in Studio per ascoltare i due WAV locali a volume pareggiato. Indicami anche dove trovarli se il confronto non compare. A è la sorgente isolata, B aggiunge gli effetti. Il confronto precede gli insert della traccia e il mix.',
+    'Invitami ad aprire Menu ⌘K → Mix e master → Confronta effetti in Studio per ascoltare i due WAV locali a volume pareggiato. Indicami anche dove trovarli se il confronto non compare. A è la sorgente isolata, B aggiunge gli effetti. Il confronto precede gli insert della traccia e il mix.',
     bars ? 'Richiedi l’anteprima studio_chain con i parametri della proposta B e save=false. Mostrami il piano con i soli insert limitati alle battute scelte.'
          : 'Mostrami il piano vocal_produce con arrangement_path della versione verificata, voice_ids=['+target+'], chains={'+target+':steps}, duck=false, master="project" e save=false. Usa gli stessi effetti della prova.',
     'Aspetta il mio ascolto e la mia scelta. Solo se approvo B salva una nuova versione con '+(bars?'studio_chain':'vocal_produce')+

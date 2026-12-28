@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
 
 import numpy as np
 
+from ..core.errors import RocciaError
 from . import index
 from ._measure import midi_name
 from .policy import FREE_LICENCES
@@ -60,13 +62,42 @@ def _compact(ix: dict, r: dict) -> dict:
             "description": r.get("description"), "path": p, **index.preset_fields(ix, r), **index.generated_fields(ix, r)}
 
 
+# Group existing relative power measurements without decoding the bank.
+_COMPONENTS = {"sub": (0, 2), "body": (2, 5), "mids": (5, 6), "highs": (6, 7)}
+
+
+def _component_db(raw, name):
+    try:
+        bands = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(bands, list) or len(bands) != 7:
+            return None
+        if not all(type(v) in (float, int) and math.isfinite(v) and v <= 1 for v in bands):
+            return None
+        power = [10 ** (v / 10) for v in bands]
+        lo, hi = _COMPONENTS[name]
+        total = sum(power)
+        if total < .01:
+            return None
+        return round(10 * math.log10(max(1e-12, sum(power[lo:hi]) / total)), 2)
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
 def search_ex(query: str | None = None, category: str | None = None, role: str | None = None, genre: str | None = None,
               key: str | None = None, root_midi_near: float | None = None, bpm: float | None = None,
               licence: str | None = None, music_use: str | None = None, kind: str | None = None,
-              similar_to: str | None = None, text_clap: str | None = None, limit: int = 20, *, available_only: bool = False) -> dict:
+              similar_to: str | None = None, text_clap: str | None = None, limit: int = 20, *, available_only: bool = False,
+              component: str | None = None) -> dict:
     """Like search() but returns {"results": [...], "warnings": [...], "searched": [index names]}."""
     warnings: list[str] = []
     where, params = [], []
+    if component is not None:
+        if component not in _COMPONENTS:
+            raise RocciaError("component must be sub, body, mids or highs")
+        if similar_to or text_clap:
+            raise RocciaError("Use component with text filters, or use similarity ranking separately")
+        where.extend(["kind IN ('oneshot','loop','ambience')", "bands IS NOT NULL",
+                      "music_use IN ('free','attribution','share-alike')"])
     if category:
         where.append("(lower(category) = ? OR lower(category) LIKE ? OR lower(subcategory) = ?)")
         c = category.lower()
@@ -120,7 +151,6 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             continue  # Old local preview banks used to inherit CC0 incorrectly.
         searched.append(f"{ix['kind']}:{ix['name']}")
         if ix["kind"] == "user":
-            from ..core.errors import RocciaError
             from .generated import sync_edits
             try:
                 sync_edits(ix["db"])
@@ -161,7 +191,7 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                     sql += " ORDER BY star DESC, category, id"
                 # Every preset with a precomputed vector must be considered,
                 # including names beyond the first alphabetic page.
-                full_rank = preset_bank and (similar_to or text_clap)
+                full_rank = component is not None or (preset_bank and (similar_to or text_clap))
                 if not full_rank and not available_only:
                     sql += " LIMIT ?"
                     p.append(want)
@@ -179,7 +209,13 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                         if (row["source"] == "epic-choir" and row["category"] == "choir"
                                 and query and re.search(r"\b(hats?|drums?)\b", query, re.I)):
                             continue
-                    got.append(dict(row))
+                    entry = dict(row)
+                    if component:
+                        db = _component_db(entry.get("bands"), component)
+                        if db is None:
+                            continue
+                        entry["component_db"] = db
+                    got.append(entry)
                     if not full_rank and len(got) >= want:
                         break
                 if got:
@@ -210,7 +246,22 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
 
     if similar_to or text_clap:
         rows = _clap_rank(rows, similar_to, text_clap, warnings)
+    if component:
+        # A semitone of required retuning costs one dB of band prominence.
+        # Ties retain the usual text and star ranking.
+        def relevance(item):
+            row = item[1]
+            distance = abs(row["root_midi"] - root_midi_near) if root_midi_near is not None else 0
+            return distance - row["component_db"]
+        rows.sort(key=relevance)
     out = [_compact(ix, r) for ix, r, _ in rows[:limit]]
+    if component:
+        for hit, (_, row, _) in zip(out, rows[:limit], strict=True):
+            hit["component_db"] = row["component_db"]
+            if root_midi_near is not None:
+                pitch = root_midi_near - row["root_midi"]
+                if abs(pitch) <= 24:
+                    hit["pitch"] = round(pitch, 4)
     if presets_only and lic in ("free", "cc0-1.0"):
         warnings.append("Local preset previews are plugin-render audio, excluded by this licence filter.")
     elif presets_only and not searched:

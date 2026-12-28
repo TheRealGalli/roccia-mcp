@@ -1701,10 +1701,39 @@ export function createAudio(store) {
   }
 
   // ---------------------------------------------------------------- scheduler (anteprima)
-  function inListeningGroup(id) {
+  function inListeningGroup(id, group=S.libraryGroup, isolation=S.isolation) {
     const parent=S.previewParents?.get(id) ?? id;
-    return (!S.libraryGroup || S.libraryGroup.has(parent)) &&
-      (!S.isolation || S.isolation.solo.includes(parent));
+    return (!group || group.has(parent)) && (!isolation || isolation.solo.includes(parent));
+  }
+
+  // A change of listening rows is a gain change, not a seek. Keep the
+  // scheduler, effects and attacks on shared rows. Only chase added rows.
+  function changeListeningRows(oldGroup, oldIsolation) {
+    const now=S.ctx.currentTime;
+    const fresh=new Set();
+    const limit=!oldIsolation && S.isolation && activeLoop(S.tr);
+    for (const {id} of S.model.tracks) {
+      const was=inListeningGroup(id,oldGroup,oldIsolation);
+      if (!inListeningGroup(id)) {
+        const n=S.tracks.get(id);
+        if (was && n?.voices.size) fadeVoices(n,now,true);
+      } else if (!was) {
+        fresh.add(id);
+      } else if (limit) {
+        // Already scheduled before Solo: honour the same boundary as startHit.
+        for (const v of S.tracks.get(id)?.voices ?? []) {
+          const end=v.when+limit[1]-songAt(v.when,S.tr);
+          if (!v.stopping && v.end>end && end>now) {
+            retimeTail(v,end-v.when,true,now);
+            if (!v.stem) v.limit=(v.elapsed || 0)+end-v.when;
+          }
+        }
+      }
+    }
+    if (fresh.size) {
+      loadAnteprima();
+      if (S.playing) reschedule({fresh,gone:[],stem:[],sound:[]},0);
+    }
   }
 
   function scheduleRange(c0, c1, onlyIds = null, chaseIds = null, firstChase = CHASE) {
@@ -2632,19 +2661,7 @@ export function createAudio(store) {
       if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       evaluateMode();
       applyAudibility();
-      if (runningLive && S.wantMode==='anteprima') {
-        loadAnteprima();
-        // Chase long parts only on rows just added. Do not retrigger any
-        // voice that was already audible across the change of selection.
-        const fresh=new Set();
-        for (const t of S.model.tracks) {
-          if (!inListeningGroup(t.id)) {
-            const n=S.tracks.get(t.id);
-            if (n?.voices.size) fadeVoices(n,S.ctx.currentTime,true);
-          } else if (old && !old.has(t.id)) fresh.add(t.id);
-        }
-        if (S.playing && fresh.size) reschedule({fresh,gone:[],stem:[],sound:[]});
-      }
+      if (runningLive && S.wantMode==='anteprima') changeListeningRows(old ?? null,S.isolation);
       scheduleEnvelopePass();
     },
 
@@ -2658,6 +2675,7 @@ export function createAudio(store) {
     },
 
     setIsolation(range, transport) {
+      const old=S.isolation;
       S.isolation = range;
       if (S.layer && S.autoOn && !S.printed && (S.sourcePrint || S.layer.print) && inListeningGroup(S.layer.id)) refreshMonitor();
       // Publish all three transport settings together. Changing them one by
@@ -2667,14 +2685,19 @@ export function createAudio(store) {
         S.mute = [...transport.mute];
         S.loopBars = transport.loop && [...transport.loop];
       }
-      S.wantMode = null;
       evaluateMode();
-      if (transport && S.playing && S.engine === 'anteprima' && S.wantMode === 'anteprima') {
-        const at = S.ctx.currentTime + 0.03;
-        const position = isolationPosition(at);
+      if (!transport || !S.model || !S.ctx) return;
+      applyAudibility();
+      if (S.engine !== 'anteprima' || S.wantMode !== 'anteprima') return;
+      const at = S.ctx.currentTime + 0.03;
+      const position = isolationPosition(at);
+      if (S.playing && (!sameList(S.tr.loop, loopSeconds()) || !sameList(S.tr.repeat, repeatSeconds()) ||
+          position !== songAt(at,S.tr))) {
+        loadAnteprima();
         stopEngine(at);
-        syncTrackNodes();
         startEngine(at, position, { jump: true });
+      } else {
+        changeListeningRows(S.libraryGroup,old);
       }
     },
 

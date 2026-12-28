@@ -69,9 +69,10 @@ TONE = {
 }
 
 
-def _preset(family, voice):
+def _preset(family, voice, cleanup="auto"):
     _, hp, ratio, attack, release, room, wet, beats, echo = FAMILIES[family]
     info = voice["analysis"]
+    phone = cleanup == "phone"
     double = voice["role"] == "double"
     noisy, tails = info["noise_detected"], info["tail_detected"]
     presence, air = TONE[family]
@@ -80,30 +81,47 @@ def _preset(family, voice):
         presence *= .35
         air *= .5
         echo = 0
-    steps = [{"effect": "highpass", "params": {"hz": hp}}]
+    steps = [{"effect": "highpass", "params": {"hz": max(80, hp) if phone else hp}}]
+    if phone and noisy:
+        from . import voice_plugins
+        # Treat measured room noise in parallel. Keep most of the original
+        # performance, especially when the floor is far below the voice.
+        contrast = info["active_dbfs"] - info["noise_floor_dbfs"]
+        if contrast < 38 and voice_plugins.locate("RNNoise"):
+            amount = round(min(.48, .18 + (38 - contrast) * .014), 2)
+            steps.append({"effect": "plugin", "params": {"name": "RNNoise"}, "mix": amount})
     if noisy or tails:
         threshold = info["noise_floor_dbfs"] + 6 if noisy else -90
         if tails:
             threshold = max(threshold, info["active_dbfs"] - 19)
-        threshold = min(-32, max(-80, threshold))
+        if phone and noisy:
+            # Noise floor is RMS, while the gate follows peaks. Keep the
+            # threshold clear of quiet syllables even on low-contrast takes.
+            threshold = min(info["active_dbfs"] - 10, max(threshold, info["noise_floor_dbfs"] + 14))
+        threshold = min(-30 if phone else -32, max(-80, threshold))
         # Parallel expansion limits maximum attenuation even during a breath.
-        steps.append({"effect": "gate", "mix": .45 if noisy else .3,
-                      "params": {"threshold_db": threshold, "ratio": 1.8, "attack_ms": 2, "release_ms": 85 if tails else 150}})
+        gate_release = 35 if phone and noisy else 85 if tails else 150
+        steps.append({"effect": "gate", "mix": .6 if phone and noisy else .45 if noisy else .3,
+                      "params": {"threshold_db": threshold, "ratio": 2.5 if phone and noisy else 1.8,
+                                 "attack_ms": 2, "release_ms": gate_release}})
     if info["resonance_hz"]:
         cut = min(1.8, .12 * info["resonance_db"])
         steps.append({"effect": "eq", "params": {"hz": info["resonance_hz"], "db": -round(cut, 2), "q": 3.2}})
+    leveler = {"target_db": -25 if double else -21, "max_gain_db": 2 if noisy else 4}
+    if phone and noisy:
+        leveler["floor_db"] = threshold
     steps.extend([
-        {"effect": "vocal_level", "params": {"target_db": -25 if double else -21, "max_gain_db": 2 if noisy else 4}},
+        {"effect": "vocal_level", "params": leveler},
         {"effect": "compressor", "params": {"threshold_db": -17, "ratio": ratio, "attack_ms": attack, "release_ms": release}},
     ])
-    if info["presence_db"] is not None and info["presence_db"] < -6:
+    if not (phone and noisy) and info["presence_db"] is not None and info["presence_db"] < -6:
         steps.append({"effect": "eq", "params": {"hz": 3200, "db": round(presence, 2), "q": .85}})
-    if not noisy and info["air_db"] is not None and info["air_db"] < -15:
+    if not phone and not noisy and info["air_db"] is not None and info["air_db"] < -15:
         steps.append({"effect": "eq", "params": {"hz": 11000, "db": round(air, 2), "q": .7}})
     steps.append({"effect": "deess", "params": {"max_db": 4}})
-    if echo and not tails:
+    if echo and not tails and not phone:
         steps.append({"effect": "delay", "params": {"beats": beats, "feedback": .22, "mix": echo}})
-    if not tails:
+    if not tails and not phone:
         steps.append({"effect": "reverb", "params": {"room": room, "wet": wet}})
     return steps
 
@@ -183,7 +201,9 @@ def _edit_inserts(arr, edits, changes):
 
 def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=None, chains=None,
                   duck=True, master="project", save=False, preview_id=None, take_numbers=None, master_inserts=None,
-                  insert_edits=None):
+                  insert_edits=None, cleanup="auto"):
+    if cleanup not in ("auto", "phone"):
+        raise RocciaError("cleanup must be auto or phone")
     path = Path(arrangement_path).expanduser().resolve()
     root = path.parent.parent
     project = root / "project.json"
@@ -272,7 +292,17 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
         tid = voice["track"]
         if tid not in pending or not voice["phrases"]:
             continue
-        steps = _preset(family, voice)
+        steps = _preset(family, voice, cleanup)
+        if cleanup == "phone":
+            info = voice["analysis"]
+            denoise = next((s["mix"] for s in steps if s["effect"] == "plugin"), 0)
+            voice["cleanup"] = {"mode": "phone", "rnnoise_mix": denoise,
+                                "noise_floor_dbfs": info["noise_floor_dbfs"]}
+            if denoise:
+                warnings.append(f"{tid}: compare the processed phrase with the dry take. "
+                                "Reduce RNNoise mix if consonants or sustained notes fade.")
+            elif info["noise_detected"] and info["active_dbfs"] - info["noise_floor_dbfs"] < 38:
+                warnings.append(f"{tid}: RNNoise unavailable. Using the built-in expander for gaps.")
         tail = tracks[tid].get("inserts", [])
         tracks[tid]["inserts"] = steps + tail
         changes.setdefault(tid, {})["prepend_inserts" if tail else "append_inserts"] = steps

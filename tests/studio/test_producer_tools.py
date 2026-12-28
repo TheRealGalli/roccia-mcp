@@ -317,3 +317,46 @@ def test_shape_silent_measurement_cannot_save_after_audio_changes(song, tools):
     assert first["ok"]
     sf.write(song / "voice.wav", np.full(SR, .15), SR)
     assert "Preview again" in reject(shape, *args, y=-.2, eq_only=True, save=True, preview_id=first["preview_id"])
+
+
+def test_group_overlap_follows_score_energy_and_gain(song, tools):
+    arr = read(song)
+    kick, voice = arr["tracks"]
+    kick["parts"] = [{"hits": [[0, 0, 1]]}]
+    voice.pop("automation")
+    def preview(start, gain=0):
+        voice.update(parts=[{"from": start, "to": start + 1}], gain_db=gain)
+        folder.write_new_version(song, arr)
+        version = folder.version_names(song)[-1]
+        result = tools.studio_shape(song, version, ["kick", "voice"], 1, y=.8, eq_only=True)
+        assert result["ok"], result
+        assert '"activity"' not in json.dumps(result)
+        return result["changes"][0]
+
+    together = preview(0)
+    apart = preview(1)
+    quiet = preview(0, -30)
+    half = preview(.25)
+    for row in (together, apart, quiet, half):
+        assert row["adaptive"]["overlapMode"] == "dry_10ms"
+    assert together["adaptive"]["overlap"] == pytest.approx(.45)
+    assert apart["adaptive"]["overlap"] == quiet["adaptive"]["overlap"] == 0
+    assert .45 < half["adaptive"]["sharedEnergy"] < .55
+    assert 0 < half["adaptive"]["overlap"] < together["adaptive"]["overlap"]
+    def boost(row):
+        return row["after"]["eq"][0][1]
+    assert boost(together) < boost(half) < boost(apart) == boost(quiet)
+
+
+def test_group_overlap_hears_silence_inside_stems(song, tools):
+    arr = read(song)
+    arr["tracks"] = [dict(id=name, bus="music", stem=name + ".wav", parts=[{"from": 0, "to": 1}])
+                     for name in ("left", "right")]
+    for i, tid in enumerate(("left", "right")):
+        x = np.zeros(2 * SR)
+        x[i*SR:(i+1)*SR] = .25
+        sf.write(song / (tid + ".wav"), x, SR)
+    folder.write_new_version(song, arr)
+    result = tools.studio_shape(song, "v2", ["left", "right"], 0, y=.8)
+    assert result["ok"], result
+    assert all(c["adaptive"]["sharedEnergy"] == 0 for c in result["changes"])

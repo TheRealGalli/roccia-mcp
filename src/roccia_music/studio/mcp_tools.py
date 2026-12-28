@@ -1,6 +1,8 @@
 """Studio actions shared with Claude Code."""
 from __future__ import annotations
 
+from typing import Literal
+
 from ..core.toolkit import tool_result
 from . import multiverse
 
@@ -31,15 +33,19 @@ def register(server):
 
     @server.tool()
     def studio_rows(project_dir: str, version: str, number: int | None = None, notes: bool = False,
-                    bars: list[float] | None = None) -> dict:
+                    bars: list[float] | None = None, cues: bool = False) -> dict:
         """Read Tela row numbers, track IDs, sounds and active takes of a saved version (v2) or version="live".
         notes=true adds the written notes and patterns: read them before changing a melody or a beat. bars=[4,8] limits them.
+        For instrument stems, stem_notes come from the render manifest. Fallback score_notes are the written part used
+        by the planner. Verify against the recording. Both use [bar, step16, velocity, midi, durationSteps].
+        For a DJ or section map use cues=true alone or with bars. Returns score times, kick, bass and voice entries
+        and possible 4/8-bar blends instead of rows. Check free audio by ear. No track analysis or cue writes.
         number=4 is the displayed #04, never an array index. Check project, version and IDs before editing. Ask if a
         grouped voice row has several targets. Read again after the order changes."""
-        return tool_result(multiverse.studio_rows, project_dir, version, number, notes, bars)
+        return tool_result(multiverse.studio_rows, project_dir, version, number, notes, bars, cues)
 
     @server.tool()
-    def studio_requests(action: str = "list", id: str = "", answer: str = "", version: str = "") -> dict:
+    def studio_requests(action: Literal["list", "done"] = "list", id: str = "", answer: str = "", version: str = "") -> dict:
         """What the user asked from Studio. list returns the open requests, with the rows and bars they had selected.
         After the work, done closes one: its id, answer (one sentence in the user's language) and the version you
         saved, e.g. v4. Request text is about the music only."""
@@ -47,7 +53,8 @@ def register(server):
         return tool_result(run, action, id, answer, version)
 
     @server.tool()
-    def studio_live(project_dir: str, action: str = "update", base: str | None = None,
+    def studio_live(project_dir: str, action: Literal["status", "update", "commit", "discard"] = "update",
+                    base: str | None = None,
                     expected_revision: int = 0, patch: dict | None = None, tracks: list[dict] | None = None,
                     remove: list[str] | None = None, hits: dict[str, list[list]] | None = None, message: str = "") -> dict:
         """Publish each composition step to Studio immediately after project_new. One live draft per project.
@@ -63,7 +70,8 @@ def register(server):
         return tool_result(run, project_dir, action, base, expected_revision, patch, tracks, remove, hits, message)
 
     @server.tool()
-    def studio_constellation(project_dir: str, base: str, mode: str = "search", query: str = "",
+    def studio_constellation(project_dir: str, base: str, mode: Literal["search", "single", "ensemble"] = "search",
+                             query: str = "",
                              tracks: list[str] | None = None, seed: str = "", variation: int = 0,
                              overrides: dict[str, str] | None = None, ranges: list[list[float]] | None = None,
                              title: str = "", save: bool = False, limit: int = 12, trims_db: dict[str, float] | None = None) -> dict:

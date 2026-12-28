@@ -73,3 +73,65 @@ def test_design_star_scope_and_opt_out(studio):
     assert index.info(result["star"]["mcp_ref"])["recipe"]["kind"] == "impact"
     assert "star" not in design.design_star(*args, False)
     assert "star" not in design.design_star("impact", str(studio / "hit.wav"), *args[2:], None)
+
+
+def test_direct_sample_layers_and_processing(studio):
+    attack = design.create("impact", "Attack", duration_s=.45, seed=3)
+    body = design.create("texture", "Body", duration_s=.62, seed=4)
+    args = dict(kind="sample", name="Combined", source=body["mcp_ref"], seed=4, root_midi=60, role="synth",
+                bpm=105, duration_s=.8, pitch=-2, modulation={"cutoff_hz": [350, 8500, 1000], "pan": [-.5, .5]},
+                inserts=[{"effect": "saturate", "params": {"drive": 1.4}}],
+                layers=[dict(kind="sample", source=attack["mcp_ref"], pitch=12, reverse=True,
+                             modulation={"gain_db": [0, -6, -40]}, inserts=[{"effect": "highpass"}])],
+                bus_inserts=[{"effect": "delay", "params": {"beats": .25}}])
+    result = asyncio.run(build_server().call_tool("cinematic_sound", args)).structured_content
+    assert result["ok"], result
+    assert result["sound"]["root_midi"] == 60
+    audio, sr = sf.read(result["file"])
+    assert sr == SR and audio.shape == (38400, 2)
+    assert np.max(abs(resample(audio.T, SR, 4 * SR))) <= .834
+    recipe = index.info(result["mcp_ref"])["recipe"]
+    replay, sources = design.render(recipe)
+    assert sources and np.max(abs(replay - audio.T)) < 2e-7
+    plain, _ = design.render({**recipe, "layers": [], "modulation": {}, "inserts": [], "bus_inserts": []})
+    assert np.std(replay - plain) > .005
+    partial, _ = design.render({**recipe, "layers": []})
+    assert np.std(replay - partial) > .001
+    # Short reversed attacks must begin near zero, not after the padded tail.
+    sample, _ = cinematic._sample({**args["layers"][0], "root_midi": 48}, SR)
+    assert np.max(abs(sample[:, :SR//4])) > .9
+    assert not sample[:, SR//4:].any()
+
+
+@pytest.mark.parametrize("opts", [
+    {"modulation": {"pan": [0, 2]}}, {"modulation": {"gain_db": [0]}},
+    {"modulation": {"cutoff_hz": [20, float("nan")]}}, {"inserts": [{"effect": "missing"}]},
+    {"bus_inserts": [{"effect": "plugin", "params": {"name": "/tmp/plugin"}}]},
+    {"layers": [{"kind": "signal", "inserts": [{"effect": "eq"}] * 9}]},
+    {"layers": [{"kind": "sample"}]},
+])
+def test_bad_chain_never_publishes(studio, opts):
+    with pytest.raises(RocciaError):
+        design.create("signal", "Invalid", .4, seed=1, **opts)
+    assert not (studio / "suoni-miei/loops/indice.json").exists()
+
+
+def test_temporary_trials_are_bounded_and_do_not_create_stars(studio, monkeypatch):
+    monkeypatch.setenv("ROCCIA_MUSIC_CACHE", str(studio / "cache"))
+    server = build_server()
+    def trial(seed):
+        args = dict(kind="signal", name="Preview", duration_s=.4, seed=seed, preview=True,
+                    modulation={"gain_db": [-5, 0, -6]})
+        reply = asyncio.run(server.call_tool("cinematic_sound", args)).structured_content
+        assert reply["ok"] and reply["preview"] and "ref" not in reply
+        return reply
+    first = trial(0)
+    assert first["wav"] == trial(0)["wav"]
+    for i in range(1, 5):
+        last = trial(i)
+    assert not Path(first["wav"]).exists()
+    assert len(list((studio / "cache").rglob("*.wav"))) == 4
+    assert not (studio / "suoni-miei").exists()
+    saved = asyncio.run(server.call_tool("cinematic_sound", last["save_args"])).structured_content
+    assert saved["ok"] and saved["ref"]
+    assert np.array_equal(sf.read(saved["file"])[0], sf.read(last["wav"])[0])

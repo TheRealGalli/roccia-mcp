@@ -53,14 +53,23 @@ def _excerpt(path, track, arr):
         sr = f.samplerate
         if not (8000 <= sr <= 192000 and 1 <= f.channels <= 2):
             return None
-        start, length = 0, len(f)
+        end = arr.get("end") or {}
+        cutoff = (arrangement.bars_to_seconds(arr, end.get("bar", arr["bars"]))
+                  + end.get("tail_s", arrangement.DEFAULT_TAIL_S))
+        spans = []
         if track.get("stem"):
-            spans = []
             for part in track["parts"]:
                 skip = round(part.get("offset_s", 0) * sr)
-                duration = arrangement.bars_to_seconds(arr, part["to"] - part["from"])
+                onset = arrangement.bars_to_seconds(arr, part["from"])
+                duration = min(cutoff - onset, arrangement.bars_to_seconds(arr, part["to"] - part["from"]))
                 spans.append((min(len(f) - skip, round(duration * sr)), skip))
-            length, start = max(spans)
+        else:
+            # One-shots always begin at frame zero. The longest actually
+            # played prefix covers the others, including transposed notes.
+            for onset, stop, _, speed, _ in _clips(arr, track, len(f) / sr):
+                duration = (min(cutoff, stop) - onset) * speed
+                spans.append((min(len(f), round(duration * sr)), 0))
+        length, start = max(spans, default=(0, 0))
         if length <= 0 or start < 0:
             return None
         size = min(length, sr * 2)
@@ -291,7 +300,7 @@ def diagnose(project_dir, version, tracks=None, publish=False, *, expected_sha25
                 paths[tid] = path
                 if stats.get("flags"):
                     stats["location"] = _location(arr, track, path, stats)
-        except (OSError, RocciaError, RuntimeError, ValueError):
+        except (OSError, RocciaError, RuntimeError, ValueError, OverflowError):
             stats = dict(status="unavailable")
         review = _review(track, row, state, stats, tid in layers, arr["bpm"], advise)
         if tid in layers:

@@ -377,7 +377,7 @@ test('view: without the library a calm message, and no track shows the library',
   view.unmount();
 });
 
-import { edit, buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
+import { edit, buildModel, previewModel, previewSounds } from '../../../src/roccia_music/studio/web/js/model.js';
 
 test('CAMBIA and + use the same selected cells across tracks, preview rolls back on Escape', async () => {
   const { G, log } = setup();
@@ -1746,83 +1746,46 @@ test('Porta solo previews and commits just the chosen sounds and their measured 
   assert.equal(reads.length,0);
 });
 
-test('Scopri ranks the filtered map, preserves a pinned preview and never applies on navigation', async t=>{
+test('Library shows all matching stars, with search, monitor and saved sounds', async t=>{
   const {G,punti,log}=setup();
   const panel=catalogPanel();
   const model=buildModel({...store.state.model.arr,bars:4});
+  for (let i=20;i<44;i++) punti.push({...punti[i%20],ref:'pack:core/drums/kick/k'+i});
   store.set({model,playing:true});
   view.mount({G,store,panel,opts:{}});
   t.after(()=>view.unmount());
   await tick();
-  panel.send('discover');
-  assert.match(panel.innerHTML,/data-affinity="compatibili"[^>]+aria-pressed="true"/);
-  assert.match(panel.innerHTML,/1 \/ 18/);
+  const checkBar=()=>{
+    assert.doesNotMatch(panel.innerHTML,/Scopri|data-act="(?:discover|affinity|suggest)"/);
+    for (const key of ['monitor','shelf','lens']) assert.ok(panel.innerHTML.includes('data-act="'+key+'"'));
+  };
+  checkBar();
+  panel.send('lens');
+  panel.send('name',{value:'cassa'},'input');
+  checkBar();
+  assert.match(panel.innerHTML,/44 suoni/);
+  panel.send('name',{value:'k43'},'input');
+  assert.match(panel.innerHTML,/1 suono</);
+  assert.match(panel.innerHTML,/data-ref="pack:core\/drums\/kick\/k43"/);
   assert.equal(log.audition.length,0);
-  panel.send('suggest',{'data-step':'-1'});
-  assert.match(panel.innerHTML,/18 \/ 18/);
-  assert.equal(log.audition.at(-1)[0],'kick');
-  assert.notEqual(log.audition.at(-1)[1],punti[0].ref);
-  const playback=log.audition.slice();
-  panel.send('affinity',{'data-affinity':'simili'});
-  panel.send('affinity',{'data-affinity':'inaspettati'});
-  assert.deepEqual(log.audition,playback);
-  panel.send('lens');
-  panel.send('name',{value:'k17'},'input');
-  panel.send('lens');
-  assert.match(panel.innerHTML,/1 \/ 1/);
-  assert.match(panel.innerHTML,/Prova k17/);
-  assert.deepEqual(log.audition,playback);
-  view.key({key:'Escape'});
-  assert.match(panel.innerHTML,/data-affinity="inaspettati"/);
-  view.key({key:'Escape'});
-  assert.doesNotMatch(panel.innerHTML,/data-affinity=/);
   assert.equal(log.apply.length,0);
   assert.equal(store.state.model,model);
 });
 
-test('Scopri previews its advertised seed in Costellazione and drops it when the group changes', async t=>{
-  const {log,panel,model}=await openOrchestra(t);
-  panel.send('discover');
-  panel.send('affinity',{'data-affinity':'inaspettati'});
-  const [,id]=panel.innerHTML.match(/<b title="(kick|snare)">/);
-  panel.send('suggest',{'data-step':'0'});
+test('Switching group cancels the constellation trial and leaves the voice intact', async t=>{
+  const {log,panel,model,click}=await openOrchestra(t);
+  assert.doesNotMatch(panel.innerHTML,/data-act="discover"/);
+  click();
   await tick();
   const preview=log.updates.at(-1)[0];
-  assert.notEqual(preview.byId.get(id).ref,model.byId.get(id).ref);
+  assert.notEqual(preview.byId.get('kick').ref,model.byId.get('kick').ref);
   assert.equal(preview.byId.get('voce').ref,model.byId.get('voce').ref);
-  assert.match(panel.innerHTML,/Porta solo/);
   store.set({pinnedRows:['voce']});
-  assert.doesNotMatch(panel.innerHTML,/data-act="suggest"/);
   assert.equal(log.updates.at(-1)[0],model);
   assert.equal(log.apply.length,0);
 });
 
-test('Scopri updates with locks, mutes and selection changes and leaves ordinary browsing intact', async t=>{
-  const {G,log}=setup();
-  const panel=catalogPanel();
-  const arr={...store.state.model.arr,bars:4};
-  store.set({model:buildModel({...arr,meta:{roccia_locks:{kick:['source']}}})});
-  view.mount({G,store,panel,opts:{}});
-  t.after(()=>view.unmount());
-  await tick();
-  panel.send('discover');
-  assert.doesNotMatch(panel.innerHTML,/data-act="suggest"/);
-  store.set({model:buildModel(arr)});
-  view.frame(0);
-  assert.ok(G.texts.some(label=>label.startsWith('01 · ')));
-  assert.match(panel.innerHTML,/data-act="suggest"/);
-  store.set({mute:['kick']});
-  assert.doesNotMatch(panel.innerHTML,/data-act="suggest"/);
-  store.set({mute:[],selection:{tracks:[]}});
-  assert.match(panel.innerHTML,/data-act="suggest"/);
-  panel.send('discover');
-  G.clear();
-  view.frame(0);
-  assert.ok(G.texts.includes('20 SUONI'));
-  assert.equal(log.apply.length,0);
-});
-
-test('Preferiti recalls outside the ranked search, preserving filters, audition and arrangement until explicit keep', async t=>{
+test('Preferiti recalls outside the current search, preserving filters, audition and arrangement until explicit keep', async t=>{
   const {G,punti,log}=setup();
   const panel=catalogPanel();
   const {soundPreferences}=await import('../../../src/roccia_music/studio/web/js/preferenze-suoni.js');
@@ -1839,10 +1802,9 @@ test('Preferiti recalls outside the ranked search, preserving filters, audition 
   assert.deepEqual(prefs.refs('recent',[a]),[]);
   panel.send('lens');
   panel.send('name',{value:'k8'},'input');
-  panel.send('discover');
-  panel.send('suggest',{'data-step':'0'});
+  panel.send('focus',{'data-ref':b});
   assert.equal(log.audition.at(-1)[1],b);
-  assert.match(panel.innerHTML,/Prova k8/);
+  assert.ok(panel.innerHTML.includes('data-ref="'+b+'"'));
   const previous=log.audition.slice();
   assert.equal(view.key({key:'F',shiftKey:true}),true);
   assert.match(panel.innerHTML,/data-act="recall"[^>]+Prova k7/);
@@ -1855,7 +1817,7 @@ test('Preferiti recalls outside the ranked search, preserving filters, audition 
   panel.send('shelf');
   panel.send('recall',{'data-ref':a});
   assert.equal(log.audition.at(-1)[1],a);
-  assert.match(panel.innerHTML,/Prova k8/);
+  assert.ok(panel.innerHTML.includes('data-ref="'+b+'"'));
   assert.equal(store.state.model,model);
   panel.send('keep');
   await tick();
@@ -1900,4 +1862,45 @@ test('demo has no favorites controls, shortcuts or persistent writes', async t=>
   assert.equal(view.key({key:'f'}),false);
   assert.equal(view.key({key:'F',shiftKey:true}),false);
   assert.doesNotMatch(panel.innerHTML,/data-act="(?:favorite|shelf|recall)"/);
+});
+
+test('orchestra previews reuse only unchanged scores and isolate levels, vertices and MIDI', () => {
+  const arr={bpm:115,bars:4,sounds:{one:{file:'old',gain_db:-2}},tracks:[
+    {id:'a',sound:'one',parts:[{hits:[[1,0,1]]}]},
+    {id:'b',sound:'one',parts:[{hits:[[2,1,.75]]}]},
+    {id:'c',stem:'lead.wav',parts:[{from:0,to:3}]},
+  ],meta:{roccia_vertices:{a:{ref:'old'}},roccia_midi:{}}};
+  const snapshot=clone(arr);
+  const base=buildModel(arr,{project:'demo',version:'v2',file:'arr.json'});
+  const choices=[{id:'a',ref:'new'},{id:'c',ref:'flute',events:[{bar:0,step:4,vel:1,note:62,max_s:.25}]}];
+  const draft=previewSounds(arr,choices.values());
+  const model=previewModel(draft,base);
+  assert.deepEqual(model,buildModel(edit.setSounds(arr,choices),base));
+  assert.equal(model.byId.get('a').events,base.byId.get('a').events);
+  assert.equal(model.byId.get('b').active,base.byId.get('b').active);
+  assert.equal(model.byId.get('c').events[0].note,62);
+  draft.sounds[draft.tracks[0].sound].gain_db=3;
+  assert.equal(draft.sounds.one.gain_db,-2);
+  assert.deepEqual(arr,snapshot);
+  for (const change of [{bpm:90},{bars:6},{tracks:[{...draft.tracks[0],note:50}]},
+    {tracks:[{...draft.tracks[0],parts:[{hits:[[2,0,.4]]}]}]}]) {
+    const next={...draft,...change};
+    const updated=previewModel(next,base);
+    assert.deepEqual(updated,buildModel(next,base));
+    assert.notEqual(updated.byId.get('a').events,base.byId.get('a').events);
+  }
+});
+
+test('plugin notices keep the fast path and unreadable parts keep their diagnostics', () => {
+  const arr={bpm:120,bars:2,sounds:{one:{file:'old'}},tracks:[
+    {id:'a',sound:'one',parts:[{hits:[[1,0,1]]}],inserts:[{effect:'gain',params:{db:-2}}]},
+    {id:'b',sound:'one',parts:[{hits:[null]}]},
+  ]};
+  const base=buildModel(arr);
+  assert.equal(base.warnings.length,2);
+  const draft=previewSounds(arr,[{id:'a',ref:'new'}]);
+  const model=previewModel(draft,base);
+  assert.deepEqual(model,buildModel(draft,base));
+  assert.equal(model.byId.get('a').events,base.byId.get('a').events);
+  assert.deepEqual(model.warnings,base.warnings);
 });

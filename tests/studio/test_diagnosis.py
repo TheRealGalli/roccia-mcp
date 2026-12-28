@@ -284,3 +284,35 @@ def test_bus_compression_suspends_more_vocal_processing(project, monkeypatch):
     monkeypatch.setattr(diagnosis, "_audition", lambda *args: pytest.fail("Check bus first"))
     row, = diagnosis.diagnose(project, "v2", ["lead"])["sources"]
     assert row["hold"] == "review_existing_processing"
+
+
+def test_unplayed_tail_and_muted_notes_do_not_trigger_source_warnings(project):
+    arr = score(project)
+    phase = arr["tracks"][1]
+    phase.update(max_s=.125)
+    # Large antiphase tail, never played. The onset itself is clean.
+    head = tone() * .2
+    tail = tone()
+    tail[:SR // 8] = head[:SR // 8]
+    right = -tail
+    right[:SR // 8] = head[:SR // 8]
+    sf.write(project / "phase.wav", np.column_stack([tail, right]), SR, subtype="FLOAT")
+    folder.write_new_version(project, arr)
+    row, = diagnosis.diagnose(project, "v2", ["phase"])["sources"]
+    assert row["duration_s"] == .125
+    assert row["correlation"] == pytest.approx(1) and not row["flags"]
+    phase["parts"][0]["hits"][0][2] = 0
+    folder.write_new_version(project, arr)
+    row, = diagnosis.diagnose(project, "v3", ["phase"])["sources"]
+    assert row["status"] == "unavailable" and not row.get("flags")
+
+
+def test_diagnose_respects_pitch_choke_and_song_end(project):
+    arr = score(project)
+    arr["sounds"]["phase"]["root_midi"] = 48
+    arr["tracks"][1].update(choke=True, parts=[{"hits": [[0, 0, 1, 60], [0, 1, 1, 48]]}])
+    arr["end"] = {"bar": .125, "tail_s": 0}
+    folder.write_new_version(project, arr)
+    row, = diagnosis.diagnose(project, "v2", ["phase"])["sources"]
+    assert row["duration_s"] == .25  # a 125 ms hit one octave up reads 250 ms
+    assert row["location"]["seconds"] == [0, .125]

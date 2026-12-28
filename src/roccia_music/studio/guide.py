@@ -20,6 +20,7 @@ STUDIO_INSTRUCTIONS = (
     "use action='rename' with expected_title and title before composing in the same folder. "
     "Use the song title for project_new and arrangement.title. Check for an existing version before writing. "
     "Resolve Tela row numbers with studio_rows for the specified version. Check IDs before editing. "
+    "For DJ transitions use studio_rows(cues=true). Check marked bass entries and unverified stems before suggesting a blend. "
     "To change existing notes read them first with studio_rows(notes=true, bars=[from, to]). "
     "Call studio_live after each coherent change so the user sees the work as it happens. "
     "Start with expected_revision=0 (and base='vN' when revising a saved version). Pass the returned revision "
@@ -117,9 +118,13 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "Check the latest number again, then create arrangements/vN.json with N = max + 1, even on a branch. "
           "Do not copy meta.studio or old print links. Studio opens your new saved version automatically when idle. "
           "Keep all earlier versions. A new version starts with no render.",
-          "- **Cinematic stars**. cinematic_sound creates a permanent reusable sound. Design original braam, "
+          "- **Cinematic stars**. Try cinematic_sound(preview=true) for a temporary WAV, then use save_args "
+          "to publish only the chosen sound. Design original braam, "
           "impact, growl, choir, texture or signal voices. Transform a licensed ref with freeze, swarm or fracture. "
-          "Use layers for timed accents. Change the seed for another take. Use the returned ref for Studio and "
+          "Find components via sounds_search(component='body', near_note='C3') or component='sub', 'mids', 'highs'. "
+          "Reuse refs with kind='sample', source=ref and optional pitch in the base or layers. Give each layer "
+          "its own inserts and modulation curves. Use bus_inserts on the sum. Save only wanted sounds. "
+          "Change the seed for another synthesis take. Use the returned ref for Studio and "
           "mcp_ref for sound_info and further processing.",
           "- **Constellations and Multiverse**. Use studio_constellation(project_dir, base, mode='search', "
           "query='guitar', tracks=['lead']) to get available rows and compatible sound refs. Omit tracks to discover "

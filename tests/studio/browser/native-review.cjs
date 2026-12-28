@@ -63,7 +63,8 @@ async function exercise(page, {url, project, relative}) {
     assert.deepEqual(pointer.clips.map(c => c.id), ['A', 'B1']);
     assert.notEqual(pointer.clips[0].sha256, pointer.clips[1].sha256);
     const mix = page.locator('dialog.mix-finale');
-    await page.locator('.hud-finale').click();
+    assert.equal(await page.locator('.hud-finale').count(),0);
+    await action('Mix e master');
     const compare = mix.getByRole('button', {name:/Confronta effetti/i});
     await compare.waitFor();
     await shot('effects-entry');
@@ -155,7 +156,7 @@ async function exercise(page, {url, project, relative}) {
     await opened('V2');
     await shot('saved');
     const versionDigest = digest(read('arrangements/v2.json'));
-    await page.locator('.hud-finale').click();
+    await action('Mix e master');
     await mix.waitFor();
     assert.match(await mix.locator('.mf-eyebrow').textContent(), /v2.*Definito/i);
     await shot('final');

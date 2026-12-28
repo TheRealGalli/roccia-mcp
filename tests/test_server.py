@@ -232,3 +232,49 @@ def test_cli_setup_dry_run(fake_home, capsys):
     main(["setup", "cursor"])
     out = capsys.readouterr().out
     assert "roccia-mcp" in out and not (fake_home / ".cursor/mcp.json").exists()
+
+
+def test_tool_manual_and_grouped_discovery(server):
+    from roccia_music.tool_briefs import BRIEFS
+
+    def guide(topic):
+        return asyncio.run(server.call_tool("guide", {"topic": topic})).structured_content
+
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    groups = guide("tools")["groups"]
+    assert sorted(n for group in groups.values() for n in group) == sorted(tools)
+    assert BRIEFS.keys() <= tools.keys()
+    for name in BRIEFS:
+        tool = tools[name]
+        assert tool.description == BRIEFS[name]
+        manual = guide("tool:" + name)
+        assert manual["ok"] and manual["text"]
+        assert manual["required"] == tool.input_schema.get("required", [])
+        assert set(manual["defaults"]) | set(manual["required"]) == set(tool.input_schema["properties"])
+    assert "cutoff_hz" in guide("tool:cinematic_sound")["text"]
+    assert guide("tool:cinematic_sound")["defaults"]["preview"] is False
+    assert "expected_revision" in guide("tool:studio_live")["text"]
+    assert not guide("tool:unknown")["ok"]
+    assert "phone" in tools["vocal_produce"].input_schema["properties"]["cleanup"]["enum"]
+
+
+def test_background_arguments_obey_the_tool_contract(server):
+    def start(name, args):
+        return asyncio.run(server.call_tool("job_start", {"tool": name, "arguments": args})).structured_content
+    invalid = start("studio_live", {"project_dir": "unused", "action": "typo"})
+    assert not invalid["ok"] and "studio_live.action" in invalid["error"]
+    result = start("guide", {"topic": "tool:studio_rows"})
+    assert result["ok"]
+    status = asyncio.run(server.call_tool("job_status", {"job_id": result["job_id"]})).structured_content
+    assert status["result"]["name"] == "studio_rows"
+
+
+def test_background_false_does_not_save():
+    from roccia_music.server import Jobs
+
+    def preview(save: bool = True):
+        return {"ok": True, "saved": save}
+
+    jobs = Jobs({"trial": preview})
+    started = jobs.start("trial", {"save": "false"})
+    assert jobs.status(started["job_id"], wait_s=2)["result"]["saved"] is False

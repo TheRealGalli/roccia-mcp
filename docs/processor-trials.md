@@ -1,6 +1,6 @@
 # Confrontare i processori sulla stessa sorgente
 
-In Studio apri **Mix e master → Confronta effetti** nella versione della prova. Puoi cambiare sorgente durante il loop. Con `publish=true` l’ultimo confronto riuscito è indicato da `auditions/latest-vN.json`. Studio verifica la versione e i file audio prima di riprodurli. Le prove precedenti restano disponibili nelle cartelle dedicate.
+In Studio apri **Menu ⌘K → Mix e master → Confronta effetti** nella versione della prova. Puoi cambiare sorgente durante il loop. Con `publish=true` l’ultimo confronto riuscito è indicato da `auditions/latest-vN.json`. Studio verifica la versione e i file audio prima di riprodurli. Le prove precedenti restano disponibili nelle cartelle dedicate.
 
 > Sulla voce le sillabe più forti coprono le altre. Fammi ascoltare due compressioni leggere allo stesso volume dell'originale. Voglio scegliere prima di toccare la traccia.
 

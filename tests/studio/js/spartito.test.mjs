@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readScore, projectScore } from '../../../src/roccia_music/studio/web/js/spartito.js';
+import { readScore, projectScore, scoreEvents } from '../../../src/roccia_music/studio/web/js/spartito.js';
+import { melodicParts } from '../../../src/roccia_music/studio/web/js/affinita.js';
 import { buildModel } from '../../../src/roccia_music/studio/web/js/model.js';
 import { proposePhrase } from '../../../src/roccia_music/studio/web/js/frase.js';
 
@@ -92,7 +93,6 @@ test('a live commit uses its own score by stable stem ID, with a manual fallback
 });
 
 test('live manifest notes use exact song seconds, taking precedence over the saved MIDI', async () => {
-  const {scoreEvents} = await import('../../../src/roccia_music/studio/web/js/spartito.js');
   const model = song();
   model.arr.meta = {roccia_live:{stem_notes:{one:[[2.65, 66, 0.3, 0.7]]}}};
   const notes = scoreEvents(null,model.byId.get('one'),model,1,2);
@@ -100,4 +100,51 @@ test('live manifest notes use exact song seconds, taking precedence over the sav
   assert.equal(notes[0].note,66);
   assert.equal(notes[0].t,2.65);
   assert.equal(notes[0].max_s,0.3);
+  assert.deepEqual(melodicParts(null,model).get('one'),notes);
+});
+
+function controls(events,end=0) {
+  const data=[0,255,3,4,...text('Lead'),...events,end,255,47,0];
+  return readScore(Uint8Array.from([...chunk('MThd',[0,0,0,1,0,120]),...chunk('MTrk',data)]));
+}
+
+test('pedal, reattack and running status respect the key and MIDI channel',()=>{
+  const score=controls([
+    0,176,64,64, 0,144,60,90, 0,64,75, 0,145,60,70,
+    30,144,60,0, 0,64,0, 0,129,60,0,
+    20,144,60,40, 15,128,60,0, 55,176,64,63,
+  ]);
+  const part=score.get('lead');
+  assert.deepEqual(part.notes.map(n=>[n.start,n.note,n.stop]),[[0,60,50],[0,64,120],[0,60,30],[50,60,120]]);
+  const down=[0,176,64,127,0,144,64,99,10,64,0];
+  assert.equal(controls(down,35).get('lead').notes[0].stop,45);
+  assert.equal(controls([0,144,64,70],30).get('lead'),null);
+  assert.equal(controls([0,144,64,70,0,64,90,10,64,0]).get('lead'),null);
+  for (const cc of [120,121,123]) {
+    const reset=controls([...down,5,176,cc,0,0,144,60,90,10,60,0],25);
+    assert.deepEqual(reset.get('lead').notes.map(e=>e.stop),[15,25]);
+  }
+});
+
+test('a changing bend does not change note-off identity, RPN 0 sets semitones and cents only on that channel',()=>{
+  const score=controls([
+    0,176,101,0, 0,100,0, 0,6,3, 0,38,50,
+    0,101,127, 0,100,127, 0,6,12, 0,224,0,96, 0,144,60,100,
+    0,225,0,32, 0,145,60,105, 10,224,0,64, 10,128,60,0, 0,129,60,0,
+    0,176,101,0, 0,100,0, 0,99,1, 0,6,8, 0,224,0,0, 0,144,60,80, 20,60,0,
+    0,176,121,0, 0,144,60,90, 10,60,0,
+  ]);
+  assert.deepEqual(score.get('lead').notes.map(n=>[n.note,n.stop]),[[61.75,20],[59,20],[56.5,40],[60,50]]);
+});
+
+test('written pitch and pedal reach a real phrase, bounded by the active part at the song tempo',()=>{
+  const score=controls([131,96,176,64,127,0,224,0,80,0,144,60,90,30,60,0,
+    131,96,176,64,0]);
+  const model=song();
+  const p=proposePhrase(model,instrument,'one',1,{score});
+  const {events}=buildModel(p.arr).byId.get(p.id);
+  assert.equal(events.length,1);
+  assert.equal(events[0].note,60.5);
+  assert.equal(events[0].t,2.5);
+  assert.equal(events[0].max_s,2.5);
 });

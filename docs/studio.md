@@ -49,6 +49,18 @@ Con `version="live"` riceve anche la revisione della bozza. Una riga vocale può
 Per ciascuna trovi l’ID e la take attiva. Specifica quale vuoi modificare o se intendi l’intero gruppo.
 Come per Costellazione, serve Node.js 22.12 o successivo sul computer dello Studio.
 
+### Cambiare strumento conservando il gesto
+
+Chiedi «Fammi vedere le note della riga 4 nelle prime quattro battute. Prova un altro strumento conservando gli accordi e il pedale». Con `studio_rows(project_dir, version="v2", number=4, notes=true, bars=[0,4])` l’assistente legge gli attacchi, la dinamica, l’intonazione e la durata in sedicesimi. Uno stem strumentale può avere `stem_notes` nel manifesto di produzione. In loro assenza, `score_notes` mostra la parte scritta disponibile per la prova. Confrontala con la registrazione. Per cambiare timbro usa un’anteprima di Costellazione e conserva il file originale. [Come viene letta la partitura MIDI](midi-studio.md#partitura-di-uno-strumento).
+
+### Preparare un ingresso da DJ
+
+Chiedi «Dove posso sovrapporre quattro o otto battute e quando entra il basso?». Con `studio_rows(project_dir, version="v2", cues=true)` l’assistente legge la griglia 4/4 della partitura senza aprire registrazioni, generare un mix o scrivere marcatori. Funziona anche con `version="live"`. Puoi limitare la ricerca con `bars=[16,48]`. Per leggere le note o una riga invia una richiesta separata.
+
+- `sections` mostra fino a 32 sezioni in ordine temporale. Le battute partono da zero, la fine è esclusa e `at_s` è il tempo in secondi. I campi `kick_at`, `bass_at` e `voice_at` indicano la prima presenza scritta nel tratto, in battute assolute. Per gli stem conta l’intero intervallo posizionato, compresi eventuali silenzi. `end_aligned` elenca le righe con arrivi a fine suono che non valgono come attacchi.
+- `windows` propone il primo e l’ultimo tratto idoneo, una sola volta se coincidono. Cerca blocchi di quattro o otto battute a partire dalla griglia della sezione. Richiede una cassa per ogni quarto entro 30 ms, senza voci contrassegnate o arresti del nastro sulla cassa. Esclude le righe mute e gli attacchi a −60 dB o meno dopo i livelli della sorgente, della riga e dell’automazione di volume. Un elenco vuoto significa che questo criterio prudente non trova una finestra.
+- Usa `seconds` per provare l’ingresso. `start_offset_ms` indica se il primo colpo anticipa o ritarda rispetto alla griglia. `bass_after_s` indica dopo quanti secondi compare la prima nuova nota di basso o uno stem di basso già posizionato. Controlla se una nota precedente risuona ancora. Un arrivo vocale allineato alla fine esclude per prudenza la parte che lo precede, fino a `possible_voice_until`. Registrazioni libere e versioni rallentate richiedono un controllo del tempo sul file effettivo.
+
 L’AI sceglie titoli e colori delle sezioni per ogni brano. Le scritte sullo sfondo seguono le battute dell’arrangiamento. Puoi cercare una sezione per titolo o per identificativo con **⌘K**.
 
 Un doppio clic sulla Tela disattiva il loop e il solo e cancella la selezione. In Suono e Libreria la ruota resta in basso a destra. Premi il centro per ripetere il giro. Trascina sugli anelli per isolare più famiglie e torna indietro per toglierle. Un clic su una famiglia già isolata la esclude.
@@ -107,7 +119,16 @@ Trascina la singola take sul cestino per toglierla dall’arrangiamento. Il file
 
 ## Lavorare con Claude
 
-Con un client collegato al server locale MCP V7 puoi chiedere a Claude di leggere la versione salvata e proporre interventi sulla base dopo una registrazione. Il comando `vocal_finish` analizza e propone regolazioni. Decidi quali applicare. L’apertura della Libreria e le prove nella base funzionano localmente.
+Con un client collegato al server locale MCP puoi chiedere a Claude di leggere la versione salvata e proporre interventi sulla base dopo una registrazione. Il comando `vocal_finish` analizza e propone regolazioni. Decidi quali applicare. L’apertura della Libreria e le prove nella base funzionano localmente.
+
+### Dalla riga alla richiesta
+
+Su **Tela** seleziona una sola riga intera in una versione salvata. Apri **⇧A → Copia per l’AI** oppure digita il comando in **⌘K**. La copia contiene versione, numero di riga e ID. Le registrazioni restano sul computer. Incolla tu il testo in chat quando vuoi avviare la prova.
+
+- **Pulisci voce da telefono** propone una prova sulla take originale con `vocal_produce(cleanup="phone", duck=false, save=false)`. Se la voce ha inserti, Auto attivo o elaborazioni già stampate, verifica prima la catena. **Effetto telefono** serve invece a restringere la banda per un ad-lib.
+- **Crea timbro dal suono** usa la sorgente della riga e cerca dettagli complementari con `sounds_search(component="highs")`, oppure `sub`, `body` e `mids`. `cinematic_sound(preview=true)` prepara un WAV temporaneo. Solo ripetendo la chiamata con i parametri `save_args` si aggiunge la scelta alla libreria. La cache conserva le ultime quattro prove distinte.
+
+Per l’elenco dei comandi raggruppati usa `guide(topic="tools")`. Con `guide(topic="tool:cinematic_sound")` ottieni le istruzioni complete del singolo comando, i parametri obbligatori e i valori predefiniti. Sostituisci il nome dopo `tool:` per gli altri comandi.
 
 ## Your own page
 

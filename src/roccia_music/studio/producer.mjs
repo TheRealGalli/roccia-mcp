@@ -68,6 +68,11 @@ function shape(arr, row, track, options, scope, buffer, context, measurement, lo
   const block = bars || steps.length ? guardBlock(arr, id) : null;
   if (adapted) {
     const report=appliedReport(arr,id,bars ? steps : block?.steps,adapted.report);
+    if (context.overlapMode) {
+      report.overlapMode=context.overlapMode;
+      report.overlap=+context.overlap[band].toFixed(4);
+      if (context.sharedEnergy!==undefined) report.sharedEnergy=+context.sharedEnergy.toFixed(4);
+    }
     info.adaptive={...report,source_seconds:measurement?.source_seconds ?? buffer.length/buffer.sampleRate};
   }
   return info;
@@ -176,6 +181,44 @@ function chain(arr, row, {edits}, locks, locked) {
   return {native_only:native};
 }
 
+// Use the same family priorities as groupTraits, but compare only peers
+// present at this moment. Linear work per time bin, even for large groups.
+function timeOverlap(context, analysis, band) {
+  if (analysis.size < 2 || !context.size) return;
+  const rows=[];
+  for (const [id,r] of context) {
+    r.overlapMode='source';
+    const data=analysis.get(id)?.activity;
+    if (!data) continue;
+    const bytes=Buffer.from(data,'base64');
+    rows.push({r, levels:new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4),
+      scale:r.scores[band]/r.traits.rms, sum:0, weight:0, present:0});
+  }
+  if (rows.length!==context.size) return;
+  for (let i=0;i<rows[0].levels.length;i++) {
+    let first=0, second=0;
+    for (const row of rows) {
+      const s=row.score=row.levels[i]*row.scale;
+      if (s>=first) { second=first; first=s; }
+      else if (s>second) second=s;
+    }
+    for (const row of rows) {
+      const s=row.score, peer=s===first ? second : first;
+      if (s<=1e-7) continue;
+      const weight=s*s;
+      row.weight+=weight;
+      if (peer<=1e-7) continue;
+      row.present+=weight;
+      row.sum+=weight*Math.max(0,Math.min(1,peer/(peer+s)*1.6-.35));
+    }
+  }
+  for (const {r,sum,weight,present} of rows) {
+    r.overlap[band]=weight ? sum/weight : 0;
+    r.overlapMode='dry_10ms';
+    r.sharedEnergy=weight ? present/weight : 0;
+  }
+}
+
 function plan({arr, op, tracks, options, buffers, measurements={}}) {
   const model = op==='shape' ? buildModel(arr) : null;
   const scope = tracks.length===1 ? 'single' : tracks.length===arr.tracks.length ? 'mix' : 'group';
@@ -186,6 +229,7 @@ function plan({arr, op, tracks, options, buffers, measurements={}}) {
     const traits=m ? measuredTraits({...m,durationMs:m.source_seconds*1000}) : undefined;
     return {id,family:profile(track),buffer:decoded.get(track.ref),traits};
   })) : null;
+  if (context) timeOverlap(context,analysis,options.band);
   return tracks.map(id => {
     const row = arr.tracks.find(t => t.id===id);
     const locks = arr.meta?.roccia_locks?.[id] ?? [];

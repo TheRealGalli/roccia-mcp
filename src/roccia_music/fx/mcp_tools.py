@@ -47,15 +47,25 @@ def register(server) -> None:
                         root_midi: float | None = None, motion: float = .62, grit: float = .58, color: float = .55,
                         space: float = .48, width: float = .68, sub: float = .5, source: str | None = None,
                         pitch: float = 0., offset_s: float = 0., role: str | None = None,
-                        layers: list[dict] | None = None) -> dict:
-        """Design a 48 kHz cinematic star. Automatically add it to the active Studio and MCP library.
+                        layers: list[dict] | None = None, inserts: list[dict] | None = None,
+                        modulation: dict | None = None, bus_inserts: list[dict] | None = None,
+                        bpm: float = 120., preview: bool = False) -> dict:
+        """Design a 48 kHz sound. preview=true returns a temporary 24-bit WAV without adding a star.
+        Only the last four distinct trials stay in cache. Call again with save_args to publish the chosen recipe.
+        By default this adds a permanent star to the active Studio and MCP library.
         Synthesis: braam, impact, growl, choir, texture, signal. Resynthesis: freeze, swarm, fracture
         require a licensed source ref or traced WAV, optional pitch in semitones (-24..24) and offset_s.
         Duration .4–20 s, root_midi 16–55, 0..1 motion, grit, color, space, width, sub (.5 neutral).
         New seed by default, pass a returned seed to repeat. Role fx, bass, choir, pad, brass or synth.
         Up to four extra layers: [{kind, start_s, duration_s, gain_db, pan, reverse, root_midi, motion,
         grit, color, source, pitch, offset_s}]. Use returned sound directly in studio_live patch.sounds.
-        For grain instruments supply the actual root_midi of the output if known. Use mcp_ref for further DSP."""
+        kind="sample" plays a licensed source directly, with offset_s and pitch (-24..24 semitones).
+        Search the library for suitable attacks and bodies first. For sample (0..127) or grains set root_midi
+        to the resulting pitch only if known. Use mcp_ref for further DSP.
+        Base and layers each accept inserts (up to 8 ordered Studio steps including approved plugin names)
+        and modulation with 2..64 evenly spaced values per curve, e.g. {"cutoff_hz":[500,6200,900],
+        "gain_db":[-12,0,-6],"pan":[-0.4,0.4]}. Filter precedes inserts, then gain and pan.
+        bus_inserts processes the sum before final spatial and peak processing. bpm sets delay timing."""
         from ..studio.design import create
         return tool_result(create, kind, name, duration_s, seed, root_midi, motion, grit, color, space, width, sub,
-                           source, pitch, offset_s, role, layers)
+                           source, pitch, offset_s, role, layers, inserts, modulation, bus_inserts, bpm, preview)

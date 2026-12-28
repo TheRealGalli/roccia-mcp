@@ -1933,11 +1933,6 @@ function buildHud() {
       <span aria-hidden="true">–</span>
       <span class="hud-vnome">Roccia MCP</span>
     </button>
-    <button type="button" class="hud-finale" aria-label="Mix e master" aria-haspopup="dialog" title="Mix e master" hidden>
-      <svg viewBox="0 0 18 16" width="18" height="16" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" aria-hidden="true">
-        <path d="M1 7v2M5 4v8M9 1v14M13 5v6M17 7v2"/>
-      </svg><span>Mix e master</span>
-    </button>
     <div class="hud-versione">
       <button type="button" class="hud-vinile" aria-label="Ascolta il master" hidden></button>
       <button type="button" class="hud-trash-project" aria-label="Elimina progetto" title="Elimina progetto" data-trash-project hidden>${binIcon}</button>
@@ -1979,7 +1974,6 @@ function buildHud() {
     </div>`;
   hud = {
     paintLogo: makeLogo(alto.querySelector('.hud-brand svg')),
-    finale: alto.querySelector('.hud-finale'),
     vinile: alto.querySelector('.hud-vinile'),
     titolo: alto.querySelector('.hud-titolo'),
     versione: alto.querySelector('.hud-versione'),
@@ -2020,7 +2014,6 @@ function buildHud() {
   hud.voice.addEventListener('click', () => actions.addVoice());
   hud.recStop.addEventListener('click', () => actions.voice());
   hud.recCancel.addEventListener('click', cancelVoice);
-  hud.finale.addEventListener('click',()=>actions.mixFinale());
   hud.vinile.addEventListener('click', () => actions.vinyl());
   alto.querySelector('.hud-brand')?.addEventListener('click',()=>actions.showProjects());
   hud.trashProject=alto.querySelector('.hud-trash-project');
@@ -2124,8 +2117,6 @@ function renderTop() {
     hud.vinile.title='Ascolta il master · '+record.nome+' · senza modifiche in corso';
     hud.vinile.setAttribute?.('aria-label',hud.vinile.title);
   }
-  hud.finale.hidden=!m || live || !!S.state.demo || !!api()?.demo;
-  hud.finale.disabled=!!S.state.voiceRec;
   hud.trashProject.hidden=!!m || !trashable(api(),proj);
   hud.salva.hidden=!m || live;
   hud.salva.disabled=!!S.state.voiceRec;

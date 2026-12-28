@@ -1,6 +1,11 @@
 # Producing a recorded voice in Roccia MCP
 
-After publishing a comparison with `studio_audition`, guide the listener to **Mix e master → Confronta effetti** on the saved version. The last successful trial per version is available in Studio. Keep the local WAV paths as a fallback.
+For a phone or portable recorder, preview `vocal_produce(cleanup="phone", duck=false)` with the saved arrangement path.
+Check each voice's cleanup report and listen to a phrase with a pause using `studio_audition`.
+The suggested chain leaves out new room, echo and air boosts. Stable background noise close to the voice can
+trigger a parallel RNNoise insert. Compare at matched levels and reduce its mix if breaths or sung tails vanish.
+Existing chains and printed work are preserved. Clipped audio and missing bandwidth may require another take.
+Use the WAV paths returned by `studio_audition` when a comparison is unavailable in the interface.
 
 Start from the requested saved version. Use `studio_rows` for Tela row numbers and active takes, then
 `studio_inspect` for track IDs, locks, Auto, Forma, plugins and printed work. Preserve manual moves.

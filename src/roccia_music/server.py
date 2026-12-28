@@ -24,11 +24,13 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import __version__
 from .core.errors import RocciaError
+from .tool_briefs import BRIEFS
 
 REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 
 INSTRUCTIONS = (
-    "Roccia MCP makes music through code: beats, songs, film/game music, sound design and effects. "
+    "Roccia MCP makes music through code. Use guide(topic='tool:<name>') for one tool's full instructions "
+    "and arguments, especially before complex edits. Use guide(topic='tools') for the grouped index. "
     "For every master first call studio_inspect and studio_diagnose on the exact source version. Review local plugins and sounds, "
     "Auto and browser limitations. Never process baked Forma twice. Compare production revisions with studio_compare. "
     "Consult studio_processors for a specific need, test alternatives with studio_audition and verify in the mix. "
@@ -38,8 +40,8 @@ INSTRUCTIONS = (
     "songs in progetti/, personal sounds in suoni-miei/ and shared state in .studio/. Never nest workspaces. "
     "For Vibe Producer and shared projects, call guide(topic='studio') first. For a new song choose a title, "
     "call project_new in progetti immediately. Publish every coherent change with studio_live, using the last revision "
-    "and stable track IDs. Commit the live draft once ready. Use cinematic_sound for original sound design and "
-    "automatic library stars. Follow studio_instructions. Compose the first loop and design static "
+    "and stable track IDs. Commit the live draft once ready. Use cinematic_sound(preview=true) for sound design. "
+    "Publish a chosen star with its save_args. Follow studio_instructions. Compose the first loop and design static "
     "background titles and colors for the actual sections in meta.roccia_scene. Validate before delivery. "
     "For revisions open the existing project under "
     "progetti, read .studio/stato.json and the requests in studio_requests, closing each one when done. Compose a playable draft, "
@@ -129,6 +131,10 @@ class _Registrar:
             return self.tool()(dargs[0])
 
         def deco(fn):
+            name = dkw.get("name") or fn.__name__
+            # Keep the canonical manual on the function, even for wrapped and renamed tools.
+            if name in BRIEFS:
+                dkw.setdefault("description", BRIEFS[name])
             sig = inspect.signature(fn, eval_str=True)
             structured = sig.return_annotation in (dict, dict[str, Any]) and not inspect.iscoroutinefunction(fn)
             if not structured:
@@ -164,8 +170,20 @@ class Jobs:
         if fn is None:
             raise RocciaError(f"unknown tool {tool!r}", hint="use the exact name of another Roccia tool, e.g. render")
         check_arguments(tool, fn, arguments or {}, complete=True)
+        # Jobs call the raw function in a worker, bypassing normal MCP type parsing.
+        # In particular, a JSON string "false" must never act as a truthy save flag.
+        from pydantic import TypeAdapter, ValidationError
+        params = inspect.signature(fn, eval_str=True).parameters
+        parsed = {}
+        for key, value in (arguments or {}).items():
+            annotation = params[key].annotation
+            try:
+                parsed[key] = value if annotation is inspect.Parameter.empty else TypeAdapter(annotation).validate_python(value)
+            except ValidationError as exc:
+                reason = exc.errors(include_input=False)[0]["msg"]
+                raise RocciaError(f"Invalid {tool}.{key}: {reason}", hint=f"Use guide(topic='tool:{tool}')") from None
         jid = uuid.uuid4().hex[:10]
-        job = {"job_id": jid, "tool": tool, "arguments": arguments or {}, "status": "running",
+        job = {"job_id": jid, "tool": tool, "arguments": parsed, "status": "running",
                "started": time.time(), "finished": None, "result": None, "error": None}
         with self._lock:
             self.jobs[jid] = job
@@ -175,7 +193,7 @@ class Jobs:
 
         def run():
             try:
-                job["result"] = fn(**(arguments or {}))
+                job["result"] = fn(**parsed)
                 job["status"] = "done" if not (isinstance(job["result"], dict) and job["result"].get("ok") is False) else "failed"
             except Exception as e:
                 job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"

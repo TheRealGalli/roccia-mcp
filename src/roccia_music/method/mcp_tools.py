@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import json
 
 from ..core.errors import RocciaError
@@ -91,7 +92,22 @@ def register(server) -> None:
         topic: start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
         synth-recipes | delivery | voice-idea (a beat described with the voice) | genres | genre:<id or common name> |
         studio (the browser interface: link, folder, what the user has open, their open requests).
-        Answer the user in THEIR language."""
+        tools lists available groups. tool:<name> gives the full manual and defaults. Answer in the user’s language."""
+        if topic == "tools":
+            groups = {}
+            for name, fn in server.functions.items():
+                package = fn.__module__.split(".")[1]
+                groups.setdefault("jobs" if package == "server" else package, []).append(name)
+            return {"ok": True, "topic": topic, "groups": groups, "hint": "Use guide(topic='tool:<name>') for one tool."}
+        if topic.startswith("tool:"):
+            name = topic[5:].strip()
+            fn = server.functions.get(name)
+            if fn is None:
+                return {"ok": False, "error": f"Unknown tool {name!r}", "hint": "Use guide(topic='tools')"}
+            params = inspect.signature(fn).parameters
+            return {"ok": True, "topic": topic, "name": name, "text": inspect.getdoc(fn) or "",
+                    "required": [k for k, p in params.items() if p.default is p.empty],
+                    "defaults": {k: p.default for k, p in params.items() if p.default is not p.empty}}
         return tool_result(guide_text, topic)
 
     _text_resource(server, "roccia://skill", "skill", "The Roccia MCP skill (SKILL.md): start here", lambda: loader.read("SKILL.md"))

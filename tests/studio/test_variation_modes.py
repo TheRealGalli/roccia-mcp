@@ -3,12 +3,15 @@ import asyncio
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
 
+from roccia_music.core.audio import SR
 from roccia_music.core.errors import RocciaError
+from roccia_music.engine.mixer import Mixer
 from roccia_music.server import MCPServer, _Registrar
 from roccia_music.studio import folder, library
 from roccia_music.studio.variation_tools import register, variations
@@ -114,3 +117,52 @@ def test_contextual_mode_respects_locks_and_omits_silent_or_private_sources(kit)
     with pytest.raises(RocciaError, match="protected"):
         variations(kit, "v2", tracks=["kick"], mode="inaspettati")
     assert folder.version_names(kit) == ["v1", "v2"]
+
+
+def test_reverse_arrival_at_right_edge_survives_planning_and_save(kit):
+    arr = json.loads((kit / "arrangements" / "v1.json").read_text())
+    arr["tracks"][0].update(align_end=True, parts=[{"hits": [[1, 0, 1], [2, 0, 1]]}])
+    folder.write_new_version(kit, arr)
+    opts = dict(mode="compatibili", tracks=["kick"], count=1, ranges=[[0, 1]])
+    preview, = variations(kit, "v2", **opts)["proposals"]
+    saved = variations(kit, "v2", **opts, preview_id=preview["preview_id"], title="Reverse", save=True)
+    updated = json.loads((kit / "arrangements" / "v3.json").read_text())
+    child = next(t for t in updated["tracks"] if t["id"] == saved["changes"][0]["target"])
+    assert child["parts"][0]["hits"] == [[1, 0, 1]]
+    assert updated["tracks"][0]["parts"][0]["hits"] == [[2, 0, 1]]
+    assert child["align_end"] is True
+
+
+def test_fading_note_in_mcp_preview_is_not_discarded_at_its_attack(kit):
+    arr = json.loads((kit / "arrangements" / "v1.json").read_text())
+    track = arr["tracks"][0]
+    track["automation"] = [{"type": "volume", "points": [[0, -70], [.01, -70], [.02, 0]]}]
+    folder.write_new_version(kit, arr)
+    opts = dict(tracks=["kick"], ranges=[[0, 1]], mode="compatibili", count=1)
+    proposal, = variations(kit, "v2", **opts)["proposals"]
+    assert proposal["changes"][0]["id"] == "kick"
+    track["parts"][0]["max_s"] = .01
+    folder.write_new_version(kit, arr)
+    with pytest.raises(RocciaError, match="protected"):
+        variations(kit, "v3", **opts)
+
+
+def test_sum_of_volume_lanes_agrees_with_offline_mixer(tmp_path):
+    # Compare the integral with a full-rate reference away from the
+    # ranking's intentional noise floor, ceiling and note cut envelope.
+    lanes = [{"type": "volume", "points": [[0, -40], [.1, -3], [.42, -25], [.5, 0]]},
+             {"type": "volume", "points": [[.05, 2], [.19, -10], [.4, -4]]}]
+    mixer = Mixer(dict(bpm=120, bars=1), project_dir=str(tmp_path))
+    level = np.ones(mixer.n)
+    for lane in lanes:
+        level = mixer._automate(level, lane)
+    module = Path(folder.__file__).parent / "web/js/affinita.js"
+    script = """
+      const {automatedLevels}=await import(process.argv[1]);
+      const t={kind:'sound',gain_db:0,sound_gain_db:0,automation:JSON.parse(process.argv[2])};
+      const events=[{bar:0,t:0,vel:1}];
+      console.log(automatedLevels(t,events,{len:1},{bars:1,barS:2},[[0,1]])[0]);
+    """
+    predicted = float(subprocess.check_output([node, "--input-type=module", "-e", script,
+                                               module.as_uri(), json.dumps(lanes)]))
+    assert predicted == pytest.approx(level[:SR].mean(), abs=2e-5)

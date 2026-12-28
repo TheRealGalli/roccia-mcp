@@ -171,6 +171,19 @@ export function shareParts(arr,previous) {
   return tracks ? {...arr,tracks} : arr;
 }
 
+// Auditions receive a finished draft. A timbre swap can reuse the score,
+// but changed notes and timing still go through buildModel. Recompute any warnings.
+export function previewModel(arr, base) {
+  if (!base?.byId?.get) return buildModel(arr, base || {});
+  return buildModel(arr, {
+    previous: base, project: base.project, version: base.version, file: base.file,
+  });
+}
+
+// Never reuse a failed expansion. A plugin notice or a tuning warning
+// on another row, however, has no impact on the event timeline.
+const invalidScore = new WeakSet();
+
 // ---------------------------------------------------------------- the model
 
 /**
@@ -244,7 +257,7 @@ export function buildModel(arr, meta = {}) {
     const old=previous?.byId.get(tr.id);
     // Compare the raw defaults as trackEvents distinguishes omitted and null values.
     const source=old && previous.arr.tracks[old.index];
-    if (old && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
+    if (source && !invalidScore.has(old) && old.parts===tr.parts && old.kind===kind && previous.bpm===bpm && previous.bars===bars &&
         (kind==='stem' || ['note','align_end','choke','max_s'].every(k=>source[k]===t[k] && has(source,k)===has(t,k)))) {
       tr.events=old.events;
       tr.loops=old.loops;
@@ -253,6 +266,7 @@ export function buildModel(arr, meta = {}) {
       try {
         tr.events = trackEvents(calc, t);
       } catch (err) {
+        invalidScore.add(tr);
         warnings.push(`${t.id}: parti illeggibili (${err.message})`);
       }
       for (const e of tr.events) {
@@ -526,6 +540,44 @@ function cleanUnusedSound(a, key) {
   if (!(a.tracks || []).some((t) => t && t.sound === key)) delete a.sounds[key];
 }
 
+function applySounds(a, choices) {
+  for (const {id,ref,options,events,tonic} of choices) {
+    if (events) {
+      const row=trackOf(a,id);
+      const {stem,parts}=row;
+      if (!stem || !events.length) throw new Error('Partitura mancante');
+      a.meta ??= {};
+      a.meta.roccia_midi ??= {};
+      a.meta.roccia_midi[id]={stem,parts,score:'compose/notes.mid'};
+      delete row.stem;
+      row.sound=null;
+      row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
+    }
+    replaceSound(a,id,ref,options);
+    // Give a pitched accent a default note. Written parts and hits keep their own pitch.
+    if (Number.isFinite(tonic) && !events) trackOf(a,id).note ??= tonic;
+  }
+  return a;
+}
+
+// Only for immutable Studio previews. Copy every branch written by
+// replaceSound, stem conversion and Auto. Never copy or edit the score.
+export function previewSounds(arr, choices) {
+  const draft={...arr, tracks:arr.tracks.map(t=>t && {...t})};
+  if (arr.sounds) draft.sounds={...arr.sounds};
+  if (arr.meta) {
+    const meta=draft.meta={...arr.meta};
+    if (meta.roccia_midi) meta.roccia_midi={...meta.roccia_midi};
+    if (meta.roccia_vertices) {
+      meta.roccia_vertices={...meta.roccia_vertices};
+      for (const [id,shape] of Object.entries(meta.roccia_vertices)) {
+        if (shape) meta.roccia_vertices[id]={...shape};
+      }
+    }
+  }
+  return applySounds(draft, choices);
+}
+
 export const edit = {
   /** Add a hit at (bar, step) with event velocity `vel`, or remove every hit in that cell. */
   // Paused hits are absent from both the render and the preview, including
@@ -702,23 +754,7 @@ export const edit = {
   // A complete orchestration gets one private copy, including shared sound keys.
   setSounds(arr, choices) {
     const a=clone(arr);
-    for (const {id,ref,options,events,tonic} of choices) {
-      if (events) {
-        const row=trackOf(a,id);
-        const {stem,parts}=row;
-        if (!stem || !events.length) throw new Error('Partitura mancante');
-        a.meta ??= {};
-        a.meta.roccia_midi ??= {};
-        a.meta.roccia_midi[id]={stem,parts,score:'compose/notes.mid'};
-        delete row.stem;
-        row.sound=null;
-        row.parts=[{hits:events.map(e=>[e.bar,e.step,e.vel,e.note,e.max_s*16/barSeconds(a.bpm)])}];
-      }
-      replaceSound(a,id,ref,options);
-      // Give a pitched accent a default note. Written parts and hits keep their own pitch.
-      if (Number.isFinite(tonic) && !events) trackOf(a,id).note ??= tonic;
-    }
-    return a;
+    return applySounds(a, choices);
   },
 
   /** "+": a copy of the track (id "<id>+2", same parts) that plays the new sound, right after it. */

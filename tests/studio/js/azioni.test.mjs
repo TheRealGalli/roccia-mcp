@@ -304,3 +304,47 @@ test('the scope button opens the track picker with the existing selection', t =>
   assert.equal(dialog.open,false);
   assert.equal(old,snare);
 });
+
+test('phone cleanup and timbre design use one compatible saved row and never send a request',()=>{
+  const model=fixture();
+  const state={model,project:{p:'/Users/person/progetti/brano'},version:'v9',selection:selRows(['take'])};
+  const trial=st=>requests(st).filter(r=>r.keys);
+  const [phone]=trial(state);
+  assert.equal(phone.key,'phone');
+  assert.match(phone.text,/voice_ids=\["take"\], cleanup="phone", duck=false e save=false/);
+  assert.doesNotMatch(phone.text,/private|Users|\.wav|save=true/);
+  for(const patch of [{voiceRec:true},{dirty:true},{demo:true},{version:'live'},{selection:selRows(['lead','take'])},
+    {selection:{scope:'zona',tracks:['take'],bars:[0,1]}}]) assert.deepEqual(trial({...state,...patch}),[]);
+  model.arr.meta.roccia_locks={take:['inserts']};
+  assert.deepEqual(trial(state),[]);
+  const [design]=trial({...state,selection:selRows(['lead'])});
+  assert.equal(design.key,'design');
+  assert.match(design.text,/sounds_search.*cinematic_sound.*preview=true/);
+  assert.doesNotMatch(design.text,/private|Users|\.wav/);
+});
+
+test('the palette copies only on Enter, rechecking selection and pending edits',async t=>{
+  const {initPalette}=await import('../../../src/roccia_music/studio/web/js/palette.js');
+  setup(t,selRows(['take']));
+  const el=document.createElement('div'),copied=[],messages=[];
+  const old=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async text=>copied.push(text)}}});
+  t.after(()=>{if(old) Object.defineProperty(globalThis,'navigator',old); else delete globalThis.navigator;});
+  store.set({view:'tela'});
+  const p=initPalette({el,store,views:{tela:{copyRequests:requests}},actions:{toast:msg=>messages.push(msg)}});
+  const input=el.querySelector('.pal-in'),list=el.querySelector('.pal-lista');
+  const enter=()=>input.dispatch('keydown',{key:'Enter'});
+  p.open('voce cellulare');
+  assert.match(list.innerHTML,/PULISCI VOCE DA TELEFONO/);
+  assert.equal(copied.length,0);
+  store.set({selection:selRows(['lead'])});
+  enter();
+  assert.equal(copied.length,0);
+  assert.match(messages[0],/cambiata/);
+  p.open('crea timbro');
+  enter();
+  assert.match(copied[0],/cinematic_sound/);
+  store.services.midi={pending:[{}]};
+  p.open('crea timbro');
+  assert.doesNotMatch(list.innerHTML,/CREA TIMBRO/);
+});

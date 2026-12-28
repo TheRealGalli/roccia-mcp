@@ -153,9 +153,81 @@ def test_draft_previews_then_appends_versions(project, ear):
 
 def test_silence_is_not_an_idea(project, ear):
     (project / "references/idea-9.wav").write_bytes(wav())
+    assert "microphone" in V.voice_idea(str(project), idea=9)["next"]
+    assert "idea=9" in V.voice_idea(str(project), idea=9)["next"]
     with pytest.raises(RocciaError, match="No words, tune or rhythm"):
         V.voice_idea(str(project), "draft", idea=9)
     assert V.voice_idea(str(project), "draft", idea=9, genre="trap")["genre"] == "trap"
+    assert not V.voice_idea(str(project), "draft", idea=9, choices={"text": "una base lenta"})["saved"]
+
+
+def test_silent_wav_with_click_never_suggests_a_draft(project):
+    V.store(project, wav(level=0), CLICK)
+    heard = V.voice_idea(str(project))
+    assert heard["report"]["tempo"]["source"] == "click"
+    assert "microphone" in heard["next"] and "draft" not in heard["next"]
+    with pytest.raises(RocciaError, match="No words"):
+        V.voice_idea(str(project), "draft", save=True, choices={"text": " "})
+    assert not (project / "arrangements/v1.json").exists()
+
+
+def test_cached_style_respects_grid_without_rewriting_report(project):
+    V.store(project, wav(level=0), CLICK)
+    V.analyse(project)
+    path = project / "references/idea-1.json"
+    old = json.loads(path.read_text())
+    old["analisi"]["segments"] = [{"id": 1, "kind": "speech"}]
+    old["analisi"]["words"]["text"] = "Una trap a 140 bpm"
+    old["stile"] = {"spoken": {"bpm": 140}, "candidates": []}
+    path.write_text(json.dumps(old))
+    result = V.voice_idea(str(project))
+    assert result["cached"] and "92 BPM" in str(result["style"]["candidates"])
+    assert json.loads(path.read_text()) == old
+
+
+def test_noise_without_transcription_cannot_write_a_template(project, monkeypatch):
+    from roccia_music.research import speech, voice_idea
+
+    def offline(*args):
+        raise RocciaError("No local model")
+
+    monkeypatch.setattr(voice_idea, "_transcribe", offline)
+    monkeypatch.setattr(speech, "model_ready", lambda: False)
+    samples = np.zeros(32000)
+    samples[9000:20200] = np.random.default_rng(42).normal(0, .02, 11200)
+    data = io.BytesIO()
+    sf.write(data, samples, 16000, format="WAV")
+    V.store(project, data.getvalue())
+    heard = V.voice_idea(str(project))
+    assert heard["report"]["segments"] and not heard["report"]["words"]["available"]
+    assert "again=true" in heard["next"] and "save=true" not in heard["next"]
+    before = (project / "project.json").read_bytes()
+    with pytest.raises(RocciaError, match="No words, tune or rhythm") as exc:
+        V.voice_idea(str(project), "draft", save=True, bpm=100)
+    assert "again=true" in exc.value.hint
+    assert (project / "project.json").read_bytes() == before
+    assert (project / "references/idea-1.wav").read_bytes() == data.getvalue()
+    assert not list((project / "arrangements").glob("*.json")) and not (project / "compose/notes.mid").exists()
+
+
+def test_listen_keeps_the_selected_take_and_previews_first(project, ear):
+    V.store(project, wav())
+    V.store(project, wav(2))
+    answer = V.voice_idea(str(project), idea=1)
+    assert "idea=1" in answer["next"] and "save=false" in answer["next"]
+
+
+def test_retry_for_weak_parts_but_never_lose_a_valid_take():
+    report = {"segments": [{"id": 1, "kind": "unclear"}], "words": {"text": ""}}
+    assert "twice" in V._retry_hint(report, 1)
+    report["melodies"] = [{"notes": [[0, 60, 1]], "confidence": .24}]
+    report["drums"] = [{"hits": [[0, "kick", .7, .2]], "pattern16": {"kick": ["x..."]}, "confidence": .6}]
+    assert V._retry_hint(report, 1)
+    report["melodies"][0]["confidence"] = .9
+    assert V._retry_hint(report, 1) is None
+    report["melodies"] = []
+    del report["drums"][0]["hits"]
+    assert V._retry_hint(report, 1) is None
 
 
 def test_tool_errors_tell_what_to_do(project):

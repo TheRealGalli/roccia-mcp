@@ -10,7 +10,7 @@ import soundfile as sf
 from roccia_music.core.errors import RocciaError
 from roccia_music.engine import arrangement
 from roccia_music.studio import folder, library
-from roccia_music.studio.multiverse import constellation, montage
+from roccia_music.studio.multiverse import constellation, montage, studio_rows
 from roccia_music.studio.revisions import project_finalize
 
 node = shutil.which("node")
@@ -41,6 +41,80 @@ def song(tmp_path, monkeypatch):
 
 def read(song, name):
     return json.loads((song / "arrangements" / (name+".json")).read_text())
+
+
+def test_pedal_and_bend_survive_inspection_preview_and_replacement(song, monkeypatch):
+    import mido
+
+    arr = read(song, "v1")
+    arr["tracks"].append(dict(id="keys", stem="lead_h1.wav", bus="music", parts=[{"from": 0, "to": 1}]))
+    sf.write(song / "lead_h1.wav", np.zeros(120000), 48000)
+    sf.write(song / "keys.wav", np.full(48000, .2), 48000)
+    items = [dict(ref="keys.wav", category="keys", kind="oneshot", role="pad", root_midi=60,
+                  music_use="free", duration_s=1, licence="CC0")]
+    monkeypatch.setattr(library, "sound_map", lambda *args, **kwargs: {"punti": items})
+    folder.write_new_version(song, arr)
+    midi = mido.MidiFile(type=0, ticks_per_beat=120)
+    lane = midi.add_track("Lead")
+    lane.append(mido.Message("control_change", control=64, value=64))
+    lane.append(mido.Message("pitchwheel", pitch=2048))
+    lane.append(mido.Message("note_on", note=60, velocity=90, time=15))
+    lane.append(mido.Message("note_off", note=60, time=30))
+    lane.append(mido.Message("control_change", control=64, value=63, time=90))
+    score = song / "compose/notes.mid"
+    score.parent.mkdir(exist_ok=True)
+    midi.save(score)
+    before = score.read_bytes()
+    overview = studio_rows(song, "v2")
+    number = next(row["number"] for row in overview["rows"] if row["tracks"][0]["id"] == "keys")
+    visible = studio_rows(song, "v2", number=number, bars=[0, 1])
+    assert visible["notes"]["keys"]["score_notes"] == [[0, .5, .7087, 60.5, 4]]
+    assert "stem_notes" not in visible["notes"]["keys"]
+    assert "score_notes" not in studio_rows(song, "v2", bars=[.125, 1])["notes"]["keys"]
+    opts = dict(mode="single", seed="keys.wav", tracks=["keys"], title="Control")
+    preview = constellation(song, "v2", **opts)
+    assert not preview["saved"] and folder.version_names(song) == ["v1", "v2"]
+    saved = constellation(song, "v2", **opts, save=True)
+    assert saved["changes"] == preview["changes"]
+    row = next(t for t in read(song, saved["version"])["tracks"] if t["id"] == "keys")
+    assert row["parts"][0]["hits"][0] == pytest.approx([0, .5, 90/127, 60.5, 4])
+    assert score.read_bytes() == before and read(song, "v2")["tracks"][-1]["stem"] == "lead_h1.wav"
+
+
+def test_studio_reads_its_own_two_channel_detuning_and_rejects_an_ambiguous_part(song):
+    import mido
+
+    from roccia_music.export.midi import arrangement_to_midi
+
+    arr = read(song, "v1")
+    arr["sounds"]["keys"] = dict(file="keys.wav", root_midi=60, role="pad")
+    arr["tracks"] = [dict(id="keys", sound="keys", bus="music",
+                          parts=[{"hits": [[0, 0, 1, 60.25, 2], [0, 0, 1, 59.75, 4]]}])]
+    score = song / "compose/notes.mid"
+    score.parent.mkdir(exist_ok=True)
+    arrangement_to_midi(arr, str(score), str(song))
+    arr["tracks"] = [dict(id="line", stem="keys.wav", bus="music", parts=[{"from": 0, "to": 1}])]
+    folder.write_new_version(song, arr)
+    part = studio_rows(song, "v2", notes=True)["notes"]["line"]
+    assert sorted(part["score_notes"]) == [[0, 0, 1, 59.75, 4], [0, 0, 1, 60.25, 2]]
+    midi = mido.MidiFile(score)
+    midi.tracks.append(midi.tracks[-1].copy())
+    midi.save(score)
+    assert "score_notes" not in studio_rows(song, "v2", notes=True)["notes"]["line"]
+
+    # Optional score data must not flood a read-only MCP reply, even for
+    # the very first row. A narrower request keeps its original positions.
+    midi = mido.MidiFile(type=0, ticks_per_beat=480)
+    lane = midi.add_track("keys")
+    for _ in range(1200):
+        lane.append(mido.Message("note_on", note=60, velocity=70))
+        lane.append(mido.Message("note_off", note=60, time=1))
+    midi.save(score)
+    full = studio_rows(song, "v2", notes=True)
+    assert full["left_out"] == {"line": 1200} and not full["notes"]
+    excerpt = studio_rows(song, "v2", bars=[.125, .25])
+    assert len(excerpt["notes"]["line"]["score_notes"]) == 240
+    assert excerpt["notes"]["line"]["score_notes"][0][1] == 2
 
 
 def test_single_fractional_range_preserves_microtiming_and_voice(song):

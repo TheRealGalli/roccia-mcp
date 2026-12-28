@@ -35,4 +35,8 @@ Un messaggio dettato in chat arriva all’AI soltanto come testo. Per farle sent
 
 L’ascolto è una stima. Una voce scivola fra le note e il tempo può risultare la metà o il doppio. Claude può segnalarti le letture incerte e chiederti un chiarimento prima di comporre. Il genere dedotto è un punto di partenza che puoi cambiare.
 
+Se scegli una registrazione fra tante, l’anteprima proposta in chat indica il suo numero. Puoi chiedere «Prima di salvare, dimmi cosa hai tenuto della mia voce e cosa hai aggiunto». Se correggi tempo o tonalità durante l’ascolto, la bozza conserva la correzione. A parità di registrazione il tempo indicato da te ha la precedenza sul metronomo, che a sua volta precede il numero riconosciuto nel parlato.
+
+Se mancano parole, note e colpi utilizzabili, il motore suggerisce come riprovare. Nel silenzio controlla il microfono. Se il parlato è rimasto senza trascrizione, puoi ripetere l’analisi dello stesso file. Puoi anche indicare tu un genere o scrivere la tua idea in chat per partire da una base di stile.
+
 La registrazione originale resta in `references/idea-1.wav` dentro il progetto. Non entra nel brano e non viene esportata. L’analisi avviene sul computer. Il testo di quello che hai detto arriva al modello collegato solo quando l’AI in chat legge l’idea.

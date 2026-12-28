@@ -121,19 +121,36 @@ def _denoise(x):
     n = lib.rnnoise_get_frame_size()
     if n != 480:
         raise RocciaError("Unexpected RNNoise frame size")
-    # Flush the two-frame algorithmic delay (pyrnnoise 0.4.3) and restore the original time origin.
-    frames = np.pad((x * 32768).astype(np.float32), ((0, 0), (0, 2 * n + (-x.shape[1]) % n)))
-    out = np.empty_like(frames)
-    for src, dst in zip(frames, out, strict=True):
+    # The native ABI consumes consecutive float samples. A transposed stereo
+    # recording may instead have interleaved strides. Pack one channel at a
+    # time in bounded blocks, preserving the state across block boundaries.
+    size = x.shape[1]
+    delay = 2 * n  # pyrnnoise 0.4.3
+    total = size + delay + (-size) % n
+    frames = np.empty(64 * n, dtype=np.float32)
+    processed = np.empty_like(frames)
+    out = np.empty(x.shape, dtype=np.float64)
+    for src, dst in zip(x, out, strict=True):
         state = lib.rnnoise_create(None)
         if not state:
             raise RocciaError("Cannot initialize RNNoise")
         try:
-            for i in range(0, len(src), n):
-                lib.rnnoise_process_frame(state, dst[i:].ctypes.data, src[i:].ctypes.data)
+            for start in range(0, total, len(frames)):
+                length = min(len(frames), total - start)
+                valid = max(0, min(length, size - start))
+                np.multiply(src[start:start + valid], 32768., out=frames[:valid])
+                frames[valid:length] = 0
+                for i in range(0, length, n):
+                    lib.rnnoise_process_frame(state, processed.ctypes.data + i * processed.itemsize,
+                                              frames.ctypes.data + i * frames.itemsize)
+                # Discard the initial delay and flush both final frames.
+                lo, hi = max(start, delay), min(start + length, size + delay)
+                if hi > lo:
+                    np.multiply(processed[lo - start:hi - start], 1 / 32768.,
+                                out=dst[lo - delay:hi - delay], dtype=np.float64)
         finally:
             lib.rnnoise_destroy(state)
-    return out[:, 2 * n:2 * n + x.shape[1]].astype(np.float64) / 32768
+    return out
 
 
 def process(name, params, bpm, x=None):

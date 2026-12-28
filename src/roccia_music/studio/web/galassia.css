@@ -1,56 +1,7 @@
-/* Costellazione · recommendations share the existing trial and confirmation. */
-.cielo .cs-bar .cs-discover {
-  display:flex; gap:5px; align-items:center; color:var(--crema); min-height:36px;
-}
-.cielo .cs-discover svg, .cielo .cs-discover[aria-expanded=true] { color:var(--arancio); }
-.cielo .cs-discovery {
-  position:absolute; top:48px; right:0; width:min(340px,100%); pointer-events:auto;
-  padding:0 10px 12px; background:var(--nero); color:var(--testo2);
-  border-bottom:1px solid var(--grigio3); text-transform:none; letter-spacing:0;
-}
-.cielo .cs-discovery [role=group], .cielo .cs-audition { display:flex; align-items:center; gap:4px; }
-.cielo .cs-discovery button {
-  min-height:34px; min-width:32px; cursor:pointer; color:var(--testo2);
-}
-.cielo .cs-discovery [role=group] button {
-  flex:auto; letter-spacing:.06em; text-transform:uppercase; font-size:11px;
-  border-bottom:1px solid var(--grigio3);
-}
-.cielo .cs-discovery [role=group] [aria-pressed=true] {
-  border-color:var(--arancio); color:var(--arancio);
-}
-.cielo .cs-discovery button:hover { color:var(--crema); background:var(--grigio4); }
-.cielo :is(.cs-discover, .cs-discovery button):focus-visible {
-  outline:1px solid var(--crema); outline-offset:-1px;
-}
-.cielo .cs-discovery p, .cielo .cs-intent {
-  margin:6px 0 0; font:500 13px/1.45 var(--sans); overflow-wrap:anywhere;
-}
-.cielo .cs-intent { color:var(--testo2); margin:7px 0; }
-.cielo .cs-discovery b { color:var(--crema); }
-.cielo .cs-audition button { font-size:18px; }
-.cielo .cs-audition button:first-child {
-  flex:1; min-width:0; display:flex; align-items:center; gap:8px;
-  color:var(--testo); font:650 15px var(--sans); text-align:left;
-}
-.cielo .cs-audition button span { color:var(--arancio); font-size:12px; }
-.cielo .cs-audition strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cielo .cs-audition > span { margin-right:4px; white-space:nowrap; }
 @media (min-width:1101px) {
-  .cielo:has(.cs-discover) .cs-trial { right:232px; }
-  .cielo:has(.cs-discovery, .cs-bar [data-act="home"]:not([hidden])) .cs-trial {
+  .cielo:has(.cs-bar [data-act="home"]:not([hidden])) .cs-trial {
     top:auto; bottom:54px; right:0; max-width:100%;
   }
-}
-@media (max-width:999px) {
-  .cielo .cs-discovery { top:40px; padding:0 5px 7px; }
-  .cielo .cs-intent { display:none; }
-  .cielo .cs-discovery p { margin:2px 0 0; font-size:12px; }
-}
-@media (max-width:480px) {
-  .cielo .cs-bar:has(input) .cs-discover { display:none; }
-  .cielo .cs-discovery [role=group] button { font-size:10px; }
-  .cielo .cs-bar:has(.cs-discover) .cs-recent { max-width:18vw; }
 }
 
 /* Saved sounds are a quick audition menu. Opening it leaves the map in place. */
@@ -92,7 +43,7 @@
   outline:1px solid var(--crema); outline-offset:-2px;
 }
 @media (min-width:1101px) {
-  .cielo:has(.cs-bookmarks) .cs-trial { right:270px; }
+  .cielo:has(.cs-bookmarks) .cs-trial { right:164px; }
   .cielo:has(.cs-shelf) .cs-trial { top:auto; bottom:54px; right:0; max-width:100%; }
 }
 @media (max-width:480px) {

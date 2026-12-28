@@ -12,6 +12,7 @@ import { voiceLabel, voiceTakes } from './linee-voce.js';
 import { createVoiceLanes, voiceHit, previewClip, changeClip } from './tela-voce.js';
 import * as V from './vista-geo.js';
 import { openActions } from './azioni.js';
+import { requests } from './azioni-mcp.js';
 import {rowLabel,studioRows} from './row-refs.js';
 import {editableChoices} from './azioni-edit.js';
 import { createOverview, namedSections, wantsOverview } from './tela-mappa.js';
@@ -1135,6 +1136,7 @@ const tela = {
     else setTarget(V.fitCam(S.L.total));
   },
   canAdjustIntensity: (model,sel) => editableChoices(model,sel).some(c => c.key === 'velocity'),
+  copyRequests: requests,
   openActions: options => openActions(S.store,options),
 
   mount(ctx = {}) {

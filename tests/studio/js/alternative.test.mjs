@@ -281,3 +281,16 @@ test('pause during a rapid audition cancels the queued playback and leaves no st
   assert.equal(plays.length,1);
   assert.equal(preferences.favorite('kick-c'),false);
 });
+
+test('a reverse arrival and an ordinary attack on the same boundary belong to adjacent sections',()=>{
+  const {model,choice}=song();
+  const arr=structuredClone(model.arr);
+  const track=arr.tracks[0];
+  track.align_end=true;
+  track.parts=[{hits:[[1,0,1],[2,0,.8]]},{align_end:false,hits:[[1,0,.7],[2,0,.6]]}];
+  const base=buildModel(arr);
+  const {arr:trial}=trialPlan(base,new Map([['kick',choice]]),[1,2]);
+  assert.deepEqual(trial.tracks[0].parts.map(p=>p.hits),[[[1,0,1]],[[2,0,.6]]]);
+  assert.deepEqual(trial.tracks[1].parts.map(p=>p.hits),[[[2,0,.8]],[[1,0,.7]]]);
+  assert.deepEqual(base.arr,arr);
+});

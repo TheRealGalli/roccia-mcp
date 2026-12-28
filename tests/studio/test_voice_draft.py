@@ -148,6 +148,23 @@ def test_added_chords_never_rub_against_what_was_sung():
                     assert abs(m - midi) % 12 != 1 or (m < midi) == (part == "bass"), (part, at, midi, m)
 
 
+@pytest.mark.parametrize("source", ["provided", "click"])
+def test_words_do_not_undo_corrections_or_metronome(source):
+    from roccia_music.method.voice_style import style_from
+    from roccia_music.studio.voice_draft import Notes, _key, _tempo, styles
+    rep = report("una trap a 140 bpm in la minore", 96.5, source, "E minor")
+    rep["key"]["source"] = "provided"
+    read = style_from(rep)
+    evidence = " ".join(e for c in read["candidates"] for e in c["evidence"])
+    assert "96.5 BPM" in evidence and "140 BPM" not in evidence
+    assert read["spoken"]["bpm"] == 140 and read["spoken"]["key"] == "A minor"
+    style = styles()["trap"]
+    assert _tempo(rep, None, 140, style, {}, Notes()) == (96.5, 1.)
+    assert _key(rep, None, "A minor", [], style, Notes())[0] == "E minor"
+    assert _tempo(rep, 101, 140, style, {}, Notes()) == (101., 1.)
+    assert _key(rep, "F minor", "A minor", [], style, Notes())[0] == "F minor"
+
+
 def test_wrong_notes_move_into_a_sure_key_only():
     off = [*TREBLE[:-1], [6, 58, 2, .9]]
     sure = write(report(bpm=88, key="A minor", lines=[("lead", off)]))

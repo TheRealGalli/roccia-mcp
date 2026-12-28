@@ -95,3 +95,18 @@ def test_independent_loudness(tmp_path):
     assert vp.meter(str(path))["lufs"] is None
     sf.write(path, .1 * np.sin(2 * np.pi * 1000 * np.arange(SR) / SR), SR)
     assert vp.meter(str(path))["true_peak_dbtp"] == pytest.approx(-20, abs=.05)
+
+
+@pytest.mark.plugins
+@pytest.mark.parametrize("size", [193, 64 * 480, 64 * 480 + 17])
+def test_rnnoise_interleaved_channels_and_block_edges(size):
+    if not vp.locate("RNNoise"):
+        pytest.skip("RNNoise not installed")
+    raw = np.zeros((size, 2), dtype=np.float32)
+    raw[:, 0] = .08 * np.sin(.06 * np.arange(size))
+    original = raw.copy()
+    result = vp._denoise(raw.T)
+    assert result.shape == (2, size)
+    np.testing.assert_array_equal(result[1], 0.)
+    np.testing.assert_array_equal(result[0], vp._denoise(raw.T[:1].copy())[0])
+    np.testing.assert_array_equal(raw, original)

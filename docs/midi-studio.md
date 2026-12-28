@@ -20,6 +20,14 @@ Su uno strumento con nota di base, lo Studio conserva insieme le diverse altezze
 
 Sulla batteria e sui campioni senza nota di base, ogni cella conserva il colpo più forte. Restano attive le regole originali di interruzione tra i colpi. Su uno strumento melodico, se più attacchi della stessa altezza finiscono nella stessa cella, resta quello più forte con la sua durata.
 
+## Partitura di uno strumento
+
+Per una prova con un altro timbro, metti la parte in `compose/notes.mid` a partire dall'inizio del brano. Usa un nome univoco nella traccia MIDI, corrispondente al nome del file audio senza estensione. Ad esempio, la traccia Lead può servire per `lead.wav` e `lead_h1.wav`. Una versione con partitura associata usa prima il proprio ID se lo stem è ancora lo stesso. Le indicazioni della bozza live hanno precedenza.
+
+Il lettore locale di Costellazione e dell’MCP accetta file MIDI 0 o 1 in 4/4 con divisione in tick per quarto, fino a 2 MiB. Segue il tempo del progetto. Ogni traccia nominata è indipendente. Registra pedale e rotella nella stessa traccia e sullo stesso canale delle note. Con CC64 da 64 in su il rilascio del tasto conserva la nota fino al sollevamento del pedale, al nuovo attacco dello stesso tasto o alla fine della traccia. La durata resta limitata dalla parte attiva e dal campione disponibile.
+
+La rotella stabilisce l’intonazione all’attacco. L’intervallo iniziale è ±2 semitoni. RPN 0 permette di specificare semitoni e centesimi. I movimenti della rotella durante la tenuta, il mezzo pedale e le mappe di tempo variabili richiedono un controllo a orecchio. Nomi duplicati e pressioni simultanee dello stesso tasto sullo stesso canale rendono la parte ambigua. In quel caso il lettore evita la sostituzione automatica da quella traccia.
+
 ## Assegnare le manopole
 
 Apri **Pedale, pitch bend e MIDI Learn**, premi **Impara** accanto a Quantizza o Dinamica e muovi una manopola. Il primo movimento associa il controllo, i successivi cambiano il valore. La mappa distingue ingresso, canale e numero CC. Il browser la ricorda localmente quando lo spazio di archiviazione è disponibile. Per cancellarla premi **Rimuovi**. CC64 e i comandi di canale da 120 a 127 restano riservati.

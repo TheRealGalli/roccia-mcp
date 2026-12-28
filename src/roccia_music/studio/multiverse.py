@@ -74,7 +74,7 @@ def _bridge(op, **payload):
 
 
 def studio_rows(project_dir: str, version: str, number: int | None = None, notes: bool = False,
-                bars: list[float] | None = None) -> dict:
+                bars: list[float] | None = None, cues: bool = False) -> dict:
     """Read the exact visual order in one snapshot, including grouped voice lanes. notes=True adds what each row plays."""
     root = _project(project_dir)
     _require(number is None or (type(number) is int and number > 0), "Use a positive Tela row number")
@@ -90,9 +90,22 @@ def studio_rows(project_dir: str, version: str, number: int | None = None, notes
         info["revision"] = revision
     else:
         arr = _read(root, version)
+    if cues:
+        _require(number is None and not notes, "Use cues=true with optional bars only. Read a row or notes separately.")
+        from .cues import cue_map
+        return dict(project=root.name, version=version, cues=cue_map(arr, bars), **info)
     notes = notes or bars is not None
+    written = {}
     if notes and number is None and not node_path():
         rows, info["warning"] = [], "Row numbers need Node.js 22.12+. The notes below use track IDs."
+    elif notes and any(t.get("stem") and t.get("bus") in ("music", "musica", "bass", "basso") for t in arr["tracks"]):
+        try:
+            files = _score_files(root, arr)
+        except (OSError, RocciaError):
+            files = {}
+            info["warning"] = "Could not read the optional MIDI score. Check file permissions and the 2 MiB limit."
+        snapshot = _bridge("rows", arr=arr, number=number, bars=bars, includeScore=True, **files)
+        rows, written = snapshot["rows"], snapshot["parts"]
     else:
         rows = _bridge("rows", arr=arr) if arr["tracks"] else []
     _require(number is None or number <= len(rows), f"No row {number} in {version}. Read the current rows first.")
@@ -100,7 +113,8 @@ def studio_rows(project_dir: str, version: str, number: int | None = None, notes
     rows = rows if number is None else [rows[number - 1]]
     if notes:
         from . import score
-        info.update(score.notes(root, arr, None if number is None else [t["id"] for t in rows[0]["tracks"]], bars))
+        ids = None if number is None else [t["id"] for t in rows[0]["tracks"]]
+        info.update(score.notes(root, arr, ids, bars, written=written))
     return dict(project=root.name, version=version, total=total, rows=rows, **info)
 
 
@@ -174,7 +188,7 @@ def _finish(root, source, base, result, title, save, render, meta):
     return response
 
 
-def _plan(root, arr, **request):
+def _score_files(root, arr):
     def read_score(name):
         midi = root / name
         if midi.is_file() and not midi.is_symlink() and not midi.parent.is_symlink():
@@ -186,8 +200,13 @@ def _plan(root, arr, **request):
     record = (arr.get("meta") or {}).get("roccia_score")
     name = record.get("file") if isinstance(record, dict) else None
     version_score = read_score(name) if isinstance(name, str) and re.fullmatch(r"compose/notes-v[1-9]\d*\.mid", name) else None
+    return dict(score=score, versionScore=version_score)
+
+
+def _plan(root, arr, **request):
+    files = _score_files(root, arr)
     catalog = library.project_catalog(root)
-    return _bridge("plan", arr=arr, score=score, versionScore=version_score, catalog=catalog, **request)
+    return _bridge("plan", arr=arr, **files, catalog=catalog, **request)
 
 
 def constellation(project_dir, base, mode="search", query="", tracks=None, seed="", variation=0, overrides=None,

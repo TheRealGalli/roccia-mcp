@@ -4,12 +4,11 @@
 
 import { orchestra, orchestraScope, palette, balanceOrchestra } from './orchestra.js';
 import { projectScore } from './spartito.js';
-import { startingRange } from './alternative-plan.js';
-import { affinityModes, chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
+import { chooseTarget, matchRows, adaptReplacement, melodicParts, contextualSwap, bestExcerpt, scopedSound } from './affinita.js';
 import { soundPreferences } from './preferenze-suoni.js';
-import { makeSearch, hasFamily } from './cerca-stelle.js';
+import { makeSearch } from './cerca-stelle.js';
 import { skyMap, paintSky, waveY, home, navigate, project, unproject, inside } from './cielo.js';
-import { buildModel, edit as editModel } from './model.js';
+import { buildModel, previewModel, previewSounds } from './model.js';
 import { projectLayers } from './strato.js';
 import { busAudibility, trackAudible } from './audio.js';
 import { selRows } from './vista-geo.js';
@@ -101,14 +100,14 @@ const S = {
   trackId: null, track: null, entry: null, role: { categoria: null, ruolo: null }, noteNum: null,
   mode: 'traccia',             // 'traccia' | 'libreria' (no track, or a stem track)
   filtro: null, preset: '', mine: false, all: false, search: '', lens: false,
-  catalog: new Map(), pool: [], pinned: false, layer: null,
+  catalog: new Map(), pinned: false, layer: null,
   status: 'carico',            // 'carico' | 'ok' | 'vuoto' | 'nolib' | 'errore'
   by: 'role', sounds: [], bozze: [], byRef: new Map(), scr: [], cam:home, pointers:new Map(), area: null, insetsAt: 0, ins: null,
   overTrack: null, pressed: null, candidate: null, destination: null,
   cur: -1, curPos: null, curEstimated: false,
   routing:null, excerpt:null, recent: [], probe: null, reading: false, hover: -1, focus: -1, reduce:null,
   similars: [], available:null, library:null, failed:new Set(), found: null,
-  monitor:'music', orch:null, planner:null, discovery:null, ranked:[],
+  monitor:'music', orch:null, planner:null,
   prefs:null, shelf:null,
   get ensemble() { return this.monitor === 'constellation'; },
   get only() { return this.monitor === 'solo'; },
@@ -167,7 +166,6 @@ function resetData(keepName = false) {
   S.hover = -1;
   S.focus = -1;
   S.similars = [];
-  S.ranked = [];
   S.found = null;
 }
 
@@ -245,7 +243,6 @@ async function loadMap(refresh = false) {
     S.catalog = new Map();
     S.sky = S.index = S.score = null;
     S.planner=S.routing=S.available=null;
-    S.pool = [];
   }
   const api = svc().api;
   if (store.state.caps?.libreria === false || !api?.soundMap) {
@@ -346,25 +343,19 @@ function planScope() {
   const {model,loop}=store.state;
   if (!model || !svc().audio?.update) return null;
   const source=model.tracks ? model : buildModel(model.arr);
-  // Whole-base trials have their own pins. One-sound suggestions must
-  // follow the actual destination, even when only a few hits are selected.
   const {mute,solo}=store.state;
-  const ids=S.ensemble ? orchestraScope(store.state,source) :
-    new Set(source.tracks.filter(t=>trackAudible(t,mute,solo) &&
-      (!S.trackId || (S.routing && S.many ? S.targets.has(t.id) : t.id===S.trackId))).map(t=>t.id));
-  const span=S.ensemble ? loop : startingRange(store.state.selection,source.bars,loop);
-  const key=JSON.stringify([S.ensemble,ids && [...ids],loop,mute,solo,span]);
+  const ids=orchestraScope(store.state,source);
+  const key=JSON.stringify([ids && [...ids],loop,mute,solo]);
   const old=S.planner;
   if (old?.model===model && old.catalog===S.catalog && old.notes===S.notes && old.key===key) {
-    old.engine.setMode(S.discovery);
     return old;
   }
   const bank=old?.catalog===S.catalog ? old.bank : palette(S.index.rows.filter(p=>!S.failed.has(p.ref)),ref=>svc().api?.soundInfo?.(ref));
   // Only audible rows contribute to spectral overlap. In whole-base
   // listening libraryGroup isolates its own selection.
-  const listening={...source, tracks:source.tracks.filter(t=>S.ensemble && ids ?
+  const listening={...source, tracks:source.tracks.filter(t=>ids ?
     ids.has(t.id) : trackAudible(t,mute,solo))};
-  const engine=orchestra(listening,bank,S.notes,ids,loop,S.discovery,span);
+  const engine=orchestra(listening,bank,S.notes,ids,loop,null,loop);
   return S.planner={model,catalog:S.catalog,notes:S.notes,key,ids,...availability(engine.accepts),bank,engine,barS:source.barS};
 }
 
@@ -379,8 +370,7 @@ function filterMap(keepTrial = false, preserveZoom = false) {
   if (!S.index) return;
   const { rows, own, others, find } = S.index;
   S.routing=S.ensemble ? null : routes();
-  const planner=S.ensemble || S.discovery ? planScope() : null;
-  const group=S.ensemble ? planner : null;
+  const group=S.ensemble ? planScope() : null;
   S.available=S.ensemble ? group ?? availability(()=>false) : S.routing ?? S.library;
   const {refs,categories,engines}=S.available;
   if (S.filtro && !categories.some(c=>c.categoria===S.filtro)) S.filtro=null;
@@ -396,27 +386,20 @@ function filterMap(keepTrial = false, preserveZoom = false) {
     selected = role.length >= 12 ? role : cat.length >= 12 ? cat : others;
   }
   S.by = byTrack || S.filtro || S.preset ? 'role' : 'category';
-  S.pool = S.mine ? own : S.preset
+  let pool = S.mine ? own : S.preset
     ? others.filter(p => p.ref.startsWith('pack:presets/' + (S.preset === '*' ? '' : S.preset+'/')))
     : S.filtro
     ? rows.filter(p => p.category === S.filtro) : [...own, ...selected];
   if (S.search.trim()) {
-    const allowed = new Set(S.pool);
-    S.pool = find(S.search).filter(s=>allowed.has(s));
+    const allowed = new Set(pool);
+    pool = find(S.search).filter(s=>allowed.has(s));
   }
   if (!keepTrial) restoreAudition();
   svc().audio?.libraryGroup?.(group?.ids ?? null);
-  if (S.available!==S.library || S.failed.size) S.pool=S.pool.filter(s=>refs.has(s.ref));
+  if (S.available!==S.library || S.failed.size) pool=pool.filter(s=>refs.has(s.ref));
   const token = ++S.loadToken;
   resetData(keepTrial);
-  if (S.discovery) {
-    // Rank after search, never by slicing the previous search results.
-    // Keep catalog objects for coordinates, aliases and local naming.
-    const full=S.pool.length===rows.length || (S.ensemble && S.pool.length===refs.size);
-    const allowed=full ? null : new Set(S.pool.map(p=>p.ref));
-    S.ranked=planner?.engine.ranked(null,allowed,24) ?? [];
-    S.sounds=S.ranked.map(({d})=>S.catalog.get(d.item.ref));
-  } else S.sounds = S.pool;
+  S.sounds = pool;
   S.active = new Set(S.sounds.map(p=>p.ref));
   if (!keepTrial && !preserveZoom) changeCamera(home);
   S.byRef = new Map(S.sounds.map((p, i) => [p.ref, i]));
@@ -440,7 +423,7 @@ async function placeCurrent(token) {
     S.curPos = { x: S.sounds[S.cur].x, y: S.sounds[S.cur].y };
   }
   const api = svc().api;
-  if (!S.discovery && !S.ensemble && !S.routing && !S.mine && !S.filtro && !S.search.trim() && api?.similar && (/^(pack|starter|user):/.test(ref) || geo.personal(ref))) {
+  if (!S.ensemble && !S.routing && !S.mine && !S.filtro && !S.search.trim() && api?.similar && (/^(pack|starter|user):/.test(ref) || geo.personal(ref))) {
     try {
       const ans = await api.similar(ref, 12);
       if (token !== S.loadToken) return;
@@ -470,10 +453,6 @@ function layout(force = false) {
   S.insetsAt = now;
   const ins = edgeInsets(G, false);
   ins.top += 40;
-  if (S.discovery) {
-    if (G.w>=1000) ins.right+=348;
-    else ins.top+=Math.min(132,Math.max(0,G.h-350));
-  }
   ins.bottom += store.state.model?.tracks?.length ? 72 : 34;
   const area = geo.mapArea(G.w, G.h, ins);
   const matches = box => box && ['x0', 'x1', 'y0', 'y1'].every(k => box[k] === area[k]);
@@ -489,9 +468,7 @@ function layout(force = false) {
   }
   S.scr = S.sounds.map(p => S.sky.points.get(p.ref));
   if (!same || S.cam!==home && S.scr.length && !S.scr.some(p=>inside(project(p,S.cam),area))) changeCamera(home);
-  const limit=S.discovery ? (G.w>=700 ? 3 : 2) : (S.scr.length<=8 ? S.scr.length : 0);
-  const labels=S.sounds.slice(0,limit).map((s,i)=>S.discovery ?
-    '0'+(i+1)+' · '+geo.trunc(nameOf(s),G.w>=700 ? 24 : 14) : nameOf(s));
+  const labels=S.scr.length<=8 ? S.sounds.map(s=>nameOf(s)) : [];
   S.results=labels.length ? geo.resultLabels(S.scr,labels,area,text=>G.measure(text,12,'mono',.45)) : null;
 
 }
@@ -640,15 +617,9 @@ function soundAt(i) {
   return i >= 0 ? S.sounds[i] : null;
 }
 
-function recommendation(sound) {
-  return S.ranked[S.byRef.get(sound.ref)];
-}
-
 // Respect a deliberate selection first. An automatic assignment is private
 // to this trial and only changes the selected row when the user keeps it.
 function destination(sound) {
-  const suggested=recommendation(sound);
-  if (suggested && (S.routing || !S.trackId)) return trackValues(store.state.model.arr,suggested.id);
   if (S.routing) {
     const row=S.routing.choose(sound,store.state.playing ? store.clock() : null);
     return row ? trackValues(store.state.model.arr,row.id) : null;
@@ -661,7 +632,11 @@ function destination(sound) {
   return row ? trackValues(model.arr,row.id) : null;
 }
 
-function replacement(arr,id,sound,edit=editModel) {
+const previewEdit = {
+  setSound: (arr,id,ref,options) => previewSounds(arr,[{id,ref,options}]),
+};
+
+function replacement(arr,id,sound,edit=previewEdit) {
   const next=edit.setSound(arr,id,sound.ref,soundOptions(sound));
   return S.trackId && !S.routing ? next : adaptReplacement(next,id,sound);
 }
@@ -707,7 +682,7 @@ function moveDestination(direction) {
   const id=target.id;
   const opts=soundOptions(sound);
   const swap=contextualSwap(model,id,sound,opts,S.notes,at ?? S.excerpt?.at,loop) ||
-    {id,arr:adaptReplacement(editModel.setSound(model.arr,id,sound.ref,opts),id,sound)};
+    {id,arr:adaptReplacement(previewEdit.setSound(model.arr,id,sound.ref,opts),id,sound)};
   restoreAudition();
   S.candidate=sound;
   S.pinned=true;
@@ -876,7 +851,7 @@ function listen(sound) {
         !st.voiceRec && !st.ascolta && !S.layer) {
       const at=audio.position?.() ?? 0;
       const target=S.swap?.id || id;
-      const draft=buildModel(S.swap?.arr || replacement(st.model.arr,id,sound),st.model);
+      const draft=previewModel(S.swap?.arr || replacement(st.model.arr,id,sound),st.model);
       const row=draft.byId.get(target);
       const buffer=audio.sampleCached?.(row.ref,st.project?.p);
       const passage=bestExcerpt(row,draft,S.swap?.ir ? {ref:row.ref,category:'drums'} : sound,
@@ -898,7 +873,7 @@ function listen(sound) {
       audio.librarySolo?.(S.only ? S.swap?.id || id : null);
       if (S.swap && audio.update) {
         S.draftModel=st.model;
-        audio.update(buildModel(S.swap.arr,st.model),S.swap.parents ?? null,true);
+        audio.update(previewModel(S.swap.arr,st.model),S.swap.parents ?? null,true);
         return;
       }
       if ((!S.trackId || S.routing) && audio.update) {
@@ -906,10 +881,10 @@ function listen(sound) {
         // rebuild events only for an accent that actually needs a pitch/gate.
         const adapted=adaptReplacement(st.model.arr,id,sound);
         if (adapted!==st.model.arr) {
-          const draft=editModel.setSound(adapted,id,sound.ref,soundOptions(sound));
+          const draft=previewEdit.setSound(adapted,id,sound.ref,soundOptions(sound));
           S.draftModel = st.model;
           S.destination = trackValues(draft,id);
-          audio.update(buildModel(draft,st.model), null, true);
+          audio.update(previewModel(draft,st.model), null, true);
           return;
         }
       }
@@ -1017,7 +992,7 @@ async function tryOrchestra(sound, again=false, probe=null, fromShelf=false) {
     let plan;
     for (let k=0;k<12;k++,variation++) {
       // orchestraScope has already reconciled pinned rows, solos and mutes.
-      plan=planner.engine.plan(sound,{selected:recommendation(sound)?.id ?? S.trackId,variation,bar});
+      plan=planner.engine.plan(sound,{selected:S.trackId,variation,bar});
       if (!plan || !again || plan.choices.size!==previous.choices.size ||
           [...plan.choices].some(([id,c])=>previous.choices.get(id)?.ref!==c.ref)) break;
       plan=null;
@@ -1053,7 +1028,7 @@ async function tryOrchestra(sound, again=false, probe=null, fromShelf=false) {
       balanceOrchestra(plan,ref=>audio.sampleCached(ref,trial.project));
       trial.auto=true;
     }
-    const draft=buildModel(plan.arr,model);
+    const draft=previewModel(plan.arr,model);
     const target=draft.byId.get(plan.id);
     const excerpt=(!playing || borrowed) && !store.state.playing && (!store.state.ascolta || store.state.pinnedRows?.length) && audio.play && audio.stop && audio.seek;
     let passage;
@@ -1104,7 +1079,7 @@ export function selectedOrchestra(trial,ids) {
   const choices=[...trial.choices.values()].filter(c=>ids.has(c.id));
   if (!choices.length) return trial.base.arr;
   if (choices.length===trial.choices.size) return trial.arr;
-  const arr=editModel.setSounds(trial.base.arr,choices);
+  const arr=previewSounds(trial.base.arr,choices);
   if (trial.auto) {
     const trims={...arr.meta?.constellation_mix};
     for (const {id} of choices) {
@@ -1129,7 +1104,7 @@ function chooseRows(act,id) {
     if (!t.pick.delete(id)) t.pick.add(id);
   } else return;
   t.partial=t.pick ? selectedOrchestra(t,t.pick) : t.arr;
-  svc().audio.update(t.partial===t.base.arr ? t.base : buildModel(t.partial,t.base),null,t.partial!==t.base.arr);
+  svc().audio.update(t.partial===t.base.arr ? t.base : previewModel(t.partial,t.base),null,t.partial!==t.base.arr);
   renderPanel();
 }
 
@@ -1207,7 +1182,7 @@ async function tryLayer(sound) {
     const draft = projectLayers(model, plan, selection, sound.ref, soundOptions(sound), clip, durationOf);
     trial.note = draft.arr.tracks.find(row => draft.parents.get(row.id) === id)?.note;
     trial.draft = draft;
-    audio.update(buildModel(draft.arr, model), draft.parents, true);
+    audio.update(previewModel(draft.arr, model), draft.parents, true);
     renderPanel();
   } catch (err) {
     if (S.layer !== trial) return;
@@ -1366,22 +1341,12 @@ function layers() {
 
 async function runQuery(text, parsed) {
   S.shelf=null;
-  // A named family is an absolute request. Keep relative moves such
-  // as “più scura” for the current sound when no family is specified.
-  if (S.discovery && hasFamily(text) && S.index?.find(text).length) {
-    S.search=text;
-    return filterCatalog();
-  }
-  if (S.discovery && parsed.terms.length) {
-    S.search=parsed.terms.join(' ');
-    filterCatalog();
-    if (!S.sounds.length || !(parsed.dx || parsed.dy)) return;
-  } else if (S.ensemble && !S.discovery) { S.search=text; S.lens=true; return filterCatalog(); }
+  if (S.ensemble) { S.search=text; S.lens=true; return filterCatalog(); }
   const token = S.loadToken;
   const api = svc().api;
   const from = S.focus >= 0 ? S.sounds[S.focus] : S.curPos;
   let allowed = null;
-  if (!S.discovery && parsed.terms.length && api && api.searchSounds) {
+  if (parsed.terms.length && api && api.searchSounds) {
     const q = parsed.terms.join(' ');
     const { categoria, ruolo } = S.mode === 'traccia' ? S.role : { categoria: S.filtro, ruolo: null };
     const tries = [
@@ -1619,7 +1584,7 @@ function recall(ref) {
   const i=S.byRef.get(ref);
   if (i!=null) return setFocus(i,{now:true,pin:true});
   // A filtered-out choice is still available for an explicit audition.
-  // Leave the active search, ranked map and zoom exactly as they were.
+  // Leave the active search, map and zoom exactly as they were.
   if (S.ensemble) return tryOrchestra(sound,false,null,true);
   S.focus=-1;
   prepare(sound);
@@ -1627,56 +1592,6 @@ function recall(ref) {
   clearTimeout(S.timer);
   listen(sound);
   renderPanel();
-}
-
-const discoveryHints={
-  simili:'Vicini al timbro di partenza',
-  compatibili:'Adatti alle note e al ritmo della parte',
-  inaspettati:'Un timbro diverso per la stessa parte',
-};
-
-function discover(mode) {
-  if (mode && !Object.hasOwn(affinityModes,mode)) return;
-  leaveStar();
-  S.lens=S.importing=S.more=false;
-  S.shelf=null;
-  S.discovery=mode;
-  filterCatalog();
-}
-
-function discoveryButton() {
-  if (!S.discovery && (!S.index || !store.state.model?.arr?.tracks?.length || !svc().audio?.update)) return '';
-  const label=S.discovery && (S.lens || S.shelf) ? affinityModes[S.discovery] : 'Scopri';
-  const hint=S.discovery ? S.lens || S.shelf ? 'Mostra le proposte' : 'Chiudi le proposte' : 'Trova suoni da provare nel brano';
-  return `<button type="button" class="cs-discover" data-act="discover" aria-expanded="${!!S.discovery && !S.lens && !S.shelf}" title="${hint}">
-    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2Q10 10 17 11Q10 12 9 20Q8 12 1 11Q8 10 9 2M16 0Q16 4 20 4Q16 4 16 8Q16 4 12 4Q16 4 16 0"/></svg>
-    ${label}${S.discovery && !S.lens && !S.shelf?' ×':''}</button>`;
-}
-
-function discoveryPanel(filtered) {
-  if (!S.discovery || S.lens || S.shelf) return '';
-  const modes=Object.entries(affinityModes).map(([id,label])=>
-    `<button data-act="affinity" data-affinity="${id}" title="${discoveryHints[id]}" aria-pressed="${id===S.discovery}">${label}</button>`).join('');
-  const n=S.ranked.length;
-  const i=Math.max(0,S.focus);
-  const rec=S.ranked[i];
-  const empty=filtered ? 'Togli i filtri per cercare in tutta la libreria.' :
-    store.state.loop ? 'Prova un altro loop o una traccia con note attive.' :
-    'Scegli una traccia strumentale con note attive e sorgente sbloccata.';
-  let body=`<p role="status">${empty}</p>`;
-  if (rec) {
-    const name=esc(nameOf(S.sounds[i]));
-    const prevNext=n<2 ? '' : `<button data-act="suggest" data-step="-1" aria-label="Prova il suono precedente">←</button>
-      <button data-act="suggest" data-step="1" aria-label="Prova il suono successivo">→</button>`;
-    body=`<div class="cs-audition">
-      <button data-act="suggest" data-step="0" aria-label="Prova ${name}" title="Prova ${name}"><span aria-hidden="true">▶</span><strong>${name}</strong></button>
-      <span>${i+1} / ${n}</span>${prevNext}</div>
-      <p role="status"><b title="${esc(rec.id)}">${esc(geo.trunc(rec.id,22))}</b> · ${esc(rec.reason)}</p>`;
-  }
-  return `<section class="cs-discovery" aria-label="Scopri suoni">
-    <div role="group" aria-label="Tipo di proposta">${modes}</div>
-    <div class="cs-intent">${discoveryHints[S.discovery]}</div>
-    ${body}</section>`;
 }
 
 function renderPanel() {
@@ -1690,19 +1605,18 @@ function renderPanel() {
     panel.innerHTML = '';
     return;
   }
-  const badge = S.discovery ? geo.fmtCount(S.sounds.length)+(S.sounds.length===1?' proposta su ':' proposte su ')+geo.fmtCount(S.pool.length) :
-    geo.fmtCount(S.pool.length) + (S.pool.length===1 ? ' suono' : ' suoni');
+  const badge = geo.fmtCount(S.sounds.length) + (S.sounds.length===1 ? ' suono' : ' suoni');
   S.panel.classList?.toggle('importing',!!S.importing);
   const lens = `<button data-act="lens" class="cs-lens" aria-label="Cerca suoni" aria-expanded="${S.lens}" title="Cerca per genere, nome o effetto · /"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></svg></button>`;
   const isFiltered = S.search || S.mine || S.filtro || S.preset || !S.all;
   h.push('<div class="cs-bar">' +
-    (S.discovery || S.shelf || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
+    (S.shelf || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
     `<button data-act="home" ${S.cam===home?'hidden':''} title="Torna alla vista completa · 0">${S.cam.z.toFixed(1)}× ↺</button>`+
-    discoveryButton() + monitorButton() + shelfButton() +
+    monitorButton() + shelfButton() +
     (isFiltered ? '<button data-act="scope" data-filter="all" title="Rimuovi i filtri di ricerca">Tutti ×</button>' : '')+
     (S.lens ? `<input type="search" data-act="name" aria-label="Cerca per genere, nome o effetto" placeholder="Cerca cassa corta, basso scuro…" autocomplete="off" value="${esc(S.search)}">` : '')+
     lens+'</div>');
-  h.push(S.shelf ? shelfPanel() : discoveryPanel(isFiltered));
+  if (S.shelf) h.push(shelfPanel());
   h.push(`<div class="cs-search" ${S.lens?'':'hidden'}>`);
   const byTrack = S.mode === 'traccia' && !S.mixed && !S.mine && !S.all && !S.search.trim();
   const available=S.available?.engines;
@@ -1837,9 +1751,6 @@ function renderPanel() {
   const field = S.renaming ? '[data-act="alias"]' : '[data-act="name"]';
   const active=globalThis.document?.activeElement;
   const focusNote=active?.matches?.('[data-act=monitor]');
-  const focusSuggestion=active?.matches?.('.cs-discovery button:focus-visible, .cs-discover:focus-visible') &&
-    (active.dataset.affinity ? '[data-affinity="'+active.dataset.affinity+'"]' :
-      active.dataset.step ? '[data-step="'+active.dataset.step+'"]' : '.cs-discover');
   const input = panel.querySelector?.(field);
   const editing = input && globalThis.document?.activeElement === input;
   const caret = editing ? input.selectionStart : null;
@@ -1857,7 +1768,6 @@ function renderPanel() {
     (chosen || panel.querySelector('.cs-shelf [aria-pressed=true]'))?.focus({preventScroll:true});
   }
   if (focusNote) panel.querySelector?.('[data-act=monitor]')?.focus({preventScroll:true});
-  if (focusSuggestion) panel.querySelector?.(focusSuggestion)?.focus({preventScroll:true});
   if (editing) {
     const next = panel.querySelector(field);
     next.focus({ preventScroll: true });
@@ -1921,20 +1831,6 @@ function onPanel(ev) {
     }
     return;
   }
-  if (['discover','affinity','suggest'].includes(act)) {
-    if (ev.type==='keydown' && (['Enter',' '].includes(ev.key) ||
-        ev.key==='Tab' && el.matches?.(':focus-visible'))) ev.stopPropagation();
-    if (ev.type!=='click') return;
-    if (act==='discover') return discover(!S.discovery ? 'compatibili' : S.lens || S.shelf ? S.discovery : null);
-    if (act==='affinity') return discover(el.getAttribute('data-affinity'));
-    if (!S.discovery || !S.ranked.length) return;
-    if (store.state.voiceRec) return toast('Termina prima la registrazione.');
-    const step=Number(el.getAttribute('data-step'));
-    const i=(Math.max(0,S.focus)+step+S.ranked.length)%S.ranked.length;
-    // A previous manual destination belongs to its own pinned trial.
-    if (!S.ensemble && S.destination && S.destination.id!==S.ranked[i].id) restoreAudition();
-    return setFocus(i,{now:true,pin:true});
-  }
   if (S.ensemble && ['recent','focus','play'].includes(act)) {
     const ref=el.closest('[data-ref]')?.getAttribute('data-ref');
     if (!ref || !S.byRef.has(ref)) return;
@@ -1964,7 +1860,6 @@ function onPanel(ev) {
     const ref=el.getAttribute('data-ref');
     if (!S.available?.refs.has(ref)) return;
     if (!S.byRef.has(ref)) {
-      S.discovery=null;
       S.search=S.preset='';
       S.filtro=null;
       S.mine=false;
@@ -2227,7 +2122,7 @@ function draw(G, now) {
   const scope = st.selection?.scope ? ' · ' + selectionLabel(st.selection) : '';
   const title = S.layer ? 'PROVA SOPRA · ' + (S.many && !S.routing ? targetLabel() : S.layer.id.toUpperCase()) + scope :
     S.many && S.mode === 'traccia' ? 'CAMBIA SUONO · ' + targetLabel() : S.mode === 'traccia' ? `CAMBIA SUONO · ${word}${scope}` : S.track && S.track.kind === 'stem' ? `LIBRERIA · ${String(S.trackId).toUpperCase()}` : 'LIBRERIA';
-  const compact = G.w<800 || ((S.lens || S.discovery) && G.w<1240);
+  const compact = G.w<800 || (S.lens && G.w<1240);
   const titleFits = G.w>=800 || (!S.lens && G.w>=570) || (!S.lens && !S.trackId && !S.recent.length && !S.mine && !S.search);
   const count = geo.fmtCount(S.sounds.length);
   const subtitle = S.search.trim() || (S.filtro && geo.roleWord(S.filtro));
@@ -2280,10 +2175,6 @@ function draw(G, now) {
   const focus=(!S.results || S.cam!==home) && (S.pinned || S.probe?.live) && screenPoint(S.focus)
     ? S.scr[S.focus] : null;
   const cached=paintSky(G,S.sky,S.active,S.cam,focus,S.reduce?.matches,S.pointerX);
-  if (S.discovery) {
-    const p=screenPoint(Math.max(0,S.focus));
-    if (p) G.ring(p.x,p.y,13,TOKENS.arancio,.92);
-  }
   if (S.probe && !S.probe.live && !S.probe.unavailable) {
     const p=screenPoint(S.probe.i);
     const progress=Math.min(1,(performance.now()-S.probe.start)/S.probe.delay);
@@ -2296,7 +2187,7 @@ function draw(G, now) {
     for (const l of S.results) {
       const p = S.scr[l.index];
       const hot = l.index === S.hover || l.index === S.focus;
-      const color = hot ? TOKENS.crema : S.discovery && !l.index ? TOKENS.arancio : TOKENS.testo2;
+      const color = hot ? TOKENS.crema : TOKENS.testo2;
       if (Math.abs(l.y - p.y) > 16 || l.left>p.x+20 || l.right<p.x-20) {
         const end = Math.max(l.left, Math.min(l.right, p.x));
         G.line(p.x, p.y, end, l.y, color, .38);
@@ -2306,16 +2197,9 @@ function draw(G, now) {
     S.scr.forEach((p,i) => {
       const hot = i === S.hover || i === S.focus;
       const color = p.color;
-      if (S.discovery && !hot && !S.results.some(l=>l.index===i)) {
-        if (!cached) G.glyph(p.x,p.y,'●',color,9,1);
-        return;
-      }
       G.ring(p.x, p.y, hot ? 13 : 10, color, hot || i === S.cur ? .97 : .55);
       G.glyph(p.x, p.y, S.sounds[i].generated ? '★' : '●', color, hot ? 20 : 16, 1);
     });
-    if (S.discovery && S.hover>=0 && !S.results.some(l=>l.index===S.hover)) {
-      labelAt(G,S.scr[S.hover],nameOf(S.sounds[S.hover]),TOKENS.crema);
-    }
     return;
   }
 
@@ -2392,8 +2276,7 @@ const view = {
   mount(ctx) {
     S.wheel=null;
     S.monitor='music';
-    S.planner=S.orch=S.discovery=null;
-    S.ranked=[];
+    S.planner=S.orch=null;
     S.reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     S.cam=home;
     S.sky=S.index=null;
@@ -2426,7 +2309,6 @@ const view = {
         S.uploads = mountImport(S.panel, api, {
           redraw: renderPanel,
           updated(row) {
-            S.discovery=null;
             S.mine = true;
             S.preset = '';
             S.filtro = null;
@@ -2471,7 +2353,7 @@ const view = {
         const mode = S.mode;
         const previousRole = S.role;
         readTrack();
-        if ((S.discovery || S.ensemble || S.routing) && S.catalog.size && S.status!=='carico') return filterMap(false,true);
+        if ((S.ensemble || S.routing) && S.catalog.size && S.status!=='carico') return filterMap(false,true);
         if (S.mode !== mode) {
           if (S.catalog.size && S.status==='ok') filterMap(false,true);
           else loadMap();
@@ -2552,9 +2434,7 @@ const view = {
     S.prefs=S.shelf=null;
     S.recent=[];
     S.catalog = new Map();
-    S.planner=S.available=S.library=S.discovery=null;
-    S.ranked=[];
-    S.pool = [];
+    S.planner=S.available=S.library=null;
     S.active = null;
     resetData();
     mapCache.clear();
@@ -2629,7 +2509,6 @@ const view = {
         return true;
       }
       if (S.lens) { toggleLens(false); return true; }
-      if (S.discovery) { discover(null); return true; }
       if (S.search || S.filtro || S.preset || S.mine || !S.all) {
         S.search = S.preset = ''; S.filtro = null; S.mine = false; S.all = true;
         filterMap(); return true;

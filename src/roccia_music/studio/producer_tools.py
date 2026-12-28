@@ -71,7 +71,7 @@ def _validate(arr, op, options):
                     inserts.chain([{**step, "bypass": False, "mix": 1}], bpm, frames)
 
 
-def _source_windows(arr, row, bars, rate, frames):
+def _source_windows(arr, row, bars, rate, frames, placements=None):
     """Union of raw file intervals used in the song window, before track gain or FX."""
     duration = frames / rate
     bar = arrangement.bars_to_seconds(arr, 1)
@@ -81,7 +81,7 @@ def _source_windows(arr, row, bars, rate, frames):
         hi += (arr.get("end") or {}).get("tail_s", arrangement.DEFAULT_TAIL_S)
     windows = []
 
-    def add(start, until, offset=0, speed=1):
+    def add(start, until, offset=0, speed=1, gain=1):
         a, b = max(start, lo), min(hi, until) if until is not None else hi
         if b <= a:
             return
@@ -89,13 +89,15 @@ def _source_windows(arr, row, bars, rate, frames):
         right = min(frames, round((offset + (b - start) * speed) * rate))
         if left < right:
             windows.append((left, right))
+            if placements is not None:
+                placements.append((a - lo, left, right, speed, gain))
 
     if "stem" in row:
         for part in row.get("parts") or ():
             length = part.get("length_bars")
             _require(length is None or length > 0, "Invalid stem loop length")
         for loop in arrangement.stem_loops(arr, row, duration):
-            add(loop["t"], loop["cut_at"], loop.get("offset_s", 0))
+            add(loop["t"], loop["cut_at"], loop.get("offset_s", 0), gain=loop["gain"])
     else:
         root = arr["sounds"][row["sound"]].get("root_midi")
         events = arrangement.track_events(arr, row)
@@ -108,7 +110,7 @@ def _source_windows(arr, row, bars, rate, frames):
             stop = min(hi, events[i + 1]["t"]) if event["choke"] and i + 1 < len(events) else hi
             if event["max_s"]:
                 stop = min(stop, start + event["max_s"])
-            add(max(0, start), stop, speed=speed)
+            add(max(0, start), stop, speed=speed, gain=event["vel"])
 
     merged = []
     for a, b in sorted(windows):
@@ -153,8 +155,8 @@ def _band_weights(rate):
     return weights
 
 
-def _measure_source(audio, windows):
-    """Read each selected frame once. Return only aggregate features to Node."""
+def _measure_source(audio, windows, envelope=None):
+    """Read selected frames once, optionally collecting coarse dry energy."""
     import numpy as np
     rate = audio.samplerate
     count = sum(b - a for a, b in windows)
@@ -178,7 +180,15 @@ def _measure_source(audio, windows):
                 continue
             if level > peak:
                 peak, peak_frame = level, pos + int(absolute.argmax()) % size
-            power += float((x * x).sum())
+            squares = (x * x).sum(axis=0)
+            power += float(squares.sum())
+            if envelope is not None:
+                # Carry partial 10 ms bins across FFT blocks without rereading the file.
+                step, levels = envelope
+                first = pos // step
+                offsets = np.r_[0, np.arange(step - pos % step, size, step, dtype=int)]
+                sums = np.add.reduceat(squares, offsets)
+                levels[first:first + len(sums)] += sums / (channels * step)
             if channels == 2:
                 side += float(np.square(x[0] - x[1]).sum())
             energy = np.square(np.abs(np.fft.rfft(x, n=_BLOCK, axis=1))).sum(axis=0)
@@ -190,8 +200,44 @@ def _measure_source(audio, windows):
                 bands=(bands / bands.sum()).tolist())
 
 
+def _activity(envelope, placements, row, arr, rate, bins):
+    """Project source energy into song time. Keep a bounded, phase-independent envelope."""
+    import base64
+
+    import numpy as np
+    step, levels = envelope
+    sound = arr["sounds"][row["sound"]] if "stem" not in row else {}
+    gain = 10 ** ((row.get("gain_db", 0) + sound.get("gain_db", 0)) / 20)
+    power = np.zeros(bins)
+    work = 0
+    for start, left, right, speed, velocity in placements:
+        end = start + (right - left) / (rate * speed)
+        lo, hi = max(0, int(start * 100)), min(bins, int(np.ceil(end * 100 - 1e-8)))
+        if hi <= lo:
+            continue
+        work += hi - lo
+        if work > 8 * bins + 8192:
+            return None
+        times = np.arange(lo, hi) / 100
+        a, b = np.maximum(start, times), np.minimum(end, times + .01)
+        positions = (left + ((a + b) * .5 - start) * rate * speed) / step
+        index = np.clip(positions.astype(int), left // step, (right - 1) // step)
+        power[lo:hi] += levels[index] * (gain * velocity) ** 2 * np.maximum(0, (b - a) * 100)
+    # Internal MCP planner request only. No raw samples in responses or saved arrangements.
+    return base64.b64encode(np.sqrt(power).astype("<f4")).decode("ascii")
+
+
 def _measure_tracks(root, arr, tracks, bars):
     loaded = arrangement.load(arr, str(root))
+    import math
+
+    import numpy as np
+    end = loaded.get("end") or {}
+    seconds = arrangement.bars_to_seconds(loaded, bars[1] - bars[0] if bars else end.get("bar", loaded["bars"]))
+    if not bars:
+        seconds += end.get("tail_s", arrangement.DEFAULT_TAIL_S)
+    bins = math.ceil(seconds * 100)
+    timed = len(tracks) > 1 and 0 < bins * len(tracks) <= 2_000_000
     by_ref = {}
     for row in loaded["tracks"]:
         if row["id"] in tracks:
@@ -202,12 +248,21 @@ def _measure_tracks(root, arr, tracks, bars):
         path = arrangement.resolve_ref(ref, str(root))
         with _open_source(path) as audio:
             _require(audio.frames > 0, f"Empty audio: {ref}")
+            rate = audio.samplerate
+            step = max(1, round(rate / 100))
+            size = (audio.frames + step - 1) // step
+            can_time = timed and size <= 1_000_000
             cache = {}
             for row in rows:
-                windows = _source_windows(loaded, row, bars, audio.samplerate, audio.frames)
+                placements = [] if can_time else None
+                windows = _source_windows(loaded, row, bars, rate, audio.frames, placements)
                 if windows not in cache:
-                    cache[windows] = _measure_source(audio, windows)
-                result[row["id"]] = cache[windows]
+                    env = (step, np.zeros(size)) if can_time and (len(cache) + 1) * size <= 2_000_000 else None
+                    cache[windows] = _measure_source(audio, windows, env), env
+                measurement, env = cache[windows]
+                result[row["id"]] = dict(measurement)
+                if env and measurement["status"] == "measured":
+                    result[row["id"]]["activity"] = _activity(env, placements, row, loaded, rate, bins)
     return result
 
 
@@ -306,7 +361,9 @@ def register(server):
         """Preview Forma EQ and dynamics on explicit track IDs in a numbered vN. Preserve sources, notes and locked stages.
         band 0 bass, 1 warmth, 2 attack, 3 air. x shifts tone and y cuts/boosts (-1..1), width and energy 0..1.
         Adaptive mode measures the raw source intervals played in bars (or the song), counting repeated audio
-        once. Review measurement.status for silent or absent events. With no signal the default response still
+        once. Group previews estimate overlap from 10 ms dry activity, score gains and broad spectral bands.
+        Check adaptive.overlapMode for fallback to source-only comparison. Excludes FX, pan and automation.
+        Review measurement.status for silent or absent events. With no signal the default response still
         applies. Set adaptive=false for the legacy response. These are dry sample levels, not master loudness.
         Small gestures or eq_only only change EQ. Optional zero-based bars [from,to) append native-only windowed
         inserts instead of changing the whole rack. Review changes, then repeat identical arguments with save=true
