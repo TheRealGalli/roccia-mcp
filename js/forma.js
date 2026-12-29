@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // The choice belongs to the mounted sound view, never to the next project.
 import { savedSculpt, saveSculpt, sculptBlock, equal } from './gesto.js';
 import { rackLevel } from './sculpt-live.js';
@@ -8,8 +9,8 @@ export function brushSettings() {
   return {explore:false, radius:0, tool:'auto', native:false, align:'relative'};
 }
 
-export const tools={auto:'Forma completa',volume:'Volume',body:'Corpo',light:'Luce',attack:'Attacco',tail:'Coda',
-  texture:'Materia',space:'Spazio · eco breve',width:'Ampiezza stereo',motion:'Movimento · tremolo',clean:'Pulizia · soglia',dynamics:'Dinamica · accenti'};
+export const tools={auto:ui('Forma completa', 'Full shape'),volume:'Volume',body:ui('Corpo', 'Body'),light:ui('Luce', 'Brightness'),attack:ui('Attacco', 'Attack'),tail:ui('Coda', 'Tail'),
+  texture:ui('Materia', 'Texture'),space:ui('Spazio · eco breve', 'Space · short echo'),width:ui('Ampiezza stereo', 'Stereo width'),motion:ui('Movimento · tremolo', 'Movement · tremolo'),clean:ui('Pulizia · soglia', 'Clean · threshold'),dynamics:ui('Dinamica · accenti', 'Dynamics · accents')};
 function add(root,tag,text='',cls='') {
   const el=document.createElement(tag);
   el.textContent=text;
@@ -34,11 +35,11 @@ function options(root,title,values,current,fn) {
 }
 export const controls={
   saturate:{drive:['Drive',1,12,.01,1.3]},
-  compressor:{threshold_db:['Soglia dB',-80,0,.1,-18],ratio:['Rapporto',1,20,.1,3],attack_ms:['Attacco ms',.1,500,.1,12],release_ms:['Rilascio ms',1,1000,1,90]},
-  gain:{db:['Livello dB',-80,24,.1,0]},
-  reverb:{room:['Stanza',0,1,.01,.45],wet:['Mandata',0,1,.01,.1],damping:['Smorzamento',0,1,.01,.55],hp:['Taglio Hz',20,5000,1,240]}
+  compressor:{threshold_db:[ui('Soglia dB', 'Threshold dB'),-80,0,.1,-18],ratio:[ui('Rapporto', 'Ratio'),1,20,.1,3],attack_ms:[ui('Attacco ms', 'Attack ms'),.1,500,.1,12],release_ms:[ui('Rilascio ms', 'Release ms'),1,1000,1,90]},
+  gain:{db:[ui('Livello dB', 'Level dB'),-80,24,.1,0]},
+  reverb:{room:[ui('Stanza', 'Room'),0,1,.01,.45],wet:[ui('Mandata', 'Send'),0,1,.01,.1],damping:[ui('Smorzamento', 'Damping'),0,1,.01,.55],hp:[ui('Taglio Hz', 'Cutoff Hz'),20,5000,1,240]}
 };
-const names={saturate:'Saturazione',compressor:'Compressore',gain:'Livello',reverb:'Riverbero'};
+const names={saturate:ui('Saturazione', 'Saturation'),compressor:ui('Compressore', 'Compressor'),gain:ui('Livello', 'Level'),reverb:ui('Riverbero', 'Reverb')};
 const defaults=effect=>({effect,params:Object.fromEntries(Object.entries(controls[effect]).map(([k,a])=>[k,a[4]]))});
 
 export function rackEditor(section,dialog,store,id,arr,trial) {
@@ -46,22 +47,22 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
   if (!row) return;
   const block=sculptBlock(arr,id);
   if (arr.meta?.roccia_locks?.[id]?.includes('inserts')) {
-    add(section,'small','Effetti bloccati · sblocca in Tela → Azioni → Alternative e blocchi.');
+    add(section,'small',ui('Effetti bloccati · sblocca in Tela → Azioni → Alternative e blocchi.', 'Effects locked · unlock in Canvas → Actions → Alternatives and locks.'));
     return;
   }
   if (trial || store.state.version==='live') return;
   if (!block && arr.meta?.roccia_sculpt?.[id]?.length) {
-    add(section,'small','Catena cambiata o ambigua · verifica gli insert prima di modificare Forma.');
+    add(section,'small',ui('Catena cambiata o ambigua · verifica gli insert prima di modificare Forma.', 'Chain changed or ambiguous · check inserts before editing the shape.'));
     return;
   }
   const original=structuredClone(savedSculpt(arr,id) || []);
   if (original.some(s=>!Object.hasOwn(controls,s.effect) || s.bars || (s.mix??1)!==1) ||
       new Set(original.map(s=>s.effect)).size !== original.length) {
-    add(section,'small','Catena con effetti ripetuti, parziali o riservati al motore. Mantieni la configurazione nel progetto.');
+    add(section,'small',ui('Catena con effetti ripetuti, parziali o riservati al motore. Mantieni la configurazione nel progetto.', 'This chain has duplicate, partial or engine-only effects. Keep the project settings.'));
     return;
   }
   const details=add(section,'details','','forma-editor forma-rack');
-  add(details,'summary','Modifica catena · riga intera');
+  add(details,'summary',ui('Modifica catena · riga intera', 'Edit chain · entire row'));
   const field=add(details,'fieldset','','forma-field');
   const savedLocks=arr.meta?.roccia_rack?.[id]?.locked || [];
   const gainLocked=!!arr.meta?.roccia_locks?.[id]?.includes('gain');
@@ -99,10 +100,10 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
     revision++;
     measured=null;
     originalOn=false;
-    compare.textContent='A · Salvata';
+    compare.textContent=ui('A · Salvata', 'A · Saved');
     undo.disabled=!history.length;
     meter.disabled=false;
-    meter.textContent='Pareggia ascolto';
+    meter.textContent=ui('Pareggia ascolto', 'Match levels');
     meterText.textContent='';
     preview();
   }
@@ -121,7 +122,7 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
     if (measured) return audition();
     const token=++revision;
     meter.disabled=true;
-    meterText.textContent='Misuro il campione…';
+    meterText.textContent=ui('Misuro il campione…', 'Measuring sample…');
     const target=model.byId?.get(id);
     let result=null;
     try {
@@ -134,16 +135,16 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
     if (token!==revision || !details.open || !dialog.open || store.state.model!==model) return;
     meter.disabled=false;
     if (!result) {
-      meterText.textContent='Misura non disponibile. Puoi usare il confronto A/B manuale.';
+      meterText.textContent=ui('Misura non disponibile. Puoi usare il confronto A/B manuale.', 'Measurement unavailable. Try manual A/B comparison.');
       return;
     }
     measured=result;
     const signed=v=>(v>0?'+':'')+v.toFixed(1);
-    meterText.textContent='RMS B−A '+signed(result.delta_db)+' dB · picco B '+signed(result.peak_db)+
+    meterText.textContent='RMS B−A '+signed(result.delta_db)+ui(' dB · picco B ', ' dB · B peak ')+signed(result.peak_db)+
       ' dBFS · solo in ascolto '+signed(result.trim_db)+' dB. Campione '+result.seconds.toFixed(2)+' s, più coda. Esclusi EQ, automazioni, bus e master.';
-    meter.textContent='Togli pareggio';
+    meter.textContent=ui('Togli pareggio', 'Disable matching');
     originalOn=false;
-    compare.textContent='A · Salvata';
+    compare.textContent=ui('A · Salvata', 'A · Saved');
     preview();
   }
   function paint() {
@@ -153,14 +154,14 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
       add(line,'strong',(i+1)+' · '+names[s.effect]);
       const fixed=savedLocks.includes(s.effect);
       if (fixed || (s.effect==='gain' && gainLocked)) {
-        if (fixed) button(line,lock.has(s.effect)?'Sblocca':'Annulla sblocco',()=>edit(()=>{
+        if (fixed) button(line,lock.has(s.effect)?ui('Sblocca', 'Unlock'):ui('Annulla sblocco', 'Undo unlock'),()=>edit(()=>{
           if (lock.has(s.effect)) lock.delete(s.effect); else lock.add(s.effect);
         }));
-        add(line,'small',s.effect==='gain' && gainLocked ? 'Livello protetto in Tela.' : 'Per modificare sblocca e conferma con Tieni catena.');
+        add(line,'small',s.effect==='gain' && gainLocked ? ui('Livello protetto in Tela.', 'Level locked in Canvas.') : ui('Per modificare sblocca e conferma con Tieni catena.', 'Unlock to edit and confirm with Keep chain.'));
         continue;
       }
-      button(line,s.bypass?'Attiva':'Bypass',()=>edit(()=>{s.bypass=!s.bypass;}));
-      button(line,lock.has(s.effect)?'Sblocca':'Blocca',()=>edit(()=>{
+      button(line,s.bypass?ui('Attiva', 'Enable'):'Bypass',()=>edit(()=>{s.bypass=!s.bypass;}));
+      button(line,lock.has(s.effect)?ui('Sblocca', 'Unlock'):ui('Blocca', 'Lock'),()=>edit(()=>{
         if(lock.has(s.effect)) lock.delete(s.effect); else lock.add(s.effect);
       }));
       for (const direction of [-1,1]) {
@@ -170,9 +171,9 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
           steps.splice(i,1);
           steps.splice(i+direction,0,s);
         }));
-        move.setAttribute('aria-label',(direction<0?'Anticipa ':'Posticipa ')+names[s.effect]);
+        move.setAttribute('aria-label',(direction<0?ui('Anticipa ', 'Move up '):ui('Posticipa ', 'Move down '))+names[s.effect]);
       }
-      button(line,'Rimuovi',()=>edit(()=>{steps.splice(i,1);lock.delete(s.effect);}));
+      button(line,ui('Rimuovi', 'Remove'),()=>edit(()=>{steps.splice(i,1);lock.delete(s.effect);}));
       const params=add(line,'div','','forma-parameters');
       for (const [k,[label,lo,hi,step,fallback]] of Object.entries(controls[s.effect])) {
         const input=add(add(params,'label',label),'input');
@@ -197,39 +198,39 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
         steps.splice(end,0,defaults(effect));
       }));
     }
-    add(field,'small','Blocca conserva i valori nei gesti successivi. Il riverbero resta in mandata. Chiudi per annullare.');
-    undo=button(field,'Annulla modifica',()=>{
+    add(field,'small',ui('Blocca conserva i valori nei gesti successivi. Il riverbero resta in mandata. Chiudi per annullare.', 'Lock keeps these settings during later gestures. Reverb stays on a send. Close to cancel.'));
+    undo=button(field,ui('Annulla modifica', 'Undo edit'),()=>{
       restore(history.pop());
       paint();
       audition();
     });
     undo.disabled=!history.length;
-    compare=button(field,'A · Salvata',()=>{
+    compare=button(field,ui('A · Salvata', 'A · Saved'),()=>{
       originalOn=!originalOn;
-      compare.textContent=originalOn?'B · Modifica':'A · Salvata';
+      compare.textContent=originalOn?ui('B · Modifica', 'B · Edit'):ui('A · Salvata', 'A · Saved');
       preview();
     });
-    meter=button(field,'Pareggia ascolto',measure);
+    meter=button(field,ui('Pareggia ascolto', 'Match levels'),measure);
     meterText=add(field,'small','','forma-meter');
     meterText.setAttribute('role','status');
-    button(field,'Copia rack',()=>{store.services.formaClipboard=structuredClone(steps);actions.toast?.('Catena copiata');});
+    button(field,ui('Copia rack', 'Copy rack'),()=>{store.services.formaClipboard=structuredClone(steps);actions.toast?.(ui('Catena copiata', 'Chain copied'));});
     function load(source) {
       try {
         const restored=validateRack(source);
         if (gainLocked && !equal(restored.filter(s=>s.effect==='gain'),original.filter(s=>s.effect==='gain')))
-          return actions.toast?.('Livello protetto in Tela.');
+          return actions.toast?.(ui('Livello protetto in Tela.', 'Level locked in Canvas.'));
         edit(()=>{steps=restored;lock.clear();});
-      } catch { actions.toast?.('Preset non valido.'); }
+      } catch { actions.toast?.(ui('Preset non valido.', 'Invalid preset.')); }
     }
-    if (!savedLocks.length && store.services.formaClipboard) button(field,'Incolla',()=>load(store.services.formaClipboard));
-    button(field,'Salva preset',()=>{
-      const name=window.prompt('Nome del preset')?.trim();
+    if (!savedLocks.length && store.services.formaClipboard) button(field,ui('Incolla', 'Paste'),()=>load(store.services.formaClipboard));
+    button(field,ui('Salva preset', 'Save preset'),()=>{
+      const name=window.prompt(ui('Nome del preset', 'Preset name'))?.trim();
       if (!name) return;
       try {
         localStorage.setItem('roccia.rack.'+name,JSON.stringify(steps));
-        actions.toast?.('Preset salvato');
+        actions.toast?.(ui('Preset salvato', 'Preset saved'));
         presets();
-      } catch {actions.toast?.('Memoria locale non disponibile.');}
+      } catch {actions.toast?.(ui('Memoria locale non disponibile.', 'Local storage unavailable.'));}
     });
     const library=add(field,'div','','forma-presets');
     function presets() {
@@ -237,18 +238,18 @@ export function rackEditor(section,dialog,store,id,arr,trial) {
       library.replaceChildren();
       try {
         const keys=Object.keys(localStorage).filter(k=>k.startsWith('roccia.rack.')).sort();
-        if (keys.length) options(library,'Preset',{'':'Scegli…',...Object.fromEntries(keys.map(k=>[k,k.slice(12)]))},'',key=>{
+        if (keys.length) options(library,'Preset',{'':ui('Scegli…', 'Choose…'),...Object.fromEntries(keys.map(k=>[k,k.slice(12)]))},'',key=>{
           if (!key) return;
           try {load(JSON.parse(localStorage.getItem(key)));}
-          catch {actions.toast?.('Preset non valido.');}
+          catch {actions.toast?.(ui('Preset non valido.', 'Invalid preset.'));}
         });
       } catch { /* The browser may have disabled local storage. */ }
     }
     presets();
-    button(field,'Tieni catena',()=>{
+    button(field,ui('Tieni catena', 'Keep chain'),()=>{
       if(store.state.model!==model) return dialog.close();
       dialog.dispatchEvent(new Event('forma-close'));
-      if(actions.apply('Catena · '+id,a=>{saveSculpt(a,id,steps,{replace:true,locked:[...lock]});return a;})!==null) dialog.close();
+      if(actions.apply(ui('Catena · ', 'Chain · ')+id,a=>{saveSculpt(a,id,steps,{replace:true,locked:[...lock]});return a;})!==null) dialog.close();
     }).className='forma-save';
   }
   details.ontoggle=()=>{
@@ -277,18 +278,18 @@ export function validateRack(source) {
 }
 
 const hints = {
-  auto:'Il gesto modella la zona e può regolare EQ e catena sulla riga.',
-  volume:'Su e giù regoli il livello. Di lato crei una salita o una discesa.',
-  body:'Verso l’alto o a destra rinforzi i bassi. Nel verso opposto li alleggerisci.',
-  light:'Verso l’alto o a destra apri gli alti. Nel verso opposto li attenui.',
-  attack:'Rinforza o smussa il colpo nel punto scelto.',
-  tail:'Fai emergere o ritira la parte finale della zona.',
-  texture:'A destra aggiungi saturazione. A sinistra ammorbidisci le armoniche alte.',
-  space:'Aggiungi una riflessione breve tra i due canali, confinata alla zona.',
-  width:'A destra allarghi, a sinistra stringi. In mono allarga per creare lati compatibili con la somma mono.',
-  motion:'Modula il volume nella zona. Il verso del gesto sceglie la fase.',
-  clean:'Attenua i tratti sotto la soglia. Un gesto più lungo pulisce di più.',
-  dynamics:'Verso l’alto o a destra comprimi gli accenti. Nel verso opposto li espandi.',
+  auto:ui('Il gesto modella la zona e può regolare EQ e catena sulla riga.', 'Shape the region and adjust EQ and effects on the row.'),
+  volume:ui('Su e giù regoli il livello. Di lato crei una salita o una discesa.', 'Drag up or down to set level. Drag sideways to fade in or out.'),
+  body:ui('Verso l’alto o a destra rinforzi i bassi. Nel verso opposto li alleggerisci.', 'Drag up or right to boost bass, down or left to reduce it.'),
+  light:ui('Verso l’alto o a destra apri gli alti. Nel verso opposto li attenui.', 'Drag up or right to boost treble, down or left to reduce it.'),
+  attack:ui('Rinforza o smussa il colpo nel punto scelto.', 'Sharpen or soften the attack at this point.'),
+  tail:ui('Fai emergere o ritira la parte finale della zona.', 'Bring out or soften the end of the region.'),
+  texture:ui('A destra aggiungi saturazione. A sinistra ammorbidisci le armoniche alte.', 'Drag right for saturation or left to soften upper harmonics.'),
+  space:ui('Aggiungi una riflessione breve tra i due canali, confinata alla zona.', 'Add a short reflection between channels in this region.'),
+  width:ui('A destra allarghi, a sinistra stringi. In mono allarga per creare lati compatibili con la somma mono.', 'Drag right to widen or left to narrow. Widen a mono signal to create mono-compatible sides.'),
+  motion:ui('Modula il volume nella zona. Il verso del gesto sceglie la fase.', 'Modulate volume in this region. Drag direction sets the phase.'),
+  clean:ui('Attenua i tratti sotto la soglia. Un gesto più lungo pulisce di più.', 'Reduce sound below the threshold. Drag farther for stronger reduction.'),
+  dynamics:ui('Verso l’alto o a destra comprimi gli accenti. Nel verso opposto li espandi.', 'Drag up or right to compress accents, down or left to expand them.'),
 };
 
 function numeric(parent,label,min,max,step,value,update) {
@@ -310,12 +311,12 @@ export function brushPanel(root,settings,{wave,native,change,compare,cancelNativ
   let holder=root;
   if (active) {
     holder=add(root,'details','','forma-editor forma-next');
-    add(holder,'summary','Impostazioni del prossimo gesto');
+    add(holder,'summary',ui('Impostazioni del prossimo gesto', 'Next gesture settings'));
   }
   const field=add(holder,'fieldset','','forma-field forma-brush');
   const notify=()=>{ change?.(); describe(); };
-  add(field,'legend','Forma');
-  const mode=options(field,'Timbro',{model:'Modella · conserva',explore:'Esplora · varia'},settings.explore?'explore':'model',v=>{
+  add(field,'legend',ui('Forma', 'Shape'));
+  const mode=options(field,ui('Timbro', 'Tone'),{model:ui('Modella · conserva', 'Shape · preserve'),explore:ui('Esplora · varia', 'Explore · vary')},settings.explore?'explore':'model',v=>{
     settings.explore=v==='explore';
     if (settings.explore) settings.tool='auto';
     if (tool) tool.value=settings.tool;
@@ -324,62 +325,62 @@ export function brushPanel(root,settings,{wave,native,change,compare,cancelNativ
   });
   let tool;
   if (wave) {
-    tool=options(field,'Pennello',tools,settings.tool,v=>{
+    tool=options(field,ui('Pennello', 'Brush'),tools,settings.tool,v=>{
       settings.tool=v;
       if (v!=='auto') {settings.explore=false;mode.value='model';}
       precision();
       notify();
     });
-    numeric(field,'Raggio · ms',0,10000,1,settings.radius,v=>{settings.radius=v;notify();});
+    numeric(field,ui('Raggio · ms', 'Radius · ms'),0,10000,1,settings.radius,v=>{settings.radius=v;notify();});
   }
   const hint=add(field,'small','','forma-hint');
   const zone=wave && add(field,'output','','forma-zone');
   function describe() {
-    hint.textContent=settings.explore ? 'Esplora può cambiare la sorgente. Torna a Modella per conservarla.' :
-      wave ? hints[settings.tool] : 'Modella mantiene le sorgenti. Esplora può sostituire fino a due strumenti compatibili.';
+    hint.textContent=settings.explore ? ui('Esplora può cambiare la sorgente. Torna a Modella per conservarla.', 'Explore can change the source. Switch back to Shape to keep it.') :
+      wave ? hints[settings.tool] : ui('Modella mantiene le sorgenti. Esplora può sostituire fino a due strumenti compatibili.', 'Shape keeps the sources. Explore can replace up to two compatible instruments.');
     if (!zone) return;
     const local=settings.tool!=='auto';
     const fixed=local && Number.isFinite(settings.centerMs);
     const radius=settings.radius;
     const timing=fixed && radius ?
       Math.max(0,settings.centerMs-radius)+'–'+Math.min(durationMs || Infinity,settings.centerMs+radius)+' ms' :
-      (fixed ? 'Centro '+settings.centerMs+' ms' : 'Al tocco')+' · '+(radius?'fino a '+(2*radius)+' ms':'raggio automatico');
-    zone.textContent=(local?'Solo zona':'Zona e riga')+' · '+timing;
+      (fixed ? ui('Centro ', 'Center ')+settings.centerMs+' ms' : ui('Al tocco', 'At touch'))+' · '+(radius?ui('fino a ', 'up to ')+(2*radius)+' ms':ui('raggio automatico', 'automatic radius'));
+    zone.textContent=(local?ui('Solo zona', 'Region only'):ui('Zona e riga', 'Region and row'))+' · '+timing;
   }
 
   if (compare) {
-    const ab=button(active?.context || field,'A · Originale',()=>{
+    const ab=button(active?.context || field,ui('A · Originale', 'A · Original'),()=>{
       active?.stop();
       const originalOn=compare();
-      ab.textContent=originalOn?'B · Prova':'A · Originale';
+      ab.textContent=originalOn?ui('B · Prova', 'B · Preview'):ui('A · Originale', 'A · Original');
       root.dispatchEvent(new CustomEvent('forma-compare',{detail:{originalOn}}));
     });
-    ab.title='Ascolto del campione pareggiato in RMS, massimo ±12 dB. Gli insert possono cambiare il livello.';
+    ab.title=ui('Ascolto del campione pareggiato in RMS, massimo ±12 dB. Gli insert possono cambiare il livello.', 'Sample matched by RMS, up to ±12 dB. Inserts can change the level.');
   }
-  if (cancelNative) button(field,'Usa subito l’ascolto corrente',cancelNative);
+  if (cancelNative) button(field,ui('Usa subito l’ascolto corrente', 'Use current preview'),cancelNative);
   const details=add(field,'details','','forma-editor forma-precision');
   const summary=add(details,'summary');
   const controls=add(details,'div','','forma-parameters');
   function precision() {
     const local=wave && settings.tool!=='auto';
-    summary.textContent=local?'Precisione e stereo':'Impostazioni del gesto';
+    summary.textContent=local?ui('Precisione e stereo', 'Precision and stereo'):ui('Impostazioni del gesto', 'Gesture settings');
     controls.replaceChildren();
     if (!local) {
-      const box=add(controls,'label','Adatta al suono','forma-check');
+      const box=add(controls,'label',ui('Adatta al suono', 'Adapt to sound'),'forma-check');
       const adapt=add(box,'input');
       Object.assign(adapt,{type:'checkbox',checked:settings.adaptive!==false});
       adapt.onchange=()=>{settings.adaptive=adapt.checked;notify();};
-      if (wave && native) options(controls,'Nota synth',{off:'Immediata',on:'Ricalcola in locale'},
+      if (wave && native) options(controls,ui('Nota synth', 'Synth note'),{off:ui('Immediata', 'Instant'),on:ui('Ricalcola in locale', 'Recalculate locally')},
         settings.native?'on':'off',v=>{settings.native=v==='on';notify();});
     }
     if (!wave) return;
-    const align=options(controls,'Allinea',{relative:'Per forma',time:'Stesso istante',peak:'Al picco'},
+    const align=options(controls,ui('Allinea', 'Align'),{relative:ui('Per forma', 'By shape'),time:ui('Stesso istante', 'Same instant'),peak:ui('Al picco', 'At peak')},
       settings.align,v=>{settings.align=v;notify();});
     if (!local) return;
     const cfg=brushParams(settings);
-    const center=add(add(controls,'label','Centro · ms'),'input');
+    const center=add(add(controls,'label',ui('Centro · ms', 'Center · ms')),'input');
     const end=Math.max(0,Math.floor(durationMs || 3600000));
-    Object.assign(center,{type:'number',min:0,max:end,step:1,placeholder:'Al tocco',value:settings.centerMs??''});
+    Object.assign(center,{type:'number',min:0,max:end,step:1,placeholder:ui('Al tocco', 'At touch'),value:settings.centerMs??''});
     align.disabled=Number.isFinite(settings.centerMs);
     center.onchange=()=>{
       if (!Number.isFinite(center.valueAsNumber)) delete settings.centerMs;
@@ -388,8 +389,8 @@ export function brushPanel(root,settings,{wave,native,change,compare,cancelNativ
       align.disabled=Number.isFinite(settings.centerMs);
       notify();
     };
-    numeric(controls,'Intensità · %',0,100,1,cfg.mixPct,v=>{settings.mixPct=v;notify();});
-    numeric(controls,'Sfumatura · %',1,100,1,cfg.fadePct,v=>{settings.fadePct=v;notify();});
+    numeric(controls,ui('Intensità · %', 'Intensity · %'),0,100,1,cfg.mixPct,v=>{settings.mixPct=v;notify();});
+    numeric(controls,ui('Sfumatura · %', 'Fade · %'),1,100,1,cfg.fadePct,v=>{settings.fadePct=v;notify();});
     const extra=brushExtras[settings.tool];
     if (extra) {
       const [title,lo,hi,step]=extra;
@@ -399,12 +400,12 @@ export function brushPanel(root,settings,{wave,native,change,compare,cancelNativ
       });
     }
     if (settings.tool!=='width') {
-      const channel=options(controls,'Canale',{stereo:'Entrambi',left:'Sinistro',right:'Destro',mid:'Centro · Mid',side:'Lati · Side'},
+      const channel=options(controls,ui('Canale', 'Channel'),{stereo:ui('Entrambi', 'Both'),left:ui('Sinistro', 'Left'),right:ui('Destro', 'Right'),mid:ui('Centro · Mid', 'Mid'),side:ui('Lati · Side', 'Side')},
         cfg.channel,v=>{settings.channel=v;notify();});
       if (channels===1 && cfg.channel==='stereo') channel.disabled=true;
     }
-    add(controls,'small','Lascia vuoto il centro per seguire il tocco. La sfumatura indica quanta parte del raggio raccorda la zona al suono originale.');
-    button(controls,'Ripristina precisione',()=>{
+    add(controls,'small',ui('Lascia vuoto il centro per seguire il tocco. La sfumatura indica quanta parte del raggio raccorda la zona al suono originale.', 'Leave the center empty to follow your touch. Fade sets how much of the radius blends into the original sound.'));
+    button(controls,ui('Ripristina precisione', 'Reset precision'),()=>{
       for (const k of ['centerMs','mixPct','fadePct','channel']) delete settings[k];
       if (settings.values) delete settings.values[settings.tool];
       settings.align='relative';
@@ -443,7 +444,7 @@ function regionPlayer({audio,store}) {
   }
   function start(next,side,match) {
     const {ctx,masterIn}=audio;
-    if (!masterIn || ctx?.state==='closed') throw Error('Ascolto locale non disponibile.');
+    if (!masterIn || ctx?.state==='closed') throw Error(ui('Ascolto locale non disponibile.', 'Local playback unavailable.'));
     audio.unlock?.();
     const restart=resume || store.state.playing;
     stop(false);
@@ -480,29 +481,29 @@ function zonePanel(dialog,stroke,sourceBuffer) {
   const player=regionPlayer(stroke);
   let changes={}, side=1, disposed=false, announced=false;
   const field=add(dialog,'fieldset','','forma-field forma-zone-editor');
-  add(field,'legend','Ultimo gesto');
+  add(field,'legend',ui('Ultimo gesto', 'Last gesture'));
   const label=add(field,'strong');
   const line=add(field,'div','','forma-transport');
-  const play=button(line,'Loop zona',()=>player.playing ? stop() : start());
-  const choices=['A · Prima','B · Dopo'].map((name,i)=>button(line,name,()=>{
+  const play=button(line,ui('Loop zona', 'Loop region'),()=>player.playing ? stop() : start());
+  const choices=[ui('A · Prima', 'A · Before'),ui('B · Dopo', 'B · After')].map((name,i)=>button(line,name,()=>{
     side=i;
     if (!player.playing) start();
     else {player.select(side,match.checked);describe();}
   }));
-  const match=add(add(field,'label','Pareggia volume','forma-check'),'input');
+  const match=add(add(field,'label',ui('Pareggia volume', 'Match levels'),'forma-check'),'input');
   Object.assign(match,{type:'checkbox',checked:true});
   match.onchange=()=>{player.select(side,match.checked);describe();};
   const info=add(field,'small','','forma-zone-info');
   info.setAttribute('role','status');
   const detail=editable && add(field,'details','','forma-editor forma-precision');
   const context=add(field,'div','','forma-context');
-  add(context,'span','Nel brano');
+  add(context,'span',ui('Nel brano', 'In song'));
   function describe() {
     const p=revisedParams(part(),changes);
     const ms=part().buffer.duration*1000;
-    label.textContent=id+' · '+(tools[p.tool] || 'Forma')+' · '+Math.round(Math.max(0,p.at-p.radius)*ms)+'–'+
+    label.textContent=id+' · '+(tools[p.tool] || ui('Forma', 'Shape'))+' · '+Math.round(Math.max(0,p.at-p.radius)*ms)+'–'+
       Math.round(Math.min(1,p.at+p.radius)*ms)+' ms';
-    play.textContent=player.playing?'Ferma zona':'Loop zona';
+    play.textContent=player.playing?ui('Ferma zona', 'Stop region'):ui('Loop zona', 'Loop region');
     const mode=player.playing && (side===0?'A':'B');
     if (mode!==announced) {
       announced=mode;
@@ -510,9 +511,9 @@ function zonePanel(dialog,stroke,sourceBuffer) {
     }
     for (const [i,b] of choices.entries()) b.setAttribute('aria-pressed',String(side===i));
     const measured=player.sound;
-    const level=!match.checked?'Livelli reali':!measured?'Pareggio K':measured.valid ?
-      'Correzione B '+measured.trimDb.toFixed(1)+' dB':'Pareggio non disponibile';
-    info.textContent='File isolato, prima di EQ e catena · '+level+(measured && measured.length<.4*part().buffer.sampleRate?' · pausa tra i giri':'');
+    const level=!match.checked?ui('Livelli reali', 'Actual levels'):!measured?ui('Pareggio K', 'K-weighted match'):measured.valid ?
+      ui('Correzione B ', 'B adjustment ')+measured.trimDb.toFixed(1)+' dB':ui('Pareggio non disponibile', 'Matching unavailable');
+    info.textContent=ui('File isolato, prima di EQ e catena · ', 'Isolated file before EQ and effects · ')+level+(measured && measured.length<.4*part().buffer.sampleRate?ui(' · pausa tra i giri', ' · pause between loops'):'');
   }
   function stop(restore=true) {
     player.stop(restore);
@@ -528,22 +529,22 @@ function zonePanel(dialog,stroke,sourceBuffer) {
     describe();
     if (!detail) return;
     detail.replaceChildren();
-    add(detail,'summary','Modifica ultimo gesto');
-    if (parts.size>1) add(detail,'small','Ascolti '+id+'. Le modifiche riguardano tutte le '+parts.size+' tracce collegate.');
+    add(detail,'summary',ui('Modifica ultimo gesto', 'Edit last gesture'));
+    if (parts.size>1) add(detail,'small',ui('Ascolti ', 'Previewing ')+id+ui('. Le modifiche riguardano tutte le ', '. Edits affect all ')+parts.size+ui(' tracce collegate.', ' linked tracks.'));
     const form=add(detail,'div','','forma-parameters');
     const p=revisedParams(part(),changes);
     const ms=part().buffer.duration*1000;
     const row=add(detail,'div','','forma-transport');
-    button(row,'Ripristina gesto',()=>{
+    button(row,ui('Ripristina gesto', 'Reset gesture'),()=>{
       changes={};
       paint();
       if (player.playing) start();
     });
-    const commit=button(row,'Aggiorna gesto',()=>{
+    const commit=button(row,ui('Aggiorna gesto', 'Update gesture'),()=>{
       try {
         const updated=reviseStroke(audio.ctx,point,changes);
         stop();
-        if (!stroke.replace(updated,point)) throw Error('La prova è cambiata. Riapri Catena.');
+        if (!stroke.replace(updated,point)) throw Error(ui('La prova è cambiata. Riapri Catena.', 'Preview changed. Reopen Chain.'));
         dialog.close();
       } catch (e) { info.textContent=e.message; }
     });
@@ -565,21 +566,21 @@ function zonePanel(dialog,stroke,sourceBuffer) {
       else describe();
     }
     const field=(title,key,min,max,step,v)=>numeric(form,title,min,max,step,+v.toFixed(3),x=>revise(key,x));
-    field('Centro attuale · ms','centerMs',0,Math.floor(ms),.1,p.at*ms);
-    field('Raggio attuale · ms','radiusMs',.1,Math.min(ms,10000),.1,p.radius*ms);
+    field(ui('Centro attuale · ms', 'Current center · ms'),'centerMs',0,Math.floor(ms),.1,p.at*ms);
+    field(ui('Raggio attuale · ms', 'Current radius · ms'),'radiusMs',.1,Math.min(ms,10000),.1,p.radius*ms);
     if (p.tool==='volume') {
-      field('Livello al centro · dB','db',-15,7,.1,p.db);
-      field('Pendenza · %','slope',-100,100,1,p.tone*100);
-    } else field('Azione · %','amount',-100,100,1,brushAmount(p.db,p.tone)*100);
-    field('Intensità attuale · %','mixPct',0,100,1,p.mixPct);
-    field('Sfumatura attuale · %','fadePct',1,100,1,p.fadePct);
+      field(ui('Livello al centro · dB', 'Center level · dB'),'db',-15,7,.1,p.db);
+      field(ui('Pendenza · %', 'Slope · %'),'slope',-100,100,1,p.tone*100);
+    } else field(ui('Azione · %', 'Amount · %'),'amount',-100,100,1,brushAmount(p.db,p.tone)*100);
+    field(ui('Intensità attuale · %', 'Current intensity · %'),'mixPct',0,100,1,p.mixPct);
+    field(ui('Sfumatura attuale · %', 'Current fade · %'),'fadePct',1,100,1,p.fadePct);
     const extra=brushExtras[p.tool];
     if (extra) field(extra[0],'brushValue',extra[1],extra[2],extra[3],p.brushValue);
     if (p.tool!=='width' && source().numberOfChannels>1) {
-      options(form,'Canale attuale',{stereo:'Entrambi',left:'Sinistro',right:'Destro',mid:'Centro · Mid',side:'Lati · Side'},
+      options(form,ui('Canale attuale', 'Current channel'),{stereo:ui('Entrambi', 'Both'),left:ui('Sinistro', 'Left'),right:ui('Destro', 'Right'),mid:ui('Centro · Mid', 'Mid'),side:ui('Lati · Side', 'Side')},
         p.channel,v=>revise('channel',v));
     }
-    add(detail,'small','Aggiorna sostituisce il gesto in prova. Tab lo conferma in Suono. Chiudi per lasciare il gesto com’era.');
+    add(detail,'small',ui('Aggiorna sostituisce il gesto in prova. Tab lo conferma in Suono. Chiudi per lasciare il gesto com’era.', 'Update replaces the previewed gesture. Press Tab to confirm in Sound. Close to leave it unchanged.'));
   }
   const track=e=>{
     if (disposed || !parts.has(e.detail.id) || e.detail.id===id) return;

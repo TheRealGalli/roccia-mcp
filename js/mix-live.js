@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // The mix has four editable ranges regardless of track count. Preview
 // relative to each track's original settings and commit in one undo step.
 import { threadMesh, mirrorRelief, bands, settings, changeEQ, changed, spectrumBands, bandStroke, relief, pickBand, paintRelief, deform, pickVertex, vertexOffset, vertexLimits } from './frequenze.js';
@@ -34,10 +35,10 @@ function trackList(panel, model, tracks, open, highlight) {
   panel.replaceChildren();
   const top = document.createElement('header');
   const heading = document.createElement('span');
-  heading.textContent = 'STRUMENTI  ·  ' + tracks.length;
+  heading.textContent = ui('STRUMENTI  ·  ', 'INSTRUMENTS  ·  ') + tracks.length;
   const unit = document.createElement('strong');
   unit.textContent = 'LUFS-M';
-  unit.title = 'Volume percepito negli ultimi 400 ms · Dopo il volume della traccia, prima del master';
+  unit.title = ui('Volume percepito negli ultimi 400 ms · Dopo il volume della traccia, prima del master', 'Loudness over the last 400 ms · after track volume, before mastering');
   top.append(heading, unit);
   panel.append(top);
   return tracks.map(t => {
@@ -51,7 +52,7 @@ function trackList(panel, model, tracks, open, highlight) {
     const lights = thresholds.map(() => dots.appendChild(document.createElement('b')));
     const value = document.createElement('em');
     value.textContent = '—';
-    row.title = 'Modifica ' + t.id;
+    row.title = ui('Modifica ', 'Edit ') + t.id;
     row.append(id, note, dots, value);
     row.onclick = () => open(t.id);
     row.onpointerenter = row.onfocus = () => highlight(t.id);
@@ -260,10 +261,10 @@ export function createMixLive(ctx, targets = null) {
     if (estimated !== estimate) {
       estimated = estimate;
       const unit = panel.querySelector('header strong');
-      unit.textContent = estimate ? 'LUFS-M · STIMA' : 'LUFS-M';
+      unit.textContent = estimate ? ui('LUFS-M · STIMA', 'LUFS-M · EST.') : 'LUFS-M';
       unit.title = estimate
-        ? 'Ultimi 400 ms · stima dai campioni e dalle note prima degli effetti'
-        : 'Ultimi 400 ms · livello misurato dopo il volume della traccia, prima del master';
+        ? ui('Ultimi 400 ms · stima dai campioni e dalle note prima degli effetti', 'Last 400 ms · estimated from samples and notes before effects')
+        : ui('Ultimi 400 ms · livello misurato dopo il volume della traccia, prima del master', 'Last 400 ms · measured after track volume, before mastering');
     }
     if (estimate && st.playing) {
       const step = Math.floor(now*10);
@@ -285,9 +286,9 @@ export function createMixLive(ctx, targets = null) {
       line.lit = lit;
     });
   }
-  store.set({ hints: 'Trascina l’onda per scolpire il suono · Maiusc per movimenti fini · Tab tieni · Esc scarta' });
+  store.set({ hints: ui('Trascina l’onda per scolpire il suono · Maiusc per movimenti fini · Tab tieni · Esc scarta', 'DRAG waveform to sculpt the sound · SHIFT fine control · TAB keep · ESC discard') });
   function open(id) {
-    if (pending()) return actions.toast?.('Tieni o scarta prima la prova sul mix.');
+    if (pending()) return actions.toast?.(ui('Tieni o scarta prima la prova sul mix.', 'Keep or discard the mix preview first.'));
     actions.select({ tracks: [id], scope: 'riga' });
     actions.openView('scolpisci', { track: id });
   }
@@ -347,7 +348,7 @@ export function createMixLive(ctx, targets = null) {
     if (store.state.model !== model || !pending()) return reset();
     const metadata = Object.assign(Object.create(null),model.arr.meta?.roccia_vertices);
     const eq = prepare(); // Tab can arrive before the next animation frame.
-    if (timbre.loading) return actions.toast?.('Sto caricando il timbro. Ascoltalo prima di tenere la modifica.');
+    if (timbre.loading) return actions.toast?.(ui('Sto caricando il timbro. Ascoltalo prima di tenere la modifica.', 'Loading tone. Listen before keeping the edit.'));
     const choices=timbre.choices;
     const snapshot = new Map();
     for (const r of records) {
@@ -359,9 +360,9 @@ export function createMixLive(ctx, targets = null) {
     }
     if (!snapshot.size && !choices.length) {
       reset();
-      return actions.toast?.('Modifica bloccata · controlla le protezioni delle tracce.');
+      return actions.toast?.(ui('Modifica bloccata · controlla le protezioni delle tracce.', 'Edit blocked · check track locks.'));
     }
-    if (actions.apply(lane ? (lane===1?'Scolpisci la voce':'Scolpisci le doppie') : 'Scolpisci il suono', arr => {
+    if (actions.apply(lane ? (lane===1?ui('Scolpisci la voce', 'Sculpt voice'):ui('Scolpisci le doppie', 'Sculpt doubles')) : ui('Scolpisci il suono', 'Sculpt sound'), arr => {
       if (choices.length) {
         arr=edit.setSounds(arr,choices);
         for (const c of choices) if (metadata[c.id]) metadata[c.id]={...metadata[c.id],ref:c.ref};
@@ -378,14 +379,14 @@ export function createMixLive(ctx, targets = null) {
       return arr;
     }) !== null) {
       reset();
-      actions.toast?.('Mix tenuto · ⌘Z per annullare', 'ok');
+      actions.toast?.(ui('Mix tenuto · ⌘Z per annullare', 'Mix applied · ⌘Z to undo'), 'ok');
     }
   }
   if (panel && typeof document !== 'undefined') {
     controls = document.createElement('div');
     controls.className = 'mix-prova';
     controls.hidden = true;
-    for (const [label, fn] of [['Tieni · Tab', keep], ['Scarta · Esc', reset]]) {
+    for (const [label, fn] of [[ui('Tieni · Tab', 'Keep · Tab'), keep], [ui('Scarta · Esc', 'Discard · Esc'), reset]]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
@@ -425,7 +426,7 @@ export function createMixLive(ctx, targets = null) {
     if (hover != null) {
       const px = x + w * hover / bars;
       G.rect(px, y - 34, 1, 68, T.crema);
-      G.text(px, y - 47, 'BATTUTA ' + hover, { ...label, align: hover < bars / 2 ? 'left' : 'right', color: T.crema });
+      G.text(px, y - 47, ui('BATTUTA ', 'BAR ') + hover, { ...label, align: hover < bars / 2 ? 'left' : 'right', color: T.crema });
     }
   }
 
@@ -493,7 +494,7 @@ export function createMixLive(ctx, targets = null) {
     const title = (sec?.title || sec?.name || 'MIX').toUpperCase();
     const size = Math.min(64, G.h * 0.075, w / Math.max(3, title.length * .65));
     const full = !scope || records.length === model.tracks.length;
-    const target = lane ? (lane===1?'PRINCIPALE':'DOPPIE') : lane===0 || full ? 'MIX' : records.length === 1 ? records[0].id.toUpperCase() : records.length + ' TRACCE';
+    const target = lane ? (lane===1?ui('PRINCIPALE', 'MAIN'):ui('DOPPIE', 'DOUBLES')) : lane===0 || full ? 'MIX' : records.length === 1 ? records[0].id.toUpperCase() : records.length + ui(' TRACCE', ' TRACKS');
     const y = G.h - 113;
     const hint = y - 56;
     const top = 117 + size;
@@ -554,7 +555,7 @@ export function createMixLive(ctx, targets = null) {
       const col=mesh.cols[drag.grab.j];
       for (const i of mesh.flat ? [0] : [0,4]) G.ring(col[i].x,col[i].y,6,T.arancio,1,1.3);
     }
-    const origin = fft ? 'LIVE' : st.playing ? 'STIMA LIVE' : here ? 'STIMA IN PAUSA' : 'PROFILO';
+    const origin = fft ? 'LIVE' : st.playing ? ui('STIMA LIVE', 'LIVE ESTIMATE') : here ? ui('STIMA IN PAUSA', 'PAUSED ESTIMATE') : ui('PROFILO', 'PROFILE');
     if (chooser) {
       chooser.style.left=Math.round(x+w*(w>620?.45:.5))+'px';
       chooser.style.top=w<330?'132px':'70px';
@@ -572,17 +573,17 @@ export function createMixLive(ctx, targets = null) {
       chain.style.top='72px';
     }
     if (!records.length) {
-      G.text(L.cx,L.cy,lane ? 'Registra '+(lane===1?'la voce':'le doppie')+' in Tela' : 'Nessuna base',
+      G.text(L.cx,L.cy,lane ? ui('Registra ', 'Record ')+(lane===1?ui('la voce', 'voice'):ui('le doppie', 'doubles'))+ui(' in Tela', ' in Canvas') : ui('Nessuna base', 'No backing'),
         {...label,align:'center',color:T.crema,spacing:0});
       return;
     }
     if (w>(chooser?610:420)) {
-      G.text(x+w-(chain?82:0),86,highlighted ? highlighted.id.toUpperCase() : detail || '4 ZONE  ·  '+records.length+(lane ? (records.length===1?' TRACCIA':' TRACCE') : records.length===1?' STRUMENTO':' STRUMENTI'),
+      G.text(x+w-(chain?82:0),86,highlighted ? highlighted.id.toUpperCase() : detail || ui('4 ZONE  ·  ', '4 BANDS  ·  ')+records.length+(lane ? (records.length===1?ui(' TRACCIA', ' TRACK'):ui(' TRACCE', ' TRACKS')) : records.length===1?ui(' STRUMENTO', ' INSTRUMENT'):ui(' STRUMENTI', ' INSTRUMENTS')),
         {...label,align:'right',color:zone>=0 ? bands[zone].color : T.crema});
       G.text(x+w,153,ctl,{...label,align:'right',color:overVolume(pointer)||drag?.hit===4?T.crema:T.testo2});
     } else volume=null;
     if (headline && w>360) {
-      const preset=timbre.loading ? ' · CARICO…' : timbre.choices.map(c=>' · '+c.name.toUpperCase()).join('');
+      const preset=timbre.loading ? ui(' · CARICO…', ' · LOADING…') : timbre.choices.map(c=>' · '+c.name.toUpperCase()).join('');
       G.text(L.cx,hint,(headline+preset).slice(0,Math.floor(w/8)),{...label,align:'center',color:T.arancio});
     }
     if (w<=420 && !headline && (drag?.hit===4 || detail)) {
@@ -596,12 +597,12 @@ export function createMixLive(ctx, targets = null) {
       lastOrder = orderKey;
       const header = panel.querySelector('header span');
       if (pinned < 0) {
-        header.textContent = 'STRUMENTI  ·  '+records.length;
+        header.textContent = ui('STRUMENTI  ·  ', 'INSTRUMENTS  ·  ')+records.length;
         header.title = '';
         panel.style.removeProperty('--zona');
         for (const {row} of rows) {
           row.classList.remove('faccia');
-          row.title = 'Modifica ' + row.firstChild.textContent;
+          row.title = ui('Modifica ', 'Edit ') + row.firstChild.textContent;
           panel.append(row);
         }
       } else {
@@ -612,15 +613,15 @@ export function createMixLive(ctx, targets = null) {
         const beat = Math.floor(b)+'.'+(1+Math.floor(b*4)%4);
         const zone = bands[pinned];
         panel.style.setProperty('--zona',zone.color);
-        header.textContent = zone.label.toUpperCase()+' · '+(estimated ? 'STIMA '+beat : 'NEI CAMPIONI');
-        header.title = estimated ? 'Peso stimato prima degli effetti alla battuta '+beat+' · Esc per tornare alla lista live'
-          : 'Quota della zona in ogni campione · Esc per tornare alla lista live';
+        header.textContent = zone.label.toUpperCase()+' · '+(estimated ? ui('STIMA ', 'ESTIMATE ')+beat : ui('NEI CAMPIONI', 'IN SAMPLES'));
+        header.title = estimated ? ui('Peso stimato prima degli effetti alla battuta ', 'Estimated share before effects at bar ')+beat+ui(' · Esc per tornare alla lista live', ' · Esc to return to live list')
+          : ui('Quota della zona in ogni campione · Esc per tornare alla lista live', 'Band share in each sample · Esc to return to live list');
         for (const { record, share, note } of ranked) {
           const line = rows[record.index];
           line.row.classList.toggle('faccia',share >= (estimated ? .05 : .28));
           line.row.classList.remove('suona');
           line.note.textContent = nomeNota(note);
-          line.row.title = 'Modifica '+record.id+' · '+Math.round(share*100)+'% '+zone.label;
+          line.row.title = ui('Modifica ', 'Edit ')+record.id+' · '+Math.round(share*100)+'% '+zone.label;
           panel.append(line.row);
         }
         lastStep = -1;

@@ -1,3 +1,4 @@
+import { t as text } from './lingua.js';
 // The finished file has an independent transport. Nothing from this player
 // is routed back through the editor, its automation, Auto or the limiter.
 const turn=Math.PI*2;
@@ -92,9 +93,9 @@ export async function playRecord(store,record,title,sourceProject) {
   audio.preview?.(null);
   const el=document.createElement('dialog');
   el.className='vinile';
-  el.setAttribute('aria-label','Ascolto del master');
+  el.setAttribute('aria-label',text('Ascolto del master','Master playback'));
   el.innerHTML=`
-    <button class="disc-close" aria-label="Chiudi">×</button>
+    <button class="disc-close" aria-label="${text('Chiudi','Close')}">×</button>
     <div class="disc-id"></div><h2></h2>
     <div class="disc-deck">
       <div class="disc-body" aria-hidden="true">
@@ -106,10 +107,10 @@ export async function playRecord(store,record,title,sourceProject) {
         <circle class="disc-progress" cx="200" cy="200" r="186" pathLength="1" transform="rotate(-90 200 200)"/>
         <g class="disc-position"><circle cx="200" cy="14" r="6"/></g>
       </svg>
-      <div class="disc-ring" role="slider" aria-label="Posizione del brano" aria-valuemin="0" tabindex="0" aria-keyshortcuts="Space Enter ArrowLeft ArrowRight ArrowUp ArrowDown Home End"></div>
+      <div class="disc-ring" role="slider" aria-label="${text('Posizione del brano','Track position')}" aria-valuemin="0" tabindex="0" aria-keyshortcuts="Space Enter ArrowLeft ArrowRight ArrowUp ArrowDown Home End"></div>
     </div>
-    <output>Carico il master…</output>
-    <small>Tocca il disco per la pausa · Gira per scorrere</small>`;
+    <output>${text('Carico il master…','Loading master…')}</output>
+    <small>${text('Tocca il disco per la pausa · Gira per scorrere','Tap the record to pause · Spin to seek')}</small>`;
   const q=sel=>el.querySelector(sel);
   const ring=q('.disc-ring'), face=q('.disc-face'), status=q('output');
   q('h2').textContent=title;
@@ -155,7 +156,7 @@ export async function playRecord(store,record,title,sourceProject) {
     light.style.transform='rotate('+(phase*.12)+'turn)';
     const active=drag?.playing ?? running();
     deck.classList.toggle('running',active);
-    const help=active ? 'Tocca per la pausa · Gira per scorrere' : 'Tocca per ascoltare · Gira per scorrere';
+    const help=active ? text('Tocca per la pausa · Gira per scorrere','Tap to pause · Spin to seek') : text('Tocca per ascoltare · Gira per scorrere','Tap to play · Spin to seek');
     if (hint.textContent!==help) hint.textContent=help;
     if (!media.paused && !drag && !reduced) frame=requestAnimationFrame(paint);
   }
@@ -167,7 +168,7 @@ export async function playRecord(store,record,title,sourceProject) {
     } else if (play) {
       if (media.ended) lastTime=0;
       media.play().catch(e=>{
-        if (!closed && e.name!=='AbortError') status.textContent='Tocca il disco per ascoltare';
+        if (!closed && e.name!=='AbortError') status.textContent=text('Tocca il disco per ascoltare','Tap the record to play');
       });
     } else media.pause();
   }
@@ -182,7 +183,7 @@ export async function playRecord(store,record,title,sourceProject) {
         pending.playing=false;
         pending.failed=true;
         paint();
-        status.textContent='Posizione non raggiunta · Tocca per riprovare';
+        status.textContent=text('Posizione non raggiunta · Tocca per riprovare','Could not seek · Tap to retry');
       } else {
         pending.retried=true;
         media.currentTime=time;
@@ -310,7 +311,7 @@ export async function playRecord(store,record,title,sourceProject) {
     ring.setAttribute('aria-valuemax',duration);
     paint();
   };
-  media.onerror=()=>{if (!closed) status.textContent='File audio non leggibile';};
+  media.onerror=()=>{if (!closed) status.textContent=text('File audio non leggibile','Cannot read the audio file');};
   document.body.append(el);
   el.showModal();
   ring.focus({preventScroll:true});
@@ -329,6 +330,6 @@ export async function playRecord(store,record,title,sourceProject) {
     media.src=url;
     setPlaying(true);
   } catch (e) {
-    if (!closed) status.textContent='Master non disponibile · '+e.message;
+    if (!closed) status.textContent=text('Master non disponibile · ','Master unavailable · ')+e.message;
   }
 }

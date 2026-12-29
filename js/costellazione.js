@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Roccia MCP, view 3: COSTELLAZIONE (change a sound). The library opens as a constellation where similar sounds
 // sit close; the beat keeps turning and passing over a sound you hear it in its place. Tab keeps it, + tries a layer.
 // Contract: docs/studio-contract.md §5 (/api/suoni*), §7.1 (view), §7.2 (actions), §7.3 (edit), §7.5 (audio).
@@ -16,12 +17,17 @@ import { selectionLabel } from './dock.js';
 import { soundPlan, previewTargets, restorePreview, applySound } from './selezione-suono.js';
 import { store, TOKENS, onProjectChange } from './store.js';
 import * as geo from './costellazione-geo.js';
-import { mountImport, MINT } from './import-panel.js';
-import { CATEGORIES } from './import-audio.js';
+import { mountImport, MINT, categoryLabel } from './import-panel.js';
 import { noteName, trackValues } from './scolpisci-geo.js';
 
-const HINTS = 'NOTA musica, solo suono, costellazione · SORVOLA per ascoltare · CLIC scegli dove · DOPPIO CLIC tutta la riga · SCORRI zoom · TRASCINA sposta · 0 panoramica · ← → battuta · ↑ ↓ cambia riga · MAIUSC ↑ ↓ suono vicino · TAB tieni · + prova sopra · ⌘K «più dura», «più corta», «anni 80» · ESC annulla';
-const ORCHESTRA_HINTS = 'COSTELLAZIONE · Sorvola per provare la base · Clic scegli cosa portare · Tab conferma · V altra variante · Esc annulla';
+const HINTS = ui(
+  'NOTA musica, solo suono, costellazione · SORVOLA per ascoltare · CLIC scegli dove · DOPPIO CLIC tutta la riga · SCORRI zoom · TRASCINA sposta · 0 panoramica · ← → battuta · ↑ ↓ cambia riga · MAIUSC ↑ ↓ suono vicino · TAB tieni · + prova sopra · ⌘K «più dura», «più corta», «anni 80» · ESC annulla',
+  'NOTE music, solo sound, constellation · HOVER to preview · CLICK choose destination · DOUBLE-CLICK whole row · SCROLL zoom · DRAG pan · 0 overview · ← → bar · ↑ ↓ change row · SHIFT ↑ ↓ nearby sound · TAB keep · + layer · ⌘K “short kick”, “dark bass” · ESC cancel'
+);
+const ORCHESTRA_HINTS = ui(
+  'COSTELLAZIONE · Sorvola per provare la base · Clic scegli cosa portare · Tab conferma · V altra variante · Esc annulla',
+  'CONSTELLATION · HOVER preview backing · CLICK choose what to apply · TAB confirm · V next variant · ESC cancel'
+);
 const HOVER_MS = 120;
 const DWELL_MS = 175;
 const ORCHESTRA_DWELL_MS = 100;
@@ -734,18 +740,18 @@ function previewAlone() {
 
 function destinationLabel(now) {
   const t = S.destination;
-  if (previewAlone()) return 'SOLO CAMPIONE · ' + S.targets.size + ' TRACCE SELEZIONATE';
-  if (!t) return 'SOLO CAMPIONE · SCEGLI UNA TRACCIA IN BASSO';
-  if (S.swap?.manual) return t.id.toUpperCase()+' · ↑↓ RIGA';
+  if (previewAlone()) return ui('SOLO CAMPIONE · ', 'SAMPLE ONLY · ') + S.targets.size + ui(' TRACCE SELEZIONATE', ' SELECTED TRACKS');
+  if (!t) return ui('SOLO CAMPIONE · SCEGLI UNA TRACCIA IN BASSO', 'SAMPLE ONLY · CHOOSE A TRACK BELOW');
+  if (S.swap?.manual) return t.id.toUpperCase()+ui(' · ↑↓ RIGA', ' · ↑↓ ROW');
   if (S.many && !S.routing) return targetLabel();
-  if (S.swap?.ir) return t.id.toUpperCase()+' · RIVERBERO';
-  if (S.swap) return t.id.toUpperCase()+' · '+S.swap.events.length+(S.swap.parents ? ' ACCENTI' : ' NOTE MIDI');
+  if (S.swap?.ir) return t.id.toUpperCase()+ui(' · RIVERBERO', ' · REVERB');
+  if (S.swap) return t.id.toUpperCase()+' · '+S.swap.events.length+(S.swap.parents ? ui(' ACCENTI', ' ACCENTS') : ui(' NOTE MIDI', ' MIDI NOTES'));
   let note = noteName(t.note ?? S.layer?.note ?? S.candidate.root_midi);
   if (t.note === 'varie') {
     const { model, loop } = store.state;
     const track = model.byId?.get(t.id);
     const hit = track && Number.isFinite(now) && !preview.split ? lastHit(track.events, now, model, loop) : null;
-    note = hit ? noteName(hit.note ?? S.candidate.root_midi) : 'NOTE DEL BRANO';
+    note = hit ? noteName(hit.note ?? S.candidate.root_midi) : ui('NOTE DEL BRANO', 'SONG NOTES');
   }
   return t.id.toUpperCase() + (note === '—' ? '' : ' · ' + note);
 }
@@ -841,7 +847,7 @@ function recentStars() {
   return S.recent.filter(ref=>S.byRef.has(ref)).map(ref=>{
     const title=esc(nameOf(S.catalog.get(ref)));
     const color=S.sky?.points.get(ref)?.color || TOKENS.crema;
-    return `<button data-act="recent" data-ref="${esc(ref)}" aria-label="Riprova ${title}" title="${title}" style="--star:${color}"></button>`;
+    return `<button data-act="recent" data-ref="${esc(ref)}" aria-label="${ui('Riprova', 'Try again')} ${title}" title="${title}" style="--star:${color}"></button>`;
   }).join('');
 }
 function remember(sound) {
@@ -1005,7 +1011,7 @@ async function tryOrchestra(sound, again=false, probe=null, fromShelf=false) {
   const {model,project,voiceRec,playing,loop}=store.state;
   const {audio}=svc();
   if (!model || !sound || !S.ensemble || !audio?.update || (!again && !fromShelf && !S.byRef.has(sound.ref))) return;
-  if (voiceRec) return toast('Termina prima la registrazione.');
+  if (voiceRec) return toast(ui('Termina prima la registrazione.', 'Finish recording first.'));
   const previous=S.orch;
   if (again && !previous?.ready) return;
   const borrowed=S.excerpt;
@@ -1146,7 +1152,7 @@ function keepOrchestra() {
     const kept=[...trial.choices.values()].filter(c=>!trial.pick || trial.pick.has(c.id));
     S.prefs?.remember(kept.map(c=>c.ref));
     S.keptRef=trial.sound.ref;
-    toast('Costellazione tenuta · '+(trial.pick?.size ?? trial.choices.size)+' tracce');
+    toast(ui('Costellazione tenuta · ', 'Constellation applied · ')+(trial.pick?.size ?? trial.choices.size)+ui(' tracce', ' tracks'));
   }
 }
 
@@ -1458,19 +1464,19 @@ const PANEL_CSS = `
 function rowHtml(s, cls = '') {
   const lic = geo.licenceInfo(s);
   return `<div class="cs-r ${cls}" data-ref="${esc(s.ref)}">` +
-    `<button data-act="play" title="ascolta">▶</button>` +
+    `<button data-act="play" title="${ui('ascolta', 'Play')}">▶</button>` +
     `<span class="cs-s" style="color:${s.upload ? MINT : 'inherit'}">${s.star ? '★' : s.upload ? '●' : '&nbsp;'}</span>` +
-    (S.ensemble ? '' : `<button data-act="layer" title="Prova sopra le stesse note" aria-label="Prova come strato">+</button>`) +
+    (S.ensemble ? '' : `<button data-act="layer" title="${ui('Prova sopra le stesse note', 'Layer on the same notes')}" aria-label="${ui('Prova come strato', 'Preview as a layer')}">+</button>`) +
     `<button class="cs-n" data-act="focus" title="${esc(nameOf(s))} · ${esc(s.ref)}">${esc(geo.trunc(nameOf(s), 30))}</button>` +
-    (s.upload ? `<button class="cs-upload" data-act="details" title="Categoria, nota di base e adattamento">${esc(CATEGORIES[s.category] || s.category)} ⌄</button>` : '') +
-    (lic.bozze ? `<span class="cs-w">solo bozze</span>` : '') +
+    (s.upload ? `<button class="cs-upload" data-act="details" title="${ui('Categoria, nota di base e adattamento', 'Category, root note and mapping')}">${esc(categoryLabel(s.category))} ⌄</button>` : '') +
+    (lic.bozze ? `<span class="cs-w">${ui('solo bozze', 'drafts only')}</span>` : '') +
     `</div>`;
 }
 
 function soundLine(s) {
   const lic = geo.licenceInfo(s);
-  const note = Number.isFinite(s.root_midi) ? `<span>Base ${noteName(s.root_midi)}</span>` : '';
-  const rights = lic.bozze ? '<span class="cs-w">solo bozze</span>' : lic.credito ? '<span>serve il credito</span>' : '';
+  const note = Number.isFinite(s.root_midi) ? `<span>${ui('Base', 'Root')} ${noteName(s.root_midi)}</span>` : '';
+  const rights = lic.bozze ? `<span class="cs-w">${ui('solo bozze', 'drafts only')}</span>` : lic.credito ? `<span>${ui('serve il credito', 'credit required')}</span>` : '';
   const origin = geo.packName(s.ref) + ' · ' + lic.short;
   const title = [origin, s.preset, s.credit].filter(Boolean).join(' · ');
   return `<div class="cs-d cs-meta" title="${esc(title)}">${note}${rights}<span>${esc(origin)}</span></div>`;
@@ -1489,27 +1495,27 @@ function chosenSound() {
 function placementTools() {
   const sound = chosenSound();
   if (S.renaming) return `<div class="cs-tools">
-    <input maxlength="${portableName(S.renaming.ref) ? 160 : 60}" data-act="alias" aria-label="Nome del suono" value="${esc(S.renaming.value)}">
-    <button class="cs-keep" data-act="save-name">Salva</button>
-    <button data-act="reset-name">Originale</button><button data-act="cancel-name">Annulla</button>
-    <span class="cs-d">${portableName(S.renaming.ref) ? 'Nella libreria personale' : 'Per i progetti di questo browser'}</span></div>`;
+    <input maxlength="${portableName(S.renaming.ref) ? 160 : 60}" data-act="alias" aria-label="${ui('Nome del suono', 'Sound name')}" value="${esc(S.renaming.value)}">
+    <button class="cs-keep" data-act="save-name">${ui('Salva', 'Save')}</button>
+    <button data-act="reset-name">${ui('Originale', 'Original')}</button><button data-act="cancel-name">${ui('Annulla', 'Cancel')}</button>
+    <span class="cs-d">${portableName(S.renaming.ref) ? ui('Nella libreria personale', 'In your personal library') : ui('Per i progetti di questo browser', 'For projects in this browser')}</span></div>`;
   const disabled = sound ? '' : 'disabled';
-  const label = sound && !S.candidate && S.uploads?.current ? `<div class="cs-d">Porta · ${esc(geo.trunc(nameOf(sound), 30))}</div>` : '';
+  const label = sound && !S.candidate && S.uploads?.current ? `<div class="cs-d">${ui('Porta', 'Apply')} · ${esc(geo.trunc(nameOf(sound), 30))}</div>` : '';
   return label + `<div class="cs-actions">
-    ${svc().actions?.placeSound ? `<button class="cs-keep" data-act="place" data-view="tela" ${disabled}>Porta in Tela</button>` : ''}
-    <button data-act="rename" ${disabled}>Rinomina</button></div>`;
+    ${svc().actions?.placeSound ? `<button class="cs-keep" data-act="place" data-view="tela" ${disabled}>${ui('Porta in Tela', 'Add to Canvas')}</button>` : ''}
+    <button data-act="rename" ${disabled}>${ui('Rinomina', 'Rename')}</button></div>`;
 }
 
 const monitors = {
-  music: { label:'Musica', next:'solo', icon:'<path d="M2 12V9m3 2V5m3 6V7"/>' },
-  solo: { label:'Solo suono', next:'constellation', icon:'' },
-  constellation: { label:'Costellazione', next:'music', icon:
+  music: { label:ui('Musica', 'Music'), next:'solo', icon:'<path d="M2 12V9m3 2V5m3 6V7"/>' },
+  solo: { label:ui('Solo suono', 'Solo sound'), next:'constellation', icon:'' },
+  constellation: { label:ui('Costellazione', 'Constellation'), next:'music', icon:
     '<path d="M2 10l5-6 2 6" stroke-width="1"/><g fill="currentColor" stroke="none"><circle cx="2" cy="10" r="1.6"/><circle cx="7" cy="4" r="1.7"/><circle cx="9" cy="10" r="1.5"/><circle cx="20" cy="16" r="1.7"/></g>' },
 };
 
 function monitorButton() {
   const {label,next,icon} = monitors[S.monitor];
-  const hint = label+' · Passa a '+monitors[next].label;
+  const hint = label+ui(' · Passa a ', ' · Switch to ')+monitors[next].label;
   return `<button type="button" data-act="monitor" data-mode="${S.monitor}" aria-label="${hint}" title="${hint}">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1518,7 +1524,7 @@ function monitorButton() {
 }
 
 function cycleMonitor() {
-  if (store.state.voiceRec) return toast('Termina prima la registrazione.');
+  if (store.state.voiceRec) return toast(ui('Termina prima la registrazione.', 'Finish recording first.'));
   S.monitor = monitors[S.monitor].next;
   if (!svc().api?.demo) toast(monitors[S.monitor].label);
   if (S.only) {
@@ -1542,15 +1548,15 @@ function cycleMonitor() {
 // must still be playable on the active rows before it can be recalled.
 function shelfButton() {
   if (!S.prefs || !S.index) return '';
-  return `<button type="button" class="cs-bookmarks" data-act="shelf" aria-label="Preferiti e recenti" aria-expanded="${!!S.shelf}"
-    aria-keyshortcuts="Shift+F" title="Preferiti e recenti · Maiusc F">
+  return `<button type="button" class="cs-bookmarks" data-act="shelf" aria-label="${ui('Preferiti e recenti', 'Favorites and recent sounds')}" aria-expanded="${!!S.shelf}"
+    aria-keyshortcuts="Shift+F" title="${ui('Preferiti e recenti', 'Favorites and recent sounds')} · ${ui('Maiusc F', 'Shift F')}">
     <svg aria-hidden="true" width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 2h12v18l-6-4-6 4Z"/></svg></button>`;
 }
 
 function favoriteButton(sound) {
   if (!S.prefs || !sound || !S.catalog.has(sound.ref)) return '';
   const on=S.prefs.favorite(sound.ref);
-  const title=on ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti';
+  const title=on ? ui('Rimuovi dai preferiti', 'Remove from favorites') : ui('Aggiungi ai preferiti', 'Add to favorites');
   return `<button type="button" class="cs-favorite" data-act="favorite" data-ref="${esc(sound.ref)}"
     title="${title} · F" aria-label="${title} · ${esc(nameOf(sound))}" aria-pressed="${on}">
     <span aria-hidden="true">${on?'★':'☆'}</span></button>`;
@@ -1561,27 +1567,27 @@ function shelfPanel() {
   const favorites=S.shelf==='favorites';
   const refs=S.prefs.refs(S.shelf,S.available?.refs);
   const otherRows=!refs.length && S.prefs.refs(S.shelf,S.catalog.keys()).length;
-  const empty=otherRows ? 'Nessun suono disponibile per queste tracce. Cambia selezione o modalità di ascolto.' :
-    favorites ? 'Fissa un ascolto e tocca ☆ o premi F per ritrovarlo qui.' :
-    'Qui ritrovi gli ultimi suoni applicati al brano.';
+  const empty=otherRows ? ui('Nessun suono disponibile per queste tracce. Cambia selezione o modalità di ascolto.', 'No sounds for these tracks. Change your selection or listening mode.') :
+    favorites ? ui('Fissa un ascolto e tocca ☆ o premi F per ritrovarlo qui.', 'Pin a sound and tap ☆ or press F to save it here.') :
+    ui('Qui ritrovi gli ultimi suoni applicati al brano.', 'Recently applied sounds appear here.');
   const rows=refs.map(ref=>{
     const sound=S.catalog.get(ref);
     const name=esc(nameOf(sound));
-    const label=esc(geo.roleWord(sound.role || sound.category) || geo.packName(ref));
+    const label=esc(geo.roleLabel(sound.role || sound.category) || geo.packName(ref));
     return `<div class="cs-saved-row">
-      <button data-act="recall" data-ref="${esc(ref)}" aria-label="Prova ${name}" title="${name}" aria-current="${S.pinned && S.candidate?.ref===ref}">
+      <button data-act="recall" data-ref="${esc(ref)}" aria-label="${ui('Prova', 'Preview')} ${name}" title="${name}" aria-current="${S.pinned && S.candidate?.ref===ref}">
         <span aria-hidden="true">▶</span><strong>${name}</strong><small>${label}</small>
       </button>${favoriteButton(sound)}</div>`;
   }).join('');
-  return `<section class="cs-shelf" aria-label="Suoni salvati">
-    <div role="group" aria-label="Elenco">
-      <button data-act="shelf-tab" data-list="favorites" aria-pressed="${favorites}">Preferiti</button>
-      <button data-act="shelf-tab" data-list="recent" aria-pressed="${!favorites}">Recenti</button>
-      <button data-act="shelf" aria-label="Chiudi elenco" title="Chiudi · Esc">×</button>
+  return `<section class="cs-shelf" aria-label="${ui('Suoni salvati', 'Saved sounds')}">
+    <div role="group" aria-label="${ui('Elenco', 'List')}">
+      <button data-act="shelf-tab" data-list="favorites" aria-pressed="${favorites}">${ui('Preferiti', 'Favorites')}</button>
+      <button data-act="shelf-tab" data-list="recent" aria-pressed="${!favorites}">${ui('Recenti', 'Recent')}</button>
+      <button data-act="shelf" aria-label="${ui('Chiudi elenco', 'Close list')}" title="${ui('Chiudi · Esc', 'Close · Esc')}">×</button>
     </div>
     <div class="cs-saved-list">${rows || `<p>${empty}</p>`}</div>
-    <footer>${S.prefs.persistent?'Su questo dispositivo':'Solo per questa sessione'}${!favorites && refs.length ?
-      '<button data-act="clear-recent" title="Cancella la cronologia dei suoni applicati">Svuota recenti</button>' : ''}</footer>
+    <footer>${S.prefs.persistent?ui('Su questo dispositivo', 'On this device'):ui('Solo per questa sessione', 'This session only')}${!favorites && refs.length ?
+      `<button data-act="clear-recent" title="${ui('Cancella la cronologia dei suoni applicati', 'Clear applied sound history')}">${ui('Svuota recenti', 'Clear recent')}</button>` : ''}</footer>
   </section>`;
 }
 
@@ -1605,7 +1611,7 @@ function toggleFavorite(ref) {
 
 function recall(ref) {
   if (!S.shelf || !S.available?.refs.has(ref) || !S.prefs?.refs(S.shelf,[ref]).length) return;
-  if (store.state.voiceRec) return toast('Termina prima la registrazione.');
+  if (store.state.voiceRec) return toast(ui('Termina prima la registrazione.', 'Finish recording first.'));
   S.shelf=null;
   const sound=S.catalog.get(ref);
   const i=S.byRef.get(ref);
@@ -1632,16 +1638,16 @@ function renderPanel() {
     panel.innerHTML = '';
     return;
   }
-  const badge = geo.fmtCount(S.sounds.length) + (S.sounds.length===1 ? ' suono' : ' suoni');
+  const badge = geo.fmtCount(S.sounds.length) + (S.sounds.length===1 ? ui(' suono', ' sound') : ui(' suoni', ' sounds'));
   S.panel.classList?.toggle('importing',!!S.importing);
-  const lens = `<button data-act="lens" class="cs-lens" aria-label="Cerca suoni" aria-expanded="${S.lens}" title="Cerca per genere, nome o effetto · /"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></svg></button>`;
+  const lens = `<button data-act="lens" class="cs-lens" aria-label="${ui('Cerca suoni', 'Search sounds')}" aria-expanded="${S.lens}" title="${ui('Cerca per genere, nome o effetto', 'Search by genre, name or effect')} · /"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></svg></button>`;
   const isFiltered = S.search || S.mine || S.filtro || S.preset || !S.all;
   h.push('<div class="cs-bar">' +
-    (S.shelf || S.lens || S.search.trim() ? '' : '<div class="cs-recent" role="group" aria-label="Ultimi ascolti">'+recentStars()+'</div>')+
-    `<button data-act="home" ${S.cam===home?'hidden':''} title="Torna alla vista completa · 0">${S.cam.z.toFixed(1)}× ↺</button>`+
+    (S.shelf || S.lens || S.search.trim() ? '' : `<div class="cs-recent" role="group" aria-label="${ui('Ultimi ascolti', 'Recent previews')}">`+recentStars()+'</div>')+
+    `<button data-act="home" ${S.cam===home?'hidden':''} title="${ui('Torna alla vista completa · 0', 'Show full view · 0')}">${S.cam.z.toFixed(1)}× ↺</button>`+
     monitorButton() + shelfButton() +
-    (isFiltered ? '<button data-act="scope" data-filter="all" title="Rimuovi i filtri di ricerca">Tutti ×</button>' : '')+
-    (S.lens ? `<input type="search" data-act="name" aria-label="Cerca per genere, nome o effetto" placeholder="Cerca cassa corta, basso scuro…" autocomplete="off" value="${esc(S.search)}">` : '')+
+    (isFiltered ? `<button data-act="scope" data-filter="all" title="${ui('Rimuovi i filtri di ricerca', 'Clear search filters')}">${ui('Tutti', 'All')} ×</button>` : '')+
+    (S.lens ? `<input type="search" data-act="name" aria-label="${ui('Cerca per genere, nome o effetto', 'Search by genre, name or effect')}" placeholder="${ui('Cerca cassa corta, basso scuro…', 'Search short kick, dark bass…')}" autocomplete="off" value="${esc(S.search)}">` : '')+
     lens+'</div>');
   if (S.shelf) h.push(shelfPanel());
   h.push(`<div class="cs-search" ${S.lens?'':'hidden'}>`);
@@ -1651,14 +1657,14 @@ function renderPanel() {
     `<button data-act="engine" data-engine="${esc(key)}" aria-pressed="${S.preset === key}">${esc(geo.packName('pack:presets/'+key+'/'))} · ${geo.fmtCount(count)}</button>`
   ).join('') : '';
   h.push(`<div class="cs-tools">` +
-    (S.mode === 'traccia' && !S.mixed ? `<button data-act="scope" data-filter="track" aria-pressed="${byTrack}">Affini</button>` : '') +
-    `<button data-act="scope" data-filter="all" aria-pressed="${!S.mine && !byTrack && !S.filtro && !S.preset}">Tutti</button>` +
-    `<button data-act="scope" data-filter="mine" aria-pressed="${S.mine}">I miei</button>` +
-    (available?.size ? `<button data-act="scope" data-filter="preset" aria-pressed="${!!S.preset}" title="Anteprime locali dei sintetizzatori">Preset</button>` : '') +
+    (S.mode === 'traccia' && !S.mixed ? `<button data-act="scope" data-filter="track" aria-pressed="${byTrack}">${ui('Affini', 'Similar')}</button>` : '') +
+    `<button data-act="scope" data-filter="all" aria-pressed="${!S.mine && !byTrack && !S.filtro && !S.preset}">${ui('Tutti', 'All')}</button>` +
+    `<button data-act="scope" data-filter="mine" aria-pressed="${S.mine}">${ui('I miei', 'My sounds')}</button>` +
+    (available?.size ? `<button data-act="scope" data-filter="preset" aria-pressed="${!!S.preset}" title="${ui('Anteprime locali dei sintetizzatori', 'Local synth previews')}">Preset</button>` : '') +
     engines +
-    (S.filtro ? `<button data-act="cat" data-cat="" aria-pressed="true" title="Togli il filtro">${esc(geo.roleWord(S.filtro))} ×</button>` : '') +
-    (S.uploads ? `<button data-act="import" style="color:${MINT}" aria-expanded="${S.importing}">↑ Carica</button>` : '') +
-    `<button data-act="more" aria-expanded="${S.more}">Dettagli ${S.more?'−':'+'}</button></div></div>`);
+    (S.filtro ? `<button data-act="cat" data-cat="" aria-pressed="true" title="${ui('Togli il filtro', 'Remove filter')}">${esc(geo.roleLabel(S.filtro))} ×</button>` : '') +
+    (S.uploads ? `<button data-act="import" style="color:${MINT}" aria-expanded="${S.importing}">${ui('↑ Carica', '↑ Upload')}</button>` : '') +
+    `<button data-act="more" aria-expanded="${S.more}">${ui('Dettagli', 'Details')} ${S.more?'−':'+'}</button></div></div>`);
   const details = [];
   details.push(`<div class="cs-d">${badge}</div>`);
   h.push(`<div class="cs-trial" ${(S.candidate && (!S.ensemble || S.pinned)) || S.renaming ? '' : 'hidden'}>`);
@@ -1673,69 +1679,69 @@ function renderPanel() {
         return `<button data-act="choose-row" data-id="${esc(id)}" aria-pressed="${on}">
           <span>${on?'✓':'○'} ${esc(id)}</span><small>${esc(name)}</small></button>`;
       }).join('') : '';
-      const pick=t.choices.size>1 ? '<button data-act="pick" title="Scegli le singole tracce">Porta solo…</button>' : '';
+      const pick=t.choices.size>1 ? `<button data-act="pick" title="${ui('Scegli le singole tracce', 'Choose individual tracks')}">${ui('Porta solo…', 'Apply to…')}</button>` : '';
       h.push(`<div class="cs-plan" role="status">${esc(geo.trunc(nameOf(t.sound),20))} ·
-        ${t.pick ? t.pick.size+' / '+rows.length : rows.length+(rows.length===1?' traccia':' tracce')} · ${t.ready?'Variante '+(t.variation+1):'Carico…'}</div>
+        ${t.pick ? t.pick.size+' / '+rows.length : rows.length+(rows.length===1?ui(' traccia', ' track'):ui(' tracce', ' tracks'))} · ${t.ready?ui('Variante ', 'Variant ')+(t.variation+1):ui('Carico…', 'Loading…')}</div>
         <div class="cs-actions">${!t.ready?'':t.pick ?
-          '<button data-act="all-rows">Tutte</button><button class="cs-keep" data-act="keep" '+(t.pick.size?'':'disabled')+'>Porta selezionate</button>' :
-          '<button data-act="variant" title="Altra variante · V">↻ Variante</button><button class="cs-keep" data-act="keep" title="Conferma · Tab">Porta</button>'+pick}
-        <button data-act="cancel" aria-label="Annulla" title="Annulla · Esc">×</button></div>
+          `<button data-act="all-rows">${ui('Tutte', 'All')}</button><button class="cs-keep" data-act="keep" `+(t.pick.size?'':'disabled')+`>${ui('Porta selezionate', 'Apply selected')}</button>` :
+          `<button data-act="variant" title="${ui('Altra variante · V', 'Another variant · V')}">${ui('↻ Variante', '↻ Variant')}</button><button class="cs-keep" data-act="keep" title="${ui('Conferma · Tab', 'Confirm · Tab')}">${ui('Porta', 'Apply')}</button>`+pick}
+        <button data-act="cancel" aria-label="${ui('Annulla', 'Cancel')}" title="${ui('Annulla', 'Cancel')} · Esc">×</button></div>
         ${buttons?'<div class="cs-picks">'+buttons+'</div>':''}`);
     }
   } else {
     if (S.many && S.mode === 'traccia' && !S.routing) {
-      h.push(`<div class="cs-h" title="${esc([...S.targets].join(', '))}">${S.targets.size} ${S.targets.size === 1 ? 'traccia' : 'tracce'} · ${esc(selectionLabel(st.selection))}</div>`);
+      h.push(`<div class="cs-h" title="${esc([...S.targets].join(', '))}">${S.targets.size} ${S.targets.size === 1 ? ui('traccia', 'track') : ui('tracce', 'tracks')} · ${esc(selectionLabel(st.selection))}</div>`);
       const ignored = st.selection.tracks.length - S.targets.size;
-      if (ignored) h.push(`<div class="cs-d">${ignored} ${ignored === 1 ? 'riga esclusa' : 'righe escluse'} · audio o senza note</div>`);
+      if (ignored) h.push(`<div class="cs-d">${ignored} ${ignored === 1 ? ui('riga esclusa', 'excluded row') : ui('righe escluse', 'excluded rows')} · audio o senza note</div>`);
     }
     if (!S.mixed && S.mode === 'traccia' && S.track) {
       const cur = S.catalog.get(S.track.ref) || { ref: S.track.ref };
-      details.push(`<div class="cs-h">ATTUALE · <button data-act="shape" title="Apri il timbro attuale in Suono">Suono ↗</button></div>`);
+      details.push(`<div class="cs-h">${ui('ATTUALE', 'CURRENT')} · <button data-act="shape" title="${ui('Apri il timbro attuale in Suono', 'Open current tone in Sound')}">${ui('Suono ↗', 'Sound ↗')}</button></div>`);
       details.push(`<div class="cs-r cs-c"><span>●</span><span class="cs-n">${esc(geo.trunc(nameOf(cur), 30))}</span>` +
-        `<button data-act="now">▶ suona ora</button>${favoriteButton(cur)}</div>`);
+        `<button data-act="now">${ui('▶ suona ora', '▶ play now')}</button>${favoriteButton(cur)}</div>`);
       if (S.catalog.has(cur.ref)) details.push(soundLine({ ...cur, root_midi:S.track.root }));
-      else details.push(`<div class="cs-d">${esc(geo.packName(cur.ref))}${S.curEstimated ? ' · posto vicino ai suoi simili' : ' · fuori dalla mappa'}</div>`);
+      else details.push(`<div class="cs-d">${esc(geo.packName(cur.ref))}${S.curEstimated ? ui(' · posto vicino ai suoi simili', ' · near similar sounds') : ui(' · fuori dalla mappa', ' · outside the map')}</div>`);
     }
     // always the same height: the lists below must not move under the pointer while you hover them
     const f = S.candidate;
     const showF = f && (S.swap?.manual || S.layer || !S.track || S.mixed || !matchesTrack(S.track,f));
     const waiting = S.layer && !S.layer.draft;
-    const monitor = waiting ? 'PREPARO LO STRATO…' : S.layer ?
-      (st.playing ? 'STRATO · ' + esc(destinationLabel()) : 'STRATO · SPAZIO PER ASCOLTARE') :
-      showF ? esc(destinationLabel()) : 'IN ASCOLTO';
+    const monitor = waiting ? ui('PREPARO LO STRATO…', 'PREPARING LAYER…') : S.layer ?
+      (st.playing ? ui('STRATO · ', 'LAYER · ') + esc(destinationLabel()) : ui('STRATO · SPAZIO PER ASCOLTARE', 'LAYER · SPACE TO PLAY')) :
+      showF ? esc(destinationLabel()) : ui('IN ASCOLTO', 'PREVIEW');
     h.push(`<div class="cs-h cs-monitor">${monitor}</div>`);
 
     if (scoped) {
       h.push(`<span class="cs-name">${esc(geo.trunc(nameOf(f),30))}</span>`);
       if (S.pinned) h.push(`<div class="cs-actions">
-        <button class="cs-keep" data-act="whole">Tutta la traccia</button>
-        <button data-act="section">Solo una sezione</button></div>`);
+        <button class="cs-keep" data-act="whole">${ui('Tutta la traccia', 'Entire track')}</button>
+        <button data-act="section">${ui('Solo una sezione', 'One section')}</button></div>`);
     } else {
-      h.push(showF ? rowHtml(f, 'cs-f') : `<div class="cs-r"><span class="cs-d">passa su un suono</span></div>`);
+      h.push(showF ? rowHtml(f, 'cs-f') : `<div class="cs-r"><span class="cs-d">${ui('passa su un suono', 'hover over a sound')}</span></div>`);
       h.push(showF ? soundLine(f) : `<div class="cs-d">&nbsp;</div>`);
       if (waiting) {
-        h.push('<div class="cs-actions"><button data-act="cancel">Annulla · Esc</button></div>');
+        h.push(`<div class="cs-actions"><button data-act="cancel">${ui('Annulla', 'Cancel')} · Esc</button></div>`);
       } else if (S.confirmAll && showF) {
-        const verb = S.confirmAll.layer ? 'Tieni su' : 'Sostituisci su';
-        h.push(`<div class="cs-actions"><button class="cs-keep" data-act="confirm-all">${verb} ${S.targets.size} tracce</button><button data-act="cancel">Annulla</button></div>`);
+        const verb = S.confirmAll.layer ? ui('Tieni su', 'Keep on') : ui('Sostituisci su', 'Replace on');
+        h.push(`<div class="cs-actions"><button class="cs-keep" data-act="confirm-all">${verb} ${S.targets.size} tracce</button><button data-act="cancel">${ui('Annulla', 'Cancel')}</button></div>`);
       } else h.push('<div class="cs-actions">' + (showF && S.destination
-        ? '<button class="cs-keep" data-act="keep" title="Tieni · Tab">' + (S.layer ? 'Tieni · Tab' : previewAlone() ? 'Prova su ' + S.targets.size + ' tracce' : 'OK · Tab') + '</button><button data-act="cancel">Annulla · Esc</button>'
-        : '<button data-act="cancel">Chiudi · Esc</button>') + '</div>');
+        ? `<button class="cs-keep" data-act="keep" title="${ui('Tieni · Tab', 'Keep · Tab')}">` + (S.layer ? ui('Tieni · Tab', 'Keep · Tab') : previewAlone() ? ui('Prova su ', 'Try on ') + S.targets.size + ui(' tracce', ' tracks') : 'OK · Tab') + `</button><button data-act="cancel">${ui('Annulla', 'Cancel')} · Esc</button>`
+        : `<button data-act="cancel">${ui('Chiudi · Esc', 'Close · Esc')}</button>`) + '</div>');
       if (S.candidate || S.renaming) h.push(placementTools());
     }
   }
   if (S.pinned && S.candidate?.generated && S.uploads && (scoped || S.ensemble)) {
-    h.push(`<button data-ref="${esc(S.candidate.ref)}" data-act="details" class="cs-upload">Parametri</button>`);
+    h.push(`<button data-ref="${esc(S.candidate.ref)}" data-act="details" class="cs-upload">${ui('Parametri', 'Parameters')}</button>`);
   }
   h.push('</div>');
   h.push(`<div class="cs-details" ${S.lens && S.more ? '' : 'hidden'}>`,...details);
   if (!S.ensemble && !S.renaming && (!S.candidate || scoped)) h.push(placementTools());
   if (S.mine || S.search.trim()) {
     if (S.sounds.length) {
-      h.push(`<div class="cs-h">${S.mine ? 'I miei' : 'Risultati'}</div>`);
+      h.push(`<div class="cs-h">${S.mine ? ui('I miei', 'My sounds') : ui('Risultati', 'Results')}</div>`);
       for (const sound of S.sounds.slice(0,12)) h.push(rowHtml(sound));
     } else if (S.status === 'vuoto') {
-      h.push(`<div class="cs-d">${S.search.trim() ? 'Nessun risultato. Prova con meno parole o un’altra ottava.' : 'Carica un suono per usarlo in tutti i tuoi progetti.'}</div>`);
+      h.push(`<div class="cs-d">${S.search.trim() ? ui('Nessun risultato. Prova con meno parole o un’altra ottava.', 'No results. Try fewer words or another octave.') : ui('Carica un suono per usarlo in tutti i tuoi progetti.', 'Upload a sound to use it across projects.')}</div>`);
     }
   }
   if (S.found && S.found.list.length) {
@@ -1744,11 +1750,11 @@ function renderPanel() {
   }
   const categories=S.available?.categories;
   if (!S.preset && !S.mine && !byTrack && !S.search.trim() && categories?.length) {
-    h.push('<div class="cs-h">Categorie</div><div class="cs-cats">');
+    h.push(`<div class="cs-h">${ui('Categorie', 'Categories')}</div><div class="cs-cats">`);
     for (const c of categories) {
       const on = S.filtro === c.categoria;
       h.push(`<button data-act="cat" aria-pressed="${on}" data-cat="${on ? '' : esc(c.categoria)}">` +
-        `${esc(geo.roleWord(c.categoria))} <span class="cs-d">${esc(geo.fmtCount(c.n))}</span></button>`);
+        `${esc(geo.roleLabel(c.categoria))} <span class="cs-d">${esc(geo.fmtCount(c.n))}</span></button>`);
     }
     h.push('</div>');
   }
@@ -1763,13 +1769,13 @@ function renderPanel() {
       const name = esc(geo.trunc(nameOf(S.catalog.get(l.ref) || l), 24));
       h.push(`<div class="cs-r${l.base ? ' cs-c' : ''}"><span>${l.base ? '●' : '+'}</span>` +
         (l.base ? `<span class="cs-n">${name}</span>` :
-          `<button class="cs-n" data-act="layer-shape" data-id="${esc(l.id)}" title="Apri lo strato in Suono">${name} ↗</button>`) +
-        (l.base ? '' : `<button data-act="unlayer" data-id="${esc(l.id)}" title="togli lo strato">×</button>`) + `</div>`);
+          `<button class="cs-n" data-act="layer-shape" data-id="${esc(l.id)}" title="${ui('Apri lo strato in Suono', 'Open layer in Sound')}">${name} ↗</button>`) +
+        (l.base ? '' : `<button data-act="unlayer" data-id="${esc(l.id)}" title="${ui('togli lo strato', 'Remove layer')}">×</button>`) + `</div>`);
     }
-    if (ls.length < 2) h.push(`<div class="cs-d">+ prova un altro suono sulle stesse note</div>`);
+    if (ls.length < 2) h.push(`<div class="cs-d">${ui('+ prova un altro suono sulle stesse note', '+ try another sound on the same notes')}</div>`);
   }
   if (S.notes?.has(S.trackId)) {
-    h.push('<div class="cs-d">Melodia MIDI · prova uno strumento sulle note della riga</div>');
+    h.push(`<div class="cs-d">${ui('Melodia MIDI · prova uno strumento sulle note della riga', 'MIDI melody · preview an instrument on this row')}</div>`);
   } else if (S.track?.kind === 'stem') {
     h.push(`<div class="cs-h">${esc(S.trackId)}</div><div class="cs-d">Questa riga è una registrazione. Scegli una riga di note per cambiare strumento.</div>`);
   }
@@ -1816,7 +1822,7 @@ function trackWordDi() {
 
 function trackWord() {
   const r = S.role.ruolo || S.role.categoria;
-  return r ? geo.roleWord(r) : String(S.trackId || '').toUpperCase();
+  return r ? geo.roleLabel(r) : String(S.trackId || '').toUpperCase();
 }
 
 function soundFromPanel(ref) {
@@ -2030,8 +2036,8 @@ function onPanel(ev) {
 function drawCalm(G) {
   const cx = G.w / 2;
   const cy = G.h / 2;
-  G.text(cx, cy - 14, 'LIBRERIA VUOTA', { color: TOKENS.testo, size: 13, spacing: 3, align: 'center' });
-  G.text(cx, cy + 14, 'Apri la cartella Roccia MCP che contiene motore e suoni-miei.', {
+  G.text(cx, cy - 14, ui('LIBRERIA VUOTA', 'EMPTY LIBRARY'), { color: TOKENS.testo, size: 13, spacing: 3, align: 'center' });
+  G.text(cx, cy + 14, ui('Apri la cartella Roccia MCP che contiene motore e suoni-miei.', 'Open the Roccia MCP folder containing motore and suoni-miei.'), {
     color: TOKENS.grigio2, size: 14, font: 'sans', align: 'center',
   });
 }
@@ -2050,7 +2056,7 @@ function labelAt(G, p, str, color, alpha = 1, warn = '') {
 
 function soundLabel(s) {
   const lic = geo.licenceInfo(s);
-  return { text: `${geo.trunc(nameOf(s), 28)} · ${geo.roleWord(s.category)} · ${geo.packName(s.ref)} · ${lic.short}`.toUpperCase(), warn: lic.bozze ? 'SOLO BOZZE' : '' };
+  return { text: `${geo.trunc(nameOf(s), 28)} · ${geo.roleLabel(s.category)} · ${geo.packName(s.ref)} · ${lic.short}`.toUpperCase(), warn: lic.bozze ? ui('SOLO BOZZE', 'DRAFTS ONLY') : '' };
 }
 
 // The clock already wraps at the loop boundary. Look up only the last attack,
@@ -2143,34 +2149,34 @@ function draw(G, now) {
   const A = S.area;
   const x0 = S.ins?.left || 28;
   const titleY = 86;
-  const word = S.mixed ? 'LIBRERIA' : S.mode === 'traccia' ? trackWord() : S.filtro ? geo.roleWord(S.filtro) : 'LIBRERIA';
+  const word = S.mixed ? ui('LIBRERIA', 'LIBRARY') : S.mode === 'traccia' ? trackWord() : S.filtro ? geo.roleLabel(S.filtro) : ui('LIBRERIA', 'LIBRARY');
 
   // title
   const scope = st.selection?.scope ? ' · ' + selectionLabel(st.selection) : '';
-  const title = S.layer ? 'PROVA SOPRA · ' + (S.many && !S.routing ? targetLabel() : S.layer.id.toUpperCase()) + scope :
-    S.many && S.mode === 'traccia' ? 'CAMBIA SUONO · ' + targetLabel() : S.mode === 'traccia' ? `CAMBIA SUONO · ${word}${scope}` : S.track && S.track.kind === 'stem' ? `LIBRERIA · ${String(S.trackId).toUpperCase()}` : 'LIBRERIA';
+  const title = S.layer ? ui('PROVA SOPRA · ', 'PREVIEW LAYER · ') + (S.many && !S.routing ? targetLabel() : S.layer.id.toUpperCase()) + scope :
+    S.many && S.mode === 'traccia' ? ui('CAMBIA SUONO · ', 'CHANGE SOUND · ') + targetLabel() : S.mode === 'traccia' ? `${ui('CAMBIA SUONO', 'CHANGE SOUND')} · ${word}${scope}` : S.track && S.track.kind === 'stem' ? `${ui('LIBRERIA', 'LIBRARY')} · ${String(S.trackId).toUpperCase()}` : ui('LIBRERIA', 'LIBRARY');
   const compact = G.w<800 || (S.lens && G.w<1240);
   const titleFits = G.w>=800 || (!S.lens && G.w>=570) || (!S.lens && !S.trackId && !S.recent.length && !S.mine && !S.search);
   const count = geo.fmtCount(S.sounds.length);
-  const subtitle = S.search.trim() || (S.filtro && geo.roleWord(S.filtro));
-  const heading = S.ensemble ? 'COSTELLAZIONE' : !compact ? geo.trunc(title,46) : S.layer ? 'PROVA SOPRA' :
-    S.many ? S.targets.size+' TRACCE' : S.trackId ? geo.trunc(word.toUpperCase(),19) : 'LIBRERIA';
+  const subtitle = S.search.trim() || (S.filtro && geo.roleLabel(S.filtro));
+  const heading = S.ensemble ? ui('COSTELLAZIONE', 'CONSTELLATION') : !compact ? geo.trunc(title,46) : S.layer ? ui('PROVA SOPRA', 'PREVIEW LAYER') :
+    S.many ? S.targets.size+ui(' TRACCE', ' TRACKS') : S.trackId ? geo.trunc(word.toUpperCase(),19) : ui('LIBRERIA', 'LIBRARY');
   if (titleFits) G.text(x0,titleY,heading,{color:TOKENS.testo,size:11,spacing:compact?1:3});
-  const total = subtitle ? count+' · '+subtitle : count+(S.sounds.length===1?' SUONO':' SUONI');
+  const total = subtitle ? count+' · '+subtitle : count+(S.sounds.length===1?ui(' SUONO', ' SOUND'):ui(' SUONI', ' SOUNDS'));
   if (!compact) G.text(x0+G.measure(heading,11,'mono',3)+22,titleY,geo.trunc(total,30),
     {color:TOKENS.testo2,size:10,spacing:1.4});
   if (S.ensemble) {
     if (titleFits && G.w>=700) G.text(x0,titleY+20,S.orch ?
-      (S.orch.ready ? 'CLIC PER SCEGLIERE' : 'PREPARO LA BASE…')+' · '+S.orch.choices.size+(S.orch.choices.size===1?' TRACCIA':' TRACCE')+(S.orch.auto?' · AUTO':'') :
-      S.probe?.unavailable ? 'SUONO NON COMPATIBILE CON LA BASE' :
+      (S.orch.ready ? ui('CLIC PER SCEGLIERE', 'CLICK TO CHOOSE') : ui('PREPARO LA BASE…', 'PREPARING BACKING…'))+' · '+S.orch.choices.size+(S.orch.choices.size===1?ui(' TRACCIA', ' TRACK'):ui(' TRACCE', ' TRACKS'))+(S.orch.auto?' · AUTO':'') :
+      S.probe?.unavailable ? ui('SUONO NON COMPATIBILE CON LA BASE', 'SOUND INCOMPATIBLE WITH BACKING') :
       S.planner?.ids ? (S.planner.engine.rows.length ?
-        'SOLO · '+geo.trunc([...S.planner.ids].join(' · ').toUpperCase(),38)+' · CLIC PER SCEGLIERE' :
-        'NESSUNO STRUMENTO ATTIVO DA CAMBIARE') :
-      'SORVOLA PER PROVARE LA BASE · CLIC PER SCEGLIERE', {color:TOKENS.crema,size:10,spacing:1});
+        'SOLO · '+geo.trunc([...S.planner.ids].join(' · ').toUpperCase(),38)+ui(' · CLIC PER SCEGLIERE', ' · CLICK TO CHOOSE') :
+        ui('NESSUNO STRUMENTO ATTIVO DA CAMBIARE', 'NO ACTIVE INSTRUMENT TO CHANGE')) :
+      ui('SORVOLA PER PROVARE LA BASE · CLIC PER SCEGLIERE', 'HOVER TO PREVIEW BACKING · CLICK TO CHOOSE'), {color:TOKENS.crema,size:10,spacing:1});
   } else if (S.layer) {
     const draft = S.layer.draft;
-    const hint = !draft ? 'PREPARO LO STRATO…' : (st.playing ? '' : 'SPAZIO ASCOLTA · ') +
-      (S.confirmAll ? 'CONFERMA NEL PANNELLO' : 'TAB TIENI') + ' · ESC ANNULLA';
+    const hint = !draft ? ui('PREPARO LO STRATO…', 'PREPARING LAYER…') : (st.playing ? '' : ui('SPAZIO ASCOLTA · ', 'SPACE TO PLAY · ')) +
+      (S.confirmAll ? ui('CONFERMA NEL PANNELLO', 'CONFIRM IN PANEL') : ui('TAB TIENI', 'TAB KEEP')) + ui(' · ESC ANNULLA', ' · ESC CANCEL');
     if (titleFits && G.w>=800) G.text(x0, titleY + 20, hint, { color: TOKENS.crema, size: 10, spacing: 1 });
     const point = screenPoint(S.focus);
     if (point && draft && st.playing) {
@@ -2179,22 +2185,22 @@ function draw(G, now) {
       if (pulse > 0) G.ring(point.x, point.y, 14 + 12 * pulse, TOKENS.arancio, .4 + .6 * pulse);
     }
   } else if (S.candidate) {
-    if (titleFits && G.w>=800) G.text(x0, titleY + 20, (compact ? geo.trunc(destinationLabel(now),24) : destinationLabel(now)) + (S.probe?.live && !compact ? '   ·   ↑↓ RIGA   ·   DOPPIO CLIC TUTTA LA RIGA' : ''), { color: TOKENS.crema, size: 10, spacing: 2 });
+    if (titleFits && G.w>=800) G.text(x0, titleY + 20, (compact ? geo.trunc(destinationLabel(now),24) : destinationLabel(now)) + (S.probe?.live && !compact ? ui('   ·   ↑↓ RIGA   ·   DOPPIO CLIC TUTTA LA RIGA', '   ·   ↑↓ ROW   ·   DOUBLE-CLICK ENTIRE ROW') : ''), { color: TOKENS.crema, size: 10, spacing: 2 });
   } else if (titleFits && S.overTrack) G.text(x0, titleY + 20, S.overTrack.toUpperCase(), { color: TOKENS.crema, size: 10, spacing: 2 });
   else if (titleFits) G.text(x0,titleY+20,compact ? geo.trunc(total,28) : S.trackId ?
-    'PASSA PER ASCOLTARE · CLIC FISSA' : G.w>910?'PASSA PER ASCOLTARE · CLIC FISSA · SCORRI ZOOM · TRASCINA SPOSTA':'PASSA PER ASCOLTARE · CLIC FISSA',
+    ui('PASSA PER ASCOLTARE · CLIC FISSA', 'HOVER TO PREVIEW · CLICK TO PIN') : G.w>910?ui('PASSA PER ASCOLTARE · CLIC FISSA · SCORRI ZOOM · TRASCINA SPOSTA', 'HOVER TO PREVIEW · CLICK TO PIN · SCROLL TO ZOOM · DRAG TO PAN'):ui('PASSA PER ASCOLTARE · CLIC FISSA', 'HOVER TO PREVIEW · CLICK TO PIN'),
     {color:TOKENS.grigio2,size:9,spacing:1.5});
 
   if (S.status === 'carico') {
-    G.text((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, 'APRO LA LIBRERIA…', { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
+    G.text((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, ui('APRO LA LIBRERIA…', 'OPENING LIBRARY…'), { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
     return;
   }
   if (S.status === 'errore' || S.status === 'vuoto') {
-    const msg = S.status === 'errore' ? 'LA MAPPA NON RISPONDE · RIPROVA TRA POCO' :
-      S.search.trim() ? S.routing || S.ensemble ? 'NESSUN RISULTATO PER QUESTE TRACCE' : 'NESSUN RISULTATO' :
-      S.mine && !S.index?.own.length ? 'CARICA IL PRIMO SUONO' :
-      S.ensemble && st.loop ? 'NESSUN SUONO COMPATIBILE NEL LOOP' :
-      S.ensemble || S.routing ? 'NESSUN SUONO COMPATIBILE CON QUESTE TRACCE' : 'NESSUN SUONO DA MOSTRARE';
+    const msg = S.status === 'errore' ? ui('LA MAPPA NON RISPONDE · RIPROVA TRA POCO', 'MAP UNAVAILABLE · TRY AGAIN SOON') :
+      S.search.trim() ? S.routing || S.ensemble ? ui('NESSUN RISULTATO PER QUESTE TRACCE', 'NO RESULTS FOR THESE TRACKS') : ui('NESSUN RISULTATO', 'NO RESULTS') :
+      S.mine && !S.index?.own.length ? ui('CARICA IL PRIMO SUONO', 'UPLOAD YOUR FIRST SOUND') :
+      S.ensemble && st.loop ? ui('NESSUN SUONO COMPATIBILE NEL LOOP', 'NO COMPATIBLE SOUND IN THE LOOP') :
+      S.ensemble || S.routing ? ui('NESSUN SUONO COMPATIBILE CON QUESTE TRACCE', 'NO SOUND COMPATIBLE WITH THESE TRACKS') : ui('NESSUN SUONO DA MOSTRARE', 'NO SOUNDS TO SHOW');
     G.text((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, msg, { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
     return;
   }
@@ -2259,7 +2265,7 @@ function draw(G, now) {
     const current = S.sounds[S.cur] || S.catalog.get(S.track.ref);
     G.glyph(cp.x, cp.y, current?.generated ? '★' : '●', current?.upload ? MINT : TOKENS.crema, 17, 1);
     const name = geo.trunc(nameOf(current || { ref: S.track.ref }), 28).toUpperCase();
-    if (S.hover<0 || S.hover===S.cur) labelAt(G, cp, `ATTUALE · ${name}${S.curEstimated ? ' · POSIZIONE STIMATA' : ''}`, TOKENS.crema, 1);
+    if (S.hover<0 || S.hover===S.cur) labelAt(G, cp, `${ui('ATTUALE', 'CURRENT')} · ${name}${S.curEstimated ? ui(' · POSIZIONE STIMATA', ' · ESTIMATED POSITION') : ''}`, TOKENS.crema, 1);
   }
 }
 
@@ -2297,7 +2303,7 @@ const view = {
     clearTimeout(S.excerpt.timer);
     S.excerpt=null;
   },
-  nome: 'LIBRERIA',
+  nome: ui('LIBRERIA', 'LIBRARY'),
   tasto: '3',
 
   mount(ctx) {

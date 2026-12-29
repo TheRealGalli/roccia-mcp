@@ -1,3 +1,4 @@
+import { t } from './lingua.js';
 // Run only in the temporary Studio frame. The guide owns the card and the
 // navigation. The project, transport, views and controls belong to Studio.
 import { store } from './store.js';
@@ -109,13 +110,13 @@ async function loadStep(name, demo, actions) {
       await actions.openVersion(version);
     }
   }
-  if (!state.model || state.version !== version) throw new Error('Versione demo non disponibile');
+  if (!state.model || state.version !== version) throw new Error(t('Versione demo non disponibile','Demo version unavailable'));
 }
 
 export async function showStep(name) {
   const { api, audio, actions } = store.services;
   const demo = api?.demo;
-  if (!demo?.stageNames.includes(name) || stopped) throw new Error('Sessione demo non disponibile');
+  if (!demo?.stageNames.includes(name) || stopped) throw new Error(t('Sessione demo non disponibile','Demo session unavailable'));
   const area = { target: () => targetOf(name) };
   // Choosing a take automatically writes a numbered snapshot. Join that
   // write before allocating the next version, including during chapter jumps.
@@ -175,7 +176,7 @@ export async function showStep(name) {
   if (!store.state.playing && !store.state.ascolta) {
     // A browser can suspend Web Audio indefinitely. Don't block navigation.
     Promise.resolve(audio.play(0)).catch(() => {
-      if (!stopped) actions.toast('Per ascoltare, attiva l’audio del browser.');
+      if (!stopped) actions.toast(t('Per ascoltare, attiva l’audio del browser.','Turn on audio in your browser to listen.'));
     });
   }
   await frame();

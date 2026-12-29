@@ -1,37 +1,44 @@
+import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
 import { canCreate, downloadFolder } from './download.js';
 // The AI writes the first arrangement. This screen only opens existing songs.
-import { keyToItalian, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, installation, showGuide } from './portal.js';
+import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
+import { archive, github, installation, showGuide, soundSelection } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
-const download=`<a class="king-mcp" data-az="scarica" href="${archive}" download="Roccia MCP.zip">Scarica MCP ↓</a>`;
-const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="Codice di Roccia MCP">MCP ↗</a>`;
+const download=`<a class="king-mcp" data-az="scarica" href="${archive}" download="Roccia MCP.zip">${t('Scarica MCP ↓','Download MCP ↓')}</a>`;
+const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="${t('Codice di Roccia MCP','Roccia MCP source code')}">MCP ↗</a>`;
 const linked=c=>!!(c?.configurata && c.esiste);
 // A browser can know the folder's name but not its full path. Never send a
 // local path to the clipboard or redirect a configured workspace to Desktop.
-const setupRequest=installation.replace('Usa la cartella Roccia MCP sulla Scrivania.',
-  'Usa la cartella Roccia MCP già aperta o configurata, anche se in un percorso personalizzato. Al primo accesso cerca Roccia MCP sulla Scrivania.');
+const setupRequest=installation;
 export function beatRequest(idea) {
-  const style=idea.genre && idea.bpm ? ' Stile '+idea.genre+', '+idea.bpm+' BPM. ' : '\n\n';
-  return idea.text+style+setupRequest+
+  const style=idea.genre && idea.bpm ? t(' Stile ',' Style · ')+idea.genre+', '+idea.bpm+' BPM. ' : '\n\n';
+  return idea.text+style+setupRequest+' '+soundSelection+t(
     ' Verifica il brano con guide(topic="studio"). Solo per un brano nuovo scegli un titolo e usa project_new una volta. Per le varianti mantieni lo stesso project_dir.'+
     ' Controlla studio_live con action="status". Per una nuova bozza usa expected_revision=0 e la base scelta se esiste. Riprendi solo la bozza pertinente. Usa poi la revision restituita.'+
     ' Definisci le sezioni reali in sections e personalizza i titoli e i colori della Tela in meta.roccia_scene. Verifica con arrangement_validate.'+
     ' Imposta patch.title e salva con studio_live e action="commit". Verifica la versione restituita, da arrangements/v1.json in avanti. Conserva compose/notes.mid e il mix modificabile.'+
     ' Crea il render soltanto quando ti chiedo il file finale.'+
     ' Per il master segui AGENTS.md, verifica la versione scelta con studio_inspect e studio_diagnose, rispetta Forma e i blocchi'+
-    ' e valuta suoni e plugin locali anche se assenti in anteprima, senza sostituire le sorgenti o duplicare gli effetti. Conserva i progetti esistenti.';
+    ' e valuta suoni e plugin locali anche se assenti in anteprima, senza sostituire le sorgenti o duplicare gli effetti. Conserva i progetti esistenti.',
+    ' Check the song with guide(topic="studio"). Only for a new song, choose a title and call project_new once. Keep the same project_dir for variants.'+
+    ' Check studio_live with action="status". For a fresh draft use expected_revision=0 and the chosen base if available. Resume only a matching draft. Use the returned revision on each write.'+
+    ' Map the actual form in sections. Set Canvas titles and colors in meta.roccia_scene. Check with arrangement_validate.'+
+    ' Set patch.title and save with studio_live and action="commit". Verify the returned version starting with arrangements/v1.json. Keep compose/notes.mid and the editable mix.'+
+    ' Render only when I ask for the final file.'+
+    ' For mastering, follow AGENTS.md. Check the chosen version with studio_inspect and studio_diagnose, respect Shape and locks, and evaluate local sounds and plugins even when absent from the preview. Keep the sources, avoid duplicate effects and preserve existing projects.');
 }
 
-const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
+const MESI = t(['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']);
 function when(epoch) {
   if (!epoch) return '';
   const d = new Date(epoch * 1000);
   const now = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  if (d.toDateString() === now.toDateString()) return `OGGI ${p(d.getHours())}:${p(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return `${t('OGGI','TODAY')} ${p(d.getHours())}:${p(d.getMinutes())}`;
   return `${d.getDate()} ${MESI[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
@@ -56,9 +63,9 @@ const searchText=value=>String(value).normalize('NFD').replace(/\p{M}/gu,'').toL
 const searchBox=`<div class="king-find" role="search">
   <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
     <circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
-  <input type="search" placeholder="Titolo o genere" aria-label="Cerca per titolo o genere"
-    aria-description="Premi Invio per riprendere il primo risultato." autocomplete="off" spellcheck="false">
-  <button type="button" aria-label="Cancella ricerca" hidden>×</button></div>`;
+  <input type="search" placeholder="${t('Titolo o genere','Title or genre')}" aria-label="${t('Cerca per titolo o genere','Search by title or genre')}"
+    aria-description="${t('Premi Invio per riprendere il primo risultato.','Press Enter to resume the first result.')}" autocomplete="off" spellcheck="false">
+  <button type="button" aria-label="${t('Cancella ricerca','Clear search')}" hidden>×</button></div>`;
 
 export function initFolder({ store, actions, el }) {
   if (!el) return { showFolder() {}, showProjects() {}, hide() {}, isShown: () => false };
@@ -69,7 +76,7 @@ export function initFolder({ store, actions, el }) {
   function showIdea() {
     const current=ideas[demo];
     el.querySelector('.king-count').textContent=String(demo+1).padStart(2,'0')+' / '+ideas.length+'  ·  '+current.genre.toUpperCase()+'  ·  '+current.bpm+' BPM';
-    el.querySelector('[data-az=esempio]').textContent='«'+current.text+'»';
+    el.querySelector('[data-az=esempio]').textContent=t('«','“')+current.text+t('»','”');
   }
   function changeIdea(direction) {
     manual=true;
@@ -142,28 +149,28 @@ export function initFolder({ store, actions, el }) {
   // Leave the project watcher active on the latter screen.
   function voiceButton() {
     return !api()?.demo && actions.recordIdea
-      ? '<button class="punto-rec" data-az="voce">Idea a voce</button>' : '';
+      ? `<button class="punto-rec" data-az="voce">${t('Idea a voce','Voice idea')}</button>` : '';
   }
 
   function renderEntry() {
     const a=api(), c=store.state.folder || {};
     const connected=linked(c);
     const unsupported=a?.mode==='cartella' && a.supported===false;
-    const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>Apri cartella ↗</button>`;
+    const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>${t('Apri cartella ↗','Open folder ↗')}</button>`;
     // A remembered name without access is still the same first visit.
     const cta=access+(connected?voiceButton()+repository:download);
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
-    const info=unsupported?'Apri Roccia MCP in Chrome o Edge per collegare la cartella.'
-      : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">Cartella collegata</span>`:'';
+    const info=unsupported?t('Apri Roccia MCP in Chrome o Edge per collegare la cartella.','Open Roccia MCP in Chrome or Edge to connect your folder.')
+      : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">${t('Cartella collegata','Folder connected')}</span>`:'';
     const help=`<div class="king-next">
-      ${canReturn?'<button data-az="entra">Torna ai progetti →</button>':''}
+      ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}
       <span role="status">${info}</span>
-      ${canCreate() && !connected ? '<a class="king-zip" href="'+archive+'" download="Roccia MCP.zip" hidden>Scarica ZIP</a>' : ''}
+      ${canCreate() && !connected ? `<a class="king-zip" href="${archive}" download="Roccia MCP.zip" hidden>${t('Scarica ZIP','Download ZIP')}</a>` : ''}
       <span role="alert" class="arancio">${esc(a?.note || '')}</span>
     </div>
       <form class="av-percorso" hidden>
-        <input name="path" type="text" required spellcheck="false" placeholder="Percorso della cartella Roccia MCP" aria-label="Percorso della cartella">
-        <button class="pieno" type="submit">USA</button>
+        <input name="path" type="text" required spellcheck="false" placeholder="${t('Percorso della cartella Roccia MCP','Roccia MCP folder path')}" aria-label="${t('Percorso della cartella','Folder path')}">
+        <button class="pieno" type="submit">${t('USA','USE')}</button>
       </form>`;
     el.innerHTML = `${siteHeader}<div class="king king-entry">${intro(cta,'',help)}
     </div>`;
@@ -235,8 +242,8 @@ export function initFolder({ store, actions, el }) {
       clear.hidden=!query;
       count.textContent=terms.length ? total+'/'+list.length : String(list.length).padStart(2,'0');
       note.hidden=!terms.length;
-      note.textContent=!first?'Nessun risultato. Prova un altro titolo o genere.'
-        :'Invio per riprendere «'+(first.titolo || first.p)+'»';
+      note.textContent=!first?t('Nessun risultato. Prova un altro titolo o genere.','No matches. Try another title or genre.')
+        :t('Invio per riprendere «','Press Enter to resume “')+(first.titolo || first.p)+t('»','”');
     }
     function search() {
       filter();
@@ -292,15 +299,15 @@ export function initFolder({ store, actions, el }) {
     const recent=list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
     const tour=!!api()?.demo;
     const name=!tour ? esc(recent.titolo || recent.p) : '';
-    const resumeButton=`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; Riprendi${name?'<span title="'+name+'">'+name+'</span>':''}</button>`;
+    const resumeButton=`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; ${t('Riprendi','Resume')}${name?'<span title="'+name+'">'+name+'</span>':''}</button>`;
     const searchable=!tour && (list.length>=4 || !!query);
     const previous=searchable && el.querySelector('.king-find input');
     const selection=previous?.matches?.(':focus') ? [previous.selectionStart,previous.selectionEnd] : null;
     const scroll=el.scrollTop;
     const cta=resumeButton+voiceButton()+repository;
-    const heading=`<h2>I tuoi progetti <small>${String(list.length).padStart(2,'0')}</small></h2>
+    const heading=`<h2>${t('I tuoi progetti','Your projects')} <small>${String(list.length).padStart(2,'0')}</small></h2>
       ${searchable ? searchBox : ''}
-      <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">Cambia cartella ↗</button>
+      <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">${t('Cambia cartella ↗','Switch folder ↗')}</button>
       ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
     el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent})}
       <div class="av-lista">${list.map((p) => {
@@ -308,8 +315,8 @@ export function initFolder({ store, actions, el }) {
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
           <span class="b-bpm">${p.bpm ? `${esc(fmtNum(p.bpm))} BPM` : ''}</span>
-          <span class="b-key">${esc(p.tonalita ? keyToItalian(p.tonalita) : '')}</span>
-          <span class="b-v"${p.live && !tour?' data-live':''}>${p.live?'● LIVE AI':!p.versioni?'IN ATTESA':esc(p.versioni)+(p.versioni===1?' VERSIONE':' VERSIONI')}</span>
+          <span class="b-key">${esc(p.tonalita ? t(keyToItalian(p.tonalita),keyToEnglish(p.tonalita) || p.tonalita) : '')}</span>
+          <span class="b-v"${p.live && !tour?' data-live':''}>${p.live?'● LIVE AI':!p.versioni?t('IN ATTESA','PENDING'):esc(p.versioni)+(p.versioni===1?t(' VERSIONE',' VERSION'):t(' VERSIONI',' VERSIONS'))}</span>
           <span class="b-data">${esc(when(p.modificato))}</span>
         </button>`;
         return trashable(api(),p) ? projectRow(button,esc(p.titolo||p.p),esc(p.p)) : button;
@@ -329,7 +336,7 @@ export function initFolder({ store, actions, el }) {
     const field=document.createElement('input');
     editingProject=field;
     field.className='av-project-name';
-    field.setAttribute('aria-label','Titolo del progetto');
+    field.setAttribute('aria-label',t('Titolo del progetto','Project title'));
     field.maxLength=120;
     field.value=previous ?? button.textContent;
     let closed=false;
@@ -395,34 +402,34 @@ export function initFolder({ store, actions, el }) {
       const deleted=binRows(project);
       const canRename=!backend.demo && backend.renameProject && project.progetto?.schema==='roccia.project/1';
       const heading=canRename
-        ? `<button type="button" class="av-project-name" title="Rinomina il progetto">${esc(fallback)}</button>`
+        ? `<button type="button" class="av-project-name" title="${t('Rinomina il progetto','Rename project')}">${esc(fallback)}</button>`
         : esc(fallback);
       const scroll=screen==='versioni' && browsing===path ? el.scrollTop : 0;
       show('versioni');
       browsing=path;
       el.innerHTML=`<section class="av-pagina av-storia">
-        <header class="av-testa"><button data-az="indietro">← I tuoi progetti</button>
-        ${store.state.model?'<button data-az="chiudi">Torna alla sessione ↗</button>':''}</header>
-        <div class="av-nome-progetto"><div><small>VARIANTI · ${groups.length}</small><h2>${heading}</h2></div>
-          ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}Elimina progetto</button>`:''}
+        <header class="av-testa"><button data-az="indietro">← ${t('I tuoi progetti','Your projects')}</button>
+        ${store.state.model?`<button data-az="chiudi">${t('Torna alla sessione ↗','Back to session ↗')}</button>`:''}</header>
+        <div class="av-nome-progetto"><div><small>${t('VARIANTI ·','VARIANTS ·')} ${groups.length}</small><h2>${heading}</h2></div>
+          ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}${t('Elimina progetto','Delete project')}</button>`:''}
         </div>
         <div class="av-lista">
           ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
-            <span>LIVE</span><strong>Segui il lavoro dell’AI</strong><span>Bozza</span><span>Ascolto</span><time>${esc(when(project.live.modificato))}</time>
+            <span>LIVE</span><strong>${t('Segui il lavoro dell’AI','Follow the AI live')}</strong><span>${t('Bozza','Draft')}</span><span>${t('Ascolto','Listen')}</span><time>${esc(when(project.live.modificato))}</time>
           </button>` : ''}
           ${groups.map(({row:v,variant},i)=>{
           const ready=v.render?.mix && (v.render.report || v.nome===project.finale);
           const title=variant?.title || v.titolo;
           return `<div class="av-riga-versione"><button class="av-versione" data-az="versione" data-p="${esc(path)}" data-v="${esc(v.nome)}" aria-current="${current===v.nome}">
             <span>${variant?'V'+variant.id:esc(v.nome.toUpperCase())}</span><strong>${esc(title)}</strong>
-            <span>${current===v.nome?'Aperta':v.nome===project.ultima?'Ultima':''}</span><span></span><time>${esc(when(v.modificato))}</time>
+            <span>${current===v.nome?t('Aperta','Open'):v.nome===project.ultima?t('Ultima','Latest'):''}</span><span></span><time>${esc(when(v.modificato))}</time>
           </button>
           ${variant?`<button type="button" class="av-revision" data-revisions="${i}" aria-haspopup="dialog" aria-expanded="false"
-              title="Revisioni · ${esc(title)}" aria-label="${esc(revisionLabel(v))} · Tutte le revisioni">V${variant.revision}</button>`:''}
-          ${ready?`<button type="button" class="av-vinile" data-disc="${i}" title="Ascolta il master · ${esc(title)}" aria-label="Ascolta il master · ${esc(title)}"></button>`:''}</div>`;
+              title="${t('Revisioni ·','Revisions ·')} ${esc(title)}" aria-label="${esc(revisionLabel(v))} · ${t('Tutte le revisioni','All revisions')}">V${variant.revision}</button>`:''}
+          ${ready?`<button type="button" class="av-vinile" data-disc="${i}" title="${t('Ascolta il master ·','Play master ·')} ${esc(title)}" aria-label="${t('Ascolta il master ·','Play master ·')} ${esc(title)}"></button>`:''}</div>`;
         }).join('')}</div>
-        ${deleted.length?`<details class="av-bin"><summary>Cestino · ${deleted.length}</summary>
-          ${deleted.map((row,i)=>`<button type="button" data-restore="${i}">↶ Ripristina ${esc(row.variant?revisionLabel(row)+' · '+(row.titolo || ''):row.nome.toUpperCase())}</button>`).join('')}
+        ${deleted.length?`<details class="av-bin"><summary>${t('Cestino ·','Trash ·')} ${deleted.length}</summary>
+          ${deleted.map((row,i)=>`<button type="button" data-restore="${i}">↶ ${t('Ripristina ','Restore ')}${esc(row.variant?revisionLabel(row)+' · '+(row.titolo || ''):row.nome.toUpperCase())}</button>`).join('')}
         </details>`:''}</section>`;
       const nameButton=el.querySelector('.av-project-name');
       if (nameButton) nameButton.onclick=()=>editProjectTitle(nameButton,path,project.progetto?.title,backend);
@@ -469,10 +476,10 @@ export function initFolder({ store, actions, el }) {
       if(token!==request || el.hidden) return;
       const panel=document.createElement('dialog');
       panel.className='king-guide';
-      panel.setAttribute('aria-label','Richiesta per l’AI');
-      panel.innerHTML=`<p>Copia la richiesta e incollala nella chat con l’AI.</p>
-        <textarea readonly rows="8" aria-label="Richiesta per l’AI"></textarea>
-        <button data-az="close">Chiudi</button>`;
+      panel.setAttribute('aria-label',t('Richiesta per l’AI','AI prompt'));
+      panel.innerHTML=`<p>${t('Copia la richiesta e incollala nella chat con l’AI.','Copy the prompt and paste it into your AI chat.')}</p>
+        <textarea readonly rows="8" aria-label="${t('Richiesta per l’AI','AI prompt')}"></textarea>
+        <button data-az="close">${t('Chiudi','Close')}</button>`;
       panel.querySelector('textarea').value=text;
       panel.onclose=()=>panel.remove();
       el.append(panel);
@@ -481,7 +488,7 @@ export function initFolder({ store, actions, el }) {
       return;
     }
     if(token!==request || el.hidden) return;
-    actions.toast?.(current?'Richiesta copiata · Incollala nella chat con l’AI.':'Istruzioni copiate · Incollale nella chat con l’AI.');
+    actions.toast?.(current?t('Richiesta copiata · Incollala nella chat con l’AI.','Prompt copied · Paste it into your AI chat.'):t('Istruzioni copiate · Incollale nella chat con l’AI.','Instructions copied · Paste them into your AI chat.'));
   }
 
   // ---------------------------------------------------------------- clicks
@@ -508,7 +515,7 @@ export function initFolder({ store, actions, el }) {
             await openDemo();
           }
         } catch (error) {
-          actions.toast('Demo non disponibile. '+(error.message || 'Riprova.'), 'errore');
+          actions.toast(t('Demo non disponibile. ','Demo unavailable. ')+(error.message || t('Riprova.','Try again.')), 'errore');
         } finally {
           b.removeAttribute('aria-busy');
           openingTour=false;
@@ -522,7 +529,7 @@ export function initFolder({ store, actions, el }) {
         const help=el.querySelector('.king-next [role="status"]');
         if(!help) break;
         if(!canCreate() || !api()?.portal) {
-          help.textContent='Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP. Trovi le istruzioni di installazione in “Come funziona”.';
+          help.textContent=t('Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP. Trovi le istruzioni di installazione in “Come funziona”.','Unzip the file on your Desktop. Open the Roccia MCP folder. See “How it works” for setup instructions.');
           break;
         }
         e.preventDefault();
@@ -540,9 +547,9 @@ export function initFolder({ store, actions, el }) {
           if(error.name==='AbortError' && !help.textContent) break;
           const zip=el.querySelector('.king-zip');
           if(zip) zip.hidden=false;
-          update(error.name==='AbortError' ? 'Download annullato. Riprova o scegli Scarica ZIP.' :
+          update(error.name==='AbortError' ? t('Download annullato. Riprova o scegli Scarica ZIP.','Download canceled. Try again or choose Download ZIP.') :
             error.name==='Error' ? error.message :
-            'Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.');
+            t('Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.','Write access denied. Download the ZIP and extract Roccia MCP to your Desktop.'));
         } finally {
           if(open) open.disabled=false;
           b.removeAttribute('aria-busy');

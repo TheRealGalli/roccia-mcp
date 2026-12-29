@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // The session's headphone balance never edits track gains or recorded PCM.
 import { isVoice, voiceSlot } from './vista-geo.js';
 
@@ -19,21 +20,21 @@ export function initKnobs(store) {
   const recStrip = document.getElementById('basso').querySelector('.presa-voce');
   const liveMonitor = recStrip && el(recStrip,'canvas','voice-monitor');
   for (const canvas of [monitor,liveMonitor]) if (canvas) {
-    canvas.title = 'Voce rossa · base blu · doppie verdi · livelli dopo il gain';
+    canvas.title = ui('Voce rossa · base blu · doppie verdi · livelli dopo il gain', 'Voice in red · backing in blue · doubles in green · post-gain levels');
     canvas.setAttribute?.('aria-label',canvas.title);
   }
   store.services.voiceMonitor = recording => recording ? liveMonitor : monitor;
   const levels = [0,0,0];
   const balance = el(strip,'div','gain-ascolto');
   balance.setAttribute?.('role','group');
-  balance.setAttribute?.('aria-label','Gain di ascolto in cuffia');
+  balance.setAttribute?.('aria-label',ui('Gain di ascolto in cuffia', 'Headphone monitoring gain'));
   const controls = [];
   function fader(parent,slot,name) {
     const box=el(parent,'div','gain-corsa gain-'+slot);
     const label=el(box,'label','',name);
     const number=el(box,'button','gain-db');
     number.type='button';
-    number.title='Riporta '+name+' a 0 dB';
+    number.title=ui('Riporta ', 'Reset ')+name+ui(' a 0 dB', ' to 0 dB');
     const slider=el(box,'input','');
     slider.type='range';
     slider.id='ascolto-'+(parent===balance ? slot : 'rec');
@@ -41,7 +42,7 @@ export function initKnobs(store) {
     slider.min='-36';
     slider.max=slot ? '12' : '6';
     slider.step='0.5';
-    slider.title='Gain '+name+' · solo ascolto · doppio clic per azzerare';
+    slider.title='Gain '+name+ui(' · solo ascolto · doppio clic per azzerare', ' · monitoring only · double-click to reset');
     function change(value) {
       pending?.abort();
       pending=null;
@@ -56,10 +57,10 @@ export function initKnobs(store) {
     controls.push(control);
     return control;
   }
-  fader(balance,0,'Base');
-  const lead=fader(balance,1,'Voce');
-  const doubles=fader(balance,2,'Doppie');
-  const recBase=recStrip && fader(recStrip,0,'Base');
+  fader(balance,0,ui('Base', 'Backing'));
+  const lead=fader(balance,1,ui('Voce', 'Voice'));
+  const doubles=fader(balance,2,ui('Doppie', 'Doubles'));
+  const recBase=recStrip && fader(recStrip,0,ui('Base', 'Backing'));
   const auto=el(balance,'button','gain-auto','Auto');
   auto.type='button';
   let report=null, enabled=false, prior=[0,0,0], pending=null, layer=null, wet=null;
@@ -73,21 +74,21 @@ export function initKnobs(store) {
     auto.disabled=false;
     auto.textContent=pending ? '…' : 'Auto';
     auto.setAttribute?.('aria-pressed',String(enabled));
-    auto.title=enabled ? 'Disattiva Auto e mix AI · conserva le modifiche di Suono' :
-      layer ? 'Riattiva mix e master della versione' : 'Auto · mix voce e master';
-    if (enabled && layer) auto.title+=' · livelli di riferimento già inclusi nel mix';
-    if (pending) auto.title='Calcolo il primo mix · clic per annullare';
+    auto.title=enabled ? ui('Disattiva Auto e mix AI · conserva le modifiche di Suono', 'Disable Auto and AI mix · keep Sound edits') :
+      layer ? ui('Riattiva mix e master della versione', 'Restore this version’s mix and master') : ui('Auto · mix voce e master', 'Auto · vocal mix and master');
+    if (enabled && layer) auto.title+=ui(' · livelli di riferimento già inclusi nel mix', ' · reference levels already included in the mix');
+    if (pending) auto.title=ui('Calcolo il primo mix · clic per annullare', 'Preparing the first mix · click to cancel');
     if (enabled && !layer && report?.settings) {
       const s=report.settings;
-      if (s.family) auto.title+=' · '+s.family+' · de-esser, saturazione e spazio';
-      auto.title+=' · passa-alto '+s.hp_hz+' Hz · compressore '+s.compressor.ratio+':1 · master '+s.master_trim_db+' dB';
+      if (s.family) auto.title+=' · '+s.family+ui(' · de-esser, saturazione e spazio', ' · de-esser, saturation and space');
+      auto.title+=ui(' · passa-alto ', ' · high-pass ')+s.hp_hz+ui(' Hz · compressore ', ' Hz · compressor ')+s.compressor.ratio+':1 · master '+s.master_trim_db+' dB';
     }
     for (const {box,slider,number,slot,name} of controls) {
       const value=levels[slot];
       slider.value=String(value);
       const db=(value>0 ? '+' : '')+String(value).replace('.',',')+' dB';
       number.textContent=db;
-      number.setAttribute?.('aria-label',name+' '+db+' · azzera');
+      number.setAttribute?.('aria-label',name+' '+db+ui(' · azzera', ' · reset'));
       slider.setAttribute?.('aria-valuetext',db);
       const pos=100*(value-slider.min)/(slider.max-slider.min);
       const zero=-100*slider.min/(slider.max-slider.min);

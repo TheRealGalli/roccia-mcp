@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 // Roccia MCP (D): the REGISTRA view (contract §7.1, §7.6), from Carlo's approved sketch:
 // "Scegli la scheda audio, il ritardo si misura da solo e registri sopra il beat: la voce compare come una nuova riga
 // di puntini. In loop ogni giro è una presa, e tieni la migliore. Con un controller MIDI suoni gli strumenti dal vivo."
@@ -15,7 +16,7 @@ const LS_OFFSET = 'roccia.registra.ritardo_ms';
 const LS_DEVICE = 'roccia.registra.scheda';
 const LS_NAME = 'roccia.registra.nome';
 const MAX_TAKES = 16;
-const HINTS = 'R registra · SPAZIO ferma · INVIO tieni la migliore · ↑↓ A ascolta · [ ] ritardo · M colpi MIDI · ESC torna';
+const HINTS = txt('R registra · SPAZIO ferma · INVIO tieni la migliore · ↑↓ A ascolta · [ ] ritardo · M colpi MIDI · ESC torna', 'R record · SPACE stop · ENTER keep best take · ↑↓ A listen · [ ] latency · M MIDI hits · ESC back');
 const MINUS = '\u2212';
 
 // ------------------------------------------------------------------ pure helpers
@@ -43,9 +44,9 @@ export function recordWindow(selection, loop, posS, model) {
 }
 
 export function levelWord(db) {
-  if (db >= -3) return 'TROPPO ALTO';
-  if (db < -30) return 'TROPPO BASSO';
-  return 'BUONO';
+  if (db >= -3) return txt('TROPPO ALTO', 'TOO LOUD');
+  if (db < -30) return txt('TROPPO BASSO', 'TOO QUIET');
+  return txt('BUONO', 'GOOD');
 }
 
 export function cleanName(text) {
@@ -166,8 +167,8 @@ async function refreshDevices() {
       id: d.deviceId,
       gruppo: d.groupId,
       nome: d.label
-        ? (d.deviceId === 'default' ? `Predefinita · ${d.label.replace(/^(Default|Predefinito) - /, '')}` : d.label)
-        : `Scheda ${++k}`,
+        ? (d.deviceId === 'default' ? `${txt('Predefinita', 'Default')} · ${d.label.replace(/^(Default|Predefinito) - /, '')}` : d.label)
+        : `${txt('Scheda', 'Device')} ${++k}`,
     }));
     const a = audio();
     R.outputs = a && typeof a.outputs === 'function' ? (await a.outputs()) || [] : [];
@@ -190,7 +191,7 @@ function openInput(id) {
   R.opening = connectInput(id, ticket).catch(() => {
     if (ticket !== R.input) return;
     closeInput();
-    R.err = 'Non riesco a preparare la registrazione';
+    R.err = txt('Non riesco a preparare la registrazione', 'Could not prepare to record');
   }).finally(() => {
     if (ticket === R.input) R.opening = null;
   });
@@ -203,7 +204,7 @@ async function connectInput(id, ticket) {
   const md = typeof navigator !== 'undefined' && navigator.mediaDevices;
   const ctx = a && a.ctx;
   if (!md || !md.getUserMedia || !ctx) {
-    R.err = a && a.stub && md && md.getUserMedia ? 'AUDIO NON ANCORA PRONTO: premi R' : 'Questo browser non registra: usa Chrome o Edge';
+    R.err = a && a.stub && md && md.getUserMedia ? txt('AUDIO NON ANCORA PRONTO: premi R', 'AUDIO NOT READY · press R') : txt('Questo browser non registra: usa Chrome o Edge', 'Recording unavailable · use Chrome or Edge');
     return;
   }
   const constraints = (dev) => ({
@@ -223,7 +224,7 @@ async function connectInput(id, ticket) {
     if (id && err && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
       try {
         stream = await md.getUserMedia(constraints(''));
-        if (ticket === R.input && R.mounted) toast('Ingresso scollegato. Uso il microfono predefinito del sistema.');
+        if (ticket === R.input && R.mounted) toast(txt('Ingresso scollegato. Uso il microfono predefinito del sistema.', 'Input disconnected. Switching to the system microphone.'));
       } catch (e2) { error = e2; }
     }
   }
@@ -249,7 +250,7 @@ async function connectInput(id, ticket) {
     if (R.stream !== stream) return;
     closeInput();
     stopRecording();
-    R.err = 'La scheda audio si è scollegata';
+    R.err = txt('La scheda audio si è scollegata', 'Audio interface disconnected');
   };
   await ensureRecorder(ctx, ticket);
   if (ticket !== R.input) return;
@@ -397,7 +398,7 @@ async function startRecording() {
   const a = audio();
   const m = model();
   if (!a || a.stub || !m) {
-    toast(m ? 'Audio non disponibile: non posso registrare' : 'Apri un brano prima di registrare');
+    toast(m ? txt('Audio non disponibile: non posso registrare', 'Cannot record because audio is unavailable') : txt('Apri un brano prima di registrare', 'Open a song before recording'));
     return;
   }
   stopListening();
@@ -409,7 +410,7 @@ async function startRecording() {
   } catch {
     if (current()) {
       R.phase = 'pronto';
-      toast('Impossibile avviare l’audio', 'errore');
+      toast(txt('Impossibile avviare l’audio', 'Could not start audio'), 'errore');
     }
     return;
   }
@@ -452,7 +453,7 @@ async function startRecording() {
   } catch {
     if (current()) {
       stopRecording();
-      toast('Impossibile avviare il beat', 'errore');
+      toast(txt('Impossibile avviare il beat', 'Could not start the beat'), 'errore');
     }
     return;
   }
@@ -480,7 +481,7 @@ function stopRecording() {
   R.phase = 'pronto';
   const list = takes();
   if (!list.length) {
-    toast(was === 'conto' ? 'Fermato prima di cominciare' : 'Nessuna presa: registra almeno un giro');
+    toast(was === 'conto' ? txt('Fermato prima di cominciare', 'Stopped before recording began') : txt('Nessuna presa: registra almeno un giro', 'No takes yet. Record at least one full loop.'));
     return;
   }
   R.sel = list[list.length - 1].index;
@@ -510,7 +511,7 @@ async function listen() {
   } catch {
     if (run === R.transport) {
       stopListening();
-      toast('Impossibile ascoltare la presa', 'errore');
+      toast(txt('Impossibile ascoltare la presa', 'Could not play the take'), 'errore');
     }
     return;
   }
@@ -547,7 +548,7 @@ async function keep() {
   const api = st.services.api;
   const actions = st.services.actions;
   if (!t) {
-    toast('Nessuna presa da tenere: premi R per registrare');
+    toast(txt('Nessuna presa da tenere: premi R per registrare', 'No takes to keep. Press R to record.'));
     return;
   }
   if (!m || !api || !actions) return;
@@ -578,7 +579,8 @@ async function keep() {
     }
     if (!R.mounted || session !== R.session || m !== model() || st.state.version !== version ||
         projectP(model(), st) !== p || R.pendingSave !== save) {
-      st.emit('toast', { testo: `Presa salvata in ${p}/${file} · traccia non inserita`, tipo: 'info' });
+      st.emit('toast', { testo: txt(`Presa salvata in ${p}/${file} · traccia non inserita`,
+        `Take saved to ${p}/${file} · track not added`), tipo: 'info' });
       return;
     }
     const base = cleanName(file.split('/').pop().replace(/\.[a-z0-9]+$/i, '')) || name;
@@ -587,15 +589,17 @@ async function keep() {
     const addStem = Model.edit && typeof Model.edit.addStemTrack === 'function'
       ? (arr) => Model.edit.addStemTrack(arr, o)
       : (arr) => addStemTrackLocal(arr, o);
-    if (actions.apply(name === 'voce' ? 'registrata la voce' : `registrata: ${name}`, addStem) === null) return;
+    if (actions.apply(name === 'voce' ? txt('registrata la voce', 'vocals recorded') : `${txt('registrata', 'recorded')}: ${name}`, addStem) === null) return;
     // No api.log here: api.saveRecording writes the 'registrazione' line itself, in both modes.
-    toast(`Presa ${t.index + 1} tenuta: ${file}`, 'ok');
+    toast(txt(`Presa ${t.index + 1} tenuta: ${file}`, `Take ${t.index + 1} saved to ${file}`), 'ok');
     if (typeof actions.select === 'function') actions.select({ tracks: [id], bars: [win.from, win.to], cell: null });
     R.phase = 'pronto';
     clearTakes();
     actions.openView('tela');
   } catch (err) {
-    toast(`Presa in memoria · ${(err && (err.message || err.errore)) || err} · Premi Tieni per riprovare.`, 'errore');
+    const detail = err?.message || err?.errore || err;
+    toast(txt(`Presa in memoria · ${detail} · Premi Tieni per riprovare.`,
+      `Take in memory · ${detail} · Press Keep to retry.`), 'errore');
   } finally {
     if (R.pendingSave === save) R.phase = 'pronto';
   }
@@ -674,7 +678,7 @@ function cycleOutput() {
 }
 
 // ---------------------------------------------------------------- drawing
-function txt(x, y, s, o = {}) {
+function drawText(x, y, s, o = {}) {
   return R.G.text(x, y, s, { font: 'mono', size: 12, spacing: 2, color: TOKENS.testo, ...o });
 }
 
@@ -684,16 +688,16 @@ function drawControls(x, y, width) {
   const take = (ready || playing) && selectedTake();
   const cell = Math.min(152, width / 4);
   const controls = [
-    ['●', 'REGISTRA', ready || playing, startRecording, TOKENS.arancio],
-    ['■', 'FERMA', !ready && R.phase !== 'salvo', playing ? stopListening : stopRecording, TOKENS.arancio],
-    ['▶', 'ASCOLTA', take && ready, listen, TOKENS.testo],
-    ['★', 'TIENI', take, keep, TOKENS.crema],
+    ['●', txt('REGISTRA', 'RECORD'), ready || playing, startRecording, TOKENS.arancio],
+    ['■', txt('FERMA', 'STOP'), !ready && R.phase !== 'salvo', playing ? stopListening : stopRecording, TOKENS.arancio],
+    ['▶', txt('ASCOLTA', 'LISTEN'), take && ready, listen, TOKENS.testo],
+    ['★', txt('TIENI', 'KEEP'), take, keep, TOKENS.crema],
   ];
   controls.forEach(([icon, label, enabled, action, active], i) => {
     const color = enabled ? active : TOKENS.grigio2;
     const left = x + i * cell;
     R.G.glyph(left + 7, y, icon, color, 15);
-    txt(left + 22, y, label, { color, size: cell < 110 ? 11 : 14, spacing: cell < 125 ? 1 : 2 });
+    drawText(left + 22, y, label, { color, size: cell < 110 ? 11 : 14, spacing: cell < 125 ? 1 : 2 });
     if (enabled) zone(left, y - 18, cell - 5, 36, action);
   });
 }
@@ -719,8 +723,8 @@ function drawSong(m, pos, win, x0, x1, y) {
   const name = section?.name || m.title || projectP(m, R.store) || '';
   const maxName = Math.max(0, Math.floor((x1 - x0 - 460) / 9));
   const label = [String(name).toUpperCase().slice(0, maxName),
-    `BATTUTA ${bar} / ${m.bars}`, m.bpm && `${m.bpm} BPM`].filter(Boolean).join(' · ');
-  txt(x1, y - 31, label, { align: 'right', size: 12, spacing: 1, color: TOKENS.crema });
+    `${txt('BATTUTA', 'BAR')} ${bar} / ${m.bars}`, m.bpm && `${m.bpm} BPM`].filter(Boolean).join(' · ');
+  drawText(x1, y - 31, label, { align: 'right', size: 12, spacing: 1, color: TOKENS.crema });
   const dx = (x1 - x0) / m.bars;
   const stride = Math.max(1, Math.ceil(5 / dx));
   for (let b = 0; b < m.bars; b += stride) {
@@ -770,16 +774,17 @@ function drawLevel(cx, cy, rad, dt) {
   const shown = Math.max(-60, Math.round(hold));
   const num = `${shown < 0 ? MINUS : ''}${Math.abs(shown)}`;
   const word = levelWord(hold);
-  const warm = word === 'BUONO' ? TOKENS.crema : TOKENS.arancio;
+  const good = word === txt('BUONO', 'GOOD');
+  const warm = good ? TOKENS.crema : TOKENS.arancio;
   if (!R.stream) {
-    txt(cx, cy, R.opening ? 'APERTURA…' : 'ATTIVA MIC', { align: 'center', color: TOKENS.crema, spacing: 1 });
+    drawText(cx, cy, R.opening ? txt('APERTURA…', 'OPENING…') : txt('ATTIVA MIC', 'ENABLE MIC'), { align: 'center', color: TOKENS.crema, spacing: 1 });
     if (!R.opening && R.phase === 'pronto') zone(cx - rad, cy - rad, rad * 2, rad * 2, () => openInput(R.deviceId));
     return;
   }
   G.text(cx, cy - 4, num, { font: 'title', size: Math.round(rad * 0.55), align: 'center', color: warm });
   G.text(cx, cy + rad * 0.38, 'dB', { font: 'mono', size: 11, align: 'center', spacing: 2, color: TOKENS.grigio2 });
-  const line = `LIVELLO ${num} dB · ${word}`;
-  txt(cx, cy + rad + 30, line, { align: 'center', color: word === 'BUONO' ? TOKENS.testo : TOKENS.arancio });
+  const line = `${txt('LIVELLO', 'LEVEL')} ${num} dB · ${word}`;
+  drawText(cx, cy + rad + 30, line, { align: 'center', color: good ? TOKENS.testo : TOKENS.arancio });
 }
 
 function drawCount(cx, y, pos) {
@@ -799,31 +804,31 @@ function drawCount(cx, y, pos) {
     }
     G.glyph(x0 + i * gap, y, '●', c, 26);
   }
-  let label = R.store.state.playing ? 'IN ASCOLTO' : 'CONTO DI 4';
+  let label = R.store.state.playing ? txt('IN ASCOLTO', 'PLAYING') : txt('CONTO DI 4', '4-BEAT COUNT-IN');
   let color = TOKENS.grigio3;
   if (R.phase === 'preparo') {
-    label = 'PREPARO IL MICROFONO…';
+    label = txt('PREPARO IL MICROFONO…', 'SETTING UP MIC…');
     color = TOKENS.crema;
   } else if (R.phase === 'conto') {
-    label = 'PRONTI…';
+    label = txt('PRONTI…', 'GET READY…');
     color = TOKENS.crema;
   } else if (R.phase === 'registro') {
     const done = R.rec && R.rec.endFrame != null ? R.rec.endFrame - takeStart() : 0;
-    label = `● REGISTRO · PRESA ${Math.max(0, Math.floor(done / R.takeFrames)) + 1}`;
+    label = `${txt('● REGISTRO · PRESA', '● RECORDING · TAKE')} ${Math.max(0, Math.floor(done / R.takeFrames)) + 1}`;
     color = TOKENS.arancio;
   } else if (R.phase === 'ascolto') {
-    label = `ASCOLTO LA PRESA ${((selectedTake() && selectedTake().index) || 0) + 1}`;
+    label = `${txt('ASCOLTO LA PRESA', 'PLAYING TAKE')} ${((selectedTake() && selectedTake().index) || 0) + 1}`;
     color = TOKENS.crema;
   } else if (R.phase === 'salvo') {
-    label = 'SALVO LA PRESA…';
+    label = txt('SALVO LA PRESA…', 'SAVING TAKE…');
     color = TOKENS.crema;
   }
-  txt(cx, y + 30, label, { align: 'center', color });
+  drawText(cx, y + 30, label, { align: 'center', color });
 }
 
 function drawTakes(x0, x1, y0, y1) {
   const G = R.G;
-  txt(x0, y0, 'PRESE', { color: TOKENS.grigio2, size: 11, spacing: 3 });
+  drawText(x0, y0, txt('PRESE', 'TAKES'), { color: TOKENS.grigio2, size: 11, spacing: 3 });
   const steps = R.win ? R.win.len * 16 : 64;
   const xs = x0 + 54;
   const dx = Math.max(2, Math.min(14, (x1 - xs) / steps));
@@ -845,14 +850,14 @@ function drawTakes(x0, x1, y0, y1) {
     }
   }
   if (!rows.length) {
-    if (R.phase === 'pronto') txt(x0, y0 + rowH + 4, 'NESSUNA PRESA · PREMI R', { color: TOKENS.grigio3 });
+    if (R.phase === 'pronto') drawText(x0, y0 + rowH + 4, txt('NESSUNA PRESA · PREMI R', 'NO TAKES · PRESS R'), { color: TOKENS.grigio3 });
     return;
   }
   const fit = Math.max(1, Math.floor((y1 - y0 - rowH) / rowH));
   rows.slice(-fit).forEach((r, i) => {
     const y = y0 + rowH * (i + 1) + 4;
     const label = r.live != null ? `● ${r.live + 1}` : `${r.sel ? '★' : ' '} ${r.t.index + 1}`;
-    txt(xs - 14, y, label, { color: r.color, align: 'right' });
+    drawText(xs - 14, y, label, { color: r.color, align: 'right' });
     const n = r.filled ?? steps;
     for (let k = 0; k < steps; k++) {
       const x = xs + k * dx + dx / 2;
@@ -868,74 +873,74 @@ function drawLeft(x0, y) {
   const G = R.G;
   const a = audio();
   const lineH = 22;
-  txt(x0, y, 'SCHEDA AUDIO', { color: TOKENS.grigio2, size: 11, spacing: 3 });
+  drawText(x0, y, txt('SCHEDA AUDIO', 'AUDIO INTERFACE'), { color: TOKENS.grigio2, size: 11, spacing: 3 });
   y += lineH;
   if (!R.devices.length) {
-    txt(x0, y, R.err || (R.stream ? 'MICROFONO ATTIVO' : 'MICROFONO SPENTO'), { color: R.err ? TOKENS.arancio : TOKENS.grigio3 });
+    drawText(x0, y, R.err || (R.stream ? txt('MICROFONO ATTIVO', 'MIC ON') : txt('MICROFONO SPENTO', 'MIC OFF')), { color: R.err ? TOKENS.arancio : TOKENS.grigio3 });
     y += lineH;
   }
   for (const d of R.devices.slice(0, 7)) {
     const on = d.id === R.deviceId || (!R.deviceId && d.id === 'default');
     G.glyph(x0 + 5, y, on ? '●' : '·', on ? TOKENS.crema : TOKENS.grigio2, on ? 11 : 16);
     const nome = d.nome.length > 40 ? `${d.nome.slice(0, 39)}…` : d.nome;
-    const w = txt(x0 + 20, y, nome.toUpperCase(), { color: on ? TOKENS.testo : TOKENS.hitG, spacing: 1 });
+    const w = drawText(x0 + 20, y, nome.toUpperCase(), { color: on ? TOKENS.testo : TOKENS.hitG, spacing: 1 });
     zone(x0, y - lineH / 2, w + 24, lineH, () => chooseDevice(d));
     y += lineH;
   }
   if (R.err && R.devices.length) {
-    txt(x0, y, R.err, { color: TOKENS.arancio, font: 'sans', spacing: 0, size: 13 });
+    drawText(x0, y, R.err, { color: TOKENS.arancio, font: 'sans', spacing: 0, size: 13 });
     y += lineH;
   }
   if (a && R.outputs.length) {
     const out = R.outputs.find((o) => o.id === a.output) || R.outputs[0];
     const nome = (out && out.nome) || '';
-    const w = txt(x0, y, `USCITA · ${(nome.length > 36 ? `${nome.slice(0, 35)}…` : nome).toUpperCase()}`, { color: TOKENS.hitG, spacing: 1 });
+    const w = drawText(x0, y, `${txt('USCITA', 'OUTPUT')} · ${(nome.length > 36 ? `${nome.slice(0, 35)}…` : nome).toUpperCase()}`, { color: TOKENS.hitG, spacing: 1 });
     zone(x0, y - lineH / 2, w, lineH, cycleOutput);
     y += lineH;
   }
   y += lineH * 0.6;
   const mi = midi();
   if (mi && !mi.access && !mi.nota) {
-    const w = txt(x0, y, 'ATTIVA MIDI', { color: TOKENS.crema });
+    const w = drawText(x0, y, txt('ATTIVA MIDI', 'ENABLE MIDI'), { color: TOKENS.crema });
     zone(x0, y - lineH / 2, w, lineH, () => mi.init());
     y += lineH;
   } else if (!mi || mi.nota) {
-    txt(x0, y, (mi && mi.nota) || 'MIDI: usa Chrome o Edge', { color: TOKENS.grigio2 });
+    drawText(x0, y, (mi && mi.nota) || txt('MIDI: usa Chrome o Edge', 'MIDI · use Chrome or Edge'), { color: TOKENS.grigio2 });
     y += lineH;
   } else if (!mi.inputs.length) {
-    txt(x0, y, 'MIDI · NESSUN CONTROLLER', { color: TOKENS.grigio2 });
+    drawText(x0, y, txt('MIDI · NESSUN CONTROLLER', 'MIDI · NO CONTROLLER'), { color: TOKENS.grigio2 });
     y += lineH;
   } else {
     for (const inp of mi.inputs.slice(0, 4)) {
-      const w = txt(x0, y, `MIDI · ${inp.nome.toUpperCase()}`, { color: inp.attivo ? TOKENS.testo : TOKENS.grigio3, spacing: 1 });
+      const w = drawText(x0, y, `MIDI · ${inp.nome.toUpperCase()}`, { color: inp.attivo ? TOKENS.testo : TOKENS.grigio3, spacing: 1 });
       zone(x0, y - lineH / 2, w, lineH, () => mi.toggleInput(inp.id));
       y += lineH;
     }
   }
   if (mi?.access) {
     const sel = R.store.state.selection && R.store.state.selection.tracks && R.store.state.selection.tracks[0];
-    const who = sel ? `SUONA ${String(sel).toUpperCase()}` : 'SCEGLI UNA TRACCIA DA SUONARE';
+    const who = sel ? `${txt('SUONA', 'PLAY')} ${String(sel).toUpperCase()}` : txt('SCEGLI UNA TRACCIA DA SUONARE', 'CHOOSE A TRACK TO PLAY');
     const lit = mi.last && typeof performance !== 'undefined' && performance.now() - mi.last.quando < 120;
     const color = mi.armed ? TOKENS.arancio : lit ? TOKENS.crema : TOKENS.hitG;
-    txt(x0, y, `${who} · COLPI ${mi.armed ? 'IN REGISTRAZIONE' : 'NO'} (M)`, { color, size: 11 });
+    drawText(x0, y, `${who} · ${txt('COLPI', 'HITS')} ${mi.armed ? txt('IN REGISTRAZIONE', 'RECORDING') : 'NO'} (M)`, { color, size: 11 });
     y += lineH;
   }
   if (mi?.openPanel) {
-    const w = txt(x0, y, 'IMPOSTAZIONI MIDI · MIDI LEARN', { color: TOKENS.crema, size: 11 });
+    const w = drawText(x0, y, txt('IMPOSTAZIONI MIDI · MIDI LEARN', 'MIDI SETTINGS · MIDI LEARN'), { color: TOKENS.crema, size: 11 });
     zone(x0, y - lineH / 2, w, lineH, () => mi.openPanel());
     y += lineH;
   }
   y += lineH * 0.6;
   const ms = Math.round(measuredLatency() * 1000);
   const off = R.offsetMs ? ` ${R.offsetMs > 0 ? '+' : MINUS}${Math.abs(R.offsetMs)} ms` : ' ±';
-  txt(x0, y, `RITARDO ${ms} ms · CORREGGI${off}`, { color: TOKENS.testo });
+  drawText(x0, y, `${txt('RITARDO', 'LATENCY')} ${ms} ms · ${txt('CORREGGI', 'ADJUST')}${off}`, { color: TOKENS.testo });
   return y + lineH;
 }
 
 // ---------------------------------------------------------------- the view object
 const view = {
   id: 'registra',
-  nome: 'REGISTRA',
+  nome: txt('REGISTRA', 'RECORD'),
   tasto: '5',
 
   mount(ctx) {
@@ -997,9 +1002,9 @@ const view = {
     const x0 = Math.max(56, Math.round(w * 0.07));
     const x1 = w - x0;
     const top = 92;
-    G.text(x0, top, `REGISTRA · ${R.name.toUpperCase()}`, { font: 'title', size: 46, spacing: 1, baseline: 'alphabetic' });
+    G.text(x0, top, `${txt('REGISTRA', 'RECORD')} · ${R.name.toUpperCase()}`, { font: 'title', size: 46, spacing: 1, baseline: 'alphabetic' });
     if (!m) {
-      txt(x0, top + 34, 'APRI UN BRANO PER REGISTRARE SOPRA IL BEAT', { color: TOKENS.grigio2 });
+      drawText(x0, top + 34, txt('APRI UN BRANO PER REGISTRARE SOPRA IL BEAT', 'OPEN A SONG TO RECORD OVER THE BEAT'), { color: TOKENS.grigio2 });
       return;
     }
     const s = R.store.state;
@@ -1008,7 +1013,7 @@ const view = {
     const idle = R.phase === 'pronto' && !R.rec;
     const win = idle || !R.win ? recordWindow(s.selection, s.loop, seconds, m) : R.win;
     if (idle) R.win = win;
-    txt(x0, top + 30, `PRESA · ${win.from}–${win.to}`, { color: R.phase === 'registro' ? TOKENS.arancio : TOKENS.testo2, spacing: 2 });
+    drawText(x0, top + 30, `${txt('PRESA', 'TAKE')} · ${win.from}–${win.to}`, { color: R.phase === 'registro' ? TOKENS.arancio : TOKENS.testo2, spacing: 2 });
 
     drawSong(m, pos, win, x0, x1, top + 61);
     drawControls(x0, top + 98, x1 - x0);
@@ -1086,7 +1091,7 @@ const view = {
     const bus = /^bus\s+(.+)$/i.exec(t);
     if (bus) {
       R.bus = cleanName(bus[1]) || 'voce';
-      toast(`Bus della registrazione: ${R.bus}`);
+      toast(`${txt('Bus della registrazione', 'Recording bus')}: ${R.bus}`);
       return true;
     }
     const name = cleanName(t);

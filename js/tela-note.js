@@ -1,8 +1,9 @@
+import { t as ui } from './lingua.js';
 // The same cell supplies the caption and the note auditioned on click.
 // A sample root describes tuning, never a note written by the musician.
 import { rateFor } from './audio.js';
 import { nomeNota } from './nota.js';
-import { roleWord } from './costellazione-geo.js';
+import { roleLabel } from './costellazione-geo.js';
 import { projectScore, scoreEvents } from './spartito.js';
 import { SPB, busRank, stepOf } from './vista-geo.js';
 
@@ -30,15 +31,15 @@ function stemEvents(store, track, model) {
 export function instrument(track) {
   // Keep the instrument number (e.g. 808) even when its role is just "bass".
   if (/^\d+$/.test(track.id)) return track.id;
-  const role = roleWord(track.role || track.id);
-  if (!role || role === 'PERCUSSIONI' || role === 'BATTERIA') return track.id;
+  const role = roleLabel(track.role || track.id);
+  if (!role || role === roleLabel('perc') || role === roleLabel('drums')) return track.id;
   return role[0] + role.slice(1).toLowerCase();
 }
 
 export function beatLabel(step) {
   const beat = Math.floor(step % SPB / 4) + 1;
   const part = ['', '¼', '½', '¾'][step % 4];
-  return 'battuta ' + Math.floor(step / SPB) + ' · tempo ' + beat + part;
+  return ui('battuta ', 'bar ') + Math.floor(step / SPB) + ui(' · tempo ', ' · beat ') + beat + part;
 }
 
 export function pointInfo(store, track, start, cs) {
@@ -77,9 +78,9 @@ export function pointInfo(store, track, start, cs) {
     const others = hits.length - names.length;
     sound = names.join(' · ') + (others ? ' +' + others : '');
   } else if (event) {
-    sound = drums ? hits.length === 1 ? 'colpo' : hits.length + ' colpi' : 'campione';
+    sound = drums ? hits.length === 1 ? ui('colpo', 'hit') : hits.length + ui(' colpi', ' hits') : ui('campione', 'sample');
   } else if (stem) sound = 'audio';
-  const source = stem && event ? (sustain ? 'MIDI tenuto' : 'MIDI') : '';
+  const source = stem && event ? (sustain ? ui('MIDI tenuto', 'held MIDI') : 'MIDI') : '';
   const detail = [sound, source, beatLabel(step)].filter(Boolean).join(' · ');
   // The legacy ring renderer reads a single short caption.
   const title = pitch || !sound ? sound : name + ' · ' + sound;

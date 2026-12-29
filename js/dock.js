@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Roccia MCP: the dock (contract §10.5). A small DOM card in #pannello, shown while selection.scope is set (the
 // views then leave 328 px free on the right) and the active view (tela) does not use the panel: the track
 // name in Anton, its sound as a line of dots (the wave), what is selected ("1 COLPO", "12 COLPI", "TUTTA LA RIGA", "BATTUTE 16–24"), the letters SUONO · CAMBIA · TOGLI and
@@ -64,13 +65,13 @@ export function selectionLabel(sel) {
   const many = (sel.tracks || []).length > 1;
   if (sel.scope === 'zona' && sel.bars) {
     const [from,to] = sel.bars;
-    const span = to === from + 1 ? 'BATTUTA ' + from : 'BATTUTE ' + barsLabel(sel.bars);
-    return span + (n ? ` · ${n} ${n === 1 ? 'COLPO' : 'COLPI'}` : '');
+    const span = to === from + 1 ? ui('BATTUTA ', 'BAR ') + from : ui('BATTUTE ', 'BARS ') + barsLabel(sel.bars);
+    return span + (n ? ` · ${n} ${n === 1 ? ui('COLPO', 'HIT') : ui('COLPI', 'HITS')}` : '');
   }
-  if (sel.scope === 'riga' || (!n && !sel.bars && (sel.tracks || []).length)) return many ? 'RIGHE INTERE' : 'TUTTA LA RIGA';
-  if (n === 1) return '1 COLPO';
-  if (n > 1) return `${n} COLPI`;
-  if (sel.bars) return `BATTUTE ${barsLabel(sel.bars)}`;
+  if (sel.scope === 'riga' || (!n && !sel.bars && (sel.tracks || []).length)) return many ? ui('RIGHE INTERE', 'ENTIRE ROWS') : ui('TUTTA LA RIGA', 'ENTIRE ROW');
+  if (n === 1) return ui('1 COLPO', '1 HIT');
+  if (n > 1) return ui(`${n} COLPI`, `${n} HITS`);
+  if (sel.bars) return ui(`BATTUTE ${barsLabel(sel.bars)}`, `BARS ${barsLabel(sel.bars)}`);
   return '';
 }
 
@@ -88,31 +89,31 @@ export function initDock({ store, actions, panel }) {
   root.innerHTML = `
     <div class="dock-testa">
       <div class="dock-nome"></div>
-      <button type="button" data-az="chiudi" title="Deseleziona (Esc)" aria-label="Deseleziona">×</button>
+      <button type="button" data-az="chiudi" title="${ui('Deseleziona (Esc)', 'Clear selection (Esc)')}" aria-label="${ui('Deseleziona', 'Clear selection')}">×</button>
     </div>
     <div class="dock-gruppo" hidden></div>
     <canvas class="dock-onda" aria-hidden="true"></canvas>
     <div class="t9-scope">
       <div class="dock-cosa" role="status"></div>
-      <button type="button" data-az="seleziona" title="Scegli tracce e battute" aria-haspopup="dialog">Seleziona</button>
+      <button type="button" data-az="seleziona" title="${ui('Scegli tracce e battute', 'Choose tracks and bars')}" aria-haspopup="dialog">${ui('Seleziona', 'Select')}</button>
     </div>
     <div class="dock-ascolto">
-      <button type="button" data-az="ascolta" title="Isola gli strumenti senza spostare il cursore (⇧ Spazio)">▶ Solo tracce</button>
-      <button type="button" data-az="passaggio" title="Ripeti solo queste battute con le tracce scelte" hidden>↻ Passaggio</button>
+      <button type="button" data-az="ascolta" title="${ui('Isola gli strumenti senza spostare il cursore (⇧ Spazio)', 'Solo instruments without moving the playhead (⇧ Space)')}">${ui('▶ Solo tracce', '▶ Solo tracks')}</button>
+      <button type="button" data-az="passaggio" title="${ui('Ripeti solo queste battute con le tracce scelte', 'Loop these bars on selected tracks')}" hidden>${ui('↻ Passaggio', '↻ Passage')}</button>
     </div>
     <div class="t9-tools">
-      <button type="button" data-az="intensita" title="Regola la forza dei colpi (velocity)" aria-haspopup="dialog" hidden>Intensità</button>
-      <button type="button" class="dock-azioni" data-az="azioni" title="Azioni sulla selezione (⇧A)" aria-haspopup="dialog">Azioni</button>
+      <button type="button" data-az="intensita" title="${ui('Regola la forza dei colpi (velocity)', 'Adjust hit velocity')}" aria-haspopup="dialog" hidden>${ui('Intensità', 'Velocity')}</button>
+      <button type="button" class="dock-azioni" data-az="azioni" title="${ui('Azioni sulla selezione (⇧A)', 'Selection actions (⇧A)')}" aria-haspopup="dialog">${ui('Azioni', 'Actions')}</button>
     </div>
     <div class="dock-mixer"></div>
     <div class="dock-lettere">
-      <button type="button" data-az="voce" title="Effetti e intonazione sulle linee vocali" hidden>Voce</button>
-      <button type="button" data-az="melodia" title="Crea una traccia strumentale dalle note della voce" hidden>Voce → note</button>
-      <button type="button" data-az="suono" title="apri la vista SUONO su questa selezione">SUONO</button>
-      <button type="button" data-az="cambia" title="cambia il suono dalla libreria">CAMBIA</button>
-      <button type="button" data-az="togli" title="togli i colpi selezionati (CANC)">TOGLI</button>
+      <button type="button" data-az="voce" title="${ui('Effetti e intonazione sulle linee vocali', 'Vocal effects and tuning')}" hidden>${ui('Voce', 'Voice')}</button>
+      <button type="button" data-az="melodia" title="Crea una traccia strumentale dalle note della voce" hidden>${ui('Voce → note', 'Voice → notes')}</button>
+      <button type="button" data-az="suono" title="${ui('apri la vista SUONO su questa selezione', 'Open SOUND for this selection')}">${ui('SUONO', 'SOUND')}</button>
+      <button type="button" data-az="cambia" title="${ui('cambia il suono dalla libreria', 'Change sound in library')}">${ui('CAMBIA', 'CHANGE')}</button>
+      <button type="button" data-az="togli" title="${ui('togli i colpi selezionati (CANC)', 'Remove selected hits (DEL)')}">${ui('TOGLI', 'REMOVE')}</button>
     </div>
-    <form class="dock-chiedi" autocomplete="off"><input type="text" spellcheck="false" placeholder="chiedi all’AI…" aria-label="chiedi all’AI"></form>`;
+    <form class="dock-chiedi" autocomplete="off"><input type="text" spellcheck="false" placeholder="${ui('chiedi all’AI…', 'Ask AI…')}" aria-label="${ui('chiedi all’AI', 'Ask AI')}"></form>`;
   const el = {
     select: root.querySelector('[data-az=seleziona]'),
     intensity: root.querySelector('[data-az=intensita]'),
@@ -238,8 +239,8 @@ export function initDock({ store, actions, panel }) {
       const listen = store.services.ascolta;
       for (const [button, backing] of [[el.voce,false],[el.ascolta,true]]) {
         const on = !!active && !!listen?.backing === backing;
-        button.textContent = backing ? 'Solo traccia' : 'Voce';
-        button.title = on ? 'Ritorna al mix' : backing ? 'Solo base strumentale' : 'Solo voce selezionata';
+        button.textContent = backing ? ui('Solo traccia', 'Backing only') : ui('Voce', 'Voice');
+        button.title = on ? ui('Ritorna al mix', 'Return to mix') : backing ? ui('Solo base strumentale', 'Backing track only') : ui('Solo voce selezionata', 'Solo selected voice');
         button.setAttribute?.('aria-pressed',String(on));
         button.classList.toggle('attivo',on);
         button.disabled = !on && !listen?.available(false,backing);
@@ -248,16 +249,16 @@ export function initDock({ store, actions, panel }) {
       return;
     }
     const singular = store.state.selection?.tracks?.length === 1;
-    el.ascolta.textContent = active ? '↩ Al mix' : singular ? '▶ Solo traccia' : '▶ Solo tracce';
+    el.ascolta.textContent = active ? ui('↩ Al mix', '↩ Mix') : singular ? ui('▶ Solo traccia', '▶ Solo track') : ui('▶ Solo tracce', '▶ Solo tracks');
     el.ascolta.setAttribute?.('aria-pressed', String(!!active));
     el.ascolta.classList.toggle('attivo', !!active);
     el.ascolta.disabled = !active && !store.services.ascolta?.available();
-    el.ascolta.title = active ? 'Torna al mix senza fermare il brano' : 'Isola gli strumenti dal punto attuale (⇧ Spazio)';
+    el.ascolta.title = active ? ui('Torna al mix senza fermare il brano', 'Return to mix without stopping') : ui('Isola gli strumenti dal punto attuale (⇧ Spazio)', 'Solo instruments from here (⇧ Space)');
     if (el.passaggio) {
       el.passaggio.setAttribute?.('aria-pressed', String(!!passaggio));
       el.passaggio.hidden = !passaggio && !store.services.ascolta?.available(true);
-      el.passaggio.textContent = passaggio ? '↩ Al mix' : '↻ Passaggio';
-      el.passaggio.title = passaggio ? 'Esci dal passaggio e torna al mix' : 'Ripeti solo queste battute con le tracce scelte';
+      el.passaggio.textContent = passaggio ? ui('↩ Al mix', '↩ Mix') : ui('↻ Passaggio', '↻ Passage');
+      el.passaggio.title = passaggio ? ui('Esci dal passaggio e torna al mix', 'Exit passage and return to mix') : ui('Ripeti solo queste battute con le tracce scelte', 'Loop these bars on selected tracks');
       el.passaggio.classList.toggle('attivo', !!passaggio);
     }
   }
@@ -293,17 +294,17 @@ export function initDock({ store, actions, panel }) {
     panel.classList.add('con-dock');
     const track = st.model.byId.get(ids[0]);
     const multi = ids.length > 1;
-    el.nome.textContent = multi ? ids.length + ' TRACCE' : String(track.id).toUpperCase();
+    el.nome.textContent = multi ? ids.length + ui(' TRACCE', ' TRACKS') : String(track.id).toUpperCase();
     el.gruppo.hidden = !multi;
     el.gruppo.textContent = multi ? ids.slice(0, 3).join(' · ') + (ids.length > 3 ? ' · +' + (ids.length - 3) : '') : '';
     el.gruppo.title = multi ? ids.join(', ') : '';
-    el.cosa.title = sel.bars && sel.bars[1] > sel.bars[0]+1 ? 'La battuta finale è esclusa' : '';
+    el.cosa.title = sel.bars && sel.bars[1] > sel.bars[0]+1 ? ui('La battuta finale è esclusa', 'The last bar is excluded') : '';
     el.cosa.textContent = selectionLabel(sel);
     if (sel.scope === 'colpo' && sel.hits?.length === 1) {
       const h = sel.hits[0];
       const names = track.events.filter(e => Math.round(e.bar * 16 + e.step) === h.bar * 16 + h.step)
         .map(e => nomeNota(e.note)).filter(Boolean);
-      if (names.length) el.cosa.textContent = [...new Set(names)].join(' + ') + ' · BATTUTA ' + h.bar;
+      if (names.length) el.cosa.textContent = [...new Set(names)].join(' + ') + ui(' · BATTUTA ', ' · BAR ') + h.bar;
     }
     listening();
     const voice = ids.length <= 2 && ids.every(id => isVoice(st.model.byId.get(id)));
@@ -314,8 +315,8 @@ export function initDock({ store, actions, panel }) {
       el.select.hidden = voice || !tela?.openSelection;
       const frame = !el.select.hidden && tela?.canFrameSelection?.(st.model,sel);
       el.select.dataset.az = frame ? 'inquadra' : 'seleziona';
-      el.select.textContent = frame ? 'Inquadra' : 'Seleziona';
-      el.select.title = frame ? 'Inquadra la selezione (F)' : 'Scegli tracce e battute (⇧T)';
+      el.select.textContent = frame ? ui('Inquadra', 'Fit') : ui('Seleziona', 'Select');
+      el.select.title = frame ? ui('Inquadra la selezione (F)', 'Fit selection (F)') : ui('Scegli tracce e battute (⇧T)', 'Choose tracks and bars (⇧T)');
       el.select.setAttribute('aria-haspopup',frame ? 'false' : 'dialog');
       el.select.setAttribute('aria-keyshortcuts',frame ? 'F' : 'Shift+T');
     }
@@ -333,12 +334,12 @@ export function initDock({ store, actions, panel }) {
     el.cambia.hidden = !editable || multi || track.kind !== 'sound';
     el.togli.hidden = el.togli.disabled = !hits;
     const pause=actions.pauseSelectedHits && ['colpo','colpi'].includes(sel.scope);
-    el.togli.textContent = pause ? 'Spegni' : 'Togli';
-    el.togli.title = pause ? 'Spegni i punti selezionati (M) · Canc per eliminarli' : 'Togli i colpi selezionati (CANC)';
+    el.togli.textContent = pause ? ui('Spegni', 'Mute') : ui('Togli', 'Remove');
+    el.togli.title = pause ? ui('Spegni i punti selezionati (M) · Canc per eliminarli', 'Mute selected points (M) · Del to remove') : ui('Togli i colpi selezionati (CANC)', 'Remove selected hits (DEL)');
     el.lettere.hidden = el.voce.hidden && el.suono.hidden && el.cambia.hidden && el.togli.hidden;
     root.classList.toggle('dock-voce', voice);
     if (el.form) el.form.hidden = voice || !st.liveClaude;
-    if (input) input.placeholder = voice ? 'Chiedi all’AI di mixare la voce…' : 'Chiedi all’AI…';
+    if (input) input.placeholder = voice ? ui('Chiedi all’AI di mixare la voce…', 'Ask AI to mix the vocals…') : ui('Chiedi all’AI…', 'Ask AI…');
     el.onda.hidden = multi || voice;
     if (multi || voice) {
       clearTimeout(retry);

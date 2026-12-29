@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Four broad, overlapping bell filters. The face under a finger has the
 // same frequency limits on the drawing, in the preview and in the project.
 import { drawThread, drawVolume, spectrumColors } from './volume-3d.js';
@@ -5,10 +6,10 @@ import { clamp } from './vista-geo.js';
 import { TOKENS as T } from './store.js';
 
 export const bands = [
-  { label:'Bassi', min:30, hz:85, max:200, color:spectrumColors[0] },
-  { label:'Corpo', min:200, hz:450, max:1000, color:spectrumColors[1] },
-  { label:'Presenza', min:1000, hz:2200, max:4000, color:spectrumColors[2] },
-  { label:'Aria', min:4000, hz:8500, max:16000, color:spectrumColors[3] },
+  { label:ui('Bassi', 'Bass'), min:30, hz:85, max:200, color:spectrumColors[0] },
+  { label:ui('Corpo', 'Body'), min:200, hz:450, max:1000, color:spectrumColors[1] },
+  { label:ui('Presenza', 'Presence'), min:1000, hz:2200, max:4000, color:spectrumColors[2] },
+  { label:ui('Aria', 'Air'), min:4000, hz:8500, max:16000, color:spectrumColors[3] },
 ];
 const Q = .73;
 

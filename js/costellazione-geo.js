@@ -1,9 +1,21 @@
+import { t as ui } from './lingua.js';
 // Roccia MCP, COSTELLAZIONE: pure helpers (no DOM, no audio). Guessing a sound's role from its ref, map
 // coordinates ↔ screen, nearest neighbours (by direction, k nearest), cluster labels and ⌘K words → moves on the map.
 // Node-testable (tests/studio/js/costellazione.test.mjs).
 
 import { fmtNum } from './scolpisci-geo.js';
 import { displayName, sourceName, noteTerm, personal, roleWord, shortName } from './nomi-suoni.js';
+// Search indexes and generated IDs use roleWord in every locale.
+const englishRoles = {
+  hat_closed: 'CLOSED HI-HAT', hat_open: 'OPEN HI-HAT', hat: 'HI-HAT',
+  perc: 'PERCUSSION', fx: 'EFFECTS', ir: 'REVERBS', vocal: 'VOICE', hand_drum: 'HAND DRUM',
+};
+export function roleLabel(role) {
+  const name = String(role || '');
+  const key = name.toLowerCase();
+  return ui(roleWord(role), Object.hasOwn(englishRoles, key) ? englishRoles[key] : name.replaceAll('_', ' ').toUpperCase());
+}
+
 export { displayName, noteTerm, packName, personal, roleWord, shortName } from './nomi-suoni.js';
 
 // ------------------------------------------------------------------ names
@@ -322,7 +334,7 @@ export function clusterLabels(pts, sounds, by, { min = 5, gap = 46, max = 14 } =
     const x = e.x / e.n;
     const y = e.y / e.n;
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < gap)) continue;
-    out.push({ key: e.key, label: trunc(roleWord(e.key), 18), x, y, n: e.n });
+    out.push({ key: e.key, label: trunc(roleLabel(e.key), 18), x, y, n: e.n });
     if (out.length >= max) break;
   }
   return out;

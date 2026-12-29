@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // A stable header above the live browser. Pointer audition re-renders the list,
 // never the native file chooser, the category picker or the animation.
 import { CATEGORIES, decodeSample, adaptedSample, melodicCategory } from './import-audio.js';
@@ -5,10 +6,16 @@ import { importDots } from './import-dots.js';
 import { nomeNota } from './nota.js';
 import { noteName } from './scolpisci-geo.js';
 
+const exceptions = {hat:'Hi-hat', perc:'Percussion', fx:'Effects', vocal:'Voice', world:'World instruments'};
+export function categoryLabel(key) {
+  if (!Object.hasOwn(CATEGORIES, key)) return key;
+  return ui(CATEGORIES[key], exceptions[key] || key[0].toUpperCase()+key.slice(1));
+}
+
 export const MINT = '#70e8c2';
 const stages = {
-  lettura: 'Lettura', analisi: 'Riconosco il suono', conversione: 'Converto in WAV',
-  salvataggio: 'Salvo in I miei', pronto: 'In libreria',
+  lettura: ui('Lettura', 'Reading'), analisi: ui('Riconosco il suono', 'Analyzing sound'), conversione: ui('Converto in WAV', 'Converting to WAV'),
+  salvataggio: ui('Salvo in I miei', 'Saving to My sounds'), pronto: ui('In libreria', 'In library'),
 };
 
 // Keep the full synthesis recipe available without reloading the WAV or
@@ -17,10 +24,10 @@ const stages = {
 export function designDetails(row) {
   const {recipe} = row;
   if (!row.generated || !recipe) return '';
-  const units = [['peak_db','Picco','dBFS'], ['loudness_lufs','Volume','LUFS'],
-    ['centroid_hz','Centro spettrale','Hz'], ['width_db','Larghezza stereo','dB']];
+  const units = [['peak_db',ui('Picco', 'Peak'),'dBFS'], ['loudness_lufs','Volume','LUFS'],
+    ['centroid_hz',ui('Centro spettrale', 'Spectral centroid'),'Hz'], ['width_db',ui('Larghezza stereo', 'Stereo width'),'dB']];
   const lines = units.filter(([key]) => Number.isFinite(row[key]))
-    .map(([key,label,unit]) => label + ' ' + row[key].toLocaleString('it-IT') + ' ' + unit);
+    .map(([key,label,unit]) => label + ' ' + row[key].toLocaleString(ui('it-IT', 'en-US')) + ' ' + unit);
   if (row.credit) lines.push(row.credit);
   return [...lines, '', JSON.stringify(recipe, null, 2)].join('\n');
 }
@@ -29,37 +36,37 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   const box = document.createElement('section');
   box.className = 'import-sound';
   box.innerHTML = `
-    <input class="imp-name" type="text" maxlength="160" placeholder="Nome della stella · facoltativo" aria-label="Nome della nuova stella">
+    <input class="imp-name" type="text" maxlength="160" placeholder="${ui('Nome della stella · facoltativo', 'Star name · optional')}" aria-label="${ui('Nome della nuova stella', 'New star name')}">
     <div class="imp-line">
       <button type="button" class="imp-pick"></button>
-      <select aria-label="Origine del suono" class="imp-source">
-        <option value="user-declared:ours">Creato da me</option>
-        <option value="user-declared:own-recording">Registrato da me</option>
-        <option value="CC0-1.0">Licenza CC0</option>
+      <select aria-label="${ui('Origine del suono', 'Sound source')}" class="imp-source">
+        <option value="user-declared:ours">${ui('Creato da me', 'I created it')}</option>
+        <option value="user-declared:own-recording">${ui('Registrato da me', 'I recorded it')}</option>
+        <option value="CC0-1.0">${ui('Licenza CC0', 'CC0 license')}</option>
       </select>
       <input type="file" hidden accept="audio/*,.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac,.aif,.aiff,.webm">
     </div>
-    <div class="imp-detail">Audio fino a 60 s · 24 MB · solo locale</div>
+    <div class="imp-detail">${ui('Audio fino a 60 s · 24 MB · solo locale', 'Audio up to 60 s · 24 MB · local only')}</div>
     <div class="imp-result" hidden>
       <div class="imp-line">
-        <strong></strong><button class="imp-close" aria-label="Chiudi dettagli">×</button>
+        <strong></strong><button class="imp-close" aria-label="${ui('Chiudi dettagli', 'Close details')}">×</button>
       </div>
       <canvas aria-hidden="true"></canvas>
       <div class="imp-status" role="status"></div>
       <details class="imp-design" hidden>
-        <summary>★ Parametri di sintesi</summary>
+        <summary>${ui('★ Parametri di sintesi', '★ Synth parameters')}</summary>
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;text-transform:none;user-select:text"></pre>
       </details>
       <div class="imp-edit" hidden>
         <div class="imp-line">
-          <select aria-label="Categoria del suono" title="Cambia la categoria in tutti i progetti"></select>
-          <button class="imp-play">▶ Prova</button>
+          <select aria-label="${ui('Categoria del suono', 'Sound category')}" title="${ui('Cambia la categoria in tutti i progetti', 'Change category in all projects')}"></select>
+          <button class="imp-play">${ui('▶ Prova', '▶ Preview')}</button>
         </div>
-        <label class="imp-line imp-tune" hidden title="Nota del campione originale. Cambia come seguirà la melodia nei prossimi utilizzi.">
-          Nota di base
-          <select class="imp-note" aria-label="Nota di base del campione"></select>
+        <label class="imp-line imp-tune" hidden title="${ui('Nota del campione originale. Cambia come seguirà la melodia nei prossimi utilizzi.', 'Original sample pitch. Changes how the sample follows melodies in future uses.')}">
+          ${ui('Nota di base', 'Root note')}
+          <select class="imp-note" aria-label="${ui('Nota di base del campione', 'Sample root note')}"></select>
         </label>
-        <button class="imp-copy" title="Applica il timbro della categoria a una nuova copia. Il suono di partenza resta disponibile.">Adatta una copia</button>
+        <button class="imp-copy" title="${ui('Applica il timbro della categoria a una nuova copia. Il suono di partenza resta disponibile.', 'Apply the category tone to a new copy. Keep the original sound available.')}">${ui('Adatta una copia', 'Adapt a copy')}</button>
       </div>
     </div>`;
   const list = document.createElement('div');
@@ -69,7 +76,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   const edit = el('.imp-edit'), category = el('.imp-edit select'), status = el('.imp-status');
   const design = el('.imp-design'), recipe = el('.imp-design pre');
   const result = el('.imp-result'), close = el('.imp-close'), copy = el('.imp-copy');
-  for (const [value, label] of Object.entries(CATEGORIES)) category.add(new Option(label, value));
+  for (const value of Object.keys(CATEGORIES)) category.add(new Option(categoryLabel(value), value));
   const tuning = el('.imp-tune'), pitch = el('.imp-note');
   // Populate only for a melodic upload. The catalog itself can have thousands
   // of entries, but only one native note chooser is needed.
@@ -78,25 +85,25 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
     if (tuning.hidden) return;
     if (!pitch.options.length) {
       pitch.add(new Option('Auto','auto'));
-      pitch.add(new Option('Senza trasposizione','fixed'));
+      pitch.add(new Option(ui('Senza trasposizione', 'No transposition'),'fixed'));
       for (let octave = -1; octave <= 9; octave++) {
         const group = document.createElement('optgroup');
-        group.label = 'Ottava ' + octave;
+        group.label = ui('Ottava ', 'Octave ') + octave;
         const start = (octave + 1) * 12;
         for (let n=start; n<Math.min(128,start+12); n++) {
-          group.append(new Option(nomeNota(n)+' · '+noteName(n),String(n)));
+          group.append(new Option(ui(nomeNota(n)+' · '+noteName(n), noteName(n)),String(n)));
         }
         pitch.append(group);
       }
     }
     const estimate = Object.hasOwn(row,'detected_midi') ? row.detected_midi : row.root_midi;
     const cents = Math.round((estimate-Math.round(estimate))*100);
-    const hint = row.pitch_hint === 'octave' ? ' · ottava dal nome' : cents ? ' ' + (cents>0 ? '+' : '') + cents + ' cent' : '';
-    pitch.options[0].textContent = row.pitch_hint === 'conflict' ? 'Auto · verifica la nota'
-      : 'Auto · ' + (estimate == null ? 'incerta' : nomeNota(Math.round(estimate)) + hint);
+    const hint = row.pitch_hint === 'octave' ? ui(' · ottava dal nome', ' · octave from name') : cents ? ' ' + (cents>0 ? '+' : '') + cents + ' cent' : '';
+    pitch.options[0].textContent = row.pitch_hint === 'conflict' ? ui('Auto · verifica la nota', 'Auto · check pitch')
+      : 'Auto · ' + (estimate == null ? ui('incerta', 'uncertain') : nomeNota(Math.round(estimate)) + hint);
     pitch.value = String(row.pitch_choice ?? 'auto');
     if (pitch.value === 'auto' && row.pitch_hint === 'conflict') {
-      status.textContent = 'Nome e audio indicano note diverse. Scegli la nota per trasporre.';
+      status.textContent = ui('Nome e audio indicano note diverse. Scegli la nota per trasporre.', 'The name and audio suggest different notes. Choose the root note for transposition.');
     }
   }
   const dots = importDots(el('canvas'));
@@ -105,10 +112,10 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   function lock(value) {
     busy = label.disabled = value;
     for (const control of box.querySelectorAll('button,select')) control.disabled = value;
-    choose.textContent = '↑ Carica';
-    el('.imp-detail').textContent = api.canImport() ? 'Audio fino a 60 s · 24 MB · solo locale'
-      : 'Al primo clic scegli la cartella Roccia MCP.';
-    choose.title = api.canImport() ? 'Conferma l’origine indicata e scegli un file audio' : 'Scegli la cartella Roccia MCP per scrivere i tuoi suoni';
+    choose.textContent = ui('↑ Carica', '↑ Upload');
+    el('.imp-detail').textContent = api.canImport() ? ui('Audio fino a 60 s · 24 MB · solo locale', 'Audio up to 60 s · 24 MB · local only')
+      : ui('Al primo clic scegli la cartella Roccia MCP.', 'First choose the Roccia MCP folder.');
+    choose.title = api.canImport() ? ui('Conferma l’origine indicata e scegli un file audio', 'Confirm the source and choose an audio file') : ui('Scegli la cartella Roccia MCP per scrivere i tuoi suoni', 'Choose the Roccia MCP folder to save sounds');
   }
   function stage(key, peaks) {
     status.textContent = stages[key];
@@ -130,8 +137,8 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
     open(row.name);
     stage('pronto', row.peaks);
     const note = row.root_midi == null ? '' : ' · ' + noteName(row.root_midi);
-    const rate = ((row.sample_rate || 48000)/1000).toLocaleString('it-IT');
-    status.textContent = 'WAV 24 bit · ' + rate + ' kHz · ' + row.duration_s.toFixed(2).replace('.', ',') + ' s' + note;
+    const rate = ((row.sample_rate || 48000)/1000).toLocaleString(ui('it-IT', 'en-US'));
+    status.textContent = 'WAV 24 bit · ' + rate + ' kHz · ' + row.duration_s.toFixed(2).replace('.', ui(',', '.')) + ' s' + note;
     recipe.textContent = designDetails(row);
     design.hidden = !recipe.textContent;
     category.value = row.category;
@@ -158,7 +165,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
       if (current) { category.value = current.category; showPitch(current); edit.hidden = false; }
       dots.set('errore');
       status.classList.add('error');
-      status.textContent = error.message || 'Impossibile salvare il suono.';
+      status.textContent = error.message || ui('Impossibile salvare il suono.', 'Cannot save sound.');
     } finally {
       if (!disposed) redraw?.();
     }
@@ -166,7 +173,7 @@ export function mountImport(panel, api, { updated, listen, redraw }) {
   lock(false);
   choose.onclick = () => {
     if (api.canImport()) file.click();
-    else run('Scegli Roccia MCP', async () => { await api.prepareImport(); });
+    else run(ui('Scegli Roccia MCP', 'Choose Roccia MCP'), async () => { await api.prepareImport(); });
   };
   file.onchange = () => {
     const input = file.files[0];

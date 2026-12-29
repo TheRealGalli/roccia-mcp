@@ -1,22 +1,23 @@
+import { t as ui } from './lingua.js';
 import { guessRole } from './costellazione-geo.js';
 import { val, luceFromNorm, spazioFromNorm, sporcoBake, attaccoBake, fmtNumT } from './scolpisci-geo.js';
 import { initScene } from './scena.js';
 import { isVoice, selRows, songGrid, selZone } from './vista-geo.js';
 
 const profiles = {
-  shaker: ['Shaker', 'Tutti gli shaker', 'coda', 'luce', 'pan', 'spazio'],
-  kick: ['Cassa', 'Tutte le casse', 'altezza', 'coda', 'attacco', 'sporco'],
-  snare: ['Rullante', 'Tutti i rullanti', 'altezza', 'attacco', 'coda', 'spazio'],
-  clap: ['Clap', 'Tutti i clap', 'attacco', 'coda', 'luce', 'spazio'],
-  hat: ['Hi-hat', 'Tutti gli hi-hat', 'coda', 'luce', 'attacco', 'pan'],
-  cymbal: ['Piatti', 'Tutti i piatti', 'coda', 'luce', 'spazio', 'pan'],
-  perc: ['Percussioni', 'Tutte le percussioni', 'altezza', 'coda', 'luce', 'pan'],
-  bass: ['Basso', 'Tutti i bassi', 'altezza', 'luce', 'sporco', 'gain_db'],
-  melody: ['Melodia', 'Tutte le melodie', 'altezza', 'luce', 'spazio', 'pan'],
-  fx: ['Effetti', 'Tutti gli effetti', 'coda', 'sporco', 'pan', 'spazio'],
-  voice: ['Voce', 'Tutte le voci', 'gain_db', 'luce', 'spazio', 'pan'],
+  shaker: ['Shaker', ui('Tutti gli shaker', 'All shakers'), 'coda', 'luce', 'pan', 'spazio'],
+  kick: [ui('Cassa', 'Kick'), ui('Tutte le casse', 'All kicks'), 'altezza', 'coda', 'attacco', 'sporco'],
+  snare: [ui('Rullante', 'Snare'), ui('Tutti i rullanti', 'All snares'), 'altezza', 'attacco', 'coda', 'spazio'],
+  clap: ['Clap', ui('Tutti i clap', 'All claps'), 'attacco', 'coda', 'luce', 'spazio'],
+  hat: ['Hi-hat', ui('Tutti gli hi-hat', 'All hi-hats'), 'coda', 'luce', 'attacco', 'pan'],
+  cymbal: [ui('Piatti', 'Cymbals'), ui('Tutti i piatti', 'All cymbals'), 'coda', 'luce', 'spazio', 'pan'],
+  perc: [ui('Percussioni', 'Percussion'), ui('Tutte le percussioni', 'All percussion'), 'altezza', 'coda', 'luce', 'pan'],
+  bass: [ui('Basso', 'Bass'), ui('Tutti i bassi', 'All bass tracks'), 'altezza', 'luce', 'sporco', 'gain_db'],
+  melody: [ui('Melodia', 'Melody'), ui('Tutte le melodie', 'All melodies'), 'altezza', 'luce', 'spazio', 'pan'],
+  fx: [ui('Effetti', 'Effects'), ui('Tutti gli effetti', 'All effects'), 'coda', 'sporco', 'pan', 'spazio'],
+  voice: [ui('Voce', 'Voice'), ui('Tutte le voci', 'All voices'), 'gain_db', 'luce', 'spazio', 'pan'],
   stem: ['Audio', null, 'gain_db', 'pan', 'luce', 'spazio'],
-  sample: ['Campione', null, 'altezza', 'coda', 'luce', 'spazio'],
+  sample: [ui('Campione', 'Sample'), null, 'altezza', 'coda', 'luce', 'spazio'],
 };
 
 export function profile(t, sample) {
@@ -51,12 +52,12 @@ export function profile(t, sample) {
 }
 
 const controls = {
-  altezza: ['Accorda', -12, 12, 1, val.semis],
-  coda: ['Coda', 0.05, 2, 0.01, n => ({ n: fmtNumT(n * 100, 0), u: '%' })],
-  attacco: ['Attacco', 0, 1, 0.01, n => val.attacco(attaccoBake(n))],
-  sporco: ['Saturazione', 0, 0.7, 0.01, n => val.sporco(sporcoBake(n))],
-  luce: ['Luce', 0, 1, 0.02, n => val.luce(luceFromNorm(n))],
-  spazio: ['Spazio', 0, 1, 0.01, n => val.spazio(spazioFromNorm(n))],
+  altezza: [ui('Accorda', 'Tune'), -12, 12, 1, val.semis],
+  coda: [ui('Coda', 'Tail'), 0.05, 2, 0.01, n => ({ n: fmtNumT(n * 100, 0), u: '%' })],
+  attacco: [ui('Attacco', 'Attack'), 0, 1, 0.01, n => val.attacco(attaccoBake(n))],
+  sporco: [ui('Saturazione', 'Saturation'), 0, 0.7, 0.01, n => val.sporco(sporcoBake(n))],
+  luce: [ui('Luce', 'Brightness'), 0, 1, 0.02, n => val.luce(luceFromNorm(n))],
+  spazio: [ui('Spazio', 'Space'), 0, 1, 0.01, n => val.spazio(spazioFromNorm(n))],
   pan: ['Pan', -1, 1, 0.01, val.pan],
   gain_db: ['Volume', -40, 12, 0.1, val.volume],
 };
@@ -160,23 +161,23 @@ export function initMacros({ store, panel, trackId, quickControl, quickValues, p
   panel.classList.add('macros-attive');
   panel.appendChild(root);
   root.innerHTML = `
-    <button class="sc-reveal" type="button" aria-expanded="false" aria-label="Controlli del suono" title="Controlli del suono">
+    <button class="sc-reveal" type="button" aria-expanded="false" aria-label="${ui('Controlli del suono', 'Sound controls')}" title="${ui('Controlli del suono', 'Sound controls')}">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3">
         <path d="M1 5h4m4 0h10M1 15h10m4 0h4"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="15" r="2"/>
       </svg>
     </button>
     <div class="sc-scope">
-      <button type="button" data-point hidden aria-pressed="false" title="Scegli una parte del campione e trascina per modellarla">Punto</button>
-      <button type="button" data-scope="sel">Selezione</button>
-      <button type="button" data-scope="row">Tutta la riga</button>
+      <button type="button" data-point hidden aria-pressed="false" title="${ui('Scegli una parte del campione e trascina per modellarla', 'Choose part of the sample and drag to shape it')}">${ui('Punto', 'Point')}</button>
+      <button type="button" data-scope="sel">${ui('Selezione', 'Selection')}</button>
+      <button type="button" data-scope="row">${ui('Tutta la riga', 'Entire row')}</button>
       <button type="button" data-scope="family"></button>
     </div>
     <div class="sc-scena"></div>
     <div class="sc-sliders"></div>
-    <button class="sc-more" type="button">Altre ›</button>
+    <button class="sc-more" type="button">${ui('Altre ›', 'More ›')}</button>
     <div class="sc-apply">
-      <button type="button" data-action="apply">Tieni · Tab</button>
-      <button type="button" data-action="cancel">Scarta · Esc</button>
+      <button type="button" data-action="apply">${ui('Tieni · Tab', 'Keep · Tab')}</button>
+      <button type="button" data-action="cancel">${ui('Scarta · Esc', 'Discard · Esc')}</button>
     </div>`;
   const find = selector => root.querySelector(selector);
   const reveal = find('.sc-reveal');
@@ -260,7 +261,7 @@ export function initMacros({ store, panel, trackId, quickControl, quickValues, p
     const all = available(keys, tracks, !!(store.state.caps?.scolpisci && store.services.api?.sculpt));
     if (all.length <= 4) second = false;
     more.hidden = all.length <= 4;
-    more.textContent = second ? '‹ Principali' : 'Altre ›';
+    more.textContent = second ? ui('‹ Principali', '‹ Main') : ui('Altre ›', 'More ›');
     sliders.setAttribute?.('aria-label', title);
     const next = second ? all.slice(4) : all.slice(0, 4);
     const sig = next.map(c => c.key + c.max).join(',');
@@ -269,8 +270,8 @@ export function initMacros({ store, panel, trackId, quickControl, quickValues, p
       if (tool !== 'punto' && !next.some(c => c.key === tool)) clearTool();
       sliders.innerHTML = next.map(c => {
         const horizontal = c.key === 'pan';
-        const hint = horizontal ? 'Trascina a sinistra o a destra' : 'Trascina in alto o in basso';
-        return `<div data-tool="${c.key}" title="${hint} · Clic per usare la forma">
+        const hint = horizontal ? ui('Trascina a sinistra o a destra', 'Drag left or right') : ui('Trascina in alto o in basso', 'Drag up or down');
+        return `<div data-tool="${c.key}" title="${hint} · ${ui('Clic per usare la forma', 'Click to use the shape')}">
           <svg viewBox="-56 -36 112 72" aria-hidden="true" data-cloud="${c.key}"></svg>
           <span>${c.label}</span><output data-value="${c.key}"></output>
           <input aria-label="${c.label}" aria-orientation="${horizontal ? 'horizontal' : 'vertical'}"

@@ -19,8 +19,9 @@ import { createSculptLive } from './sculpt-live.js';
 import { savedSculpt } from './gesto.js';
 import { monitor } from './livelli.js';
 import { stepPower, stemPower, powerToLevel } from './wav.js';
-import { pyRound } from './model-split.js';
+import { pyRound, stemPeriod } from './model-split.js';
 
+const MIX_SR = 48000; // Music render clock, independent of the playback device
 export const HORIZON = 0.12;          // s scheduled ahead
 export const TICK_MS = 25;
 export const FADE = 0.004;            // default cut fade, also used for transport and stems
@@ -258,7 +259,10 @@ export function planSound(events, { bufDur, root_midi = null, soundGain = 1, rul
     let fade = 0;
     if (until != null && until - at < len) { len = until - at; fade = sampleRelease(e.release_ms); }
     if (at + len > endS) { len = endS - at; fade = FADE; }
-    if (!(len > 1e-6)) continue;
+    // A silent event can still have stopped its predecessor. Skip only
+    // after deciding that predecessor's choke against the original list.
+    if (!(len > 0) || e.vel === 0 || (len <= 1 / MIX_SR &&
+        pyRound((at + len) * MIX_SR) <= pyRound(at * MIX_SR))) continue;
     let open = dur0;
     if (chokeAt != null && chokeAt - at < open) open = chokeAt - at;
     if (at + open > endS) open = endS - at;
@@ -279,7 +283,7 @@ export function stemPlacements(loops, barS, bufDur) {
   for (const lp of loops || []) {
     const from = Number(lp.bar ?? lp.from ?? 0);
     const to = Number(lp.toBar ?? lp.to ?? from);
-    const L = Number(lp.lengthBars || lp.length_bars) || Math.max(1, pyRound(bufDur / barS));
+    const L = stemPeriod(from, to, lp.lengthBars ?? lp.length_bars, Math.max(1, pyRound(bufDur / barS)));
     const gain = lp.gain_db != null ? dbToLin(lp.gain_db) : (lp.gain ?? 1);
     if (!(L > 0)) continue;
     for (let b = from; b < to - 1e-9; b += L) {
@@ -322,22 +326,38 @@ export function stemFadeAt({ length, attack, release }, i) {
   return up * down;
 }
 
-/** Automation value at `bar`: straight lines between points (lp/hp: log-interpolated Hz), held outside. */
+// The mixer sorts coincident volume, pan and send points by value. The
+// incoming ramp ends at the minimum and playback continues from the maximum.
+// Filters keep the written order. Only inspect ties next to the requested bar.
+function automationEdge(points, i, direction, filter) {
+  const time = points[i][0];
+  let value = points[i][1];
+  if (!filter) {
+    for (let j = i + direction; j >= 0 && j < points.length && points[j][0] === time; j += direction) {
+      value = direction > 0 ? Math.min(value, points[j][1]) : Math.max(value, points[j][1]);
+    }
+  }
+  return value;
+}
+
+/** Time-sorted knots. Interpolate filter frequencies in log Hz, other values linearly. */
 export function automationAt(points, bar, type = '') {
   if (!points || !points.length) return null;
   const n = points.length;
-  if (bar <= points[0][0]) return points[0][1];
-  if (bar >= points[n - 1][0]) return points[n - 1][1];
-  let lo = 0;
-  let hi = n - 1;
+  const filter = type === 'lp' || type === 'hp';
+  // Like np.interp, select the last knot at the exact time, including time zero.
+  let lo = -1;
+  let hi = n;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     if (points[mid][0] <= bar) lo = mid; else hi = mid;
   }
-  const [b0, v0] = points[lo];
-  const [b1, v1] = points[hi];
-  const f = b1 > b0 ? (bar - b0) / (b1 - b0) : 1;
-  if ((type === 'lp' || type === 'hp') && v0 > 0 && v1 > 0) return Math.exp(Math.log(v0) + f * (Math.log(v1) - Math.log(v0)));
+  if (lo < 0) return automationEdge(points, 0, 1, filter);
+  const v0 = automationEdge(points, lo, -1, filter);
+  if (hi === n || bar === points[lo][0]) return v0;
+  const v1 = automationEdge(points, hi, 1, filter);
+  const f = (bar - points[lo][0]) / (points[hi][0] - points[lo][0]);
+  if (filter && v0 > 0 && v1 > 0) return Math.exp(Math.log(v0) + f * (Math.log(v1) - Math.log(v0)));
   return v0 + f * (v1 - v0);
 }
 

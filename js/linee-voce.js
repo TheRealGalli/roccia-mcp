@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // The empty rows belong to the editing session. Only a kept take changes the arrangement.
 import { isVoice, printedVoice, voiceSlot, voiceGroups } from './vista-geo.js';
 import { chooseInput, describeInput, interfacePair, listInputs, voiceLabel } from './ingressi.js';
@@ -19,15 +20,15 @@ export function voiceTakes(arr, id) {
 
 export function setVoiceTake(arr, id, index, added = null) {
   const takes = voiceTakes(arr, id);
-  if (!takes.length) throw new Error('Linea vocale non disponibile.');
+  if (!takes.length) throw new Error(ui('Linea vocale non disponibile.', 'Vocal lane unavailable.'));
   if (added) {
-    if (takes.some(t => t?.stem === added.stem)) throw new Error('Registrazione già presente.');
+    if (takes.some(t => t?.stem === added.stem)) throw new Error(ui('Registrazione già presente.', 'Recording already added.'));
     index = takes.push(added) - 1;
   }
   const take = takes[index];
   if (!take?.stem || !Array.isArray(take.parts) || take.parts.some(p =>
     !(p?.from >= 0 && p.from < p.to && p.to <= arr.bars))) {
-    throw new Error('Take non compatibile con la durata del brano.');
+    throw new Error(ui('Take non compatibile con la durata del brano.', 'This take does not fit the song length.'));
   }
   const meta = arr.meta && typeof arr.meta === 'object' && !Array.isArray(arr.meta)
     ? arr.meta : arr.meta == null ? {} : { valore: arr.meta };
@@ -122,11 +123,11 @@ function bindTake(handle, row, target, targetRow, ready, move, remove, select) {
   const tray = document.createElement('div');
   tray.className = 'take-tray';
   tray.hidden = true;
-  tray.innerHTML = '<span class="take-delete">'+binIcon+' Rimuovi</span>';
+  tray.innerHTML = '<span class="take-delete">'+binIcon+ui(' Rimuovi', ' Remove')+'</span>';
   const bin = tray.querySelector('.take-delete');
   const other = document.createElement('span');
   if (move && !target) {
-    other.textContent = 'Altra linea';
+    other.textContent = ui('Altra linea', 'Other lane');
     tray.appendChild(other);
   }
   row.appendChild(tray);
@@ -221,7 +222,7 @@ export function initVoiceRows(store, actions) {
       const n = ids.filter(id => muted.has(id)).length;
       const all = n === ids.length;
       b.setAttribute('aria-pressed', all ? 'true' : n ? 'mixed' : 'false');
-      b.title = (all ? 'Riattiva' : 'Silenzia') + ' · ' + voiceLabel(slot) + ' · Trascina ↕ per il volume';
+      b.title = (all ? ui('Riattiva', 'Unmute') : ui('Silenzia', 'Mute')) + ' · ' + voiceLabel(slot) + ui(' · Trascina ↕ per il volume', ' · Drag ↕ to adjust volume');
       b.setAttribute('aria-label', b.title);
     }
   }
@@ -257,7 +258,7 @@ export function initVoiceRows(store, actions) {
         return b;
       }
       function inputButton() {
-        const input = button('voice-input', '↓', 'Prova microfono', () => {
+        const input = button('voice-input', '↓', ui('Prova microfono', 'Test microphone'), () => {
           if (store.state.voiceRec) return;
           const before = store.state.model;
           const track = before?.byId.get(trackId);
@@ -285,7 +286,7 @@ export function initVoiceRows(store, actions) {
         if (compact) row.classList.add('compact');
         const choice = document.createElement('select');
         choice.dataset.takeId = trackId;
-        choice.title = voiceLabel(slot) + ' · scegli take · ' + trackId;
+        choice.title = voiceLabel(slot) + ui(' · scegli take · ', ' · choose take · ') + trackId;
         choice.setAttribute('aria-label', choice.title);
         const active = takes.findIndex(t => t?.stem === track.ref);
         takes.forEach((take, i) => {
@@ -315,7 +316,7 @@ export function initVoiceRows(store, actions) {
         const name = (siblings.length ? (rows[i].trackIds.indexOf(trackId)+1)+'·T' : 'Take ') + (active + 1);
         const caption = room-2*size>=51 ? name : 'T'+(active+1);
         const handle = button('take-handle', caption,
-          trackId + ' · ' + name + ' · trascina sul cestino o sull’altra linea · Canc rimuove · Alt + freccia sposta');
+          trackId + ' · ' + name + ui(' · trascina sul cestino o sull’altra linea · Canc rimuove · Alt + freccia sposta', ' · drag to trash or the other lane · Del to remove · Alt + arrow to move'));
         handle.dataset.takeId = trackId;
         if (multiple) row.classList.add('multiple');
         choice.hidden = !multiple;
@@ -326,25 +327,25 @@ export function initVoiceRows(store, actions) {
           () => actions.select({scope:'riga',tracks:[trackId]}));
         const from = track.parts?.[0]?.from ?? 0;
         button('voice-start', '●',
-          'Registra un’altra take · ' + trackId + ' · da battuta ' + from + ' · conserva le precedenti',
+          ui('Registra un’altra take · ', 'Record another take · ') + trackId + ui(' · da battuta ', ' · from bar ') + from + ui(' · conserva le precedenti', ' · keep previous takes'),
           () => actions.voice(slot, trackId));
         inputButton();
         const ids = [trackId, ...siblings];
-        const mute = button('voice-mute', '', 'Muto · ' + voiceLabel(slot));
+        const mute = button('voice-mute', '', ui('Muto · ', 'Mute · ') + voiceLabel(slot));
         bindVolume(mute,ids,model,store,actions,ready);
         mute.innerHTML=speakerIcon;
         switches.push({ b:mute, ids, slot });
-        const bin=button('voice-bin','','Rimuovi '+name+' · WAV conservato',()=>{
+        const bin=button('voice-bin','',ui('Rimuovi ', 'Remove ')+name+ui(' · WAV conservato', ' · WAV retained'),()=>{
           if (ready()) actions.deleteVoiceTake(trackId,active);
         });
         bin.innerHTML=binIcon;
         bins.set(slot,bin);
       } else {
-        button('voice-start', '●', 'Registra · ' + voiceLabel(slot) + ' · Spazio ferma e tieni', actions.voice);
+        button('voice-start', '●', ui('Registra · ', 'Record · ') + voiceLabel(slot) + ui(' · Spazio ferma e tieni', ' · Space to stop and keep'), actions.voice);
         inputButton();
         row.classList.add('voice-takes','take-edit');
-        button('voice-bin','','Rimuovi linea vuota ' + slot,actions.removeVoiceDraft).innerHTML=binIcon;
-        const mute=button('voice-mute','','Volume disponibile dopo la registrazione');
+        button('voice-bin','',ui('Rimuovi linea vuota ', 'Remove empty lane ') + slot,actions.removeVoiceDraft).innerHTML=binIcon;
+        const mute=button('voice-mute','',ui('Volume disponibile dopo la registrazione', 'Volume available after recording'));
         mute.disabled=true;
         mute.innerHTML=speakerIcon;
         mute.setAttribute('aria-pressed','false');

@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 // The microphone of "Idea a voce": raw input, optional click, one mono take in memory. The page above draws and decides.
 import { captureNode, enableCapture, click } from './registra.js';
 import { inputConstraints, inputError, monoOnly } from './ingressi.js';
@@ -113,7 +114,7 @@ export function createIdeaRecorder(audio, media = globalThis.navigator?.mediaDev
     const r = live = { mode, pair, onPhase, onEnd, clicks: [], phase: 'attesa', head: 0, first: null, index: 0, count: 0 };
     try {
       if (!media?.getUserMedia || !audio || audio.stub) {
-        throw new Error('Questo browser non può registrare. Usa Chrome o Edge e consenti il microfono.');
+        throw new Error(txt('Questo browser non può registrare. Usa Chrome o Edge e consenti il microfono.', 'Recording is unavailable in this browser. Use Chrome or Edge and allow microphone access.'));
       }
       await audio.unlock();
       if (r !== live) return false;
@@ -122,9 +123,9 @@ export function createIdeaRecorder(audio, media = globalThis.navigator?.mediaDev
       if (r !== live) { for (const t of stream.getTracks()) t.stop(); return false; }
       r.stream = stream;
       const track = stream.getAudioTracks()[0];
-      if (!track) throw new Error('Il microfono non manda alcun segnale.');
+      if (!track) throw new Error(txt('Il microfono non manda alcun segnale.', 'No signal from the microphone.'));
       const settings = track.getSettings?.() || {};
-      if (input.id && settings.deviceId && settings.deviceId !== input.id) throw new Error('Ingresso selezionato non disponibile.');
+      if (input.id && settings.deviceId && settings.deviceId !== input.id) throw new Error(txt('Ingresso selezionato non disponibile.', 'The selected input is unavailable.'));
       if (pair && settings.channelCount < 2) throw new Error(monoOnly);
       track.onended = () => { if (r === live) r.onEnd?.({ unplugged: true }); };
       const node = r.node = await captureNode(ctx, (frame, chans) => receive(r, frame, chans), mode === 'mono');

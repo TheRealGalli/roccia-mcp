@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Controls shared by the library, version history and Studio. A swipe can
 // only expose an action. Moving files always requires a second, explicit choice.
 export const binIcon=`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor"
@@ -13,8 +14,8 @@ export function trashable(api,project) {
 
 export function projectRow(button,title,path) {
   return `<div class="av-progetto">${button}
-    <button class="av-opzioni" type="button" aria-expanded="false" aria-label="Opzioni di ${title}" title="Opzioni progetto">•••</button>
-    <button class="av-elimina" type="button" data-trash-project="${path}" aria-label="Elimina progetto ${title}" tabindex="-1">${binIcon}Elimina</button>
+    <button class="av-opzioni" type="button" aria-expanded="false" aria-label="${ui('Opzioni di', 'Options for')} ${title}" title="${ui('Opzioni progetto', 'Project options')}">•••</button>
+    <button class="av-elimina" type="button" data-trash-project="${path}" aria-label="${ui('Elimina progetto', 'Delete project')} ${title}" tabindex="-1">${binIcon}${ui('Elimina', 'Delete')}</button>
   </div>`;
 }
 
@@ -109,13 +110,13 @@ export function confirmTrash(project,move) {
   dialog.className='av-conferma';
   dialog.setAttribute('aria-labelledby','av-domanda');
   dialog.setAttribute('aria-describedby','av-contenuto');
-  dialog.innerHTML=`<small>Elimina progetto</small><h2 id="av-domanda"></h2>
-    <p id="av-contenuto">Tutte le versioni, le idee vocali, le registrazioni e i master verranno spostati nel cestino di Roccia MCP.</p>
+  dialog.innerHTML=`<small>${ui('Elimina progetto', 'Delete project')}</small><h2 id="av-domanda"></h2>
+    <p id="av-contenuto">${ui('Tutte le versioni, le idee vocali, le registrazioni e i master verranno spostati nel cestino di Roccia MCP.', 'All versions, voice ideas, recordings and masters will move to the Roccia MCP trash.')}</p>
     <p class="av-percorso-bin"></p>
     <p role="status" hidden></p>
-    <footer><button type="button" data-cancel-trash autofocus>Annulla</button>
-    <button type="button" data-confirm-trash>${binIcon}Sposta nel cestino</button></footer>`;
-  dialog.querySelector('h2').textContent='Eliminare «'+project.titolo+'»?';
+    <footer><button type="button" data-cancel-trash autofocus>${ui('Annulla', 'Cancel')}</button>
+    <button type="button" data-confirm-trash>${binIcon}${ui('Sposta nel cestino', 'Move to trash')}</button></footer>`;
+  dialog.querySelector('h2').textContent=ui('Eliminare «', 'Delete «')+project.titolo+'»?';
   dialog.querySelector('.av-percorso-bin').textContent=project.p+' → .studio/cestino-progetti/';
   const cancel=dialog.querySelector('[data-cancel-trash]');
   const confirm=dialog.querySelector('[data-confirm-trash]');
@@ -136,15 +137,15 @@ export function confirmTrash(project,move) {
       dialog.setAttribute('aria-busy','true');
       cancel.disabled=confirm.disabled=true;
       status.hidden=false;
-      status.textContent='Spostamento in corso. Tieni aperta questa pagina.';
+      status.textContent=ui('Spostamento in corso. Tieni aperta questa pagina.', 'Moving project. Keep this page open.');
       try { finish(await move()); }
       catch(error) {
         busy=false;
         dialog.removeAttribute('aria-busy');
-        status.textContent=error.message || 'Impossibile spostare il progetto.';
+        status.textContent=error.message || ui('Impossibile spostare il progetto.', 'Could not move the project.');
         status.setAttribute('role','alert');
         confirm.hidden=true;
-        cancel.disabled=false;cancel.textContent='Chiudi';cancel.focus();
+        cancel.disabled=false;cancel.textContent=ui('Chiudi', 'Close');cancel.focus();
       }
     };
     document.body.append(dialog);

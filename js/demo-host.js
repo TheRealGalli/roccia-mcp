@@ -1,3 +1,4 @@
+import { language, t } from './lingua.js';
 // Keep an untouched copy of Studio's empty shell. The session gets its own
 // module graph (store, history, audio, watchers) and a memory-only folder.
 // No live document contents, launcher state or bundled songs go to the frame.
@@ -11,31 +12,31 @@ export function rememberShell() {
 }
 
 export async function openDemo() {
-  if (!shell?.entry) throw Error('Ricarica la pagina per avviare Studio.');
+  if (!shell?.entry) throw Error(t('Ricarica la pagina per avviare Studio.','Reload the page to start Studio.'));
   if (document.querySelector('.studio-demo-host')) return;
   const previous=document.activeElement;
   const host=document.createElement('dialog');
   host.className='studio-demo-host';
-  host.setAttribute('aria-label','Demo di Roccia MCP');
+  host.setAttribute('aria-label',t('Demo di Roccia MCP','Roccia MCP demo'));
   const frame=document.createElement('iframe');
-  frame.title='Roccia MCP · Progetto di prova';
+  frame.title=t('Roccia MCP · Progetto di prova','Roccia MCP · Demo project');
   frame.className='studio-demo-frame';
   frame.allow="microphone 'none'; camera 'none'; midi 'none'";
   const status=document.createElement('div');
   status.className='studio-demo-loading';
   status.setAttribute('role','status');
-  status.textContent='Apro il progetto di prova…';
+  status.textContent=t('Apro il progetto di prova…','Opening the demo project…');
   const cancel=document.createElement('button');
-  cancel.textContent='Esci';
+  cancel.textContent=t('Esci','Exit');
   status.append(cancel);
   const resources=Array.from(document.head.querySelectorAll('link[rel="stylesheet"],style,script[type="importmap"]'))
     .map(el=>el.outerHTML).join('');
-  frame.srcdoc='<!doctype html><html lang="it" data-studio-demo><head><meta charset="utf-8">'+
+  frame.srcdoc='<!doctype html><html lang="'+language+'" data-studio-demo><head><meta charset="utf-8">'+
     resources+'</head><body>'+shell.elements+shell.entry+'</body></html>';
   host.append(frame,status);
   document.body.append(host);
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>finish(new Error('Studio non ha risposto in tempo.')),30000);
+    const timer=setTimeout(()=>finish(new Error(t('Studio non ha risposto in tempo.','Studio took too long to respond.'))),30000);
     function finish(err) {
       if (!host.isConnected) return;
       clearTimeout(timer);
@@ -54,7 +55,7 @@ export async function openDemo() {
       frame.focus();
     },{once:true});
     frame.addEventListener('studio-exit',()=>finish(),{once:true});
-    frame.addEventListener('studio-failed',()=>finish(new Error('Riprova ad aprire la demo.')),{once:true});
+    frame.addEventListener('studio-failed',()=>finish(new Error(t('Riprova ad aprire la demo.','Try opening the demo again.'))),{once:true});
     host.showModal();
   });
 }
@@ -80,7 +81,7 @@ export async function bootDemo() {
     app=studio;
     store=state.store;
     const folder=await createDemoAPI();
-    if(!folder?.demo) throw Error('Cartella di prova non disponibile');
+    if(!folder?.demo) throw Error(t('Cartella di prova non disponibile','Demo folder unavailable'));
     await app.boot(folder);
     report('studio-ready');
     await startTour({stop:()=>stop()});
