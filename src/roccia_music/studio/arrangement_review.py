@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from itertools import combinations
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -11,6 +12,7 @@ import soundfile as sf
 from ..core.errors import RocciaError
 from ..engine import arrangement
 from .masking import _clips
+from .note_overlap import NoteOverlap
 
 MAX_TRACKS = 96
 MAX_EVENTS = 65536
@@ -98,11 +100,13 @@ def review(root, arr, paths=None, *, audio=True):
     """Return a short report and a private set of active source identities for A/B."""
     from .diagnosis import _source
 
+    root = Path(root).resolve()
     bar = arrangement.bars_to_seconds(arr, 1)
     bars = min(arr["bars"], arr["end"]["bar"])
     if not 0 < bars <= 16384 or not bar > 0:
         return {"status": "unsupported_length"}, set()
     stop = bars*bar
+    overlap = NoteOverlap(stop, bar)
     windows = [set() for _ in range(math.ceil(bars/8))]
     changes, gates, skipped, details = [], [], [], {}
     active, sources, shifts = {}, set(), []
@@ -126,10 +130,11 @@ def review(root, arr, paths=None, *, audio=True):
                 truncated = True
                 break
             events += len(clips)
+            overlap.add(root, path, t, clips)
             spans, cuts, notes = [], [], defaultdict(list)
             pitch_shifts = []
             for start, end, _, speed, gain, pitch in clips:
-                if gain <= 0 or start >= stop or end <= 0:
+                if gain == 0 or start >= stop or end <= 0:
                     continue
                 interval = (max(0., start), min(stop, end))
                 spans.append(interval)
@@ -176,6 +181,9 @@ def review(root, arr, paths=None, *, audio=True):
                    mean_simultaneous=round(sum(active.values())/stop, 2),
                    peak_simultaneous=peak, sound_attacks_per_bar=round(attacks/bars, 2),
                    busiest_span=dict(bars=[busiest*8, min(bars, busiest*8+8)], tracks=len(windows[busiest])))
+    measured = overlap.summary()
+    if measured:
+        summary["note_overlap"] = measured
     result = dict(status="partial" if skipped or truncated or limited else "ok", activity=summary, pitch_doubles=doubles)
     if shifts:
         result["register_checks"] = sorted(shifts, key=lambda row: -abs(row["semitones"]))[:4]

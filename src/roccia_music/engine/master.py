@@ -14,7 +14,7 @@ import math
 import numpy as np
 
 from ..core.audio import SR
-from ..measure.loudness import SILENCE, integrated_lufs, true_peak_db
+from ..measure.loudness import SILENCE, integrated_lufs, lufs_status, true_peak_db
 
 OS = 4                 # oversampling factor
 FRAME = 12             # limiter frame at 48 kHz (0.25 ms)
@@ -149,8 +149,27 @@ def master(x: np.ndarray, cfg: dict) -> tuple[np.ndarray, dict]:
     target, ceiling = float(cfg.get("lufs", -9.0)), float(cfg.get("ceiling_db", -1.0))
     L0 = integrated_lufs(x)
     if L0 <= SILENCE:
-        warns.append("the mix is silent: nothing to master")
-        return x, {"lufs": SILENCE, "true_peak_db": SILENCE, "push_db": 0.0, "iterations": 0, "warnings": warns,
+        # A burst shorter than one BS.1770 block or in a partial tail can still clip.
+        peak, trim = SILENCE, 0.0
+        status = lufs_status(x, L0, SR)
+        if status == "silent":
+            warns.append("the mix is silent: nothing to master")
+        else:
+            reason = "less than 400 ms" if status == "too_short" else "no complete block above the gate"
+            warns.append(f"integrated loudness unavailable ({reason}). Loudness push skipped.")
+            peak = true_peak_db(x)
+            if peak > ceiling:
+                # A single linked trim preserves the envelope and stereo balance.
+                trim = ceiling - peak
+                x *= 10 ** (trim / 20)
+                peak = true_peak_db(x)
+                if peak > ceiling:  # allow for resampler rounding at the boundary
+                    correction = ceiling - peak - 1e-5
+                    trim += correction
+                    x *= 10 ** (correction / 20)
+                    peak = true_peak_db(x)
+        return x, {"lufs": SILENCE, "lufs_status": status, "true_peak_db": round(peak, 2),
+                   "push_db": 0.0, "trim_db": round(trim, 5), "iterations": 0, "warnings": warns,
                    "target_lufs": target, "ceiling_db": ceiling}
     g = target - L0
     lim = 10 ** ((ceiling - 0.3) / 20)

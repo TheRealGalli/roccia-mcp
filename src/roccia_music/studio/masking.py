@@ -9,9 +9,12 @@ import numpy as np
 import soundfile as sf
 import soxr
 
+from ..core.audio import SR as MIX_SR
+from ..core.audio import resample
 from ..core.dsp import pan
 from ..core.errors import RocciaError
 from ..engine import arrangement as A
+from ..engine.roles import written_role
 from ..engine.vocal_finish import MUSIC
 from ..engine.vocal_layers import vocal_role, vocal_stem
 
@@ -30,11 +33,12 @@ def _role(arr, t):
     sound = arr["sounds"].get(t.get("sound"), {})
     labels = [t.get(k) for k in ("role", "id", "sound", "bus")] + [sound.get("role")]
     words = set(re.findall("[a-z]+|[0-9]+", " ".join(str(s).lower() for s in labels)))
-    if words & {"kick", "cassa", "bd", "grancassa"}:
-        return "kick"
-    if words & {"bass", "sub", "808", "basso", "subbass"}:
-        return "bass"
-    if words & (MUSIC | {"backing", "base", "instrumental", "piano", "beat", "cori"}):
+    role = written_role(t, sound)
+    if role in {"kick", "bass"}:
+        return role
+    if role == "voice":
+        return "backing" if "cori" in words else "voice"
+    if role == "tonal" or (not role and words & (MUSIC | {"backing", "base", "instrumental", "piano", "beat", "cori"})):
         return "backing"
 
 
@@ -55,10 +59,18 @@ def _sections(arr):
     return [dict(name=spans[i][0], bars=list(spans[i][1:])) for i in indices], len(spans) > MAX_SECTIONS
 
 
+def _native_frames(duration):
+    # soxr rounds positive half frames up. Duration was divided by the file
+    # rate before reaching us, so allow one floating point step at the tie.
+    return math.floor(math.nextafter(duration * MIX_SR, math.inf) + .5)
+
+
 def _clips(arr, t, duration, *, with_pitch=False):
     """Expand only bounded scores. Clip times, offsets, playback speeds and amplitudes follow Mixer._add."""
     bar = A.bars_to_seconds(arr, 1)
+    native = _native_frames(duration)
     if "stem" in t:
+        duration = native / MIX_SR
         default = max(1, round(duration / bar))
         count = 0
         for p in t["parts"]:
@@ -68,11 +80,14 @@ def _clips(arr, t, duration, *, with_pitch=False):
             count += math.ceil((p["to"] - p["from"]) / length)
         if count > MAX_EVENTS:
             raise ValueError("Too many loops")
-        for clip in A.stem_loops(arr, t, duration):
-            start, skip = clip["t"], clip.get("offset_s", 0)
-            stop = min(start + duration - skip, clip["cut_at"] or math.inf)
+        for clip in A.iter_stem_loops(arr, t, duration):
+            start = round(clip["t"] * MIX_SR)
+            skip = round(clip.get("offset_s", 0) * MIX_SR)
+            stop = start + native - skip
+            if clip["cut_at"] is not None:
+                stop = min(stop, round(clip["cut_at"] * MIX_SR))
             if skip >= 0 and stop > start:
-                row = (start, stop, skip, 1., clip["gain"])
+                row = (start/MIX_SR, stop/MIX_SR, skip/MIX_SR, 1., clip["gain"])
                 yield (*row, None) if with_pitch else row
         return
     # Custom tunings may open external files. Leave those to the engine.
@@ -85,19 +100,27 @@ def _clips(arr, t, duration, *, with_pitch=False):
     root = sound.get("root_midi")
     events = A.track_events(arr, t)
     for i, event in enumerate(events):
-        speed = 2 ** ((event["note"] - root) / 12) if root is not None and event["note"] is not None else 1.
-        # Score-only checks never resample. Bound aligned audio probes more tightly.
-        limit = 16 if with_pitch else 4
-        if not 1 / limit <= speed <= limit:
+        # Silent triggers can still choke a preceding hit. Never try to retune
+        # them or a hit with an empty gate, even for the score-only inspection.
+        if not math.isfinite(event["vel"]):
+            raise ValueError("Invalid velocity")
+        if not event["vel"] or (not event["align_end"] and A.written_gate(events, i, MIX_SR) == 0):
+            continue
+        st = event["note"] - root if root is not None and event["note"] is not None else 0.
+        if not abs(st) <= (48 if with_pitch else 24):
             raise ValueError("Extreme transposition")
-        start = event["t"] - (duration / speed if event["align_end"] else 0)
-        stop = max(0, start) + duration / speed
+        speed = 2 ** (st / 12) if abs(st) >= .001 else 1.
+        length = math.floor(native / speed + .5)
+        t0 = event["t"] - (length / MIX_SR if event["align_end"] else 0)
+        start = max(0, round(t0 * MIX_SR))
+        stop = start + length
         if event["max_s"]:
-            stop = min(stop, start + event["max_s"])
+            stop = min(stop, round((t0 + event["max_s"]) * MIX_SR))
         if event["choke"] and i + 1 < len(events):
-            stop = min(stop, events[i + 1]["t"])
-        if stop > max(0, start) and event["vel"] > 0:
-            row = (max(0, start), stop, 0., speed, event["vel"] * 10 ** (sound.get("gain_db", 0) / 20))
+            stop = min(stop, round(events[i + 1]["t"] * MIX_SR))
+        if stop > start:
+            gain = event["vel"] * 10 ** (sound.get("gain_db", 0) / 20)
+            row = (start/MIX_SR, stop/MIX_SR, 0., speed, gain)
             yield (*row, event["note"] if root is not None else None) if with_pitch else row
 
 
@@ -127,28 +150,88 @@ def _windows(left, right, lo, hi):
             yield last - length, length
 
 
+def _fade_slice(x, offset, stride, length, attack, release):
+    """Sample the original 48 kHz ramps, even when only part of a fade is in view."""
+    if release:
+        first = length - release
+        i = max(0, (first - offset + stride - 1) // stride)
+        if i < len(x):
+            ramp = np.linspace(1., 0., release)
+            x[i:] *= ramp[offset + i*stride - first::stride][:len(x)-i, None]
+    if offset < attack:
+        ramp = np.linspace(0., 1., attack)[offset::stride][:len(x)]
+        x[:len(ramp)] *= ramp[:, None]
+
+
+def _native_region(at, count, rate, speed):
+    """Align the file, decoded and pitched clocks. Return file bounds and local trim."""
+    if speed == 1 and rate == MIX_SR:
+        return at, at+count, 0
+    # Match the two VHQ conversions in the mixer. An irrational pitch ratio
+    # needs the original onset. Never round a pitch-dependent seek to a new phase.
+    numerator, denominator = speed.as_integer_ratio()
+    unit = math.lcm(MIX_SR // math.gcd(rate, MIX_SR), numerator)
+    pad = round(.05 * MIX_SR * max(1., speed))
+    base = max(0, math.floor(at * speed) - pad) // unit * unit
+    stop = math.ceil((at + count) * speed) + pad
+    return base * rate // MIX_SR, math.ceil(stop * rate / MIX_SR), at - base * denominator // numerator
+
+
 def _audio(path, track, clips, start, duration, sr=SR):
+    # Diagnosis uses every fourth mixer frame, processor comparisons every frame.
+    if sr not in (SR, MIX_SR):
+        raise ValueError("Unsupported probe rate")
+    stride = MIX_SR // sr
+    first = round(start * MIX_SR)
     out = np.zeros((round(duration * sr), 2))
-    budget, reads = MAX_READ, 0
+    release_ms = track.get("release_ms", 4) if "sound" in track else 4
+    if not 0 <= release_ms <= 250:
+        raise ValueError("Invalid sample release")
+    max_release = round(release_ms * MIX_SR / 1000)
     with sf.SoundFile(path) as f:
-        if not (8000 <= f.samplerate <= 192000 and 1 <= f.channels <= 2):
+        rate = f.samplerate
+        if not (8000 <= rate <= 192000 and 1 <= f.channels <= 2):
             raise ValueError("Unsupported audio")
+        native = _native_frames(f.frames / rate)
+        budget, reads = MAX_READ * rate, 0
         for onset, end, skip, speed, gain in clips:
-            lo, hi = max(start, onset), min(start + duration, end)
+            a, b, trim = (round(t * MIX_SR) for t in (onset, end, skip))
+            lo = max(0, (a - first + stride - 1) // stride)
+            hi = min(len(out), (b - first + stride - 1) // stride)
             if hi <= lo:
                 continue
-            budget -= (hi - lo) * speed
-            reads += 1
-            if budget < -1e-6 or reads > 48:
-                raise ValueError("Dense polyphony")
-            f.seek(round((skip + (lo - onset) * speed) * f.samplerate))
-            x = f.read(round((hi - lo) * speed * f.samplerate), dtype="float32", always_2d=True)
-            if not len(x):
+            offset = first + lo*stride - a
+            if sr == MIX_SR:
+                at, stop, local = _native_region(trim+offset, hi-lo, rate, speed)
+            else:
+                at = round((trim + offset*speed) * rate / MIX_SR)
+                stop = at + round((hi-lo) * speed * rate / sr)
+            frames = min(f.frames, stop) - at
+            if frames <= 0:
+                if sr == MIX_SR:
+                    raise ValueError("Incomplete audio probe")
                 continue
-            x = soxr.resample(x, f.samplerate * speed, sr)
-            pos = round((lo - start) * sr)
-            dest = out[pos:pos + len(x)]
-            dest += gain * x[:len(dest)]
+            budget -= frames
+            reads += 1
+            if budget < 0 or reads > 48:
+                raise ValueError("Dense polyphony")
+            f.seek(at)
+            x = f.read(frames, dtype="float64" if sr == MIX_SR else "float32", always_2d=True)
+            if len(x) != frames:
+                raise ValueError("Incomplete audio probe")
+            if sr == MIX_SR:
+                decoded = resample(x.T, rate)
+                x = resample(decoded, MIX_SR * speed).T[local:local+hi-lo]
+                if len(x) != hi-lo:
+                    raise ValueError("Incomplete audio probe")
+                del decoded
+            elif rate * speed != sr:
+                x = soxr.resample(x, rate * speed, sr)[:hi-lo]
+            length = b - a
+            release = min(max_release, length) if length < math.floor(native / speed + .5) - trim else 0
+            attack = min(round(.005*MIX_SR), length) if trim else 0
+            _fade_slice(x, offset, stride, length, attack, release)
+            out[lo:lo+len(x)] += gain * x
     if not np.isfinite(out).all():
         raise ValueError("Bad audio")
     return pan(out.T, track.get("pan", 0)).T * 10 ** (track.get("gain_db", 0) / 20)
@@ -240,5 +323,5 @@ def context(arr, paths, rows):
                 checks["partial"] = True
     findings.sort(key=lambda item: -item[0])
     return dict(sections=sections, pairs=pairs, findings=[row for _, row in findings], limited=limited,
-                partial_tracks=sorted(skipped), scope="Aligned dry excerpts with score gains, balance and pitch. "
+                partial_tracks=sorted(skipped), scope="12 kHz dry estimates with score gains, balance, pitch and fades. "
                 "Before inserts, automation, buses and sidechain. Possible masking requires an in-context listening check.")

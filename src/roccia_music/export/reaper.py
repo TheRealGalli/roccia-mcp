@@ -10,6 +10,7 @@ import mido
 import soundfile as sf
 
 from ..core.errors import RocciaError
+from ..core.midifile import track_name
 
 
 def _guid():
@@ -47,19 +48,27 @@ def _midi_tracks(path: Path, bpm: float, length: float):
     for track in song.tracks[1:]:
         tick = previous = 0
         events = []
+        channels = set()
         for msg in track:
             tick += msg.time
             if msg.is_meta:
                 continue
+            if msg.type == "note_on":
+                channels.add(msg.channel)
             events.append(f"        E {tick - previous} {msg.hex().lower()}")
             previous = tick
         if not events:
             continue
         end = max(tick, math.ceil(length * bpm * ppq / 60))
-        item = _item(track.name, end * 60 / (bpm * ppq))
-        item += ["      <SOURCE MIDI", f"        HASDATA 1 {ppq} QN", *events, f"        E {end - previous} b0 7b 00",
+        name = track_name(track.name)
+        item = _item(name, end * 60 / (bpm * ppq))
+        # End only the channels used by this item, all on the same tick.
+        for channel in sorted(channels):
+            events.append(f"        E {end - previous} b{channel:x} 7b 00")
+            previous = end
+        item += ["      <SOURCE MIDI", f"        HASDATA 1 {ppq} QN", *events,
                  f"        IGNTEMPO 0 {bpm:.12g} 4 4", "      >", "    >"]
-        groups.append((track.name, item))
+        groups.append((name, item))
     if groups:
         yield from [*_track("MIDI", folder="1 1"), "  >"]
         for i, (name, item) in enumerate(groups, 1):

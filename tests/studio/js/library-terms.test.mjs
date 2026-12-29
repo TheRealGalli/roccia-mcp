@@ -17,6 +17,26 @@ const sounds = Object.freeze([
 const bank = localLibrary({schema:'roccia.library/1',suoni:sounds});
 const refs = rows => rows.map(s=>s.ref);
 
+test('Italian acoustic requests find abbreviated pack labels without matching upright piano or double kick',()=>{
+  const rows=[
+    {ref:'pack:live/piano-felt-f4',role:'piano'},
+    {ref:'pack:live/violas-pizz-g3',role:'strings'},
+    {ref:'pack:live/violas-trem-g3',role:'strings'},
+    {ref:'pack:live/upright-arco-fs1',role:'bass'},
+    {ref:'pack:live/double-bass/pizz-eb1',role:'bass'},
+    {ref:'pack:live/upright-piano',role:'piano'},
+    {ref:'pack:live/double-bass-drum',category:'drums',role:'kick'},
+  ];
+  const search=makeSearch(rows);
+  const library=localLibrary({schema:'roccia.library/1',suoni:rows});
+  for(const [q,indices] of [['piano in feltro',[0]],['viola pizzicata',[1]],['contrabbasso',[3,4]],
+                           ['contrabbasso pizzicato',[4]],['piano in feltro lungo',[]]]) {
+    const expected=indices.map(i=>rows[i].ref);
+    assert.deepEqual(refs(search(q)),expected,q);
+    assert.deepEqual(refs(library.search(q).risultati),expected,q);
+  }
+});
+
 test('the local catalog and search UI share musical terms, rankings and known measurements',()=>{
   const find = makeSearch(sounds);
   for (const q of ['cassa corta','basso scuro','vorrei un rullante secco','mi fai ascoltare una gran cassa breve',

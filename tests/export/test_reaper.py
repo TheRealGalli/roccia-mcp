@@ -20,7 +20,7 @@ def test_reaper_daw_pack(tmp_path):
         sf.write(base / name, np.zeros(4800), 48000)
     arrangement = {"bpm": 120, "bars": 2, "sections": {"intro": [0, 1], "refrain": [1, 2]},
                    "sounds": {"s": {"file": "mix.wav", "root_midi": 60}},
-                   "tracks": [{"id": "oud", "bus": "music", "sound": "s", "parts": [{"hits": [[1, 0, 1., 64.5, 4]]}]}]}
+                   "tracks": [{"id": "عود", "bus": "music", "sound": "s", "parts": [{"hits": [[1, 0, 1., 64.5, 4]]}]}]}
     arr = base / "a.json"
     arr.write_text(json.dumps(arrangement))
     (base / "report.json").write_text(json.dumps({
@@ -31,6 +31,7 @@ def test_reaper_daw_pack(tmp_path):
     project = folder / "Nuit bleue.rpp"
     assert str(project) in result["files"] and not result["warnings"]
     text = project.read_text(encoding="utf-8")
+    assert 'NAME "عود"' in text
     assert text.count("ISBUS 1 1") == text.count("ISBUS 2 -1") == 2
     assert text.count("MUTESOLO 1 0 0") == 2 and text.count("POSITION 0") == 4
     assert "TEMPO 120 4 4" in text and 'MARKER 2 2 "refrain"' in text

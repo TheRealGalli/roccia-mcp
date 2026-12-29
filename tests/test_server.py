@@ -22,7 +22,7 @@ EXPECTED_TOOLS = {
     "studio_inspect", "studio_compare", "studio_diagnose", "studio_shape", "studio_chain", "studio_automate",
     "studio_variations", "studio_masters", "studio_audition", "studio_processors",
     "job_start", "job_status", "jobs_list", "studio_constellation", "studio_montage", "studio_rows", "studio_live", "cinematic_sound",
-    "studio_requests", "voice_idea",
+    "studio_requests", "voice_idea", "project_commands", "studio_av_score", "project_finalize",
 }
 
 
@@ -280,3 +280,18 @@ def test_background_false_does_not_save():
     jobs = Jobs({"trial": preview})
     started = jobs.start("trial", {"save": "false"})
     assert jobs.status(started["job_id"], wait_s=2)["result"]["saved"] is False
+
+
+@pytest.mark.parametrize("data", [None, "invalid", "[]", '{"private-field":"private-value"}'])
+def test_av_cli_errors_keep_paths_and_contents_private(data, tmp_path, capsys):
+    from roccia_music.server import main
+
+    request = tmp_path / "private-request.json"
+    if data is not None:
+        request.write_text(data, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["av-score", str(request)])
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert not captured.out and captured.err.startswith("error:")
+    assert "private" not in captured.err and str(tmp_path) not in captured.err

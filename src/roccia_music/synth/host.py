@@ -237,18 +237,21 @@ def load_layer(layer: dict, key: str = "", *, sync_controller: bool = False):
 
 def notes_to_midi(notes: list[tuple], transpose: int = 0, vel_scale: float = 1.0) -> list:
     """[(t_s, midi, dur_s, vel 0..1)] -> list of mido.Message with absolute .time (seconds), note-offs before note-ons
-    at equal times."""
+    on the same sample, even when floating-point addition produces slightly different times."""
     from mido import Message
     ev = []
     for t, n, d, v in notes:
+        if v <= 0 or vel_scale <= 0 or d <= 0:
+            continue
+        start, end = round(t * SR), round((t + d) * SR)
         n = int(round(n)) + int(transpose)
-        if not 0 <= n <= 127:
+        if end <= start or not 0 <= n <= 127:
             continue
         vv = int(max(1, min(127, round(float(v) * 127 * vel_scale))))
-        ev.append((float(t), 1, Message("note_on", note=n, velocity=vv)))
-        ev.append((float(t) + float(d), 0, Message("note_off", note=n, velocity=0)))
+        ev.append((start, 1, Message("note_on", note=n, velocity=vv)))
+        ev.append((end, 0, Message("note_off", note=n, velocity=0)))
     ev.sort(key=lambda e: (e[0], e[1]))
-    return [m.copy(time=t) for t, _, m in ev]
+    return [m.copy(time=sample / SR) for sample, _, m in ev]
 
 
 # the knobs worth turning on each synth (every other parameter can still be named; see knobs())
@@ -285,7 +288,10 @@ def knobs(p, engine: str, words: list[str] | None = None, limit: int = 60) -> di
 def play_automated(plugin, notes: list[tuple], duration_s: float, curves: dict, transpose: int = 0,
                    vel_scale: float = 1.0, block: int = 256) -> np.ndarray:
     """play() while knobs move: curves {parameter name: (times_s, raw values 0..1)}. The audio is made in blocks of
-    `block` samples (5.8 ms at 44.1 kHz) and every knob is set, interpolated, at the start of each block."""
+    `block` samples and every knob is set, interpolated, at the start of each block."""
+    if isinstance(block, bool) or not isinstance(block, (int, np.integer)) or block <= 0:
+        raise RocciaError("block must be a positive integer", hint="use 256 samples")
+    block = int(block)
     msgs = notes_to_midi(notes, transpose, vel_scale)
     total = int(round(duration_s * SR))
     out = np.zeros((2, total))
@@ -293,12 +299,15 @@ def play_automated(plugin, notes: list[tuple], duration_s: float, curves: dict, 
     i, mi, first = 0, 0, True
     while i < total:
         nb = min(block, total - i)
-        t0, t1 = i / SR, (i + nb) / SR
+        t0 = i / SR
         for k, (ts, vs) in curves.items():
             params[k].raw_value = float(np.clip(np.interp(t0, ts, vs), 0.0, 1.0))
         ev = []
-        while mi < len(msgs) and msgs[mi].time < t1 - 0.5 / SR:
-            ev.append(msgs[mi].copy(time=max(0.0, msgs[mi].time - t0)))
+        while mi < len(msgs):
+            sample = round(msgs[mi].time * SR)
+            if sample >= i + nb:
+                break
+            ev.append(msgs[mi].copy(time=max(0, sample - i) / SR))
             mi += 1
         y = np.asarray(plugin(ev, duration=(nb + 0.25) / SR, sample_rate=SR, num_channels=2, buffer_size=nb,
                               reset=first), dtype=np.float64)

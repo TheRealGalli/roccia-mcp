@@ -13,6 +13,7 @@ def register(server) -> None:
     def project_new(name: str, parent_dir: str | None = None, bpm: float | None = None, key: str | None = None,
                     genre: str | None = None, language: str | None = None) -> dict:
         """Create one project for a new song or an explicitly separate project. Never call this for a revision.
+        Use the supplied title verbatim or choose one in the conversation language. Pass its tag as language (e.g. ja, pt-BR).
         For variants reuse project_dir and use studio_live with the selected base and patch.title.
         Omit parent_dir for Studio. A matching title returns the existing project unchanged (created=false)."""
         from ..studio.guide import STUDIO_INSTRUCTIONS

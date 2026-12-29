@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Roccia MCP: the song model (contract §7.3). Pure functions, no DOM: node-testable.
 //
 // buildModel(arr) reads an arrangement (roccia.arrangement/1, ENGLISH keys) and expands every sound track into the
@@ -396,18 +397,18 @@ export function diffSummary(diff) {
   if (!diff) return out;
   for (const [id, d] of Object.entries(diff.tracks)) {
     if (d.isNew) {
-      out.push(`${id}: traccia nuova`);
+      out.push(`${id}: ${ui('traccia nuova', 'new track')}`);
       continue;
     }
     const bits = [];
-    if (d.added.length) bits.push(`${d.added.length} ${d.added.length === 1 ? 'colpo aggiunto' : 'colpi aggiunti'}`);
-    if (d.removed.length) bits.push(`${d.removed.length} ${d.removed.length === 1 ? 'tolto' : 'tolti'}`);
-    if (d.sound) bits.push(`suono → ${d.sound.to}`);
+    if (d.added.length) bits.push(`${d.added.length} ${d.added.length === 1 ? ui('colpo aggiunto', 'hit added') : ui('colpi aggiunti', 'hits added')}`);
+    if (d.removed.length) bits.push(`${d.removed.length} ${d.removed.length === 1 ? ui('tolto', 'removed') : ui('tolti', 'removed')}`);
+    if (d.sound) bits.push(`${ui('suono', 'sound')} → ${d.sound.to}`);
     if (d.params.length) bits.push(d.params.join(', '));
     out.push(`${id}: ${bits.join(' · ')}`);
   }
-  for (const id of diff.gone) out.push(`${id}: tolta`);
-  if (diff.globals.length) out.push(`brano: ${diff.globals.join(', ')}`);
+  for (const id of diff.gone) out.push(`${id}: ${ui('tolta', 'removed')}`);
+  if (diff.globals.length) out.push(`${ui('brano', 'song')}: ${diff.globals.join(', ')}`);
   return out;
 }
 
@@ -992,14 +993,14 @@ export function keyToEnglish(text) {
 export function versionLabel(name) {
   if (!name) return '';
   const m = /^v(\d+)$/.exec(String(name));
-  return `VERSIONE ${m ? m[1] : String(name).toUpperCase()}`;
+  return `${ui('VERSIONE', 'VERSION')} ${m ? m[1] : String(name).toUpperCase()}`;
 }
 
-/** Italian number: 132.5 → '132,5', -10.09 → '−10,1' (true minus sign). */
+/** Localized number (Italian example): 132.5 → '132,5', -10.09 → '−10,1' (true minus sign). */
 export function fmtNum(x, digits = 1) {
   if (x === null || x === undefined || Number.isNaN(Number(x))) return '';
   const n = Number(x);
-  const s = Math.abs(n).toFixed(digits).replace(/\.0+$/, '').replace('.', ',');
+  const s = Math.abs(n).toFixed(digits).replace(/\.0+$/, '').replace('.', ui(',', '.'));
   return (n < 0 ? '−' : '') + s;
 }
 

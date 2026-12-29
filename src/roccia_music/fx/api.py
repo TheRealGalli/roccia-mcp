@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import inspect
 import os
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
 from ..core import dsp
 from ..core.errors import RocciaError
+from ..core.manifest import manifest_path
 from ..core.notes import note_to_midi
 from ..lock import heavy_job
 from . import _dsp, _io, design, pitched, space, time
@@ -126,19 +129,52 @@ def _call(fn, x, params: dict, bpm: float | None):
     return fn(x, **kw)
 
 
+_FRESH = "Choose a fresh output path to preserve the recording and its manifest."
+
+
 def _fresh_output(path):
-    from ..core.manifest import manifest_path
-    if os.path.lexists(os.path.expanduser(path)) or os.path.lexists(manifest_path(os.path.expanduser(path))):
-        raise RocciaError("Choose a fresh output path to preserve the recording and its manifest.")
+    if not path:
+        raise RocciaError("out_path is required")
+    target = Path(os.path.abspath(os.path.expanduser(path)))
+    if os.path.lexists(target) or os.path.lexists(manifest_path(str(target))):
+        raise RocciaError(_FRESH)
+    return target
+
+
+def _write_fresh(x, target, generator, params, sources, **extra):
+    """Stage both files beside the destination. Expose the audio only once its metadata exists."""
+    from ..core.manifest import publish_file
+    sidecar = Path(manifest_path(str(target)))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".fx-", dir=target.parent) as tmp:
+        staged = Path(tmp) / target.name
+        result = _io.write_part(x, str(staged), generator, params, sources, **extra)
+        meta = Path(result["manifest"])
+        stamp = meta.stat()
+        try:
+            publish_file(meta, sidecar)
+            try:
+                publish_file(staged, target)
+            except BaseException:
+                # A concurrent writer may already have replaced or edited our sidecar.
+                try:
+                    current = sidecar.lstat()
+                    if (os.path.samestat(current, stamp) and current.st_size == stamp.st_size
+                            and current.st_mtime_ns == stamp.st_mtime_ns):
+                        sidecar.unlink()
+                except FileNotFoundError:
+                    pass
+                raise
+        except FileExistsError:
+            raise RocciaError(_FRESH) from None
+        return {**result, "path": str(target), "manifest": str(sidecar)}
 
 
 def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = None, bpm: float | None = None) -> dict:
     """Returns {"path", "manifest", "duration_s", "peak_db"}. Unknown effect -> error listing PROCESSORS."""
     if effect not in _PROC:
         raise RocciaError(f"unknown effect {effect!r}", hint=f"effects: {PROCESSORS}; generators via sound_design: {GENERATORS}")
-    if effect in VOCAL or effect in ("edit_audio", "vocoder"):
-        _fresh_output(out_path)
-    x, sources = _io.load_sound(input_path)
+    target = _fresh_output(out_path)
     kw = dict(params or {})
     out_bpm = bpm
     if effect == "stretch" and kw.get("to_bpm") is not None:
@@ -146,26 +182,24 @@ def fx_apply(input_path: str, effect: str, out_path: str, params: dict | None = 
             kw["from_bpm"] = bpm
         out_bpm = float(kw["to_bpm"])
     with heavy_job(f"fx_apply:{effect}"):
+        x, sources = _io.load_sound(input_path)
         y = _call(_PROC[effect], x, kw, bpm)
-    return _io.write_part(y, out_path, "fx_apply", {"input": input_path, "effect": effect, "params": params or {}, "bpm": bpm},
-                          sources, bpm=out_bpm)
+        return _write_fresh(y, target, "fx_apply", {"input": input_path, "effect": effect, "params": params or {}, "bpm": bpm},
+                            sources, bpm=out_bpm)
 
 
 def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: str | float | None = None,
                  source: str | None = None, params: dict | None = None) -> dict:
     """Generators (+ the processors that make sense from a source). source = sound id or file path."""
-    if kind in VOCAL or kind in ("edit_audio", "vocoder"):
-        _fresh_output(out_path)
+    target = _fresh_output(out_path)
     params = dict(params or {})
-    src, sources = (None, [])
-    if source:
-        src, sources = _io.load_sound(source)
     midi = None if note is None else float(note_to_midi(note))
     if kind == "vocoder" and midi is not None:
         if "midi" in params and params["midi"] != midi:
             raise RocciaError("Choose one vocoder pitch using note or params.midi.")
         params["midi"] = midi
     with heavy_job(f"sound_design:{kind}"):
+        src, sources = _io.load_sound(source) if source else (None, [])
         if kind in GENERATORS:
             fn = getattr(design, kind)
             sig = inspect.signature(fn)
@@ -186,10 +220,10 @@ def sound_design(kind: str, out_path: str, bpm: float, bars: float = 2, note: st
             y = _call(_PROC[kind], src, params, bpm)
         else:
             raise RocciaError(f"unknown kind {kind!r}", hint=f"generators: {GENERATORS}; processors (with source): {PROCESSORS}")
-    if not sources:
-        sources = [_io.OURS]
-    else:
-        sources = sources + ([_io.OURS] if kind in GENERATORS else [])
-    return _io.write_part(np.asarray(y), out_path, "sound_design",
-                          {"kind": kind, "bpm": bpm, "bars": bars, "note": note, "source": source, "params": params},
-                          sources, bpm=bpm)
+        if not sources:
+            sources = [_io.OURS]
+        elif kind in GENERATORS:
+            sources = [*sources, _io.OURS]
+        return _write_fresh(np.asarray(y), target, "sound_design",
+                            {"kind": kind, "bpm": bpm, "bars": bars, "note": note, "source": source, "params": params},
+                            sources, bpm=bpm)

@@ -44,7 +44,8 @@ def query(text):
         return None
     terms = []
     for i, key in enumerate(keys):
-        if key in _filler or (key == "in" and i + 1 < len(keys) and _pitch(keys[i + 1]) is not None):
+        if key in _filler or (key == "in" and i + 1 < len(keys) and (
+                keys[i + 1] == "felt" or _pitch(keys[i + 1]) is not None)):
             continue
         if terms and terms[-1] in ("meno", "less") and key in _opposite:
             terms[-1] = _opposite[key]
@@ -64,7 +65,11 @@ def labels(s, x):
         description.pop()  # attribution
     fields = ("category", "role", "subcategory", "genre_tags", "kind", "preset", "name", "aliases")
     text = " ".join([ref, *description, *(str(s.get(k) or "") for k in fields)])
-    tags = {_names.get(w, w) for w in _tokens(text)}
+    tokens = _tokens(text)
+    tags = {_names.get(w, w) for w in tokens}
+    if s.get("category") != "drums" and "bass" in tags and (
+            "upright" in tags or " double bass " in f" {' '.join(tokens)} "):
+        tags.add("doublebass")
     if isinstance(s.get("root_midi"), (float, int)) and math.isfinite(s["root_midi"]):
         tags.add(int(s["root_midi"] + .5))
     if x <= _shape["dark"] and "bright" not in tags:

@@ -39,6 +39,16 @@ def test_reads_tracks_tempo_pedal_and_mod_wheel(tmp_path):
     assert m["pedal"] == [[0.0, 3.0]]
 
 
+@pytest.mark.parametrize(("charset", "name"), [("utf-8", "鍵盤"), ("latin1", "Clavé")])
+def test_select_track_by_original_name(tmp_path, charset, name):
+    path = write_song(tmp_path / "song.mid")
+    song = mido.MidiFile(path, charset=charset)
+    song.tracks[1].name = name
+    song.save(path)
+    info = midifile.read({"path": path, "track": name})["info"]
+    assert info["tracks"][1]["name"] == name and info["used_tracks"] == [1]
+
+
 def test_track_channel_transpose_and_beats(tmp_path):
     p = write_song(tmp_path / "song.mid")
     lead = midifile.read({"path": str(p), "track": "lead", "transpose": -12, "from_beat": 2, "to_beat": 16}, bpm=90)

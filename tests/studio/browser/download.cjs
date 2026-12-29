@@ -36,7 +36,8 @@ async function run(page,origin) {
   await start.waitFor();
   assert.equal(await start.getAttribute('download'),'Roccia MCP.zip');
   const actions=page.locator('#avvio .king-actions > *');
-  const initial=['Apri cartella ↗','Scarica MCP ↓'];
+  const italian=await page.locator('html').getAttribute('lang')==='it';
+  const initial=italian?['Apri cartella ↗','Scarica MCP ↓']:['Open folder ↗','Download MCP ↓'];
   assert.deepEqual(await actions.allTextContents(),initial);
   await page.evaluate(()=>window.cancelPicker=true);
   for(const button of [page.locator('#avvio [data-az=usa]'),start]) {
@@ -69,7 +70,7 @@ async function run(page,origin) {
   assert.equal(await start.count(),0);
   await page.locator('#avvio .king-linked').waitFor();
   assert.equal(await page.locator('#avvio .king-location').count(),0);
-  assert.match(await page.locator('#avvio [data-az=usa]').textContent(),/Apri cartella/);
+  assert.equal(await page.locator('#avvio [data-az=usa]').textContent(),initial[0]);
   assert.deepEqual(errors,[]);
   console.log('Desktop package opened with',result,'playable starter files');
 }

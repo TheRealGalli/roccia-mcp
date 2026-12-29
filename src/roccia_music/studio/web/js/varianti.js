@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // The file name is the only storage key. Orange and blue numbers are labels.
 import { escapeHtml as esc } from './model.js';
 
@@ -32,7 +33,7 @@ export function binRows(project) {
 
 export function revisionLabel(row) {
   const v=variantOf(row);
-  return v ? 'Variante V'+v.id+' · Revisione V'+v.revision : row.nome.toUpperCase();
+  return v ? ui('Variante V', 'Variant V')+v.id+ui(' · Revisione V', ' · Revision V')+v.revision : row.nome.toUpperCase();
 }
 
 export function nextAfterRemoval(rows,row) {
@@ -48,7 +49,7 @@ const trash=`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" 
 
 function dateLabel(row) {
   const date=new Date(row.modificato*1000);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'}) : '';
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(ui('it-IT', 'en-GB'),{dateStyle:'short',timeStyle:'short'}) : '';
 }
 
 export function showRevisions(anchor, project, group, {current,select,move}) {
@@ -58,20 +59,20 @@ export function showRevisions(anchor, project, group, {current,select,move}) {
   const title='V'+variant.id+' · '+variant.title;
   const dialog=document.createElement('dialog');
   dialog.className='rv-pop';
-  dialog.setAttribute('aria-label','Revisioni di '+title);
-  dialog.innerHTML=`<header><strong>${esc(title)}</strong><button type="button" aria-label="Chiudi revisioni">×</button></header>
+  dialog.setAttribute('aria-label',ui('Revisioni di ', 'Revisions of ')+title);
+  dialog.innerHTML=`<header><strong>${esc(title)}</strong><button type="button" aria-label="${ui('Chiudi revisioni', 'Close revisions')}">×</button></header>
     <div class="rv-list">${items.map((row,i)=>{
       const v=variantOf(row), active=row.nome===current;
       const protectedRow=[project.finale,project.base].includes(row.nome);
       const ready=row.render?.mix && (row.render.report || row.nome===project.finale);
-      const info=[active?'In ascolto':'',ready?'◉ Master':'',dateLabel(row)].filter(Boolean).join(' · ');
+      const info=[active?ui('In ascolto', 'Playing'):'',ready?'◉ Master':'',dateLabel(row)].filter(Boolean).join(' · ');
       const canMove=move && !protectedRow && project.versioni.length>1;
       return `<div class="rv-item"><button type="button" class="rv-open" data-revision="${i}" aria-current="${active}">
         <span>V${v.revision}</span><span>${esc(row.titolo || variant.title || row.nome)}<small>${esc(info)}</small></span></button>
-        ${canMove?`<button type="button" class="av-trash" data-bin="${i}" aria-label="Cestina revisione V${v.revision}" title="Sposta nel cestino">${trash}</button>`:''}</div>`;
+        ${canMove?`<button type="button" class="av-trash" data-bin="${i}" aria-label="${ui('Cestina revisione', 'Delete revision')} V${v.revision}" title="${ui('Sposta nel cestino', 'Move to trash')}">${trash}</button>`:''}</div>`;
     }).join('')}
-    ${move && bin.length?`<details class="rv-bin"><summary>Cestino · ${bin.length}</summary>${bin.map((row,i)=>
-      `<button type="button" data-recover="${i}">↶ Ripristina V${variantOf(row).revision} · ${esc(row.titolo || variant.title)}</button>`
+    ${move && bin.length?`<details class="rv-bin"><summary>${ui('Cestino', 'Trash')} · ${bin.length}</summary>${bin.map((row,i)=>
+      `<button type="button" data-recover="${i}">↶ ${ui('Ripristina', 'Restore')} V${variantOf(row).revision} · ${esc(row.titolo || variant.title)}</button>`
     ).join('')}</details>`:''}</div>`;
   document.body.append(dialog);
   anchor.setAttribute('aria-expanded','true');
@@ -100,8 +101,8 @@ export function showRevisions(anchor, project, group, {current,select,move}) {
       select(items[revision]);
     } else if (move && (remove!=null || recover!=null)) {
       const row=recover!=null ? bin[recover] : items[remove];
-      if (remove!=null && !window.confirm('Spostare nel cestino solo questa revisione?\n'+revisionLabel(row)+' · '+
-          (row.titolo || variant.title)+'\nPotrai ripristinarla dal cestino. Le registrazioni e i master restano sul disco.')) return;
+      if (remove!=null && !window.confirm(ui('Spostare nel cestino solo questa revisione?\n', 'Move only this revision to the trash?\n')+revisionLabel(row)+' · '+
+          (row.titolo || variant.title)+ui('\nPotrai ripristinarla dal cestino. Le registrazioni e i master restano sul disco.', '\nYou can restore it from the trash. Recordings and masters stay on disk.'))) return;
       // The editor blocks all file operations while any modal is open.
       dialog.close();
       move(row,recover!=null);

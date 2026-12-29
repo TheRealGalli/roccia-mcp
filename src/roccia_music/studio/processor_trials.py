@@ -19,6 +19,7 @@ from ..engine.project import publish_json
 from ..engine.protections import changes_pitch
 from ..engine.vocal_layers import printed_layer
 from ..lock import heavy_job
+from ..measure.loudness import SILENCE, integrated_lufs
 from ..measure.spectrum import band_balance
 from . import diagnosis, folder, mix_review, producer_tools
 from . import masking as aligned
@@ -66,7 +67,7 @@ def _measurements(x):
     stats = _measure((power, 0, x, SR), False)
     rms = 10 * math.log10(power)
     levels = band_balance(x, _BANDS)
-    return dict(rms_db=round(rms, 3), lufs=stats["lufs"], true_peak_db=stats["true_peak_db"],
+    return dict(rms_db=round(rms, 3), lufs=stats["lufs"], lufs_status=stats["lufs_status"], true_peak_db=stats["true_peak_db"],
                 crest_db=round(stats["sample_peak_dbfs"] - rms, 2), active_spread_db=stats.get("active_spread_db"),
                 correlation=stats.get("correlation"), mono_vs_stereo_db=stats["mono_vs_stereo_db"],
                 band_share_db={f"{a}-{b}": round(level, 2) for (a, b), level in zip(_BANDS, levels, strict=True)},
@@ -77,6 +78,36 @@ def _delta(a, b):
     result = {k: round(b[k]-v, 3) for k, v in a.items() if isinstance(v, (float, int)) and b[k] is not None}
     result["band_share_db"] = {k: round(b["band_share_db"][k]-v, 2) for k, v in a["band_share_db"].items()}
     return result
+
+
+def _match_monitors(clips):
+    """Match the whole listening set in one unit. Never normalize the saved source."""
+    def target_for(unit):
+        return min(row["measured"][unit] - max(0., row["measured"]["true_peak_db"] + 1.1) for row, _ in clips)
+
+    reason = None
+    if any(row["measured"]["lufs"] is None for row, _ in clips):
+        reason = "RMS matched for all clips because at least one lacks an integrated loudness reading."
+    else:
+        target = target_for("lufs")
+        for row, x in clips:
+            gain = target - row["measured"]["lufs"]
+            if gain == 0:
+                continue
+            # The absolute gate can drop quieter blocks after attenuation. The
+            # predicted LUFS may then differ by several dB from what is heard.
+            heard = integrated_lufs(x * 10 ** (gain / 20), SR)
+            if heard == SILENCE or abs(heard - target) > .1:
+                reason = "RMS matched for all clips because the loudness gate changed after attenuation."
+                break
+
+    unit = "rms_db" if reason else "lufs"
+    target = target_for(unit)
+    for i, (row, x) in enumerate(clips):
+        gain = target - row["measured"][unit]
+        row["monitor_gain_db"] = round(gain, 3)
+        clips[i] = (row, x * 10 ** (gain / 20))
+    return unit, target, reason
 
 
 def _checked_pair(root, base, arr, track, finding, apply_bars, seconds):
@@ -113,10 +144,14 @@ def _checked_pair(root, base, arr, track, finding, apply_bars, seconds):
     a, b = [round(t * SR * 240 / score["bpm"]) for t in bars]
     _require(.09 * SR <= b-a <= 2.01 * SR, "Invalid diagnosis window")
     signals = []
-    for tid in ids:
-        path, t = paths[tid], by_id[tid]
-        clips = sorted(aligned._clips(score, t, sf.info(path).duration))
-        signals.append(aligned._audio(path, t, clips, a/SR, (b-a)/SR, sr=SR).T)
+    try:
+        for tid in ids:
+            path, t = paths[tid], by_id[tid]
+            clips = sorted(aligned._clips(score, t, sf.info(path).duration))
+            signals.append(aligned._audio(path, t, clips, a/SR, (b-a)/SR, sr=SR).T)
+    except (ValueError, RuntimeError, OverflowError, OSError) as exc:
+        raise RocciaError("Cannot reproduce the complete pair within the native audio probe.",
+                          hint="Check both files. Use a shorter source excerpt for a single-track audition.") from exc
     pair = {k: current[k] for k in fields}
     pair.update(bars=bars, seconds=[a/SR, b/SR])
     return pair, *signals, stamps
@@ -283,28 +318,28 @@ def audition(project_dir, base, track, candidates, source_seconds=None, publish=
     _require("inserts" not in row["locks"], "Inserts locked on this track")
     _require(not (state["baked_tracks"] or row.get("stale_forma") or printed_layer(rows[0])),
              "Inspect existing baked processing before planning another insert")
-    pair = None
-    if masking is not None:
-        pair, focus, isolated, stamps = _checked_pair(root, base, arr, track, masking, apply_bars, source_seconds)
-        window, apply_bars = None, pair["bars"]
-        dry = focus + isolated
-    else:
-        source = _source(root, row["source"])
-        _require(source and not source.resolve().is_relative_to(root / "references"), "Choose a project or library source")
-        stamps = {source: _source_stamp(source)}
-        dry, window = _read_clip(source, rows[0], arr, source_seconds)
-        isolated = dry
-    reference = _measurements(dry)
-    isolated_stats = _measurements(isolated) if pair else reference
-    _require(not ({"possible_clipping", "intersample_peak", "mono_loss", "low_correlation"} & set(isolated_stats["flags"])),
-             "Check clipping and mono compatibility on the source first")
-    baseline = {"id": "A", "measured": reference}
-    if pair:
-        baseline["competing_measured"] = isolated_stats
-        baseline["band"] = _pair_levels(focus, isolated, pair["band_hz"])
-    clips = [(baseline, dry)]
-    results = []
     with heavy_job("studio_audition"):
+        pair = None
+        if masking is not None:
+            pair, focus, isolated, stamps = _checked_pair(root, base, arr, track, masking, apply_bars, source_seconds)
+            window, apply_bars = None, pair["bars"]
+            dry = focus + isolated
+        else:
+            source = _source(root, row["source"])
+            _require(source and not source.resolve().is_relative_to(root / "references"), "Choose a project or library source")
+            stamps = {source: _source_stamp(source)}
+            dry, window = _read_clip(source, rows[0], arr, source_seconds)
+            isolated = dry
+        reference = _measurements(dry)
+        isolated_stats = _measurements(isolated) if pair else reference
+        _require(not ({"possible_clipping", "intersample_peak", "mono_loss", "low_correlation"} & set(isolated_stats["flags"])),
+                 "Check clipping and mono compatibility on the source first")
+        baseline = {"id": "A", "measured": reference}
+        if pair:
+            baseline["competing_measured"] = isolated_stats
+            baseline["band"] = _pair_levels(focus, isolated, pair["band_hz"])
+        clips = [(baseline, dry)]
+        results = []
         for i, candidate in enumerate(candidates, 1):
             item = {"id": f"B{i}", "label": candidate["label"], "status": "rejected"}
             results.append(item)
@@ -331,13 +366,7 @@ def audition(project_dir, base, track, candidates, source_seconds=None, publish=
             except (RocciaError, ValueError, RuntimeError, TypeError, OSError) as exc:
                 item["reason"] = str(exc)[:500]
 
-    # One common target, including headroom for the largest intersample peak. Do not boost quiet alternatives.
-    unit = "lufs" if all(item["measured"]["lufs"] is not None for item, _ in clips) else "rms_db"
-    target = min(item["measured"][unit] - max(0, item["measured"]["true_peak_db"] + 1.1) for item, _ in clips)
-    for i, (item, x) in enumerate(clips):
-        gain = target - item["measured"][unit]
-        item["monitor_gain_db"] = round(gain, 3)
-        clips[i] = (item, x * 10 ** (gain / 20))
+        unit, target, reason = _match_monitors(clips)
     _verify(root, base, digest, stamps)
     scope = "the specified bars" if apply_bars else "the whole track"
     report = dict(base=base, fingerprint=source_hash, track=track, source_seconds=window, apply_bars=apply_bars, published=False,
@@ -345,8 +374,10 @@ def audition(project_dir, base, track, candidates, source_seconds=None, publish=
                   reference=baseline, candidates=results, comparable=len(clips)-1, matching=unit, target=round(target, 3),
                   next_step=f"Listen at matched level. Preview the chosen studio_chain on {scope}. "
                             "Monitor gain is for comparison only. Recheck in context before saving a version.")
+    if reason:
+        report["matching_note"] = reason
     if pair:
-        report.update(masking=pair, scope="Aligned dry pair with score timing, pitch, gain and pan. Only the competing part changes. "
+        report.update(masking=pair, scope="Aligned dry pair with score timing, pitch, fades, gain and pan. Only the competitor changes. "
                       "Before track automation, buses, sidechains and master. Positive margin_delta_db means less competing "
                       "energy in the measured band. Listen to both parts before drawing a musical conclusion.")
     if len(clips) == 1:

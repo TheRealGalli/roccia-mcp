@@ -143,6 +143,8 @@ def _metrics(x):
         raise RocciaError("Master audition needs at least 400 ms of finite stereo audio.")
     lufs = integrated_lufs(x)
     peak = true_peak_db(x)
+    if lufs <= SILENCE and np.any(x):
+        raise RocciaError("No complete 400 ms block above the loudness gate. Choose a longer sustained passage.")
     if lufs <= SILENCE or not math.isfinite(lufs + peak):
         raise RocciaError("Choose a non-silent passage for the master comparison.")
 

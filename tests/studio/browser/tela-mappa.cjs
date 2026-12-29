@@ -165,7 +165,7 @@ async function exercise(page) {
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || undefined,args:['--mute-audio']});
   try {
-    const page = await browser.newPage({viewport:{width:1280,height:800}});
+    const page = await browser.newPage({locale:'it-IT',viewport:{width:1280,height:800}});
     await exercise(page);
     console.log('Tela · mappa OK');
   } finally { await browser.close(); }

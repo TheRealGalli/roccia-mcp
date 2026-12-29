@@ -9,7 +9,7 @@ import re
 
 import numpy as np
 
-from ..core.audio import SR, peak_db
+from ..core.audio import SR
 from ..core.dsp import pitch_resample
 from ..core.errors import RocciaError
 from ..core.notes import midi_to_note, note_to_midi
@@ -287,7 +287,7 @@ def drum_make(role: str, layers: list[dict], out_path: str, tune: str | float | 
                        pitch_midi=None if pitch is None else round(pitch, 2), crest_db=round(crest200(y), 2))
     r.update({"pitch_midi": None if pitch is None else round(pitch, 2),
               "pitch": None if pitch is None else midi_to_note(round(pitch)), "crest_db": round(crest200(y), 2),
-              "peak_db": round(peak_db(y), 2), "warnings": warnings})
+              "warnings": warnings})
     return r
 
 

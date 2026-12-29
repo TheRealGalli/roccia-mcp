@@ -7,6 +7,8 @@ they are played at; the file's tempo is the default.
 """
 from __future__ import annotations
 
+from collections import defaultdict, deque
+from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import RocciaError
@@ -26,25 +28,86 @@ def _spec(spec) -> dict:
     return dict(spec)
 
 
-def _track_notes(track, tpb: int) -> tuple[list, dict, dict, set]:
-    """-> (notes [[start, midi, dur, vel, channel, cc1_or_None]] in beats, pedal {ch: [[a, b]]}, name, channels)."""
+def track_name(name: str) -> str:
+    """Mido's default Latin-1 maps each byte to a character. Prefer UTF-8 per track, retaining legacy DAW labels."""
+    try:
+        return name.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return name
+
+
+@dataclass
+class _PitchSpan:
+    """Held notes share this interval until the channel's pitch changes."""
+    offset: float | None = 0
+    until: float | None = None
+
+    def through(self, end):
+        return self.offset if self.until is None or self.until >= end else None
+
+
+class _Bend:
+    """A track-local MIDI channel. Only use an explicitly configured RPN 0 range."""
+    def __init__(self):
+        self.msb = self.lsb = self.semitones = None
+        self.cents = self.wheel = 0
+        self.span = _PitchSpan()
+
+    def update(self, msg, beat):
+        if msg.type == "pitchwheel":
+            self.wheel = msg.pitch
+        elif msg.control == 101:
+            self.msb = msg.value
+            return
+        elif msg.control == 100:
+            self.lsb = msg.value
+            return
+        elif msg.control in (98, 99):  # NRPN, subsequent data entry is unrelated
+            self.msb = self.lsb = None
+            return
+        elif msg.control == 121:
+            self.msb = self.lsb = self.semitones = None
+            self.cents = self.wheel = 0
+        elif (self.msb, self.lsb) != (0, 0):
+            return
+        elif msg.control == 6:
+            self.semitones = msg.value
+        elif msg.control == 38:
+            self.cents = msg.value
+        elif msg.control in (96, 97):  # device-specific increment size
+            self.semitones = None
+        else:
+            return
+
+        offset = 0
+        if self.wheel:
+            offset = None if self.semitones is None else self.wheel * (self.semitones + self.cents / 100) / 8192
+        if offset != self.span.offset:
+            self.span.until = beat
+            self.span = _PitchSpan(offset)
+
+
+def _track_notes(track, tpb: int) -> tuple[list, dict, str, set]:
+    """-> (notes [[start, midi, dur, vel, channel, cc1_or_None, static_bend]] in beats, pedal {ch: [[a, b]]}, name, channels)."""
     t = 0
-    on: dict[tuple[int, int], list] = {}
+    on: dict[tuple[int, int], deque] = defaultdict(deque)
     notes, pedal, pedal_on, cc1 = [], {}, {}, {}
+    bends = defaultdict(_Bend)
     name, channels = "", set()
     for msg in track:
         t += msg.time
         b = t / tpb
         if msg.type == "track_name" and not name:
-            name = msg.name.strip()
+            name = track_name(msg.name).strip()
         elif msg.type == "note_on" and msg.velocity > 0:
-            on.setdefault((msg.channel, msg.note), []).append((b, msg.velocity, cc1.get(msg.channel)))
+            on[msg.channel, msg.note].append((b, msg.velocity, cc1.get(msg.channel), bends[msg.channel].span))
             channels.add(msg.channel)
         elif msg.type in ("note_off", "note_on"):
             stack = on.get((msg.channel, msg.note))
             if stack:
-                s, v, d = stack.pop(0)
-                notes.append([s, msg.note, max(b - s, 1 / 64), v / 127.0, msg.channel, d])
+                s, v, d, bend = stack.popleft()
+                # Preserve real short gates. Only a same-tick release needs a fallback.
+                notes.append([s, msg.note, b - s if b > s else 1 / 64, v / 127.0, msg.channel, d, bend.through(b)])
         elif msg.type == "control_change" and msg.control == 64:
             if msg.value >= 64 and msg.channel not in pedal_on:
                 pedal_on[msg.channel] = b
@@ -52,20 +115,23 @@ def _track_notes(track, tpb: int) -> tuple[list, dict, dict, set]:
                 pedal.setdefault(msg.channel, []).append([pedal_on.pop(msg.channel), b])
         elif msg.type == "control_change" and msg.control == 1:
             cc1[msg.channel] = msg.value / 127.0
+        elif msg.type in ("control_change", "pitchwheel"):
+            bends[msg.channel].update(msg, b)
     end = t / tpb
     for (ch, n), stack in on.items():           # notes never released: they last until the end of the track
-        for s, v, d in stack:
-            notes.append([s, n, max(end - s, 0.25), v / 127.0, ch, d])
+        for s, v, d, bend in stack:
+            notes.append([s, n, max(end - s, 0.25), v / 127.0, ch, d, bend.through(end)])
     for ch, a in pedal_on.items():
         pedal.setdefault(ch, []).append([a, max(end, a + 0.25)])
     return notes, pedal, name, channels
 
 
-def read(spec, bpm: float | None = None) -> dict:
+def read(spec, bpm: float | None = None, *, static_bends: bool = True) -> dict:
     """-> {"notes": [[start_beat, midi, dur_beats, vel 0..1(, dyn 0..1)], ...], "pedal": [[start, end], ...] in beats,
     "bpm": the bpm to play at (bpm, else the file's tempo, else 120), "info": what was read}.
     track: index (0 = first track of the file) or part of its name; channel: 1..16. dyn = the mod wheel (CC1) at the
-    note start, only when the file has CC1."""
+    note start, only when the file has CC1. Native voices can use an unchanged bend with a known
+    sensitivity. A moving wheel or an unknown range leaves the written key intact."""
     import mido
     sp = _spec(spec)
     p = Path(sp["path"]).expanduser()
@@ -75,6 +141,9 @@ def read(spec, bpm: float | None = None) -> dict:
         mid = mido.MidiFile(str(p))
     except Exception as e:
         raise RocciaError(f"cannot read the MIDI file {p.name}: {e}", hint="export it again as a standard .mid") from e
+    if mid.ticks_per_beat <= 0:
+        raise RocciaError("MIDI import requires a positive ticks-per-beat clock",
+                          hint="export the file with a beat grid instead of SMPTE timing")
     tempo = None
     first = None
     for tr in mid.tracks:
@@ -125,12 +194,19 @@ def read(spec, bpm: float | None = None) -> dict:
         raise RocciaError("no notes in the chosen track, channel and beats", hint=f"tracks with notes: {with_notes}")
     has_dyn = any(n[5] is not None for n in notes)
     out = []
-    for s, m, d, v, _c, dyn in sorted(notes, key=lambda n: (n[0], n[1])):
+    applied = kept = 0
+    for s, m, d, v, _c, dyn, bend in sorted(notes, key=lambda n: (n[0], n[1])):
         if b is not None:
             d = min(d, b - s)
         m2 = m + tr_st
         if not 0 <= m2 <= 127:
             raise RocciaError(f"transpose {tr_st} takes note {m} out of the MIDI range")
+        if bend != 0:
+            if static_bends and bend is not None and 0 <= m2 + bend <= 127:
+                m2 += bend
+                applied += 1
+            else:
+                kept += 1
         row = [round(s - a, 6), m2, round(d, 6), round(v, 4)]
         if has_dyn:
             row.append(round(dyn if dyn is not None else v, 4))
@@ -141,4 +217,6 @@ def read(spec, bpm: float | None = None) -> dict:
     info = {"file": str(p), "bpm_file": bpm_file, "bpm_used": play_bpm, "tracks": tracks, "used_tracks": used,
             "channel": ch, "transpose": tr_st, "from_beat": a, "to_beat": b, "notes": len(out),
             "length_beats": round(max(r[0] + r[2] for r in out), 4), "pedal": len(ped), "mod_wheel": has_dyn}
+    if applied or kept:
+        info["pitch_bends"] = {"static_applied": applied, "kept_written_key": kept}
     return {"notes": out, "pedal": ped, "bpm": play_bpm, "info": info}

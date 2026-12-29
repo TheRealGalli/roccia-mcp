@@ -1,3 +1,5 @@
+import { language, t } from './lingua.js';
+import { showPrivacy } from './privacy.js';
 import {rememberShell,bootDemo} from './demo-host.js';
 
 // iPadOS often reports a desktop Mac even in landscape with a keyboard.
@@ -18,8 +20,17 @@ export function localEditor(loc,nav,portal) {
 }
 
 export function startSite() {
+  document.documentElement.lang=language;
+  for (const [id,label] of Object.entries({
+    tela:t('La tela del brano','Song canvas'), claude:t('Assistente AI','AI assistant'),
+    palette:t('Comandi','Commands'), tasti:t('I tasti','Keyboard shortcuts')
+  })) document.getElementById(id)?.setAttribute('aria-label',label);
   if(document.documentElement.hasAttribute('data-studio-demo')) return bootDemo();
   rememberShell();
+  document.addEventListener('click', event=>{
+    const button=event.target.closest('button[data-privacy]');
+    if (button) showPrivacy(button.closest('#avvio, #presentazione'));
+  });
   const size=matchMedia('(max-width: 1023px)');
   const device=handheld(navigator,q=>matchMedia(q));
   const preview=new URLSearchParams(location.search).has('demo') || document.getElementById('presentazione').hasAttribute('data-demo');

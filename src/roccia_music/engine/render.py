@@ -24,7 +24,7 @@ import numpy as np
 from ..core import audio
 from ..core.audio import SR
 from ..core.errors import NotInstalled, RocciaError
-from ..core.manifest import read_manifest, write_manifest
+from ..core.manifest import file_sha256, read_manifest, write_manifest
 from ..lock import heavy_job
 from . import arrangement as A
 from .buses import process_bus
@@ -41,8 +41,7 @@ def slow_down(x: np.ndarray, factor: float) -> np.ndarray:
     """Pitch + tempo change like ffmpeg asetrate=SR*factor,aresample=SR: length n/factor, pitch 12*log2(factor) st."""
     if abs(factor - 1) < 1e-9:
         return x
-    import soxr
-    return soxr.resample(np.ascontiguousarray(x.T), SR * factor, SR, quality="VHQ").T.astype(np.float64)
+    return audio.resample(x, SR * factor, SR)
 
 
 def variant_arrangement(arr: dict, variant: str) -> dict:
@@ -158,6 +157,8 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
         mix, minfo = do_master(mix, a["master"])
         warnings += minfo.pop("warnings", [])
         mix_path = audio.save(mix, os.path.join(out_dir, f"mix{suffix}.wav"), bits=24)
+        # Bind the report to the encoded WAV while the render lock is still held.
+        mix_sha256 = file_sha256(mix_path)
         mp3_path = mp3_info = None
         if mp3:
             try:
@@ -181,6 +182,7 @@ def render(arr: str | dict, out_dir: str, variant: str = "normal", project_dir: 
               "warnings": warnings, "measurements": meas, "track_cache": M.stats}
     from ..studio.inspection import handoff
     report["arrangement_fingerprint"] = _hash(arr)
+    report["mix_sha256"] = mix_sha256
     report["studio_handoff"] = handoff(a)
     report["vocal_layers"] = vocal_layers(a)
     for tid, layer in report["vocal_layers"].items():

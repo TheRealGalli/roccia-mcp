@@ -122,3 +122,25 @@ The pluck ducks through the line and echo, then recovers. Skip the move if exist
   peaks. [Apple's mastering tools](https://www.apple.com/apple-music/apple-digital-masters/) support AAC checks.
   Keep the 24-bit mix WAV and the aligned pre-master bus stems. Put vocals on their own bus for a separate stem.
   Run `licence_audit` before `export_track` and share the version number and the bars worth comparing.
+
+## Revise an existing vocal effect
+
+Inspect `song_context.vocal_layers` for the saved version. Each vocal stem has a track ID, bus,
+mute state and ordered inserts. A separate processed double uses `role: "vocal_double"` and a printed
+echo or reverb return uses `role: "vocal_fx"`. Give each its own stem, placements and description.
+Studio shows both in Doppie, even on a shared FX bus. Keep the original bus and gain. Transcription
+and automatic presets skip these prints by default. To change processing baked into a WAV, regenerate
+that stem from its source in a new revision. An insert on the lead remains on the lead.
+
+For a targeted change, preview `vocal_produce` with `duck=false`. The following example attenuates
+a gain insert and removes a second effect. Use the actual track ID and one-based numbers from the
+current version. The numbers refer to the chain before any edits in this request, including bypassed steps.
+
+```json
+{"insert_edits":{"lead":[{"number":2,"step":{"effect":"gain","params":{"db":-2}}},{"number":5,"step":null}]}}
+```
+
+A replacement is a complete step. Keep any relevant parameters, mix and bar window. Use `chains`
+to append effects. Preserve Studio macros in Suono. Review the preview before saving a new revision.
+On export compare the returned `vocal_layers` with the plan. A rendered or cached source can be
+quiet or masked. Check the stem or compare an export with the effect bypassed.

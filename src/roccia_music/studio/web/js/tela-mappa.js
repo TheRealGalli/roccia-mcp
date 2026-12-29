@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // A full-song ruler beside the zoomed grid. Navigation changes the transport
 // and camera only. In particular a passage and its edit selection stay intact.
 import { barActivity, camForBars, clamp, fitCam, SPB } from './vista-geo.js';
@@ -72,9 +73,9 @@ export function createOverview(root,store,setTarget) {
   ribbon.className = 't10-map';
   ribbon.hidden = true;
   ribbon.innerHTML = `
-    <div class="t10-ruler" role="slider" tabindex="0" aria-label="Battuta nel brano" aria-valuemin="0"
+    <div class="t10-ruler" role="slider" tabindex="0" aria-label="${ui('Battuta nel brano', 'Bar in song')}" aria-valuemin="0"
       aria-keyshortcuts="Shift+G Shift+ArrowLeft Shift+ArrowRight"
-      title="Tocca o trascina per andare a una battuta. Maiusc e frecce per le sezioni">
+      title="${ui('Tocca o trascina per andare a una battuta. Maiusc e frecce per le sezioni', 'Tap or drag to jump to a bar. Shift and arrows to move between sections')}">
       <canvas aria-hidden="true"></canvas>
       <i class="t10-window" hidden></i><i class="t10-head"></i>
       <span class="t10-point" hidden></span><span class="t10-tip" hidden></span>
@@ -94,14 +95,14 @@ export function createOverview(root,store,setTarget) {
     && !store.state.voiceRec && !store.services.actions?.placingSound?.();
   function at(bar) {
     const s = sections.find(s=>s.from<=bar && s.to>bar);
-    return 'Battuta '+bar+(s ? ' · '+labelFor(s) : '');
+    return ui('Battuta ', 'Bar ')+bar+(s ? ' · '+labelFor(s) : '');
   }
 
   function go(bar,section) {
     if (!ready()) return;
     const {loop,passaggio} = store.state;
     if (loop && (bar < loop[0] || bar >= loop[1])) {
-      store.services.actions?.toast?.(passaggio ? 'Esci da Passaggio per cambiare zona.' : 'Premi L per uscire dal loop e spostarti qui.');
+      store.services.actions?.toast?.(passaggio ? ui('Esci da Passaggio per cambiare zona.', 'Exit Passage to change the range.') : ui('Premi L per uscire dal loop e spostarti qui.', 'Press L to exit the loop and jump here.'));
       return;
     }
     if (section) setTarget(camForBars(section.from,section.to,layout));
@@ -124,24 +125,24 @@ export function createOverview(root,store,setTarget) {
     if (!ready() || document.querySelector('dialog[open]')) return;
     const dialog = activeDialog = document.createElement('dialog');
     dialog.className = 't9-picker t10-jump';
-    dialog.setAttribute('aria-label','Vai a una battuta o sezione');
+    dialog.setAttribute('aria-label',ui('Vai a una battuta o sezione', 'Jump to a bar or section'));
     dialog.innerHTML = `
       <form>
-        <header><h2>Vai a</h2><button class="t9-close" type="button" aria-label="Chiudi">×</button></header>
+        <header><h2>${ui('Vai a', 'Jump to')}</h2><button class="t9-close" type="button" aria-label="${ui('Chiudi', 'Close')}">×</button></header>
         <div class="t10-number">
-          <label for="t10-bar">Battuta</label>
+          <label for="t10-bar">${ui('Battuta', 'Bar')}</label>
           <input id="t10-bar" type="number" step="1" min="0" inputmode="numeric" required>
-          <button type="submit">Vai</button>
+          <button type="submit">${ui('Vai', 'Go')}</button>
         </div>
         <div class="t10-parts"></div>
-        <button type="button" class="t10-fit" title="Mostra tutto senza spostare il cursore (0)">Mostra tutto il brano</button>
+        <button type="button" class="t10-fit" title="${ui('Mostra tutto senza spostare il cursore (0)', 'Fit song without moving the playhead (0)')}">${ui('Mostra tutto il brano', 'Show entire song')}</button>
       </form>`;
     const field = dialog.querySelector('input');
     const list = dialog.querySelector('.t10-parts');
     const bar = Math.floor(current());
     field.max = model.bars-1;
     field.value = bar;
-    dialog.querySelector('label').textContent = 'Battuta 0–'+field.max;
+    dialog.querySelector('label').textContent = ui('Battuta 0–', 'Bar 0–')+field.max;
     list.hidden = !sections.length;
     for (const s of sections) {
       const row = document.createElement('button');

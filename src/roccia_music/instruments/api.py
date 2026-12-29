@@ -36,10 +36,14 @@ def instrument_render(instrument: str, notes: list, out_path: str, bpm: float | 
         pts = [(float(p[0]) * k, float(p[1])) for p in c.get("points", [])]
         if not pts:
             raise RocciaError("a curve needs points [[dt, midi], ...]")
-        phrases.append((float(c.get("start", 0)) * k, pts, float(c.get("duration", max(pts[-1][0] / k, 0.5))) * k,
-                        float(c.get("velocity", 0.8)), float(c.get("vibrato_cents", 0)), float(c.get("vibrato_hz", 5.0))))
+        vel = float(c.get("velocity", 0.8))
+        if not np.isfinite(vel):
+            raise RocciaError("curve velocity must be finite", hint="use 0..1")
+        if vel > 0:
+            phrases.append((float(c.get("start", 0)) * k, pts, float(c.get("duration", max(pts[-1][0] / k, 0.5))) * k,
+                            vel, float(c.get("vibrato_cents", 0)), float(c.get("vibrato_hz", 5.0))))
     if not notes and not phrases:
-        raise RocciaError("no notes", hint="notes: [[start, midi, duration, velocity 0..1], ...]")
+        raise RocciaError("no playable notes", hint="give at least one note or curve a positive velocity")
     pedal_s = [(float(a) * k, float(b) * k) for a, b in (pedal or [])]
     if loop_bars and not bpm:
         raise RocciaError("loop_bars needs bpm")

@@ -30,8 +30,14 @@ def bounce(x: np.ndarray, bpm: float, lo_hz: float = 30, hi_hz: float = 110, sr:
 def tail_after_end(x: np.ndarray, end_s: float, threshold_db: float = -50, sr: int = 48000) -> float | None:
     """Seconds of audio above threshold after `end_s` (hard endings should be < ~1.5 s). Negative if the audio
     stops before end_s; None for silence."""
-    e = np.abs(as2d(x).mean(0))
-    above = np.where(e > 10 ** (threshold_db / 20))[0]
-    if not len(above):
-        return None
-    return float(above[-1] / sr - end_s)
+    # A stereo tail can disappear in a mono sum. Check either channel and
+    # search backwards to avoid a full list of active sample positions.
+    x = as2d(x)
+    threshold = 10 ** (threshold_db / 20)
+    block = 1 << 16
+    for end in range(x.shape[1], 0, -block):
+        part = x[:, max(0, end-block):end]
+        active = np.any(np.abs(part) > threshold, axis=0)
+        if active.any():
+            return float((end - 1 - int(np.argmax(active[::-1]))) / sr - end_s)
+    return None

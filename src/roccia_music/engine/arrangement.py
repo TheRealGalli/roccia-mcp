@@ -74,9 +74,11 @@ import json
 import math
 import os
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from ..core.audio import SR
 from ..core.errors import MissingSound, NotImplementedYet, RocciaError
 
 SCHEMA = "roccia.arrangement/1"
@@ -173,14 +175,29 @@ def _migrate(a: dict) -> dict:
     return a
 
 
+def _finite(x) -> bool:
+    # JSON integers may be much larger than a float. Booleans are not musical values.
+    try:
+        return type(x) in (int, float) and math.isfinite(x)
+    except OverflowError:
+        return False
+
+
 def _infer_bars(a: dict) -> int:
+    """Infer from well-formed positions. Leave diagnostics for the indexed validation pass."""
     hi = 0
     for t in a.get("tracks") or []:
-        for p in t.get("parts") or []:
-            if "to" in p:
-                hi = max(hi, int(p["to"]))
-            for h in p.get("hits") or []:
-                hi = max(hi, int(h[0]) + 1)
+        if not isinstance(t, dict) or not isinstance(t.get("parts"), (list, tuple)):
+            continue
+        for p in t["parts"]:
+            if not isinstance(p, dict):
+                continue
+            if _finite(p.get("to")):
+                hi = max(hi, math.ceil(p["to"]))
+            if isinstance(p.get("hits"), (list, tuple)):
+                for h in p["hits"]:
+                    if isinstance(h, (list, tuple)) and h and _finite(h[0]):
+                        hi = max(hi, int(h[0]) + 1)
     return hi
 
 
@@ -222,7 +239,9 @@ def load(src: str | dict, project_dir: str | None = None) -> dict:
     if "lufs" not in m:
         defaults.append("master.lufs")
     a["master"] = {**DEFAULT_MASTER, **m}
-    end = a.get("end") if isinstance(a.get("end"), dict) else {}
+    if a.get("end") is not None and not isinstance(a["end"], dict):
+        raise RocciaError("end: expected an object with bar and tail_s")
+    end = a.get("end") or {}
     a["end"] = {"bar": end.get("bar", a["bars"]), "tail_s": end.get("tail_s", DEFAULT_TAIL_S), **end}
     sl = a.get("slowed") if isinstance(a.get("slowed"), dict) else {}
     a["slowed"] = {**copy.deepcopy(DEFAULT_SLOWED), **sl}
@@ -368,19 +387,70 @@ def track_events(arr: dict, track: dict) -> list[dict]:
     return ev
 
 
+def written_gate(events: list[dict], index: int, sr: int) -> float | None:
+    """Maximum written duration in seconds. None is open, zero occupies no mixer sample.
+
+    Keep silent events in the input sequence because they can cut a preceding note.
+    For end-aligned samples the onset depends on the source, not the next attack.
+    """
+    event = events[index]
+    duration = event["max_s"]
+    if duration is not None and (type(duration) not in (int, float) or not math.isfinite(duration)):
+        raise RocciaError("Expected a finite duration")
+    duration = duration or None  # The mixer treats max_s=0 as an open gate.
+    if event["align_end"]:
+        return duration
+    start = event["t"]
+    # Mixer._add clamps the onset at song zero but leaves the end on
+    # the original clock. A pickup may have no audible samples left.
+    onset = max(0., start)
+    sample = round(onset * sr)
+    if duration is not None:
+        end = start + duration
+        if round(end * sr) <= sample:
+            return 0.
+        if start < 0:
+            duration = end
+    if event["choke"] and index + 1 < len(events):
+        stop = events[index + 1]["t"]
+        if type(stop) not in (int, float) or not math.isfinite(stop):
+            raise RocciaError("Expected a finite choke time")
+        if round(stop * sr) <= sample:
+            return 0.
+        duration = min(duration, stop - onset) if duration is not None else stop - onset
+    return duration
+
+
+def _stem_period(part, default):
+    """Apply the same per-part loop budget as Studio Live, also for imported scores."""
+    start, stop = part["from"], part["to"]
+    length = part.get("length_bars")
+    if length is None:
+        length = default
+    if (not all(_finite(v) for v in (start, stop, length))
+            or length <= 0 or start + length <= start or (stop - start) / length > 65536):
+        raise RocciaError("Invalid stem length_bars. Use a positive period with at most 65536 repeats per part.")
+    return length
+
+
 def stem_loops(arr: dict, track: dict, stem_seconds: float) -> list[dict]:
     """Placements of a "stem" track: {"t", "gain", "cut_at" (s) or None, "bar"}."""
+    return list(iter_stem_loops(arr, track, stem_seconds))
+
+
+def iter_stem_loops(arr: dict, track: dict, stem_seconds: float):
+    """Stream placements so a reader can stop before expanding a dense track."""
     bar = bars_to_seconds(arr, 1)
-    out = []
     for p in track.get("parts") or []:
-        L = p.get("length_bars") or max(1, round(stem_seconds / bar))
+        L = _stem_period(p, max(1, round(stem_seconds / bar)))
         b = p["from"]
         while b < p["to"] - 1e-9:
-            out.append({"t": b * bar, "bar": b, "gain": 10 ** (p.get("gain_db", 0) / 20),
-                        "cut_at": p["to"] * bar if b + L > p["to"] or "offset_s" in p else None,
-                        **({"offset_s": p["offset_s"]} if "offset_s" in p else {})})
+            if b + L <= b:
+                raise RocciaError("Stem length_bars is too small to advance the clock")
+            yield {"t": b * bar, "bar": b, "gain": 10 ** (p.get("gain_db", 0) / 20),
+                   "cut_at": p["to"] * bar if b + L > p["to"] or "offset_s" in p else None,
+                   **({"offset_s": p["offset_s"]} if "offset_s" in p else {})}
             b += L
-    return out
 
 
 # ---------------------------------------------------------------- validation
@@ -409,6 +479,180 @@ def _track_bars(arr: dict, t: dict) -> set[int]:
     return bars
 
 
+def tape_stop_frames(stop: dict, bar_s: float, sr: int) -> tuple[int, int, int]:
+    """Absolute start, slowdown length and subsequent hold, rounded separately like the mixer."""
+    if not isinstance(stop, dict) or "bar" not in stop:
+        raise RocciaError("tape stop needs a bar")
+    buses = stop.get("buses")
+    if buses is not None and (not isinstance(buses, (list, tuple))
+                              or not all(isinstance(b, str) and b.strip() for b in buses)):
+        raise RocciaError("tape stop buses must be a list of names")
+    step_s = bar_s / 16
+    try:
+        for key in ("bar", "step", "steps", "silence_steps", "shape"):
+            v = stop.get(key, 0)
+            if type(v) not in (int, float) or not math.isfinite(v):
+                raise RocciaError(f"tape stop {key} must be a finite number")
+        start = stop["bar"] * bar_s + stop.get("step", 0) * step_s
+        if start < 0:
+            raise RocciaError("tape stop starts before the song", hint="check bar and step together")
+        if stop.get("shape", 1.6) <= 0:
+            raise RocciaError("tape stop shape must be positive")
+        if stop.get("silence_steps", 0) < 0:
+            raise RocciaError("tape stop silence_steps cannot be negative")
+        frames = round(stop.get("steps", 4) * step_s * sr)
+        if frames <= 0:
+            raise RocciaError("tape stop steps must cover at least one sample")
+        return round(start * sr), frames, round(stop.get("silence_steps", 0) * step_s * sr)
+    except (ValueError, OverflowError) as error:
+        raise RocciaError("tape stop timing outside the numeric range") from error
+
+
+def tape_stop_targets(stop, buses):
+    """Use each available bus once. By default sound design keeps playing."""
+    selected = stop.get("buses")
+    if selected:
+        return [b for b in dict.fromkeys(selected) if b in buses]
+    return [b for b in buses if b not in NO_TAPE_STOP_BUSES]
+
+
+def sidechain_parameters(rule, *, curve_only=False):
+    """Shared guard for imported arrangements, the mixer and Studio's bounded bus comparison."""
+    if not isinstance(rule, dict):
+        raise RocciaError("sidechain must be an object")
+    for key in ("from", "to"):
+        if key == "to" and curve_only and key not in rule:
+            continue
+        ids = rule.get(key)
+        if not isinstance(ids, (list, tuple)) or not ids or not all(isinstance(v, str) and v.strip() for v in ids):
+            raise RocciaError(f"sidechain {key} must be a non-empty list of names")
+    db = rule.get("db")
+    release = rule.get("release_ms", 140)
+    try:
+        if type(db) not in (int, float) or not math.isfinite(db) or db > 0:
+            raise RocciaError("sidechain db must be finite and at most 0 (e.g. -6)")
+        if type(release) not in (int, float) or not math.isfinite(release) or release <= 0:
+            raise RocciaError("sidechain release_ms must be finite and positive (e.g. 140)")
+    except OverflowError as error:
+        raise RocciaError("sidechain db or release_ms outside the numeric range") from error
+    return db, release
+
+
+def score_clock(arr: dict, errors: list | None = None):
+    """Validate the written clock without resolving audio. The map and mixer share these bounds."""
+    issues = []
+    bpm, bars = arr.get("bpm"), arr.get("bars")
+    end = arr.get("end", {})
+    if not isinstance(end, dict):
+        issues.append("end: expected an object with bar and tail_s")
+        end = {}
+    if type(bars) is not int or not _finite(bars) or bars <= 0:
+        issues.append("bars: expected a positive integer")
+        bars = None
+    stop = end.get("bar", bars or 0)
+    tail = end.get("tail_s", DEFAULT_TAIL_S)
+    if not _finite(stop) or stop < 0:
+        issues.append("end.bar: expected a finite non-negative bar")
+        stop = 0
+    elif bars and stop > bars:
+        issues.append(f"end.bar {stop} is after bars {bars}")
+    if not _finite(tail) or tail < 0:
+        issues.append("end.tail_s: expected finite non-negative seconds")
+        tail = 0
+    bar_s = 240.0 / bpm if _finite(bpm) and bpm > 0 else None
+    if not bar_s or not math.isfinite(bar_s) or bar_s * SR < 1:
+        issues.append("bpm: expected a positive finite tempo with at least one sample per bar")
+    elif not issues:
+        # Keep integer sample positions representable in the double precision mixer clock.
+        if (bars + 2) * bar_s * SR >= 2**53:
+            issues.append("bars: mixer span outside sample clock range")
+        elif not 1 <= bars_to_seconds(arr, stop) * SR + tail * SR < 2**53:
+            issues.append("end: duration outside sample clock range")
+    if issues:
+        if errors is None:
+            raise RocciaError(issues[0])
+        errors.extend(issues)
+        bar_s = None
+    return bars, stop, tail, bar_s
+
+
+def event_gain(obj: dict, where: str) -> float:
+    """Check event defaults before any expansion. Signed velocities preserve polarity."""
+    cap = obj.get("max_s")
+    if cap is not None and (not _finite(cap) or cap < 0 or cap * SR >= 2**53):
+        raise RocciaError(f"{where}.max_s: expected non-negative seconds within the sample clock")
+    for field in ("note", "root_midi"):
+        if obj.get(field) is not None and not _finite(obj[field]):
+            raise RocciaError(f"{where}.{field}: expected a finite MIDI note or null")
+    vel, db = obj.get("vel", 1), obj.get("gain_db", 0)
+    if not _finite(vel) or not _finite(db):
+        raise RocciaError(f"{where}: expected finite vel and gain_db")
+    try:
+        gain = vel * 10 ** (db / 20)
+        if not _finite(gain):
+            raise OverflowError
+        return gain
+    except OverflowError:
+        raise RocciaError(f"{where}: vel and gain_db overflow the mixer") from None
+
+
+def check_part_clock(part: dict, bar_s: float | None, where: str) -> None:
+    """Validate positions and levels without loading the sound or materializing events."""
+    if not isinstance(part, dict):
+        raise RocciaError(f"{where}: expected a part")
+    gain = event_gain(part, where)
+    if "hits" not in part:
+        if not _finite(part.get("from")) or not _finite(part.get("to")):
+            raise RocciaError(f"{where}: needs finite 'from' and 'to' bars or 'hits'")
+        if bar_s and max(abs(part["from"]), abs(part["to"])) * bar_s * SR >= 2**53:
+            raise RocciaError(f"{where}: part outside sample clock range")
+        return
+    if not isinstance(part["hits"], (list, tuple)):
+        raise RocciaError(f"{where}.hits: expected a list of hits")
+    for i, h in enumerate(part["hits"]):
+        if not isinstance(h, (list, tuple)) or len(h) < 3 or not (_finite(h[0]) and _finite(h[1]) and _finite(h[2])):
+            raise RocciaError(f"{where}.hits[{i}]: expected finite [bar, step16, vel, (note), (dur_steps)]")
+        if len(h) > 3 and h[3] is not None and not _finite(h[3]):
+            raise RocciaError(f"{where}.hits[{i}]: expected a finite MIDI note or null")
+        duration = h[4] if len(h) > 4 and h[4] is not None else 0
+        if not _finite(duration) or duration < 0:
+            raise RocciaError(f"{where}.hits[{i}]: expected non-negative dur_steps or null")
+        if not _finite(h[2] * gain):
+            raise RocciaError(f"{where}.hits[{i}]: velocity overflows the part gain")
+        if bar_s:
+            at = h[0] * bar_s + h[1] * (bar_s / 16)
+            if not abs(at) * SR < 2**53 or duration * (bar_s / 16) * SR >= 2**53:
+                raise RocciaError(f"{where}.hits[{i}]: time outside sample clock range")
+
+
+def _part_work(part):
+    if "hits" in part:
+        return len(part["hits"])
+    # Legacy patterns may be longer than a bar. Include their actual cost before expanding.
+    pattern = part.get("pattern16", "")
+    patterns = pattern if isinstance(pattern, list) else [pattern]
+    size = max(16, len(str(part.get("last") or "")), max((len(str(p)) for p in patterns), default=0))
+    return size * max(0, int(part["to"]) - int(part["from"]))
+
+
+def check_track_clock(track, bar_s, where, budget):
+    """Bound a timing-only read before expanding a track. Never resolve samples or tuning files."""
+    event_gain(track, where)
+    for j, part in enumerate(track.get("parts") or []):
+        name = f"{where}.parts[{j}]"
+        if isinstance(part, dict) and isinstance(part.get("hits"), (list, tuple)) and len(part["hits"]) > budget:
+            raise RocciaError(f"{name}: Too many written hits for one timing map")
+        check_part_clock(part, bar_s, name)
+        if "stem" in track:
+            if "hits" in part:
+                raise RocciaError(f"{name}: use from and to on a stem")
+            continue
+        budget -= _part_work(part)
+        if budget < 0:
+            raise RocciaError(f"{name}: Too many written steps for one timing map")
+    return budget
+
+
 def validate(arr: dict, project_dir: str | None = None) -> dict:
     """Check structure, references and musical sanity WITHOUT rendering.
     Returns {"errors": [str], "warnings": [str], "summary": {"bars", "seconds", "tracks", "buses", "sounds_missing": [...]}}.
@@ -420,19 +664,10 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
     missing: list[str] = []
     pdir = project_dir_of(arr, project_dir)
     _unknown(arr, TOP_KEYS, "arrangement", E)
-    bpm, nbars = arr.get("bpm"), arr.get("bars")
-    if not isinstance(bpm, (int, float)) or bpm <= 0:
-        E.append("bpm: missing or not a positive number")
-        bpm = None
-    if not isinstance(nbars, int) or nbars <= 0:
-        E.append("bars: missing or not a positive integer")
-        nbars = None
-    end = arr.get("end") or {}
-    _unknown(end, END_KEYS, "end", E)
-    end_bar = end.get("bar", nbars) or 0
-    tail_s = end.get("tail_s", DEFAULT_TAIL_S)
-    if nbars and end_bar > nbars:
-        E.append(f"end.bar {end_bar} is after bars {nbars}")
+    nbars, end_bar, tail_s, bar_s = score_clock(arr, E)
+    bpm = arr["bpm"] if bar_s else None
+    if isinstance(arr.get("end"), dict):
+        _unknown(arr["end"], END_KEYS, "end", E)
     sounds = arr.get("sounds") or {}
     checked: dict[str, bool] = {}
 
@@ -450,13 +685,17 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
     for sid, s in sounds.items():
         _unknown(s, SOUND_KEYS, f"sounds.{sid}", E)
         if isinstance(s, dict):
+            try:
+                event_gain(s, f"sounds.{sid}")
+            except RocciaError as error:
+                E.append(str(error))
             if not s.get("file"):
                 E.append(f"sounds.{sid}: missing 'file'")
             else:
                 check_file(s["file"], f"sounds.{sid}")
     ids: list[str] = []
+    stems: set[str] = set()
     buses_used: set[str] = set()
-    bar_s = bars_to_seconds(arr, 1) if bpm else None
     limit = (nbars + 2) if nbars else None
     for i, t in enumerate(arr.get("tracks") or []):
         tid = t.get("id") if isinstance(t, dict) else None
@@ -477,14 +716,19 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             E.append(f"{where}: give exactly one of 'sound' (one-shot) or 'stem' (rendered part)")
         if "sound" in t and t["sound"] not in sounds:
             E.append(f"{where}: sound {t['sound']!r} is not defined in 'sounds'")
+        try:
+            event_gain(t, where)
+        except RocciaError as error:
+            E.append(str(error))
         if "release_ms" in t:
             release = t["release_ms"]
             if "sound" not in t or type(release) not in (int, float) or not 4 <= release <= 250:
                 E.append(f"{where}.release_ms: expected 4..250 ms on a sound track")
         if "stem" in t:
+            if isinstance(tid, str):
+                stems.add(tid)
             check_file(t["stem"], where)
         if "inserts" in t and bpm and nbars:
-            from ..core.audio import SR
             from .inserts import chain
             try:
                 chain(t["inserts"], bpm, int((nbars + 2) * bar_s * SR))
@@ -511,16 +755,21 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
                 else:
                     lo, hi, unit = AUTOMATION_TYPES[typ]
                     try:
-                        vals = [float(v) for _b, v in au["points"]]
+                        if not all(_finite(b) and _finite(v) for b, v in au["points"]):
+                            raise ValueError
+                        vals = [v for _b, v in au["points"]]
                         bad = [v for v in vals if not lo <= v <= hi]
                         if bad:
                             E.append(f"{where}.automation[{k}]: {typ} values must be {lo}..{hi} ({unit}), got {bad[:3]}")
                     except (TypeError, ValueError):
-                        E.append(f"{where}.automation[{k}]: points must be [[bar, value], ...]")
+                        E.append(f"{where}.automation[{k}]: points must be finite [[bar, value], ...]")
                 if "v5_window" in au and (typ not in ("lp", "hp") or not isinstance(au["v5_window"], bool)):
                     E.append(f"{where}.automation[{k}]: v5_window is a boolean for lp/hp only")
                 if au.get("reverb") is not None and typ != "reverb":
                     E.append(f"{where}.automation[{k}]: 'reverb' settings only go with type 'reverb'")
+        if t.get("parts") is not None and not isinstance(t["parts"], (list, tuple)):
+            E.append(f"{where}.parts: expected a list of parts")
+            continue
         if not t.get("parts"):
             W.append(f"{where}: no parts (the track is silent)")
         for j, p in enumerate(t.get("parts") or []):
@@ -528,31 +777,39 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             _unknown(p, PART_KEYS, pw, E)
             if not isinstance(p, dict):
                 continue
+            try:
+                check_part_clock(p, bar_s, pw)
+            except RocciaError as error:
+                E.append(str(error))
+                continue
             if "offset_s" in p:
                 offset = p["offset_s"]
-                if ("stem" not in t or type(offset) not in (int, float)
-                        or not math.isfinite(offset) or offset < 0):
+                if ("stem" not in t or not _finite(offset) or offset < 0):
                     E.append(f"{pw}: offset_s must be a non-negative number of seconds on a stem")
             if "hits" in p:
+                if "stem" in t:
+                    E.append(f"{pw}: use from and to on a stem")
+                    continue
                 for h in p["hits"]:
-                    if not isinstance(h, (list, tuple)) or len(h) < 3:
-                        E.append(f"{pw}: hit {h!r} must be [bar, step16, vel, (note), (dur_steps)]")
-                        continue
                     if limit is not None and not 0 <= h[0] < limit:
                         E.append(f"{pw}: hit at bar {h[0]} outside 0..{nbars}")
-                    elif bar_s and h[0] * bar_s + h[1] * bar_s / 16 >= end_bar * bar_s + tail_s and not t.get("align_end"):
+                    elif (bar_s and not p.get("align_end", t.get("align_end"))
+                          and h[0] * bar_s + h[1] * (bar_s / 16) >= end_bar * bar_s + tail_s):
                         W.append(f"{pw}: hit at bar {h[0]} step {h[1]} is after the end (bar {end_bar} + {tail_s} s): it will be cut")
                 continue
-            if "from" not in p or "to" not in p:
-                E.append(f"{pw}: needs 'from' and 'to' (bars) or 'hits'")
-                continue
+            if "stem" in t and p.get("length_bars") is not None:
+                try:
+                    _stem_period(p, 1)
+                except RocciaError as error:
+                    E.append(f"{pw}: {error}")
+                    continue
             if p["to"] <= p["from"] or p["from"] < 0 or (nbars and (p["from"] >= nbars or p["to"] > nbars + 2)):
                 E.append(f"{pw}: bars {p['from']}..{p['to']} outside the arrangement (0..{nbars})")
             elif p["to"] > end_bar + 1:
                 W.append(f"{pw}: runs to bar {p['to']}, after the end bar {end_bar}: audio after the end is cut")
             if "sound" in t:
                 pats = p.get("pattern16")
-                if pats is None:
+                if pats is None or pats == []:
                     E.append(f"{pw}: needs 'pattern16' (or 'hits')")
                     continue
                 pats = pats if isinstance(pats, list) else [pats]
@@ -568,14 +825,19 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
         _unknown(sc, SIDECHAIN_KEYS, f"sidechain[{k}]", E)
         if not isinstance(sc, dict):
             continue
-        for src in sc.get("from") or []:
+        try:
+            sidechain_parameters(sc)
+        except RocciaError as error:
+            E.append(f"sidechain[{k}]: {error}")
+            continue
+        for src in sc["from"]:
             if src not in ids:
                 E.append(f"sidechain[{k}]: source track {src!r} does not exist")
+            elif src in stems:
+                W.append(f"sidechain[{k}]: stem {src!r} sends no triggers. Use a sound track with written hits.")
         for b in sc.get("to") or []:
             if b not in buses_used:
                 W.append(f"sidechain[{k}]: destination bus {b!r} has no tracks")
-        if "db" not in sc:
-            E.append(f"sidechain[{k}]: missing 'db' (e.g. -6)")
     for name, c in (arr.get("buses") or {}).items():
         _check_bus(c, f"buses.{name}", E)
         if name not in buses_used:
@@ -584,20 +846,32 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
     _unknown(sl, SLOWED_KEYS, "slowed", E)
     for name, c in (sl.get("buses") or {}).items():
         _check_bus(c, f"slowed.buses.{name}", E)
-    if not 0.5 <= float(sl.get("factor", 0.89)) <= 1.0:
+    factor = sl.get("factor", DEFAULT_SLOWED["factor"])
+    tail = sl.get("tail_s", DEFAULT_SLOWED["tail_s"])
+    if not _finite(tail) or tail < 0 or tail * SR >= 2**53:
+        E.append("slowed.tail_s: expected finite non-negative seconds within the sample clock")
+    if not _finite(factor) or not 0.5 <= factor <= 1.0:
         E.append("slowed.factor must be between 0.5 and 1.0")
-    for k, ts in enumerate(arr.get("tape_stops") or []):
+    stops = arr.get("tape_stops") or []
+    if not isinstance(stops, list):
+        E.append("tape_stops must be a list")
+        stops = []
+    for k, ts in enumerate(stops):
         _unknown(ts, TAPE_KEYS, f"tape_stops[{k}]", E)
-        if isinstance(ts, dict):
-            if "bar" not in ts:
-                E.append(f"tape_stops[{k}]: missing 'bar'")
+        if isinstance(ts, dict) and bar_s:
+            try:
+                first, _, _ = tape_stop_frames(ts, bar_s, SR)
+            except RocciaError as error:
+                E.append(f"tape_stops[{k}]: {error}")
+                continue
+            if limit is not None and first >= int(limit * bar_s * SR):
+                W.append(f"tape_stops[{k}]: starts outside the mixer buffer")
             for b in ts.get("buses") or []:
                 if b not in buses_used:
                     W.append(f"tape_stops[{k}]: bus {b!r} has no tracks")
     m = arr.get("master") or {}
     _unknown(m, MASTER_KEYS, "master", E)
     if "inserts" in m and bar_s:
-        from ..core.audio import SR
         from .inserts import chain
         try:
             chain(m["inserts"], bpm, int((end_bar * bar_s + tail_s) * SR))
@@ -607,8 +881,14 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
         _unknown(m["glue"], GLUE_KEYS, "master.glue", E)
     if "master.lufs" in (arr.get("_loaded") or {}).get("defaults", []):
         W.append(f"master: no loudness target, using {DEFAULT_MASTER['lufs']} LUFS (set master.lufs from the genre template)")
-    # musical sanity
-    if nbars and bpm:
+    # Do not expand a rejected arrangement just to generate advisory warnings.
+    work = 0
+    if nbars and bpm and not E:
+        # Advisory density checks must not allocate a huge event list for a long repeated pattern.
+        work = sum(_part_work(p) for t in arr.get("tracks") or [] if not t.get("mute") for p in t.get("parts") or [])
+        if work > 200_000:
+            W.append("Skipped bar density advice above 200,000 written steps")
+    if nbars and bpm and not E and work <= 200_000:
         per_track = {t.get("id"): _track_bars(arr, t) for t in arr.get("tracks") or [] if isinstance(t, dict) and not t.get("mute")}
         mains = arr.get("main")
         mains = [mains] if isinstance(mains, str) else list(mains or [])
@@ -622,8 +902,9 @@ def validate(arr: dict, project_dir: str | None = None) -> dict:
             if frac > 0.7:
                 W.append(f"main sound {mid!r} plays in {frac:.0%} of the bars (> 70 %): it gets spammed; present it, then let it rest")
         if span >= 8 and per_track:
-            count = [sum(1 for s in per_track.values() if b in s) for b in range(span)]
-            if max(count) and min(count[:4]) >= 0.8 * max(count):
+            # A fractional end still includes the final partial bar.
+            count = Counter(b for occupied in per_track.values() for b in occupied if 0 <= b < span)
+            if count and min(count[b] for b in range(4)) >= 0.8 * max(count.values()):
                 W.append("intro does not grow: the first 4 bars are as full as the busiest bar (start thinner, add parts over time)")
     for where, obj in [("arrangement", arr)] + [(f"tracks[{i}]", t) for i, t in enumerate(arr.get("tracks") or [])
                                                  if isinstance(t, dict)]:
@@ -655,7 +936,7 @@ def _check_sections(arr: dict, end_bar: float, errors: list, warnings: list) -> 
     spans = []
     for key, v in sections.items():
         if not (isinstance(v, (list, tuple)) and len(v) == 2 and
-                all(type(x) in (int, float) and math.isfinite(x) for x in v) and v[1] > v[0]):
+                all(_finite(x) for x in v) and v[1] > v[0]):
             errors.append(f"sections.{key}: must be [from_bar, to_bar]")
         else:
             spans.append((v[0], v[1], key))

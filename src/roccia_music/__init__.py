@@ -16,7 +16,7 @@ Package layout (each folder is owned by one work package, see docs/BUILD-PLAN.md
   server.py    tool registration only                                                      [E]
 """
 
-__version__ = "0.11.4"
+__version__ = "0.12.0"
 
 
 def _studio_paths():
@@ -26,7 +26,17 @@ def _studio_paths():
 
     engine = Path(__file__).resolve().parents[2]
     studio = engine.parent
-    if engine.name != "motore" or not (studio / ".studio" / "locale").is_file():
+    if engine.name != "motore":
+        return
+    if not (studio / ".studio" / "locale").is_file():
+        # Older bundles rely on the launcher to find local packs and plugins.
+        # Keep terminal and MCP launches consistent without overriding client paths.
+        if (not os.environ.get("ROCCIA_MUSIC_HOME")
+                and (studio / "Apri Roccia MCP.command").is_file()
+                and (engine / "home/plugins/plugins.json").is_file()
+                and (engine / "packs/core-v1/index.sqlite").is_file()):
+            os.environ.setdefault("ROCCIA_MUSIC_HOME", str(engine / "home"))
+            os.environ.setdefault("ROCCIA_MUSIC_PACKS", str(engine / "packs"))
         return
     for key, path in {
         "ROCCIA_STUDIO_DIR": studio,

@@ -1,7 +1,7 @@
 // Keep this JSON object readable by Studio Python too. The standalone app embeds only .js modules.
 export default {
   "shape": {"shortSeconds": 0.45, "longSeconds": 2.5, "bright": 0.7, "dark": 0.25, "air": 0.88},
-  "families": "kick snare hat cymbal clap drums perc shaker bass synth keys piano organ strings guitar violin cello brass winds flute trumpet bell pad arp lead pluck chord vocal choir fx impact riser downlifter whoosh noise ambience snap drum cowbell tambourine timbale conga bongo rim sax clarinet oboe harp horn trombone accordion viola sub 808 tom crash ride",
+  "families": "kick snare hat cymbal clap drums perc shaker bass doublebass synth keys piano organ strings guitar violin cello brass winds flute trumpet bell pad arp lead pluck chord vocal choir fx impact riser downlifter whoosh noise ambience snap drum cowbell tambourine timbale conga bongo rim sax clarinet oboe harp horn trombone accordion viola sub 808 tom crash ride",
   "filler": "un una uno il lo la gli le i a e o ed di del della delle dello dei degli da con al alla nel nella per che piu molto po mi serve servono suono suoni cerco cerca voglio vorrei dammi fammi trova qualcosa an the of with more sound sounds give me some please genere generi stile tipo musica musicale style genre simile come ad dal dalla nei nelle l d fai sentire fa verso strumento strumenti ascoltare mostrami cercami favore",
   "opposites": {
     "bright": "dark",
@@ -24,9 +24,11 @@ export default {
     "perc percussion percussione percussioni",
     "shaker sonagli maracas",
     "bass basses basso bassi",
+    "doublebass contrabbasso contrabbassi",
     "synth synths sintetizzatore sintetizzatori",
     "keys keyboard keyboards tastiera tastiere",
     "piano pianoforte pianoforti",
+    "felt feltro feltrato feltrata",
     "organ organo",
     "strings string arco archi",
     "guitar guitars chitarra chitarre",
@@ -40,7 +42,7 @@ export default {
     "pad pads tappeto tappeti",
     "arp arpeggio arpeggi",
     "lead leads",
-    "pluck plucks pizzicato pizzicati",
+    "pluck plucks pizz pizzicato pizzicata pizzicati pizzicate",
     "chord chords accordo accordi",
     "vocal vocals voice voices vox voce voci vocale vocali vowel vowels",
     "choir choirs coro cori corale",
@@ -143,7 +145,7 @@ export default {
     "horn horns corno corni",
     "trombone tromboni",
     "accordion fisarmonica",
-    "viola viole",
+    "viola violas viole",
     "electric elettrico elettrica elettrici elettriche",
     "sub subbass subbasso",
     "poly polifonico polifonici",

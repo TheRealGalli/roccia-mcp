@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // Roccia MCP: TELA PIENA (piece C, contract §7.1 and §10). The whole piece as a field of lit points: one row per
 // track, grouped by bus, time to the right; huge outline section words behind; the track id only under the pointer.
 // Click a point to select and audition, drag it for timing. Vertical gestures
@@ -18,7 +19,10 @@ import {editableChoices} from './azioni-edit.js';
 import { createOverview, namedSections, wantsOverview } from './tela-mappa.js';
 
 // Shown only in the "?" overlay (contract §10.1).
-const HINTS = '⇧T scegli tracce e battute · MAPPA ⇧G vai a · ⇧← → sezione · CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom';
+const HINTS = ui(
+  '⇧T scegli tracce e battute · MAPPA ⇧G vai a · ⇧← → sezione · CLIC ascolta e seleziona · ⇧A azioni · ⇧CLIC aggiungi alla selezione · M spegni · CLIC sul cerchio riaccendi · CANC elimina · PUNTO ↔ sposta, tieni premuto o ⇧ per regolare in ms · TAB tieni · ESC scarta · NUMERO ↕ isola · CLIC DESTRO sul numero copia la riga per l’AI · VOCE ↔ sposta · bordi ↔ taglia · trascina sul cestino per rimuovere · ⇧ precisione in ms · VUOTO ↔ vai al tempo · ⌥CLIC forza · + − 0 F zoom',
+  '⇧T choose tracks and bars · ⇧G jump to bar or section · ⇧← → section · CLICK preview and select · ⇧A actions · ⇧CLICK add to selection · M mute · CLICK ring to unmute · DEL delete · POINT ↔ move, hold or use ⇧ for ms precision · TAB keep · ESC discard · NUMBER ↕ solo · RIGHT-CLICK a row number to copy a reference for AI · VOICE ↔ move · EDGES ↔ trim · DRAG to trash to remove · ⇧ ms precision · DRAG empty space ↔ seek · ⌥CLICK force · + − 0 F zoom'
+);
 const TRAIL = [1, 0.85, 0.6, 0.38, 0.2];   // alpha by age in sixteenths: 0 = crema (sounding now), 1–4 = arancio
 const DRAG_PX = 4;
 const KEY_ZOOM = 1.8;
@@ -103,7 +107,7 @@ function finishClip(v,d,e,sel) {
   }
   const next=previewClip(v,S.model,e.x-d.x,d.shift || e.shift);
   if (!trash && next.from===v.from && next.to===v.to) return;
-  const label=trash ? 'Rimuovi clip' : v.mode==='move' ? 'Sposta voce' : 'Ritaglia voce';
+  const label=trash ? ui('Rimuovi clip', 'Remove clip') : v.mode==='move' ? ui('Sposta voce', 'Move voice') : ui('Ritaglia voce', 'Trim voice');
   if (apply(label+' · '+v.id,arr=>changeClip(arr,v,trash ? null : next))) select(sel);
 }
 
@@ -345,7 +349,7 @@ function drawRowHandles({ L, sel, dmap, st }) {
     : sel?.scope === 'riga' ? new Set(sel.tracks) : null;
   const right = L.gridL - 12;
   if (L.rows.length && S.drag?.rows) {
-    const title = selected.size + (selected.size === 1 ? ' RIGA' : ' RIGHE');
+    const title = selected.size + (selected.size === 1 ? ui(' RIGA', ' ROW') : ui(' RIGHE', ' ROWS'));
     G.text(right, L.gridT - 20, title, { align: 'right', size: 9, spacing: 1.2, color: T.arancio });
   }
   for (const [i, row] of L.rows.entries()) {
@@ -667,7 +671,7 @@ function drawHover(ctx) {
   }
   if (!row.voice && (track.kind === 'stem' ? track.active?.[h.bar] : v)) {
     const info = pointInfo(S.store, track, start, cs);
-    const detail = paused ? info.detail + ' · + per vedere i colpi spenti' : info.detail;
+    const detail = paused ? info.detail + ui(' · + per vedere i colpi spenti', ' · + to see muted hits') : info.detail;
     drawLabel(L, x, row.y, info.name, detail, false);
     return;
   }
@@ -708,7 +712,7 @@ function auditionMove() {
   if (!S.canvas?.parentNode || typeof document === 'undefined') return;
   const controls = m.controls = document.createElement('div');
   controls.className = 'mix-prova prova-colpo';
-  for (const [label, key] of [['Tieni · Tab', 'Tab'], ['Scarta · Esc', 'Escape']]) {
+  for (const [label, key] of [[ui('Tieni · Tab', 'Keep · Tab'), 'Tab'], [ui('Scarta · Esc', 'Discard · Esc'), 'Escape']]) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = label;
@@ -917,25 +921,25 @@ function openSelection() {
   dialog.setAttribute('aria-labelledby','t9-title');
   dialog.innerHTML = `
     <form>
-      <header><h2 id="t9-title">Tracce e battute</h2>
-        <button type="button" class="t9-close" aria-label="Chiudi">×</button></header>
+      <header><h2 id="t9-title">${ui('Tracce e battute', 'Tracks and bars')}</h2>
+        <button type="button" class="t9-close" aria-label="${ui('Chiudi', 'Close')}">×</button></header>
       <div class="t9-search">
-        <input type="search" placeholder="Cerca traccia o gruppo" aria-label="Cerca traccia o gruppo">
-        <button type="button" class="t9-all">Tutte</button>
-        <button type="button" class="t9-clear">Nessuna</button>
+        <input type="search" placeholder="${ui('Cerca traccia o gruppo', 'Find track or group')}" aria-label="${ui('Cerca traccia o gruppo', 'Find track or group')}">
+        <button type="button" class="t9-all">${ui('Tutte', 'All')}</button>
+        <button type="button" class="t9-clear">${ui('Nessuna', 'None')}</button>
       </div>
-      <div class="t9-list" role="group" aria-label="Tracce"></div>
+      <div class="t9-list" role="group" aria-label="${ui('Tracce', 'Tracks')}"></div>
       <div class="t9-time">
-        <label class="t9-toggle"><input type="checkbox">Solo alcune battute</label>
-        <select aria-label="Seleziona una sezione" hidden><option value="">Sezione…</option></select>
+        <label class="t9-toggle"><input type="checkbox">${ui('Solo alcune battute', 'Limit to bars')}</label>
+        <select aria-label="${ui('Seleziona una sezione', 'Choose a section')}" hidden><option value="">${ui('Sezione…', 'Section…')}</option></select>
       </div>
       <div class="t9-range">
-        <label>Inizio <input type="number" step="1" min="0" required></label>
-        <label>Fine esclusa <input type="number" step="1" min="1" required></label>
+        <label>${ui('Inizio', 'Start')} <input type="number" step="1" min="0" required></label>
+        <label>${ui('Fine esclusa', 'End (exclusive)')} <input type="number" step="1" min="1" required></label>
       </div>
       <p class="t9-detail" role="status"></p>
-      <footer><button type="button" class="t9-cancel">Annulla</button>
-        <button type="submit">Seleziona</button></footer>
+      <footer><button type="button" class="t9-cancel">${ui('Annulla', 'Cancel')}</button>
+        <button type="submit">${ui('Seleziona', 'Select')}</button></footer>
     </form>`;
   const find = name => dialog.querySelector(name);
   const list = find('.t9-list');
@@ -975,7 +979,7 @@ function openSelection() {
     return {item,box,id,searchText:[number.textContent,id,bus].join(' ').toLowerCase()};
   }));
   const none = document.createElement('p');
-  none.textContent = 'Nessuna traccia trovata.';
+  none.textContent = ui('Nessuna traccia trovata.', 'No tracks found.');
   list.append(none);
   const chosen = () => rows.filter(row => row.box.checked).map(row => row.id);
   function refresh() {
@@ -989,11 +993,11 @@ function openSelection() {
     const n = chosen().length;
     const len = to.valueAsNumber - from.valueAsNumber;
     const invalid = subset.checked && (!from.validity.valid || !to.validity.valid || !(len > 0));
-    const duration = subset.checked ? len + (len === 1 ? ' battuta' : ' battute') : 'tutto il brano';
+    const duration = subset.checked ? len + (len === 1 ? ui(' battuta', ' bar') : ui(' battute', ' bars')) : ui('tutto il brano', 'whole song');
     const outside = rows.filter(row => row.box.checked && row.item.hidden).length;
-    const details = outside ? ' · ' + outside + ' fuori filtro' : sel.hits?.length ? ' · tutti i colpi' : '';
-    find('.t9-detail').textContent = invalid ? 'Indica inizio e fine in ordine, da 0 a ' + bars + '.'
-      : !n ? 'Scegli una o più tracce.' : n + (n === 1 ? ' traccia' : ' tracce') + ' · ' + duration + details;
+    const details = outside ? ' · ' + outside + ui(' fuori filtro', ' hidden by filter') : sel.hits?.length ? ui(' · tutti i colpi', ' · all hits') : '';
+    find('.t9-detail').textContent = invalid ? ui('Indica inizio e fine in ordine, da 0 a ', 'Enter start and end in order, from 0 to ') + bars + '.'
+      : !n ? ui('Scegli una o più tracce.', 'Choose one or more tracks.') : n + (n === 1 ? ui(' traccia', ' track') : ui(' tracce', ' tracks')) + ' · ' + duration + details;
     find('button[type=submit]').disabled = !n || invalid;
   }
   for (const [control,value] of [['.t9-all',true],['.t9-clear',false]]) {
@@ -1047,20 +1051,20 @@ function mountGuide() {
   const guide = document.createElement('div');
   guide.className = 't9-guide';
   guide.setAttribute('role','group');
-  guide.setAttribute('aria-label','Tracce e battute');
+  guide.setAttribute('aria-label',ui('Tracce e battute', 'Tracks and bars'));
   guide.hidden = true;
   guide.onkeydown = e => {
     if (e.key === 'Tab' || e.key === ' ' && e.target.tagName === 'BUTTON') e.stopPropagation();
   };
   guide.innerHTML = `
     <div class="t9-help">
-      <span></span><button type="button" aria-label="Nascondi suggerimento">×</button>
+      <span></span><button type="button" aria-label="${ui('Nascondi suggerimento', 'Dismiss tip')}">×</button>
     </div>
     <div class="t9-empty">
-      <strong>Da dove vuoi iniziare?</strong>
-      <div><button type="button" class="t9-idea punto-rec">Idea a voce</button>
-        <button type="button" class="t9-library">Libreria suoni</button>
-        <button type="button" class="t9-voice">+ Voce</button></div>
+      <strong>${ui('Da dove vuoi iniziare?', 'Where do you want to start?')}</strong>
+      <div><button type="button" class="t9-idea punto-rec">${ui('Idea a voce', 'Voice idea')}</button>
+        <button type="button" class="t9-library">${ui('Libreria suoni', 'Sound library')}</button>
+        <button type="button" class="t9-voice">${ui('+ Voce', '+ Voice')}</button></div>
     </div>`;
   const overview = createOverview(guide,S.store,setTarget);
   const tip = guide.querySelector('.t9-help');
@@ -1107,7 +1111,7 @@ function mountGuide() {
         !st.quickSolo && !L.drafts.length && st.version !== 'live' && L.gridT >= (S.mapVisible ? 191 : 153);
       if (tip.hidden !== !showTip) tip.hidden = !showTip;
       if (showTip) {
-        const text = S.grid.totalHits ? 'Tocca un punto per ascoltarlo e modificarlo.' : 'Tocca un’onda per selezionare la traccia.';
+        const text = S.grid.totalHits ? ui('Tocca un punto per ascoltarlo e modificarlo.', 'Tap a point to hear and edit it.') : ui('Tocca un’onda per selezionare la traccia.', 'Tap a waveform to select the track.');
         if (text !== prevTip) tip.querySelector('span').textContent = prevTip = text;
       }
     },
@@ -1244,7 +1248,7 @@ const tela = {
     }
     if (blank && !placement && (S.paused.size || st.version === 'live' || !S.guide)) {
       V.drawEmpty(G,S.paused.size?'CLIC SUL CERCHIO PER RIACCENDERE':
-        st.version==='live'?'IN ATTESA DELLE PRIME NOTE DELL’AI':'SCEGLI UN SUONO DALLA LIBRERIA', T.blu, 0.9, Math.min(L.bottom,L.gridB + 38));
+        st.version==='live'?ui('IN ATTESA DELLE PRIME NOTE DELL’AI', 'WAITING FOR THE FIRST NOTES FROM AI'):ui('SCEGLI UN SUONO DALLA LIBRERIA', 'CHOOSE A SOUND FROM THE LIBRARY'), T.blu, 0.9, Math.min(L.bottom,L.gridB + 38));
     }
   },
 

@@ -40,8 +40,10 @@ Choose an ending that suits the brief, including natural decay or a clean loop w
 
 ## 4. Sound design and casting
 
-Start with the defining phrase and its rhythmic or harmonic support. Use `guide(topic='sound-casting')` for
-a weak or missing role. Try a mute or replacement before doubling. Test the actual pattern, register and note
+Start with the defining phrase and its rhythmic or harmonic support. Follow `guide(topic='sound-casting')` for
+each new or changed sound. Compare licensed candidates from `sounds_search` for the role. On the first saved
+phrase or the preferred base, use `studio_variations` with `audition_bars` to compare several casts in context.
+Try a mute or replacement before doubling. Test the actual pattern, register and note
 length. A sample containing a chord already contributes several pitches. Check its harmony before transposing
 or stacking it. Keep a layer only if its contribution is clear in the arrangement.
 

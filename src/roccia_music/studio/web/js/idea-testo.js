@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 export const MAX_SECONDS = 300;
 
 export function ideaTitle(projects = []) {
@@ -9,9 +10,11 @@ export function ideaTitle(projects = []) {
 }
 
 export function chatRequest({ p, title, n, existing = false }) {
-  const rename = /^Idea(?: [0-9]+)?$/.test(title) ? 'rinomina il progetto e ' : '';
-  const next = existing ? 'proponi come integrarla nella base' : rename + 'crea la prima base modificabile';
-  return `Chiedi a Claude «Apri “${title}” (${p}) con Roccia MCP, ascolta l’idea ${n}, ${next}.»`;
+  const rename = /^Idea(?: [0-9]+)?$/.test(title) ? txt('rinomina il progetto e ', 'rename the project and ') : '';
+  const next = existing ? txt('proponi come integrarla nella base', 'suggest how to fit it into the beat') :
+    rename + txt('crea la prima base modificabile', 'create the first editable beat in this project');
+  return txt(`Chiedi a Claude «Apri “${title}” (${p}) con Roccia MCP, ascolta l’idea ${n}, ${next}.»`,
+    `Ask Claude “Open ‘${title}’ (${p}) with Roccia MCP. Listen to idea ${n}, then ${next}.”`);
 }
 
 export function clock(seconds) {

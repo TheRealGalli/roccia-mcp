@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · V11
+# Roccia MCP · 0.12.0
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,11 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in V11](docs/v11.md)** · Describe the beat with your voice. Talk, hum a line, do the drums with your mouth.
+**[New in 0.12.0](CHANGELOG.md)** · Audition up to three sound choices against the same phrase in your saved
+song, with playback levels matched. Keep your takes, notes and groove. Select the version you prefer.
+[Compare sounds](#compare-sounds-in-your-song) · [Timing and motion](skill/roccia-music/references/av-controls.md)
+
+**[V11](docs/v11.md)** · Describe the beat with your voice. Talk, hum a line, do the drums with your mouth.
 Roccia MCP reads the words, the notes and the rhythm on your computer and writes a first loop you can edit.
 
 **[V10](docs/v10.md)** · Try Studio without a folder. Shape a recorded vocal with seven editable chains,
@@ -103,7 +107,7 @@ library of real instruments and delivered as MP3, stems and MIDI.
     <td align="center"><h3>5,848</h3>indexed sounds¹</td>
     <td align="center"><h3>4,016</h3>preset previews¹</td>
     <td align="center"><h3>1,832</h3>audio files¹</td>
-    <td align="center"><h3>58</h3>MCP tools</td>
+    <td align="center"><h3>60</h3>MCP tools</td>
     <td align="center"><h3>0 €</h3>forever</td>
   </tr>
 </table>
@@ -126,6 +130,28 @@ the plugins, sounds and listening models. After installation, try one of these p
 - *"Sound effects for a sci-fi door: opening, closing, locked."*
 - *"Make me an empty project where I record the idea with my voice."*
 - *"Here is a song I love: study it and make something with the same energy."*
+
+## Compare sounds in your song
+
+> Keep the current melody and the bass. Try three warmer sounds for the lead. Play the same
+> two bars with each one and with the original. Wait for my choice before saving.
+
+Ask the assistant to resolve the saved version and track ID with `studio_rows`. It can search the installed
+library with `studio_constellation` and use an exact `seed_role` from the results to narrow the alternatives.
+A text search alone can match a word used in a different musical sense.
+
+On a saved version, `studio_variations` accepts `audition_bars=[0,2]` for the first two bars at 120 BPM.
+Choose a passage between 0.4 and 8 seconds with the instrument playing. Each preview set contains the
+original and up to three alternative mixes as temporary local WAVs. Listen for articulation, overlap and
+space around the lead. These excerpts estimate the mix before mastering and have limited effect history.
+Only the latest three sets stay in the cache. To keep one choice, repeat the request with its `preview_id`,
+a title and `save=true`, omitting `audition_bars`. This creates a separate version.
+
+For repeated instructions, `project_commands` can save your preferences locally when you request it.
+To check timing without rendering, use `studio_av_score` with `action="preview"` and `controls="score"`.
+Use `track_signals` for separate impulses from individual written parts and `controls="mix"` for
+measurements from an existing, matching master. [The timing guide](skill/roccia-music/references/av-controls.md)
+covers the optional local exchange. The video engine is separate and is not included in this package.
 
 ## Find a synth by sound
 

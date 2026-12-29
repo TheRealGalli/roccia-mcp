@@ -44,7 +44,7 @@ async function test(page) {
   for (const [width,height] of [[390,844],[844,390],[1080,490],[390,844]]) {
     await page.setViewportSize({width,height});
     await help.waitFor();
-    assert.equal(await page.locator('.sc-head nav').innerText().then(s=>s.trim().toLowerCase()),'come funziona');
+    assert.equal(await page.locator('.sc-head [data-az=come]').innerText().then(s=>s.trim().toLowerCase()),'come funziona');
     assert.equal(await page.locator('.sc-head [data-az=demo],.sc-head nav span,#avvio [data-az=demo]:visible').count(),0);
   }
   await help.tap();
@@ -124,7 +124,7 @@ async function test(page) {
   const launch=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
   const browser=await chromium.launch({...launch,args:['--mute-audio','--autoplay-policy=no-user-gesture-required']});
   try {
-    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const page=await browser.newPage({locale:'it-IT',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await page.addInitScript(()=>{
       window.AudioContext=class extends window.AudioContext {
         constructor(options) {super({...options, sinkId:{type:'none'}});}

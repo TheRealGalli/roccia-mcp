@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 // Monophonic guide from an existing recording. All analysis stays on the device.
 import { stemSourceRange } from './model-split.js';
 
@@ -37,13 +38,13 @@ export async function melodiaVoce(store) {
   const { model, selection, project } = store.state;
   const id = selection.cell?.track ?? selection.tracks[0];
   const t = model.byId.get(id);
-  if (t?.kind !== 'stem' || selection.tracks.length !== 1) throw new Error('Seleziona una sola traccia vocale.');
+  if (t?.kind !== 'stem' || selection.tracks.length !== 1) throw new Error(txt('Seleziona una sola traccia vocale.', 'Select one vocal track.'));
   const [from, to] = selection.bars || [0, model.bars];
-  if (to - from > 16) throw new Error('Trascina sulla voce per scegliere una frase di massimo 16 battute.');
+  if (to - from > 16) throw new Error(txt('Trascina sulla voce per scegliere una frase di massimo 16 battute.', 'Drag on the vocal track to select up to 16 bars.'));
   const buf = await store.services.audio.sample(t.ref, project.p);
-  if (!buf) throw new Error('Non riesco ad aprire la registrazione.');
+  if (!buf) throw new Error(txt('Non riesco ad aprire la registrazione.', 'Could not open the recording.'));
   const range = stemSourceRange(model.arr, id, from, to, buf.duration);
-  if (!range) throw new Error('Questa zona non contiene audio.');
+  if (!range) throw new Error(txt('Questa zona non contiene audio.', 'There is no audio in this selection.'));
   const pieces = Array.isArray(range) ? range : [range];
   const notes = Array((to - from) * 16).fill(null);
   const samples = buf.getChannelData(0);
@@ -55,10 +56,10 @@ export async function melodiaVoce(store) {
       notes[step] = sungNote(samples, buf.sampleRate, time * buf.sampleRate);
     }
   }
-  if (model !== store.state.model) throw new Error('Il brano è cambiato. Riapri il piano.');
+  if (model !== store.state.model) throw new Error(txt('Il brano è cambiato. Riapri il piano.', 'The song has changed. Reopen the piano roll.'));
   // Fill a one-step dropout or wobble. A held syllable should trigger the instrument once.
   const stable = notes.map((n, i) => i && i + 1 < notes.length && notes[i - 1] != null &&
     notes[i - 1] === notes[i + 1] ? notes[i - 1] : n);
-  if (!stable.some(Number.isInteger)) throw new Error('Non riconosco una voce. Prova una frase cantata senza accompagnamento.');
+  if (!stable.some(Number.isInteger)) throw new Error(txt('Non riconosco una voce. Prova una frase cantata senza accompagnamento.', 'No voice detected. Try a sung phrase without backing music.'));
   return stable.map((n, i) => n === stable[i - 1] ? null : n);
 }

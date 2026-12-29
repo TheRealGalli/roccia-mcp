@@ -1,8 +1,22 @@
 # Effects and sound design
 
-Two tools: `fx_apply(input_path, effect, out_path, params, bpm)` transforms a sound; `sound_design(kind, out_path,
-bpm, bars, note, source, params)` generates one. Every output gets a manifest with its sources, so licences follow
-the sound. Bus effects (reverb, saturation, width, OTT...) live in the arrangement, not here.
+`fx_apply(input_path, effect, out_path, params, bpm)` transforms an existing sound.
+`sound_design(kind, out_path, bpm, bars, note, source, params)` generates a sound or processes a source.
+Choose a fresh filename for each version. Both the audio and its matching `.roccia.json` manifest must be new.
+The manifest records the sources so licences follow the sound. Set bus effects in the arrangement.
+
+Read the saved file's sample peak in dBFS (`peak_db`) and duration (`duration_s`). Use `lufs` only when
+`lufs_status` is `ok`. The value -99 marks `too_short` (under 400 ms), `silent`, `below_gate` or
+`outside_audio`. If `clipped_samples` is positive, the writer clipped that many channel samples before
+encoding. Check `pre_clip_peak_db`, reduce gain upstream and retry with a fresh name. Lossy encoding
+can add padding and create new peaks even when the input fits.
+
+- For `granular`, select seconds from `from_s` up to but excluding `to_s`. Short selections shorten the
+  grain. Keep the same seed to reproduce the grain positions with the same settings.
+- For `stutter`, choose a positive grid division such as `1/16`, `1/8d` or `1/8t`. Repeats start on the
+  absolute grid. With `accelerate=true` the division halves at each quarter of the repeat count.
+- For `echo_throw`, use finite feedback between -1 and 1. Negative feedback alternates polarity.
+  Optional `length_s` sets the entire output duration, including the first sound. Allow time for the repeats.
 
 ## 1. Processors (`fx_apply`)
 

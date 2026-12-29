@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import datetime as _dt
-import errno
 import json
 import os
 import re
@@ -22,30 +21,10 @@ import unicodedata
 from pathlib import Path
 
 from ..core.errors import RocciaError
+from ..core.manifest import publish_file
 
 SCHEMA = "roccia.project/1"
 FOLDERS = ("arrangements", "parts", "compose", "renders", "references", "export")
-
-NOTES_TEMPLATE = """# {title}
-
-Language for notes: {language}. Genre: {genre}. BPM: {bpm}. Key: {key}.
-
-## Idea
-(what the user asked for, the theme, the main sound)
-
-## Form (bar by bar)
-| bars | section | what happens |
-|---|---|---|
-
-## Sounds (casting)
-(chosen sounds with refs and why; main sound presented, not spammed)
-
-## Measurements
-(LUFS, true peak, drop bands, bounce, intro growth: from render reports)
-
-## What to listen for
-(questions for the user at the final listen)
-"""
 
 
 def slugify(name: str) -> str:
@@ -59,22 +38,6 @@ def _paths(d: str) -> dict:
     p["project_json"] = os.path.join(d, "project.json")
     p["notes"] = os.path.join(d, "NOTES.md")
     return p
-
-
-def publish_file(source: Path, path: Path) -> None:
-    """Exclusive publication. On volumes without hard links, reserve with x and replace with staged bytes."""
-    try:
-        os.link(source, path)
-    except OSError as error:
-        if error.errno not in (errno.ENOTSUP, errno.ENOSYS, errno.EPERM, errno.EOPNOTSUPP):
-            raise
-        with path.open("xb"):
-            pass
-        try:
-            os.replace(source, path)
-        except BaseException:
-            path.unlink(missing_ok=True)
-            raise
 
 
 def publish_json(path: Path, data: dict) -> None:
@@ -115,12 +78,15 @@ def _title_key(title) -> str:
     return " ".join(unicodedata.normalize("NFKC", str(title)).casefold().split())
 
 
-def _own_folder(parent: str, name: str) -> tuple[str, dict | None]:
+def _own_folder(parent: str, name: str, *, force_new: bool) -> tuple[str, dict | None]:
     """(folder, project.json already there or None). Different titles can give the same slug ("Notte?", "Notte!", every
     title without Latin letters): a song never opens the folder of another one."""
     slug, n = slugify(name), 1
     while True:
         d = os.path.join(parent, slug if n == 1 else f"{slug}-{n}")
+        if force_new and os.path.lexists(d):
+            n += 1
+            continue
         if not os.path.exists(os.path.join(d, "project.json")):
             return d, None
         meta = open_project(d)["project"]
@@ -131,15 +97,15 @@ def _own_folder(parent: str, name: str) -> tuple[str, dict | None]:
 
 
 def new_project(name: str, parent_dir: str | None = None, bpm: float | None = None, key: str | None = None,
-                genre: str | None = None, language: str | None = None) -> dict:
-    """Create the layout above (idempotent: same title -> returned unchanged). Returns {"project_dir", "paths": {...}}."""
+                genre: str | None = None, language: str | None = None, *, force_new: bool = False) -> dict:
+    """Reuse an existing song by title. Studio's explicit New action allocates a fresh folder even for identical titles."""
     if not name or not str(name).strip():
         raise RocciaError("project name is empty", hint="give the piece a working title")
     parent = studio_parent(parent_dir)
     meta = {"schema": SCHEMA, "title": name, "bpm": bpm, "key": key, "genre": genre,
             "created": _dt.datetime.now().isoformat(timespec="seconds"), "language": language or "en"}
     while True:
-        d, existing = _own_folder(parent, name)
+        d, existing = _own_folder(parent, name, force_new=force_new)
         paths = _paths(d)
         if existing is not None:
             return {"project_dir": d, "paths": paths, "created": False, "project": existing}
@@ -152,7 +118,9 @@ def new_project(name: str, parent_dir: str | None = None, bpm: float | None = No
             continue
     if not os.path.exists(paths["notes"]):
         with open(paths["notes"], "x", encoding="utf-8") as f:
-            f.write(NOTES_TEMPLATE.format(title=name, language=meta["language"], genre=genre or "?", bpm=bpm or "?", key=key or "?"))
+            # Leave prose to the assistant, which knows the conversation language.
+            details = " · ".join(filter(None, (genre, f"{bpm} BPM" if bpm else None, key)))
+            f.write(f"# {name}\n\n" + (details + "\n" if details else ""))
     return {"project_dir": d, "paths": paths, "created": True, "project": meta}
 
 

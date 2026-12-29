@@ -27,6 +27,8 @@ async function test(page) {
   });
   page.setDefaultTimeout(7500);
   await page.goto(url);
+  const language = await page.locator('html').getAttribute('lang');
+  assert(['en','it'].includes(language));
   const demo = page.locator('#avvio [data-az=demo]');
   const frame = page.frameLocator('.studio-demo-frame');
   const panel = frame.locator('.dt-panel');
@@ -39,7 +41,12 @@ async function test(page) {
     const rect=await panel.boundingBox();
     assert(rect && rect.x>=-1 && rect.y>=-1 && rect.x+rect.width<=page.viewportSize().width+1 &&
       rect.y+rect.height<=page.viewportSize().height+1,'guide outside viewport on step '+n);
-    if(n===1) await frame.locator('#avvio .av-brano').first().waitFor();
+    if(n===1) {
+      await frame.locator('#avvio .av-brano').first().waitFor();
+      assert.equal(await frame.locator('html').getAttribute('lang'),language);
+      assert.equal(await frame.locator('#dt-title').textContent(),language==='it'?'Prova Supercastle':'Try Supercastle');
+      assert.equal(await action('next').textContent(),language==='it'?'Avanti →':'Next →');
+    }
     if(n>=3 && n<=9) {
       await frame.locator('#avvio').waitFor({state:'hidden'});
       await frame.locator('#tela').waitFor();
@@ -66,7 +73,7 @@ async function test(page) {
         const r=el.getBoundingClientRect();
         return [r.toJSON(),document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,160)];
       }));
-      assert.match(copied||'',/temporaneo/);
+      assert.match(copied||'',language==='it'?/temporaneo/:/Temporary demo project/);
       assert.match(copied||'',n===8?/#04 .*ID "bass"/:/#08 .*ID "voce-2".*take [12]\/2/);
     }
     if(process.env.DEMO_CAPTURE) {
@@ -116,7 +123,7 @@ async function test(page) {
   const launch=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
   const browser=await chromium.launch({...launch,args:['--mute-audio']});
   try {
-    await test(await browser.newPage({viewport:{width:Number(process.env.DEMO_WIDTH)||1366,height:Number(process.env.DEMO_HEIGHT)||810}}));
+    await test(await browser.newPage({locale:process.env.DEMO_LOCALE||'en-US',viewport:{width:Number(process.env.DEMO_WIDTH)||1366,height:Number(process.env.DEMO_HEIGHT)||810}}));
     console.log('Studio tour OK',url);
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

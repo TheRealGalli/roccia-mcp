@@ -5,10 +5,10 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 
-import numpy as np
-
+from ..core.audio import SR
 from ..engine import arrangement as A
 from ..engine.vocal_layers import VOICE, vocal_stem
+from .control_score import control_signal, gain_at, mark_sample_time, render_stop_sample
 from .masking import _role
 from .multiverse import _require, _span
 
@@ -31,19 +31,17 @@ def _regions(arr, lo, hi):
     return sorted(regions)
 
 
-def _events(arr, t, bar, sound):
+def _events(arr, t, bar, sound, stop_sample):
     # Reuse pattern alternation, last-bar fills, part levels and microtiming.
     # Pitch is immaterial here. Do not load an external tuning file.
     events = A.track_events(arr, {**t, "tuning": None})
-    positions = np.array([round(e["t"] / bar, 9) for e in events])
-    gain = np.full(len(events), float(t.get("gain_db", 0) + sound.get("gain_db", 0)))
-    for lane in t.get("automation") or []:
-        if lane.get("type") == "volume" and lane.get("points"):
-            times, levels = zip(*sorted(lane["points"]), strict=True)
-            gain += np.interp(positions, times, levels)
-    for pos, event, db in zip(positions, events, gain, strict=True):
-        if event["vel"] > 0 and db + 20 * math.log10(event["vel"]) > -60:
-            yield float(pos), event["align_end"]
+    gain = gain_at(t, sound, bar)
+    for i, event in enumerate(events):
+        # Decide activity on the mixer clock, keep written offsets for DJ cues.
+        mark = mark_sample_time(events, i, stop_sample)
+        if mark is not None and gain(mark, event["vel"]):
+            at = event["t"] if event["align_end"] else max(0., event["t"])
+            yield round(at / bar, 9), event["align_end"]
 
 
 def _activity(arr, lo, hi, bar):
@@ -52,15 +50,17 @@ def _activity(arr, lo, hi, bar):
     stems, reverse, kick_buses = [], set(), set()
     voice_end = lo
     budget = MAX_EVENTS
-    for t in arr["tracks"]:
+    stop_sample = render_stop_sample(arr)
+    for i, t in enumerate(arr["tracks"]):
         if t.get("mute"):
             continue
         sound = arr["sounds"].get(t.get("sound"), {})
         labels = " ".join(str(x or "") for x in (t.get("bus"), t.get("role"), sound.get("role")))
         vocal = (vocal_stem(t) or t["id"] in ((arr.get("meta") or {}).get("voice_takes") or {})
                  or set(re.findall("[a-z]+", labels.lower())) & (VOICE | {"vox", "voci", "cori"}))
-        role = "voice" if vocal else _role(arr, t)
         if "stem" in t:
+            A.check_track_clock(t, bar, f"tracks[{i}]", budget)
+            role = "voice" if vocal else _role(arr, t)
             # Only placement is known, including any silence inside the file.
             spans = [(max(lo, p["from"]), min(hi, p["to"])) for p in t.get("parts", [])
                      if p["from"] < hi and p["to"] > lo]
@@ -69,11 +69,13 @@ def _activity(arr, lo, hi, bar):
                 if role in placements:
                     placements[role].extend(spans)
             continue
+        # Preserve the conservative voice veto even when a sample has a drum label.
+        role = "voice" if vocal else control_signal(t, sound)
+        role = {"vox": "voice", "bassNote": "bass"}.get(role, role)
         if role not in hits:
             continue
-        budget -= sum(len(p["hits"]) if "hits" in p else 16 * max(0, int(p["to"]) - int(p["from"])) for p in t.get("parts", []))
-        _require(budget >= 0, "Too many written events to establish reliable cues")
-        for at, aligned in _events(arr, t, bar, sound):
+        budget = A.check_track_clock(t, bar, f"tracks[{i}]", budget)
+        for at, aligned in _events(arr, t, bar, sound, stop_sample):
             if aligned:
                 if lo < at <= hi or role == "voice" and at > hi:
                     reverse.add(t["id"])
@@ -89,22 +91,20 @@ def _activity(arr, lo, hi, bar):
         values.sort()
     stops = []
     for stop in arr.get("tape_stops") or []:
-        affected = set(stop.get("buses") or kick_buses.difference(A.NO_TAPE_STOP_BUSES))
-        if affected & kick_buses:
-            start = stop["bar"] + stop.get("step", 0) / 16
-            stops.append((start, start + (stop.get("steps", 4) + stop.get("silence_steps", 0)) / 16))
+        at, frames, hold = A.tape_stop_frames(stop, bar, SR)
+        if at < stop_sample and A.tape_stop_targets(stop, kick_buses):
+            stops.append((at, min(stop_sample, at + frames + hold)))
     return hits, placements, stems, sorted(reverse), stops, voice_end
 
 
 def cue_map(arr, bars=None):
     """Quantify the score's pulse. Do not infer BPM, stem onsets or harmonic compatibility."""
     arr = {"sounds": {}, **arr}
-    end = min(arr["bars"], (arr.get("end") or {}).get("bar", arr["bars"]))
+    _, end, _, bar = A.score_clock(arr)
     _require(0 < end <= 1_000_000 and 0 < arr.get("bpm", 0) < 1000, "Check tempo and end bar")
     _require(bars is None or isinstance(bars, list) and len(bars) == 2, "Use bars=[from,to]")
     lo, hi = bars or [0, end]
     _span(lo, hi, end)
-    bar = A.bars_to_seconds(arr, 1)
     regions = _regions(arr, lo, hi)
     hits, placements, stems, reverse, stops, voice_end = _activity(arr, lo, hi, bar)
 
@@ -123,7 +123,8 @@ def cue_map(arr, bars=None):
             pos = first(role, a, b)
             if pos is not None:
                 result[role + "_at"] = pos
-        if any(start < b and stop > a for start, stop in stops):
+        first_sample, last_sample = round(a * bar * SR), round(b * bar * SR)
+        if any(start < last_sample and stop > first_sample for start, stop in stops):
             result["stop"] = True
         return result
 

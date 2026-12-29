@@ -13,15 +13,15 @@ import json
 from ..core.errors import RocciaError
 from ..core.paths import package_dir
 from ..core.toolkit import tool_result
-from ..tool_briefs import PRODUCTION_RULE, PROJECT_RULE
+from ..tool_briefs import CASTING_RULE, LANGUAGE_RULE, PRODUCTION_RULE, PROJECT_RULE
 from . import genres, loader
-
-LANG_RULE = ("Talk to the user in {language}; if that is 'auto', use the language of the user's last message. "
-             "Translate everything you show them (notes, form tables, questions); keep tool names and file names as they are.")
 
 
 def _lang(language: str) -> str:
-    return LANG_RULE.format(language=language or "auto")
+    requested = (language or "auto").strip()
+    if not requested or requested.lower() == "auto":
+        return LANGUAGE_RULE
+    return f"The requested language is {requested}. " + LANGUAGE_RULE
 
 
 def genres_index() -> str:
@@ -158,7 +158,7 @@ def register(server) -> None:
                 "guide(topic='voice-idea'). Keep new takes and variations in the same project. Only for a new song use project_new"
                 f"{' titled ' + repr(title) if title else ', choosing a short title'}. {source} "
                 "Then listen, say in two sentences what you understood, and build the first loop around their rhythm "
-                "and notes. " + _lang(language))
+                "and notes. " + CASTING_RULE + " " + _lang(language))
 
     @server.prompt(name="research_reference", description="Study a reference track (analysis only) before composing")
     def research_reference_prompt(path: str, language: str = "auto") -> str:
@@ -169,8 +169,8 @@ def register(server) -> None:
 
     @server.prompt(name="sound_casting", description="Check an instrument and its articulation in the intended phrase")
     def sound_casting_prompt(role: str, genre: str = "", language: str = "auto") -> str:
-        return (f"Cast the {role}{' for ' + genre if genre else ''} following guide(topic='sound-casting'). Gather "
-                "a short list from licensed local sources. Check instrument family, articulation and availability. "
+        return (f"Cast the {role}{' for ' + genre if genre else ''}. "
+                + CASTING_RULE + " Check instrument family, articulation and availability with sound_info. "
                 "Test the actual register and note lengths with sound_analyze(gate_ms=..., clap=false). "
                 "Use sound_listen only for semantic similarity. Compare against the current choice and a mute "
                 "in the phrase at matched level. For a live balance check use studio_diagnose with version='live', "

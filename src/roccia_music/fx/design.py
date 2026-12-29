@@ -8,6 +8,7 @@ import numpy as np
 
 from ..core.audio import SR
 from ..core.dsp import mono_below, pitch_resample, widen
+from ..core.errors import RocciaError
 from ..core.notes import midi_to_hz
 from . import _dsp
 from .space import convolution_reverb, reverb_wet
@@ -24,14 +25,15 @@ def _len(bpm: float, bars: float) -> int:
 
 def _sustain_span(x: np.ndarray) -> tuple[int, int]:
     """The steadiest loud part of a sound (for looping/granulating): 400 ms around the loudest 50 ms after the attack."""
+    if not x.shape[1]:
+        raise RocciaError("Choose a non-empty sound for the sustain loop")
     m = np.abs(x).max(0)
     h = _dsp.ns(0.05)
     nb = max(1, len(m) // h)
     env = m[:nb * h].reshape(nb, h).mean(1) if nb * h <= len(m) and nb else np.array([m.mean()])
     k = int(np.argmax(env[1:])) + 1 if len(env) > 2 else 0
     a = min(max(k * h, _dsp.ns(0.03)), max(0, x.shape[1] - _dsp.ns(0.1)))
-    b = min(x.shape[1] - 1, a + _dsp.ns(0.4))
-    return a, max(b, a + 2)
+    return a, min(x.shape[1], a + _dsp.ns(0.4))
 
 
 def _tone(n: int, hz, partials=(0, -6, -12, -18, -24), noise: float = 0.06, seed: int = 0) -> np.ndarray:

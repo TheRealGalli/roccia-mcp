@@ -82,6 +82,27 @@ def test_mcp_creation_updates_and_commit(tmp_path):
     assert [m.note for m in score.tracks[2] if m.type == "note_on"] == [36, 37]
 
 
+def test_unicode_project_variant_revision_and_score(tmp_path):
+    from roccia_music.core.midifile import read as read_score
+
+    project = new_project("Moon 影", str(tmp_path), language="ja", bpm=92)
+    root = Path(project["project_dir"])
+    assert root.name == "moon"
+    patch = loop()
+    patch["meta"]["roccia_scene"]["A"]["title"] = "夜明け"
+    for i, title in enumerate(("雨", "風", "風と波"), 1):
+        draft = studio_live(str(root), base=f"v{i-1}" if i > 1 else None, new_variant=i == 2,
+                            patch={**patch, "title": title}, message="調整中")
+        assert read(draft["path"])["meta"]["roccia_live"]["message"] == "調整中"
+        saved = studio_live(str(root), action="commit", expected_revision=draft["revision"])
+        assert saved["version"] == f"v{i}"
+        assert read(saved["path"])["meta"]["roccia_scene"]["A"]["title"] == "夜明け"
+        assert [t["name"] for t in read_score(saved["score"])["info"]["tracks"]] == [title, "kick"]
+    assert saved["variant"] == {"id": 2, "revision": 2, "title": "風"}
+    assert read(root / "project.json")["title"] == "Moon 影"
+    assert read(root / "arrangements/v3.json")["title"] == "風と波"
+
+
 def test_source_branch_preserves_recordings_mix_and_manual_score(root):
     source = folder.empty_arrangement("Luna", 92)
     source["meta"].update(voice_edits={"take": 2}, roccia_monitor={"auto": True},

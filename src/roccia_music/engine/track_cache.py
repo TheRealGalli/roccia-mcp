@@ -48,21 +48,31 @@ class TrackAudio:
         self.size = 0
         self.full = False
 
-    def append(self, start, samples, token=None):
+    def record_repeat(self, start, token, nbytes):
+        """Check the budget before allocating a clip. Record and return a matching repeat."""
         if self.full:
-            return
+            return None
         i = self._indices.get(token)
-        if len(self.steps) >= 16384 or (i is None and self.size + samples.nbytes > MAX_TRACK):
+        if len(self.steps) >= 16384 or (i is None and self.size + nbytes > MAX_TRACK):
+            # A partial contribution would play differently on the next cache hit.
             self.clips.clear()
             self.steps.clear()
             self._indices.clear()
+            self.size = 0
             self.full = True
+            return None
+        if i is not None:
+            self.steps.append((start, i))
+            return self.clips[i]
+        return None
+
+    def append(self, start, samples, token=None):
+        if self.record_repeat(start, token, samples.nbytes) is not None or self.full:
             return
-        if i is None:
-            i = len(self.clips)
-            self._indices[token] = i
-            self.clips.append(samples)
-            self.size += samples.nbytes
+        i = len(self.clips)
+        self._indices[token] = i
+        self.clips.append(samples)
+        self.size += samples.nbytes
         self.steps.append((start, i))
 
     def seal(self, backed):

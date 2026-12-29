@@ -36,3 +36,18 @@ renders/
 !src/roccia_music/studio/web/demo/supercastle-*.mp3
 
 /scripts/showcase/node_modules/
+
+# Local workspace, project commands and visual exports
+.studio/
+progetti/
+projects/
+suoni-miei/
+archivio/
+*.rvp
+*.blend
+*.glb
+*.mov
+*.mp4
+*.timing.json
+.env
+.env.*

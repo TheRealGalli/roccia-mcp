@@ -4,9 +4,10 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.audio import SR
+from ..engine.arrangement import sidechain_parameters, tape_stop_frames, tape_stop_targets
 from ..engine.buses import process_bus
 from ..engine.inserts import chain
-from ..engine.mixer import Mixer
+from ..engine.mixer import sidechain_envelope
 from ..engine.vocal_layers import sculpt_indices
 from .multiverse import _require
 
@@ -55,39 +56,34 @@ def apply_chain(reader, x, steps):
 
 def _duck(reader, rules, muted):
     """Keep triggers just outside both edges. Preserve the renderer's integer sample grid."""
-    mix = Mixer(reader.arr)
-    release = max(rule.get("release_ms", 140) for rule in rules)
-    _require(all(0 < r.get("release_ms", 140) <= 3000 for r in rules), f"Sidechain release out of range. {FALLBACK}")
-    origin = max(0, reader.first - int(4 * SR * release / 1000) - SR//500 - 2)
-    # A hit at or just beyond the cut still ducks the final 2 ms.
-    end = reader.last + SR//500
-    mix.n = end - origin
-    for key in {key for rule in rules for key in rule["from"]} - muted:
-        # sidechain_curve truncates times. Move to the interior of each sample.
-        mix.hits[key] = [(n-origin+.25)/SR for n in reader.trigger_frames.get(key, ()) if origin <= n < end]
+    total = int((reader.arr["bars"] + 2) * reader.bar * SR)
     gain = np.ones(reader.last-reader.first)
     for rule in rules:
-        curve = mix.sidechain_curve(rule)
+        db, release_ms = sidechain_parameters(rule)
+        frames = (n for key in set(rule["from"]) - muted for n in reader.trigger_frames.get(key, ()))
+        curve = sidechain_envelope(frames, db, release_ms, first=reader.first, last=reader.last, total=total)
         if curve is not None:
-            gain *= curve[reader.first-origin:reader.last-origin]
+            gain *= curve
     return gain
 
 
 def compare(reader, rows, focus, omit, read):
     """Mix one bus at a time. Recompute only changed inputs to each nonlinear processor."""
     arr = reader.arr
-    for stop in arr.get("tape_stops") or []:
-        at = stop["bar"]*reader.bar + stop.get("step", 0)*reader.step
-        end = at + (stop.get("steps", 4)+stop.get("silence_steps", 0))*reader.step
-        _require(round(at*SR) >= reader.last or round(end*SR) <= reader.first, f"Tape stop near the phrase. {FALLBACK}")
     rules = arr.get("sidechain") or []
     _require(len(rules) <= 16, f"Too many sidechains. {FALLBACK}")
+    for rule in rules:
+        sidechain_parameters(rule)
     triggers = {key for rule in rules for key in rule["from"]}
     by_bus = {}
     for track in rows:
         by_bus.setdefault(track["bus"], []).append(track)
         if track["id"] in triggers and "sound" in track:
             reader.trigger_events[track["id"]] = reader.events(track)
+    for stop in arr.get("tape_stops") or []:
+        at, frames, hold = tape_stop_frames(stop, reader.bar, SR)
+        if tape_stop_targets(stop, by_bus):
+            _require(at >= reader.last or at + frames + hold <= reader.first, f"Tape stop near the phrase. {FALLBACK}")
     n = reader.last-reader.first
     sums = np.zeros((4, 2, n-reader.trim))
     direct = np.zeros((2, n-reader.trim))

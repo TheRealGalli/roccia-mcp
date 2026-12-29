@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 // One linear take in TELA. Use the same context and frame stamps as REGISTRA,
 // keeping all microphone audio out of the monitor path.
 import { captureNode, enableCapture, click, uniqueId } from './registra.js';
@@ -11,7 +12,7 @@ import { voiceSpectrum } from './spettro-voce.js';
 import { setVoiceTake, availableSlots, voiceSlot, voiceLabel } from './linee-voce.js';
 
 const voices = model => (model?.tracks || []).filter(isVoice);
-const full = 'Ci sono già due voci nel brano.';
+const full = txt('Ci sono già due voci nel brano.', 'This song already has two vocal tracks.');
 
 // Only inherit static mix settings. Build fresh automation for the whole song,
 // independent of the first take's position, envelope and audio.
@@ -161,12 +162,12 @@ export function createVoiceRecorder(store) {
     const { model: m, selection, version, folder } = state();
     const existing = voices(m);
     const target = draft?.trackId && existing.find(t => t.id === draft.trackId);
-    if (draft?.trackId && !target) return toast('Linea vocale non disponibile.', 'errore');
+    if (draft?.trackId && !target) return toast(txt('Linea vocale non disponibile.', 'Vocal track unavailable.'), 'errore');
     const slot = target ? voiceSlot(target) : draft?.slot ?? availableSlots(m)[0];
     if (!target && !availableSlots(m).includes(slot)) return toast(full, 'errore');
     const p = project();
     if (!m || !p || !a || a.stub || !api?.saveRecording || !actions || !globalThis.navigator?.mediaDevices?.getUserMedia) {
-      toast('Per registrare apri un brano e abilita l’audio e il microfono nel browser.', 'errore');
+      toast(txt('Per registrare apri un brano e abilita l’audio e il microfono nel browser.', 'To record, open a song and enable audio and microphone access in your browser.'), 'errore');
       return;
     }
     const barS = m.barS;
@@ -190,14 +191,14 @@ export function createVoiceRecorder(store) {
       }
       r.stream = stream;
       const track = stream.getAudioTracks()[0];
-      if (!track) throw new Error('Nessun segnale audio disponibile.');
+      if (!track) throw new Error(txt('Nessun segnale audio disponibile.', 'No audio signal detected.'));
       const settings = track.getSettings?.() || {};
-      if (id && settings.deviceId && settings.deviceId !== id) throw new Error('Ingresso selezionato non disponibile.');
+      if (id && settings.deviceId && settings.deviceId !== id) throw new Error(txt('Ingresso selezionato non disponibile.', 'The selected input is unavailable.'));
       if (needsPair && settings.channelCount < 2) throw new Error(monoOnly);
       track.onended = () => {
         if (r !== live) return;
-        toast(r.phase === 'recording' ? 'Microfono scollegato. Conservo la parte già ricevuta.' :
-          'Microfono scollegato. Controlla l’ingresso con ↓ prima di riprovare.');
+        toast(r.phase === 'recording' ? txt('Microfono scollegato. Conservo la parte già ricevuta.', 'Microphone disconnected. Keeping the audio recorded so far.') :
+          txt('Microfono scollegato. Controlla l’ingresso con ↓ prima di riprovare.', 'Microphone disconnected. Use ↓ to check your input before trying again.'));
         stop();
       };
       const node = await captureNode(ctx, (frame, chans) => receive(r, frame, chans), mode === 'mono');
@@ -236,7 +237,7 @@ export function createVoiceRecorder(store) {
       const at = ctx.currentTime + 0.12;
       await a.play(Math.max(0, from - 1) * barS, { at: from ? at : at + barS });
       if (r !== live) return;
-      if (!a.transport?.playing) throw new Error('Riproduzione non avviata');
+      if (!a.transport?.playing) throw new Error(txt('Riproduzione non avviata', 'Playback could not start'));
       r.at = a.transport.startCtx + Math.min(1, from) * barS;
       if (!from) {
         for (let i = 0; i < 4; i++) r.clicks.push(click(ctx, r.at - barS + i * barS / 4, !i, a));
@@ -287,7 +288,7 @@ export function createVoiceRecorder(store) {
         disconnect(r);
         const length = Math.min(end, r.raw.endFrame ?? 0) - r.first;
         if (length <= 0) {
-          toast('Nessun audio ricevuto. Usa ↓ per provare il microfono e verificare il canale.', 'errore');
+          toast(txt('Nessun audio ricevuto. Usa ↓ per provare il microfono e verificare il canale.', 'No audio received. Use ↓ to test your microphone and check the input channel.'), 'errore');
           return cancel();
         }
         // The last frame of an exact bar can round up by half a sample.
@@ -311,10 +312,10 @@ export function createVoiceRecorder(store) {
         version: r.version, bpm: state().model.bpm, from: r.from, to: r.to,
         start_s: r.from * r.barS, frames: r.length, sample_rate: r.ctx.sampleRate,
       })).file;
-      if (!r.file) throw new Error('File della presa mancante');
+      if (!r.file) throw new Error(txt('File della presa mancante', 'Take file missing'));
       const m = state().model;
       if (r !== live || !same(r) || !m || m.barS !== r.barS || m.bars < r.to) {
-        toast(`Voce salvata in ${r.p}/${r.file} · brano cambiato`);
+        toast(txt(`Voce salvata in ${r.p}/${r.file} · brano cambiato`, `Vocals saved to ${r.p}/${r.file} · song changed`));
         if (r === live) cancel();
         return;
       }
@@ -322,13 +323,13 @@ export function createVoiceRecorder(store) {
       const current = voices(m);
       if (!r.target && !availableSlots(m).includes(r.slot)) throw new Error(full);
       if (r.target && !current.some(t => t.id === r.target.id && t.ref === r.target.ref)) {
-        throw new Error('La linea vocale è cambiata.');
+        throw new Error(txt('La linea vocale è cambiata.', 'The vocal track has changed.'));
       }
       const base = r.slot === 2 ? 'voce-2' : m.tracks?.some(t=>t.id==='voce') ? 'voce-lead' : 'voce';
       const id = r.target?.id ?? uniqueId(m, base);
       const options = { id, bus: 'voce', stem: r.file, from: r.from, to: r.to, lengthBars: r.to - r.from };
       let analysis;
-      const saved = r.actions.apply(r.target ? 'nuova take · ' + id : 'registrata la voce', arr => {
+      const saved = r.actions.apply(r.target ? txt('nuova take · ', 'new take · ') + id : txt('registrata la voce', 'vocals recorded'), arr => {
         const next=r.target ? setVoiceTake(arr,id,null,{
           stem:r.file, parts:[{from:r.from,to:r.to,length_bars:r.to-r.from}],
         }) : insertVoice(arr,options,current[0]);
@@ -345,7 +346,7 @@ export function createVoiceRecorder(store) {
         return next;
       });
       if (saved === null) {
-        throw new Error('Traccia non inserita');
+        throw new Error(txt('Traccia non inserita', 'Could not add the track'));
       }
       if (!r.target && r.draft && state().voiceDrafts) {
         store.set({ voiceDrafts: state().voiceDrafts.filter(d => d.slot !== r.slot || d.from !== r.draft.from) });
@@ -359,22 +360,25 @@ export function createVoiceRecorder(store) {
       if (r.gaps) {
         const centis=Math.round(100*(r.from*r.barS+r.gaps.gaps[0].frame/r.gaps.sample_rate));
         const time=Math.floor(centis/6000)+':'+(centis%6000/100).toFixed(2).padStart(5,'0');
-        const label=r.gaps.count===1 ? 'Possibile interruzione' : r.gaps.count+' possibili interruzioni';
-        return toast('Take salvata · '+label+' in ingresso · riascolta da '+time+
-          (analysis?.clipped ? ' · anche picchi a fondo scala' : ''));
+        const label=r.gaps.count===1 ? txt('Possibile interruzione', 'Possible dropout') : r.gaps.count+txt(' possibili interruzioni', ' possible dropouts');
+        return toast(txt('Take salvata · ', 'Take saved · ')+label+txt(' in ingresso · riascolta da ', ' at the input · listen from ')+time+
+          (analysis?.clipped ? txt(' · anche picchi a fondo scala', ' · peaks also reached full scale') : ''));
       }
-      if (analysis?.clipped) return toast('Take salvata · Picchi a fondo scala. Abbassa il gain in ingresso prima della prossima REC.');
+      if (analysis?.clipped) return toast(txt('Take salvata · Picchi a fondo scala. Abbassa il gain in ingresso prima della prossima REC.', 'Take saved · Peaks reached full scale. Lower the input gain before recording again.'));
       if (analysis?.reason==='weak' || !r.peaks.some(value=>value>=.004)) {
-        return toast('Take salvata · Segnale molto basso. Controlla ingresso, canale e gain della scheda con ↓.');
+        return toast(txt('Take salvata · Segnale molto basso. Controlla ingresso, canale e gain della scheda con ↓.', 'Take saved · Very low signal. Use ↓ to check the input, channel and gain on your audio interface.'));
       }
-      if (analysis?.settings) return toast(analysis.base_db==null ? 'Take salvata · Auto voce · base non rilevata' :
-        'Take salvata · Auto attivo · clic su Auto per confrontare','ok');
-      toast(r.target ? `Nuova take · ${id} · le precedenti restano nel menu Take` : `${voiceLabel(r.slot)} · registrazione salvata`, 'ok');
+      if (analysis?.settings) return toast(analysis.base_db==null ? txt('Take salvata · Auto voce · base non rilevata', 'Take saved · Auto vocals · no backing track detected') :
+        txt('Take salvata · Auto attivo · clic su Auto per confrontare', 'Take saved · Auto on · click Auto to compare'),'ok');
+      toast(r.target ? txt(`Nuova take · ${id} · le precedenti restano nel menu Take`,
+        `New take · ${id} · earlier takes are in the Take menu`) :
+        voiceLabel(r.slot) + txt(' · registrazione salvata', ' · recording saved'), 'ok');
     } catch (e) {
       if (r !== live) return;
       r.busy = false;
       show(r, 'saving', { error: true });
-      toast(`Presa in memoria · ${e.message || e} · Premi Riprova prima di chiudere lo Studio.`, 'errore');
+      toast(txt(`Presa in memoria · ${e.message || e} · Premi Riprova prima di chiudere lo Studio.`,
+        `Take in memory · ${e.message || e} · Press Retry before closing Studio.`), 'errore');
     }
   }
 

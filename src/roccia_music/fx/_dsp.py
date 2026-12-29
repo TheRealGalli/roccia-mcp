@@ -9,6 +9,8 @@ import math
 import numpy as np
 
 from ..core.audio import SR, to_stereo
+from ..core.dsp import _pb
+from ..core.errors import RocciaError
 
 
 def ns(seconds: float) -> int:
@@ -23,7 +25,7 @@ def st2(x) -> np.ndarray:
 def pb(x: np.ndarray, *effects) -> np.ndarray:
     """Run pedalboard built-ins in series on (2, n) audio."""
     from pedalboard import Pedalboard
-    return Pedalboard(list(effects))(np.ascontiguousarray(st2(x), dtype=np.float32), SR).astype(np.float64)
+    return _pb(Pedalboard(list(effects)), st2(x))
 
 
 def hp(x: np.ndarray, hz: float) -> np.ndarray:
@@ -95,32 +97,89 @@ def moving_filter(x: np.ndarray, cutoff_hz, mode: str = "lp", resonance=0.0, slo
     """Ladder filter (pedalboard.LadderFilter) whose cutoff/resonance move over time. The cutoff is updated every
     `block` samples without resetting the filter state, so there are no clicks. mode: lp | hp | bp."""
     from pedalboard import LadderFilter
-    x = st2(x).astype(np.float32)
-    n = x.shape[1]
-    fc = np.clip(envelope(cutoff_hz, n), 20.0, 20000.0)
-    rs = np.clip(envelope(resonance, n), 0.0, 0.95)
+    if isinstance(block, bool) or not isinstance(block, (int, np.integer)) or block < 1:
+        raise RocciaError("filter block must be a positive number of samples")
+    out = st2(x)  # private float64 copy, reused for output
+    n = out.shape[1]
+    if not n:
+        return out
+    block = min(int(block), n)
+
+    def controls(value, lo, hi):
+        # Only the first value in each block is sent to the filter.
+        if np.isscalar(value):
+            v = np.full((n + block - 1) // block, float(value))
+        else:
+            v = envelope(value, n)[::block]
+        if not np.isfinite(v).all():
+            raise RocciaError("filter controls must be finite")
+        return np.clip(v, lo, hi)
+
+    fc, rs = controls(cutoff_hz, 20., 20000.), controls(resonance, 0., .95)
     name = {"lp": "LPF", "hp": "HPF", "bp": "BPF"}[mode] + ("24" if slope >= 24 else "12")
     f = LadderFilter(mode=getattr(LadderFilter.Mode, name), cutoff_hz=float(fc[0]), resonance=float(rs[0]), drive=drive)
-    out = np.zeros_like(x)
-    for i in range(0, n, block):
+    if block < 3:
+        # Teach Pedalboard the layout once, then reset on the first actual block.
+        # Padding individual blocks would feed extra samples through the filter.
+        f.process(np.zeros((2, 3), dtype=np.float32), SR)
+    for k, i in enumerate(range(0, n, block)):
         j = min(n, i + block)
-        f.cutoff_hz = float(fc[i])
-        f.resonance = float(rs[i])
-        out[:, i:j] = f.process(x[:, i:j], SR, reset=(i == 0))
-    return out.astype(np.float64)
+        f.cutoff_hz = float(fc[k])
+        f.resonance = float(rs[k])
+        frames = np.ascontiguousarray(out[:, i:j], dtype=np.float32)
+        out[:, i:j] = f.process(frames, SR, reset=(i == 0))
+    return out
 
 
 def varispeed(x: np.ndarray, rate: np.ndarray, loop: tuple[int, int] | None = None, start: float = 0.0) -> np.ndarray:
-    """Read x at a variable speed (rate per output sample), like tape or a sampler. loop=(a, b) re-reads that span."""
-    pos = start + np.concatenate([[0.0], np.cumsum(rate[:-1])])
-    if loop:
-        a, b = loop
-        pos = np.where(pos < b, pos, a + np.mod(pos - a, max(1, b - a)))
-    ok = pos < x.shape[1] - 1
-    pos = np.clip(pos, 0, x.shape[1] - 2)
-    i0 = np.floor(pos).astype(int)
-    fr = pos - i0
-    return (x[:, i0] * (1 - fr) + x[:, i0 + 1] * fr) * ok
+    """Linear sampler. Read before advancing by rate[i]. A forward loop repeats [a, b) after the intro.
+    Without a loop, interpolate against silence on either side of the source.
+    """
+    rate = np.asarray(rate)
+    if (rate.ndim != 1 or rate.dtype.kind not in "iuf" or isinstance(start, bool)
+            or not isinstance(start, (int, float, np.integer, np.floating)) or not -(2**53) < start < 2**53):
+        raise RocciaError("varispeed expects a start within the sample clock and a vector of playback rates")
+    size = x.shape[1]
+    if loop is not None:
+        if (not isinstance(loop, (tuple, list)) or len(loop) != 2
+                or not all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in loop)
+                or not 0 <= loop[0] < loop[1] <= size):
+            raise RocciaError("varispeed loop must satisfy 0 <= start < end <= sample length")
+        a, b = map(int, loop)
+    if not size:
+        return np.zeros((x.shape[0], rate.size))
+    out = np.empty((x.shape[0], rate.size))
+    block = 65536
+    phase = 0.
+    for i in range(0, rate.size, block):
+        j = min(i + block, rate.size)
+        # Carry the previous sum as the first summand so block boundaries never reset phase.
+        steps = np.empty(j - i + 1)
+        steps[0] = phase
+        steps[1:] = rate[i:j]
+        with np.errstate(over="ignore", invalid="ignore"):
+            np.cumsum(steps, out=steps)
+            phase = steps[-1]
+            pos = steps[:-1] + start
+        if not math.isfinite(phase) or not np.isfinite(pos).all():
+            raise RocciaError("varispeed playback positions must be finite")
+        if loop is not None:
+            wrap = pos >= b
+            pos[wrap] = a + np.remainder(pos[wrap] - a, b - a)
+        np.clip(pos, -1, size, out=pos)
+        left = np.floor(pos).astype(np.intp)
+        frac = pos - left
+        right = left + 1
+        if loop is not None:
+            right[right == b] = a  # the neighbour of b-1 is a, never the material after the loop
+        # Silence outside the sample. Preserve the final frame, even for one-frame sources.
+        weights = (1 - frac) * ((left >= 0) & (left < size))
+        frac[right >= size] = 0.
+        np.clip(left, 0, size - 1, out=left)
+        np.minimum(right, size - 1, out=right)
+        for channel in range(x.shape[0]):
+            out[channel, i:j] = x[channel, left] * weights + x[channel, right] * frac
+    return out
 
 
 def fft_convolve(x: np.ndarray, h: np.ndarray, block: int = 1 << 17) -> np.ndarray:
@@ -161,45 +220,23 @@ def sat(x: np.ndarray, drive: float = 2.0) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ loudness (BS.1770, no scipy)
-def _biquad_response(b, a, w):
-    z = np.exp(-1j * w)
-    return (b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)
-
-
-_KB1 = (1.53512485958697, -2.69169618940638, 1.19839281085285)
-_KA1 = (1.0, -1.69065929318241, 0.73248077421585)
-_KB2 = (1.0, -2.0, 1.0)
-_KA2 = (1.0, -1.99004745483398, 0.99007225036621)
-
-
 def k_weight(x: np.ndarray) -> np.ndarray:
-    """K-weighting (BS.1770 pre-filter + RLB high-pass, 48 kHz coefficients) applied in the frequency domain."""
-    x = np.atleast_2d(x)
-    n = x.shape[1]
-    pad = SR  # IIR tails die well within 1 s
-    N = 1 << (n + pad - 1).bit_length()
-    w = 2 * np.pi * np.fft.rfftfreq(N)
-    H = _biquad_response(_KB1, _KA1, w) * _biquad_response(_KB2, _KA2, w)
-    return np.fft.irfft(np.fft.rfft(x, N) * H, N)[:, :n]
+    """Apply the same causal K-weighting as the file meter at the engine rate."""
+    from ..core.levels import filt, k_weighting
+    return filt(x, k_weighting(SR))
 
 
 def lufs(x: np.ndarray) -> float:
-    """Integrated loudness (LUFS), 400 ms blocks, 75 % overlap, -70 absolute / -10 relative gates. -99 if silent."""
-    x = st2(x)
+    """Internal gain estimate. For short one-shots, pad power *after* filtering as before."""
+    from ..core.levels import _integrated, integrated_lufs
+    x = np.asarray(x)
+    if x.ndim != 2 or x.shape[0] != 2:
+        x = st2(x)
+    win = ns(.4)
+    if x.shape[1] >= win:
+        return integrated_lufs(x, SR)
     k = k_weight(x)
-    blk, hop = ns(0.4), ns(0.1)
-    if k.shape[1] < blk:
-        k = np.concatenate([k, np.zeros((2, blk - k.shape[1]))], 1)
-    c = np.cumsum(np.concatenate([np.zeros((2, 1)), k ** 2], 1), axis=1)
-    starts = np.arange(0, k.shape[1] - blk + 1, hop)
-    ms = ((c[:, starts + blk] - c[:, starts]) / blk).sum(0)
-    lv = -0.691 + 10 * np.log10(ms + 1e-20)
-    ms = ms[lv > -70]
-    if not len(ms):
-        return -99.0
-    rel = -0.691 + 10 * np.log10(ms.mean()) - 10
-    ms = ms[-0.691 + 10 * np.log10(ms + 1e-20) > rel]
-    return float(-0.691 + 10 * np.log10(ms.mean()))
+    return _integrated(np.array([np.sum(k * k) / win]))
 
 
 def normalize_loudness(x: np.ndarray, target_lufs: float = -16.0, peak_db: float = -1.0, max_limit_db: float = 4.0) -> np.ndarray:

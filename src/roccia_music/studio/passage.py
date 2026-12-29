@@ -7,10 +7,10 @@ import math
 import numpy as np
 import soundfile as sf
 
-from ..core.audio import SR, resample, to_stereo
+from ..core.audio import SR, _checked_decode, resample
 from ..core.errors import RocciaError
 from ..engine import arrangement as A
-from ..engine.mixer import Mixer
+from ..engine.mixer import Mixer, SampleReader, trigger_frame
 from ..measure.loudness import SILENCE, integrated_lufs
 from ..measure.rhythm import bounce
 from ..measure.spectrum import band_balance
@@ -20,7 +20,6 @@ from .multiverse import _hash, _project, _require, _scope, _span
 MAX_SECONDS = 8
 MAX_TRACKS = 64
 PREROLL = SR // 4
-LOOKAHEAD = SR // 4 + 2   # a note's release can start before the window ends
 LIMIT = "Choose a shorter or less dense phrase. No incomplete comparison was returned."
 
 
@@ -41,6 +40,12 @@ def _snapshot(root, version):
     return raw, rev
 
 
+def _read_stereo(f, frames=-1):
+    # Match the mixer decoder. Convert mono only after rate conversion.
+    x = resample(_checked_decode(f.read(frames, always_2d=True).T), f.samplerate)
+    return np.repeat(x, 2, axis=0) if x.shape[0] == 1 else x
+
+
 class _Window(Mixer):
     """Reuse the sampler and track automation. Never allocate a whole-song bus."""
 
@@ -56,6 +61,7 @@ class _Window(Mixer):
             self.first = max(0, first - CONTEXT) // (SR//2000) * (SR//2000)
         self.trim = first - self.first
         self.last = last
+        self._full_frames = self.n
         self.n = last - self.first
         self.budget = 420 * SR
 
@@ -75,7 +81,7 @@ class _Window(Mixer):
         _require(count <= 8192, LIMIT)
         events = A.track_events(self.arr, track)
         if self.post_bus:
-            self.trigger_frames[track["id"]] = [int(e["t"]*SR) for e in events if not e["align_end"]]
+            self.trigger_frames[track["id"]] = [trigger_frame(e["t"]) for e in events if not e["align_end"]]
         return events
 
     def _samples(self, track, f):
@@ -86,12 +92,16 @@ class _Window(Mixer):
         root = self.arr["sounds"][track["sound"]].get("root_midi")
         selected, pitches = [], set()
         cached_frames = 0
-        anchor = self.first
+        native = math.ceil(f.frames * SR / f.samplerate)
         for i, ev in enumerate(events):
+            # Keep all events for sidechain and choke, but pitch only audible candidates.
+            if not ev["vel"] or (not ev["align_end"] and
+                                 (round(ev["t"] * SR) >= self.last or A.written_gate(events, i, SR) == 0)):
+                continue
             note = ev["note"]
             st = note-root if root is not None and note is not None else 0
             _require(math.isfinite(st) and abs(st) <= 48, "Out-of-range sample transposition")
-            frames = math.ceil(f.frames * SR / f.samplerate / (2**(st/12) if abs(st) >= .001 else 1)) + 2
+            frames = math.ceil(native / (2**(st/12) if abs(st) >= .001 else 1)) + 2
             start = max(0, round(ev["t"] * SR) - (frames if ev["align_end"] else 0))
             if start >= self.last or start + frames + 3 <= self.first:
                 continue
@@ -101,77 +111,55 @@ class _Window(Mixer):
                 _require(cached_frames <= 80 * SR, LIMIT)
                 self._charge(frames)
                 pitches.add(st)
-            self._charge(min(frames, self.last-start+LOOKAHEAD))
-            # Preserve the next attack even when it lies outside the crop.
+            self._charge(max(0, min(self.last, start+frames+3) - max(start, self.first)))
+            # The next original trigger may be silent or outside the passage.
             if ev["choke"] and i+1 < len(events):
-                selected.append(dict(ev, choke=False))
-                selected[-1]["_until"] = events[i+1]["t"]
+                selected.append(dict(ev, choke=False, _until=events[i+1]["t"]))
             else:
-                selected.append(dict(ev))
-            anchor = min(anchor, max(0, start - 2))
+                selected.append(ev)
         if not selected:
             return None
-        self._charge(math.ceil(f.frames * SR / f.samplerate))
-        source = resample(to_stereo(f.read(always_2d=True).T), f.samplerate)
-        for ev in selected:
-            if "_until" in ev:
-                gate = ev.pop("_until") - ev["t"]
-                if ev["align_end"]:
-                    shift = ev["note"]-root if root is not None and ev["note"] is not None else 0
-                    gate += round(source.shape[1] / (2**(shift/12) if abs(shift) >= .001 else 1)) / SR
-                if gate <= 0:
-                    ev["vel"] = 0
-                else:
-                    ev["max_s"] = min(gate, ev["max_s"] or gate)
-            ev["t"] -= anchor / SR
+        self._charge(native)
+        source = _read_stereo(f)
         self.buses.clear()
-        self.n = self.last - anchor + LOOKAHEAD
         self._add(track, "probe", source, selected)
-        audio = self.buffer("probe")[:, self.first-anchor:self.last-anchor].copy()
-        self.buses.clear()
-        return audio
+        return self.buses.pop("probe", None)
 
     def _stem(self, track, f):
-        bar = self.bar
+        # soxr rounds a positive half-frame up. Loop counts use the decoded
+        # duration too, including when it lands exactly on a half-bar.
+        rate = f.samplerate
+        frames = (2 * f.frames * SR + rate) // (2 * rate)
+        seconds = frames / SR
         count = 0
         for part in track["parts"]:
-            length = part.get("length_bars") or max(1, round(f.frames / f.samplerate / bar))
+            length = part.get("length_bars") or max(1, round(seconds / self.bar))
             _require(length >= 1.e-8 and 0 <= part["from"] < part["to"] <= min(self.arr["bars"] + 2, 1.e6), LIMIT)
             count += math.ceil((part["to"] - part["from"]) / length)
         _require(count <= 8192, LIMIT)
-        out = np.zeros((2, self.last - self.first))
-        for loop in A.stem_loops(self.arr, track, f.frames / f.samplerate):
-            onset = round(loop["t"] * SR)
+
+        def read(at, stop):
+            # Keep source and output sample clocks on the same rational grid.
+            unit = SR // math.gcd(SR, rate)
+            pad = SR//10 if rate != SR else 0
+            base = max(0, (at - pad) // unit * unit)
+            length = stop - base + pad
+            self._charge(length)
+            f.seek(base * rate // SR)
+            x = _read_stereo(f, math.ceil(length * rate / SR))[:, at-base:stop-base]
+            _require(x.shape[1] == stop-at, "Incomplete stem slice")
+            return x
+
+        source = SampleReader(frames, read)
+        gain = 10 ** (track.get("gain_db", 0) / 20)
+        self.buses.clear()
+        self.buffer("probe")
+        for loop in A.iter_stem_loops(self.arr, track, seconds):
             skip = round(loop.get("offset_s", 0) * SR)
             _require(skip >= 0, "Negative recording offset")
-            natural = onset + round(f.frames * SR / f.samplerate) - skip
-            stop = min(natural, round(loop["cut_at"] * SR)) if loop["cut_at"] is not None else natural
-            lo, hi = max(self.first, onset), min(self.last, stop)
-            if hi <= lo:
-                continue
-            # Keep source and output sample clocks on the same rational grid.
-            unit = SR // math.gcd(SR, f.samplerate)
-            at = skip + lo - onset
-            base = max(0, (at - SR//10) // unit * unit)
-            length = at - base + hi - lo + SR//10
-            self._charge(length)
-            f.seek(round(base*f.samplerate/SR))
-            x = resample(to_stereo(f.read(math.ceil(length*f.samplerate/SR), always_2d=True).T), f.samplerate)
-            x = x[:, at-base:at-base+hi-lo]
-            _require(x.shape[1] == hi-lo, "Incomplete stem slice")
-            if stop < natural:
-                fade = min(round(.004*SR), stop-onset)
-                start = max(lo, stop-fade)
-                if start < hi:
-                    x[:, start-lo:] *= np.linspace(1, 0, fade)[start-stop+fade:hi-stop+fade]
-            if skip:
-                fade = min(round(.005*SR), stop-onset)
-                end = min(hi, onset+fade)
-                if end > lo:
-                    x[:, :end-lo] *= np.linspace(0, 1, fade)[lo-onset:end-onset]
-            from ..core.dsp import pan
-            out[:, lo-self.first:hi-self.first] += pan(x, track.get("pan", 0)) * (loop["gain"] * 10**(track.get("gain_db", 0)/20))
-        return out
+            self.place("probe", source, loop["t"], gain * loop["gain"], track.get("pan", 0),
+                       until=loop["cut_at"], skip=skip)
+        return self.buses.pop("probe")
 
     def track(self, track, path):
         with sf.SoundFile(path) as f:
@@ -189,11 +177,10 @@ class _Window(Mixer):
         if eq:
             from ..engine.buses import process_bus
             x, _ = process_bus(track["id"], x, {"eq": eq})
-        for au in track.get("automation") or []:
-            if self.post_bus or au["type"] in ("volume", "pan", "hp", "lp"):
-                _require(not au.get("v5_window"), "Legacy filter requires a full render")
-                shift = self.first / SR / self.bar
-                x = self._automate(x, dict(au, points=[[b-shift, v] for b, v in au["points"]]))
+        lanes = [au for au in track.get("automation") or []
+                 if self.post_bus or au["type"] in ("volume", "pan", "hp", "lp")]
+        _require(not any(au.get("v5_window") for au in lanes), "Legacy filter requires a full render")
+        x = self._automations(x, lanes, first=self.first)
         if self.post_bus:
             x = apply_chain(self, x, after)
         _require(np.isfinite(x).all(), "Nonfinite source signal")
@@ -216,6 +203,31 @@ def _levels(x, bpm):
     movement = bounce(x, bpm) if low > -45 and _power(x.mean(0)) > 1.e-8 and x.shape[1] >= 120*SR/bpm else None
     return dict(status="ok", lufs=round(level, 2), peak_dbfs=round(20*math.log10(float(np.abs(x).max())), 2),
                 mono_db=_ratio(_power(x.mean(0)), _power(x)), low_bounce_db=None if movement is None else round(movement, 2))
+
+
+def _matched(full, reduced, a, b):
+    """Report a residual only on a common scale. Never boost or change the source."""
+    if "lufs" not in a or "lufs" not in b:
+        return {"status": "silent_or_gated"}
+    target = min(a["lufs"], b["lufs"])
+    ga, gb = target-a["lufs"], target-b["lufs"]
+    x = full * 10**(ga/20) if ga else full
+    y = reduced * 10**(gb/20) if gb else reduced
+    # Only the attenuated side can lose blocks at the absolute loudness gate.
+    unit = "lufs"
+    if ga or gb:
+        heard = integrated_lufs(x if ga else y)
+        if heard == SILENCE or abs(heard-target) > .1:
+            unit = "rms_db"
+            delta = 10*math.log10(_power(reduced)/_power(full))
+            ga, gb = min(0., delta), min(0., -delta)
+            x = full * 10**(ga/20) if ga else full
+            y = reduced * 10**(gb/20) if gb else reduced
+    result = dict(unit=unit, gain_db=[round(ga, 2), round(gb, 2)],
+                  residual_vs_full_db=_ratio(_power(x-y), _power(x)))
+    if unit == "rms_db":
+        result["reason"] = "Loudness gate changed after attenuation. Both sides compared at equal RMS."
+    return result
 
 
 def _frames(x):
@@ -268,17 +280,38 @@ def _contrast(focus, backing, remove, start, bar, direct=None, alternate=None):
 
 def probe(project_dir, version, bars, tracks=None, without=None, post_bus=False):
     """Compare the same signal twice from a single read, with a virtual mute after track processing."""
-    from .diagnosis import _source
     root = _project(project_dir)
     raw, revision = _snapshot(root, version)
     fingerprint = _hash(raw)
-    arr = A.load(raw, str(root))
+    stamps = {}
+    result, _ = _mix_phrase(root, raw, bars, tracks, without, post_bus, stamps)
+    _verify(root, version, fingerprint, stamps)
+    result.update(version=version, fingerprint=fingerprint)
+    if revision:
+        result["revision"] = revision
+    return result
+
+
+def _verify(root, version, fingerprint, stamps):
+    _require(all(_stamp(path) == old for path, old in stamps.items()) and _hash(_snapshot(root, version)[0]) == fingerprint,
+             "Score or audio changed during the comparison. Retry on the current revision.")
+
+
+def _window_frames(arr, bars):
     _require(isinstance(bars, list) and len(bars) == 2, "Use bars=[start,end], zero-based, end excluded")
     _span(*bars, min(arr["bars"], arr["end"]["bar"]))
     _require(0 < arr["bpm"] <= 500, "Invalid tempo")
     bar = A.bars_to_seconds(arr, 1)
     start, stop = [round(b*bar*SR) for b in bars]
     _require(.4*SR <= stop-start <= MAX_SECONDS*SR, "Choose 0.4 to 8 seconds of complete audio")
+    return bar, start, stop
+
+
+def _mix_phrase(root, raw, bars, tracks, without, post_bus, stamps):
+    """Mix a bounded window. The caller verifies the collected source stamps and base after all comparisons."""
+    from .diagnosis import _source
+    arr = A.load(raw, str(root))
+    bar, start, stop = _window_frames(arr, bars)
     _scope(tracks)
     _scope(without)
     focus, omit = set(tracks or []), set(without or [])
@@ -287,7 +320,7 @@ def probe(project_dir, version, bars, tracks=None, without=None, post_bus=False)
     ids = {t["id"] for t in rows}
     _require(len(ids) == len(rows) and len(ids) <= MAX_TRACKS and focus | omit <= ids, "Check active track IDs (64 tracks max)")
     reader = _Window(arr, start, stop, post_bus)
-    active, ignored, stamps = [], [], {}
+    active, ignored = [], []
 
     def read(track):
         key = track["id"]
@@ -298,7 +331,7 @@ def probe(project_dir, version, bars, tracks=None, without=None, post_bus=False)
         try:
             signal = reader.track(track, path)
         except (ValueError, KeyError, TypeError, ArithmeticError, RuntimeError, OSError) as exc:
-            raise RocciaError(f"Cannot probe {key}: {exc}") from exc
+            raise RocciaError(f"Cannot probe {key} ({type(exc).__name__}). Check the source format and track settings.") from exc
         if signal is not None and np.any(signal[:, reader.trim:] if post_bus else signal):
             active.append(key)
             has_inserts = any(not step.get("bypass") and step.get("mix", 1) for step in track.get("inserts") or [])
@@ -321,12 +354,8 @@ def probe(project_dir, version, bars, tracks=None, without=None, post_bus=False)
         full, reduced = lead+backing+remove, lead+backing
         details = dict(scope="48 kHz track balance, EQ and filter automation with 250 ms context. Excludes inserts, sends, buses, "
                              "sidechain, tape stops and mastering. Overlap is a listening cue, not a quality score.")
-    _require(all(_stamp(path) == old for path, old in stamps.items()) and _hash(_snapshot(root, version)[0]) == fingerprint,
-             "Score or audio changed during the comparison. Retry on the current revision.")
     a = _levels(full, arr["bpm"])
-    result = dict(version=version, bars=bars, active_tracks=len(active), with_all=a, fingerprint=fingerprint, **details)
-    if revision:
-        result["revision"] = revision
+    result = dict(bars=bars, active_tracks=len(active), with_all=a, **details)
     if ignored:
         result["unheard_fx"] = ignored
     if focus:
@@ -336,12 +365,5 @@ def probe(project_dir, version, bars, tracks=None, without=None, post_bus=False)
     if omit:
         b = _levels(reduced, arr["bpm"])
         result.update(without=sorted(omit), with_mute=b, muted_active=sorted(omit.intersection(active)))
-        if "lufs" in a and "lufs" in b:
-            target = min(a["lufs"], b["lufs"])
-            ga, gb = target-a["lufs"], target-b["lufs"]
-            x, y = full*10**(ga/20), reduced*10**(gb/20)
-            result["matched"] = dict(gain_db=[round(ga, 2), round(gb, 2)],
-                                     residual_vs_full_db=_ratio(_power(x-y), _power(x)))
-        else:
-            result["matched"] = {"status": "silent_or_gated"}
-    return result
+        result["matched"] = _matched(full, reduced, a, b)
+    return result, full

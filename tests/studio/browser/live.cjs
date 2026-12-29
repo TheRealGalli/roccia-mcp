@@ -40,7 +40,7 @@ async function main() {
   const timeline=process.env.STUDIO_TIMELINE==='1';
   const standalone=folder && process.env.STUDIO_HTML;
   const chrome = await chromium.launch({channel:'chrome', args:['--mute-audio']});
-  const page = await chrome.newPage({viewport:{width:Number(process.env.STUDIO_WIDTH || 1440),height:900}});
+  const page = await chrome.newPage({locale:'it-IT',viewport:{width:Number(process.env.STUDIO_WIDTH || 1440),height:900}});
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on('pageerror', e => { console.error(e); errors.push(e.message); });

@@ -133,13 +133,14 @@ def _validate(root, arr):
 
 def _stem_notes(root, arr):
     """Use exactly the loop, trim and manifest timing used by MIDI export. Never infer a voice pitch."""
-    from ..export.midi import _notes_for_track
+    from ..export.midi import StemBudget, _notes_for_track
 
     rows = {}
+    budget = StemBudget()
     for i, track in enumerate(arr["tracks"]):
         if not track.get("stem") or track.get("mute") or track["bus"] not in ("music", "musica", "bass", "basso"):
             continue
-        notes, _ = _notes_for_track(arr, track, i, str(root))
+        notes, _ = _notes_for_track(arr, track, i, str(root), budget=budget)
         if notes:
             rows[track["id"]] = notes
     return rows
@@ -239,9 +240,10 @@ def studio_live(project_dir: str, action="update", base=None, expected_revision=
             arr["meta"].pop(LIVE, None)
             result = _validate(root, arr)
             assert_locks(previous, arr)
+            stem_notes = _stem_notes(root, arr)
             info.pop("stem_notes", None)
             info.update(revision=_revision(lock, revision), updated=folder.now_iso(), message=message.strip()[:240], changed=changed)
-            arr["meta"][LIVE] = {**info, "stem_notes": _stem_notes(root, arr)}
+            arr["meta"][LIVE] = {**info, "stem_notes": stem_notes}
             try:
                 json.dumps(arr["meta"][LIVE], allow_nan=False)
             except ValueError as error:

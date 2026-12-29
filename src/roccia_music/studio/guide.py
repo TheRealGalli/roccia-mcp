@@ -6,7 +6,7 @@ import logging
 import threading
 from pathlib import Path
 
-from ..tool_briefs import PROJECT_RULE
+from ..tool_briefs import CASTING_RULE, LANGUAGE_RULE, PROJECT_RULE
 from . import config
 from . import folder as F
 from .inspection import MASTER_GUIDE
@@ -15,7 +15,7 @@ from .voice_timing import studio_takes
 log = logging.getLogger("roccia_music.studio")
 
 STUDIO_INSTRUCTIONS = (
-    PROJECT_RULE + " "
+    PROJECT_RULE + " " + LANGUAGE_RULE + " "
     "If the user asked only for an empty project, do not compose: tell them its title and that it is in Studio. "
     "If they want to describe the beat with the voice, call voice_idea(action='open') and give them the link. "
     "For an idea already saved in Studio reuse its project_dir, call voice_idea with idea=N, and if requested "
@@ -32,7 +32,8 @@ STUDIO_INSTRUCTIONS = (
     "Use patch for tempo, sections, sounds and mix, tracks for "
     "rows with stable IDs, hits to append notes. Include a short message in the user's language. "
     "On conflict call action='status' and review the current draft. Never overwrite live.json by hand. "
-    "Use cinematic_sound for custom stars. Its sound field goes directly under patch.sounds.<id>. "
+    + CASTING_RULE + " For custom stars try cinematic_sound(preview=true) before saving. "
+    "The saved sound field goes directly under patch.sounds.<id>. "
     "Compose a playable first loop with editable tracks and matching track IDs in compose/notes.mid. "
     "Design the static canvas for this song in the arrangement JSON. Map the real musical form in sections "
     "with unique stable IDs, covering bar 0 through end.bar (or bars) exactly once, end exclusive. "
@@ -132,6 +133,11 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "its own inserts and modulation curves. Use bus_inserts on the sum. Save only wanted sounds. "
           "Change the seed for another synthesis take. Use the returned ref for Studio and "
           "mcp_ref for sound_info and further processing.",
+          "- **Compare casts**. On a saved vN choose a representative phrase with studio_rows(notes=true). "
+          "For that role try studio_variations(project_dir, base, tracks=['lead'], mode='simili', count=3, "
+          "audition_bars=[0,2]) with actual track IDs and 0.4–8 seconds in bars. Listen to the base and alternatives "
+          "in audition.clips. Select by preview_id, never list position or difference_db. Keep the original or "
+          "repeat the planning arguments without audition_bars and add preview_id, save=true and title.",
           "- **Constellations and Multiverse**. Use studio_constellation(project_dir, base, mode='search', "
           "query='guitar', tracks=['lead']) to get available rows and compatible sound refs. Omit tracks to discover "
           "all candidates. Use mode='single' with one track or mode='ensemble' for a group or the full arrangement. "
@@ -155,7 +161,11 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "track's `stem` at them. Recordings made in the studio arrive there as `parts/<name>.wav` with an "
           "own-recording manifest.",
           "- **Vocal lanes**: use stem tracks on bus voce with role lead or double. Extra tracks may have "
-          "individual automation and inserts. Studio groups them into Principale and Doppie. Keep each intact.",
+          "individual automation and inserts. Studio groups them into Principale and Doppie. Keep each intact. "
+          "For separate processed vocal WAVs set role vocal_double or vocal_fx and describe the processing in "
+          "description. Keep their existing bus. Avoid doubling an insert with a second copy of the same audio. "
+          "Inspect vocal_layers in song_context and the final render report. For a targeted revision use "
+          "vocal_produce with duck=false and insert_edits by number. Printed audio needs a new stem for internal changes.",
           "- **First vocal mix**. Check stato.in_ascolto. Its gain_db values are the actual headphone trims. "
           "When auto is true, first_mix.settings describes the preview HP, expansion, levelling, EQ, compression, "
           "de-essing, saturation, ambience, delay, music ducking and master protection. Zero wet means off. "
@@ -188,7 +198,7 @@ def _text(url: str | None, cartella: str | None, problem: str | None, exists: bo
           "contains Studio and the MCP runtime. Keep musical material outside motore/.",
           "- For a group edit such as all shakers, check both sound role and pack path. Preserve hit timing, note, "
           "velocity and unrelated automation. Respect the selected scope (hits, bars, rows or family). "
-          "Roccia MCP records up to two vocal stems in Tela. Its voice mixer links those stems, with a global "
+          "Roccia MCP groups vocal stems into two lanes in Tela. Its voice mixer links those stems, with a global "
           "song master. Keep their volume balance when applying a shared gain change. For voice edits use "
           "gain_db, pan and hp, lp, reverb automation. For a saved performance read guide(topic='vocals'). "
           "Check the active take, locks, Auto, Forma, printed tuning and Spazio voce with studio_inspect. "

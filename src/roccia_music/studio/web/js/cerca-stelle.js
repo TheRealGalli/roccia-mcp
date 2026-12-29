@@ -84,6 +84,9 @@ function index(item, names) {
       if (!words.has(key)) words.set(key,score);
     }
   }
+  // Keep upright piano and double bass drums out of contrabbasso.
+  if (item.category !== 'drums' && words.has('bass') && !words.has('doublebass') &&
+      (words.has('upright') || /\bdouble bass\b/.test(title+details))) words.set('doublebass',26);
   // Only expand towards a related object, never towards its entire family.
   // A named synth patch remains a weaker match for a literal animal sound.
   for (const [object, calls] of animalCalls) {
@@ -122,7 +125,8 @@ function measured({item:{x,y,duration_s:duration},words}, key) {
 function termsFor(query) {
   const raw = query.replace(/\b(?:rumore|effetto|verso) (?:di |del |della |dell )/g,'').split(' ');
   const choir = raw.some(w => concept(w)==='choir');
-  const terms = raw.filter((word,i) => (!filler.has(word) && !(word==='in' && noteTerm(raw[i+1]) != null)) ||
+  const terms = raw.filter((word,i) => (!filler.has(word) && !(word==='in' &&
+    (noteTerm(raw[i+1]) != null || concept(raw[i+1])==='felt'))) ||
     (choir && i > 0 && vowels.has(word)) || (i > 0 && i === raw.length-1 && word === 'a'));
   const keys = [];
   for (const word of terms) {

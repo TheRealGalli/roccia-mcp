@@ -1,3 +1,4 @@
+import { language, t as ui } from './lingua.js';
 import { binIcon, confirmTrash, trashable } from './progetti-ui.js';
 // Roccia MCP: boot, frame loop, input routing, HUD, toasts and the actions (contract §6.4, §7.1, §7.2).
 //
@@ -22,7 +23,7 @@ import { studioRows, copyRows } from './row-refs.js';
 import { createGlyphs } from './glyph.js';
 import { connect, emptyArrangement, isoNow, takeIdea } from './api.js';
 import {
-  buildModel, shareParts, diffModels, diffSummary, clone, edit, keyToItalian, versionLabel, fmtNum, barsLabel,
+  buildModel, shareParts, diffModels, diffSummary, clone, edit, keyToItalian, keyToEnglish, versionLabel, fmtNum, barsLabel,
 } from './model.js';
 import { initPalette } from './palette.js';
 import { initClaude } from './claude.js';
@@ -44,33 +45,33 @@ export const VIEW_FILES = {
 };
 /** Recording is a Tela action. */
 export const VIEW_INFO = {
-  tela: { nome: 'TELA', tasto: '1' },
-  scolpisci: { nome: 'SUONO', tasto: '2' },
-  costellazione: { nome: 'LIBRERIA', tasto: '3' },
+  tela: { nome: ui('TELA', 'CANVAS'), tasto: '1' },
+  scolpisci: { nome: ui('SUONO', 'SOUND'), tasto: '2' },
+  costellazione: { nome: ui('LIBRERIA', 'LIBRARY'), tasto: '3' },
 };
 /** The keys overlay (`?`): the global keys; the active view's store.state.hints are added under them. */
 export const GLOBAL_KEYS = [
-  ['CLIC DESTRO', 'sul numero di riga copia il riferimento per la chat AI'],
-  ['SPAZIO', 'suona · ferma'],
-  ['⇧ SPAZIO', 'solo tracce · torna al mix senza fermare'],
-  ['1 2 3', 'tela · suono · libreria'],
-  ['⌘K', 'comandi e ricerca'],
-  ['⇧A', 'Tela · azioni sulla selezione'],
-  ['⇧M', 'Tela · suona o registra in MIDI'],
-  ['E', 'Suono · Modella o Esplora'],
-  ['⌘S', 'salva una nuova revisione'],
-  ['⌘Z  ⇧⌘Z', 'annulla · rifai'],
-  ['CANC', 'togli i colpi selezionati'],
-  ['TAB', 'apri la libreria · tieni la prova'],
-  ['0', 'libreria · torna alla nuvola intera'],
-  ['/', 'libreria · cerca per nome o effetto'],
-  ['M', 'spegni i punti selezionati o silenzia le righe'],
-  ['L  S', 'esci dal loop · solo'],
-  ['Doppio clic', 'Tela · esci da loop e solo e deseleziona'],
-  ['←  →', 'una battuta indietro · avanti'],
-  ['R', 'aggiungi linea vocale · registra · ferma e tieni'],
-  ['ESC', 'chiudi · togli la selezione'],
-  ['?', 'questi tasti'],
+  [ui('CLIC DESTRO', 'RIGHT CLICK'), ui('sul numero di riga copia il riferimento per la chat AI', 'on a row number to copy a reference for AI chat')],
+  [ui('SPAZIO', 'SPACE'), ui('suona · ferma', 'play · stop')],
+  [ui('⇧ SPAZIO', '⇧ SPACE'), ui('solo tracce · torna al mix senza fermare', 'solo tracks · return to the mix without stopping')],
+  ['1 2 3', ui('tela · suono · libreria', 'canvas · sound · library')],
+  ['⌘K', ui('comandi e ricerca', 'commands and search')],
+  ['⇧A', ui('Tela · azioni sulla selezione', 'Canvas · selection actions')],
+  ['⇧M', ui('Tela · suona o registra in MIDI', 'Canvas · play or record MIDI')],
+  ['E', ui('Suono · Modella o Esplora', 'Sound · Shape or Explore')],
+  ['⌘S', ui('salva una nuova revisione', 'save a new revision')],
+  ['⌘Z  ⇧⌘Z', ui('annulla · rifai', 'undo · redo')],
+  [ui('CANC', 'DEL'), ui('togli i colpi selezionati', 'delete selected hits')],
+  ['TAB', ui('apri la libreria · tieni la prova', 'open the library · keep the preview')],
+  ['0', ui('libreria · torna alla nuvola intera', 'library · show the entire cloud')],
+  ['/', ui('libreria · cerca per nome o effetto', 'library · search by name or effect')],
+  ['M', ui('spegni i punti selezionati o silenzia le righe', 'mute selected points or rows')],
+  ['L  S', ui('esci dal loop · solo', 'exit loop · solo')],
+  [ui('Doppio clic', 'Double-click'), ui('Tela · esci da loop e solo e deseleziona', 'Canvas · exit loop and solo, clear selection')],
+  ['←  →', ui('una battuta indietro · avanti', 'previous bar · next bar')],
+  ['R', ui('aggiungi linea vocale · registra · ferma e tieni', 'add a vocal lane · record · stop and keep')],
+  ['ESC', ui('chiudi · togli la selezione', 'close · clear selection')],
+  ['?', ui('questi tasti', 'keyboard shortcuts')],
 ];
 export const DEFAULT_HINTS = '';
 const ACTIVE_JOB = new Set(['in coda', 'in corso']);
@@ -225,17 +226,17 @@ function selectionEmpty(sel) {
 // Notes may arrive while another song or version is still being read.
 function pendingMidi() {
   if (!S.services.midi?.pending?.length) return false;
-  toast('Presa MIDI in corso. Ferma e salva prima di cambiare brano o versione.');
+  toast(ui('Presa MIDI in corso. Ferma e salva prima di cambiare brano o versione.', 'MIDI recording in progress. Stop and save before switching songs or versions.'));
   return true;
 }
 
 function confirmLose() {
   if (S.state.voiceRec || session.startingVoice) {
-    toast('Ferma la registrazione prima di uscire.');
+    toast(ui('Ferma la registrazione prima di uscire.', 'Stop recording before leaving.'));
     return false;
   }
   if (voiceWrite) {
-    toast('Attendi il salvataggio della voce.');
+    toast(ui('Attendi il salvataggio della voce.', 'Wait for the vocal take to finish saving.'));
     return false;
   }
   const midi = S.services.midi;
@@ -245,14 +246,14 @@ function confirmLose() {
   if (!S.state.dirty && !audioDraft && !recording) return true;
   if (!HAS_DOM || typeof window.confirm !== 'function') return true;
   return window.confirm(audioDraft || recording ?
-    'Uscire senza salvare? Perderai la presa e le altre modifiche non salvate.' :
-    draft ? 'Uscire senza creare una versione? Per conservare le modifiche con certezza, annulla e premi Salva.' : 'Hai modifiche non salvate. Le perdi?');
+    ui('Uscire senza salvare? Perderai la presa e le altre modifiche non salvate.', 'Leave without saving? You will lose the take and any other unsaved changes.') :
+    draft ? ui('Uscire senza creare una versione? Per conservare le modifiche con certezza, annulla e premi Salva.', 'Leave without creating a version? To keep your changes, cancel and press Save.') : ui('Hai modifiche non salvate. Le perdi?', 'Discard unsaved changes?'));
 }
 
 function stubAudio() {
   let warned = false;
   const say = () => {
-    if (!warned) toast(audioNote || 'audio non disponibile: lo studio disegna ma non suona', 'info');
+    if (!warned) toast(audioNote || ui('audio non disponibile: lo studio disegna ma non suona', 'Audio unavailable · Studio can display the song but cannot play it'), 'info');
     warned = true;
   };
   const noop = () => {};
@@ -279,10 +280,10 @@ export function versionToOpen(proj, requested, restore=false) {
 
 async function readArr(proj, name) {
   const v = name==='live' ? proj.live : proj.versioni.find((x) => x.nome === name);
-  if (!v) throw new Error(`versione ${name} non trovata`);
+  if (!v) throw new Error(ui(`versione ${name} non trovata`, `Version ${name} not found`));
   const {arr,pin}=api().readScore ? await api().readScore(proj.p,v) : {arr:await api().readJSON(v.file,proj.p)};
   if (name==='live' && (arr?.schema!=='roccia.arrangement/1' || !Array.isArray(arr.tracks)))
-    throw new Error('Bozza in scrittura');
+    throw new Error(ui('Bozza in scrittura', 'Writing draft'));
   // Legacy drafts tagged V5 predate the change to filter automation.
   // Never infer this for newer files or overwrite an explicit setting.
   if (v.modificato > 0 && v.modificato < Date.UTC(2026, 11, 21)/1000 && /\bV5\b/i.test(arr.title || '')) {
@@ -306,8 +307,8 @@ async function openReview(kind) {
   const ready=()=>S.state.project?.p===project.p && S.state.version===version && S.state.model===model &&
     !updateBlocked() && !folder?.isShown();
   if (S.state.dirty || S.services.midi?.pending?.length || !/^v[1-9]\d*$/.test(version))
-    return toast('Salva la versione per analizzare il mix o confrontare i master.');
-  if (!ready()) return toast('Completa prima la modifica in corso.');
+    return toast(ui('Salva la versione per analizzare il mix o confrontare i master.', 'Save this version to analyze the mix or compare masters.'));
+  if (!ready()) return toast(ui('Completa prima la modifica in corso.', 'Finish your current edit first.'));
   try {
     const open=kind==='masters' ? (await import('./master-prove.js')).openMasters :
       (await import('./diagnosi.js')).openDiagnosis;
@@ -317,6 +318,25 @@ async function openReview(kind) {
 
 export function finalRequest({project,version,model},monitor) {
   const path=project.p+'/arrangements/'+version+'.json';
+  if (language === 'en') return [
+    'Use Roccia MCP and read guide(topic="studio"). Prepare the final audio from '+JSON.stringify(path)+
+      ' in the Roccia MCP folder. Verify the project, version and takes before editing.',
+    'Keep my selected meta.roccia_master_profile if present. Review meta.roccia_monitor and the attached levels.',
+    'Before mastering run studio_inspect and studio_diagnose on the saved version. Check local sounds, synths and native plugins. '+
+      'The browser approximates part of the chain. Respect Shape, locks and takes. Avoid reprocessing audio already baked into a WAV. '+
+      'Use local processors only where needed. Keep the source unless I request a replacement. Compare changes with studio_compare.',
+    'Check vocal space and volume curves before ducking. Avoid overlapping reductions. For a justified change, consult studio_processors '+
+      'and compare options with studio_audition. Check differences between the excerpt and the full song.',
+    'Preserve notes, Constellation sounds, cuts, positions, automation and manual Sound edits. Export the entire song without temporary Solo or Mute. '+
+      'Respect Auto and attached monitoring levels. Where already baked in, apply only gain differences. With Auto off keep only manual processing.',
+    'For vocals, use short fades to tame intrusive breaths selectively between phrases. Preserve syllables and expressive breaths. '+
+      'Check sibilance, echo and reverb tails, balance, LUFS and true peak. Run measure_mix on the final WAV, verify stems and report differences from the preview.',
+    'Validate with arrangement_validate. Save changes as a new editable version in the same project. Version title '+JSON.stringify(model?.title || project.progetto?.title || '')+'. '+
+      'Use renders/'+version+'/ for '+version+' with mix.wav, mix.mp3 and report.json. For new versions use the matching renders/vN/ folder. '+
+      'Preserve existing files. If the destination is occupied, create a new version. Return paths and measurements. Never delete versions or run project_finalize.',
+    'Use the language of our conversation for replies and new titles. Preserve existing names.',
+    'Monitoring settings '+JSON.stringify(monitor ?? null),
+  ].join('\n');
   return [
     'Con Roccia MCP leggi guide(topic="studio") e prepara il file finale da '+JSON.stringify(path)+
       ' nella cartella Roccia MCP. Verifica progetto, versione e take prima di lavorare.',
@@ -338,6 +358,7 @@ export function finalRequest({project,version,model},monitor) {
       'Per '+version+' usa renders/'+version+'/ con mix.wav, mix.mp3 e report.json. Per una nuova versione usa il suo numero anche in renders/vN/. '+
       'Conserva i file esistenti, usa una nuova versione se la destinazione è occupata. '+
       'Dammi i percorsi e le misure. Non eliminare versioni e non eseguire project_finalize.',
+    'Per risposte e nuovi titoli usa la lingua della nostra conversazione. Conserva i nomi esistenti.',
     'Ascolto salvato nella richiesta '+JSON.stringify(monitor ?? null),
   ].join('\n');
 }
@@ -346,7 +367,7 @@ export function finalRequest({project,version,model},monitor) {
 // overdubs, renders or the bin. Editing resumes on the numbered snapshot.
 function livePreview() {
   if (S.state.version!=='live') return false;
-  toast('Bozza AI in ascolto · potrai modificare la versione salvata.');
+  toast(ui('Bozza AI in ascolto · potrai modificare la versione salvata.', 'Previewing the AI draft · you can edit the saved version.'));
   return true;
 }
 
@@ -371,7 +392,7 @@ function watchDraft() {
   if (!backend?.draftSlot || backend.demo || !project?.p || !/^v[1-9]\d*$/.test(version) ||
       !Number.isFinite(hist.modified)) return;
   const writer=draftWriter(backend.draftSlot(project.p,version),version,hist.modified,err=>{
-    if(draft===writer) toast('Bozza non aggiornata · usa Salva · '+err.message,'errore');
+    if(draft===writer) toast(ui('Bozza non aggiornata · usa Salva · ', 'Draft not updated · use Save · ')+err.message,'errore');
   });
   draft=writer;
 }
@@ -394,18 +415,18 @@ async function offerDraft() {
   const record=await writer.ready;
   if(!record || draft!==writer || writer.offered || S.state.dirty || S.state.voiceRec || current?.mod.editing) return;
   writer.offered=true;
-  const msg='Riprendere le modifiche locali a '+S.state.version.toUpperCase()+'? Annulla per scartare la bozza e tenere la versione salvata.';
+  const msg=ui('Riprendere le modifiche locali a ', 'Resume local edits to ')+S.state.version.toUpperCase()+ui('? Annulla per scartare la bozza e tenere la versione salvata.', '? Cancel to discard the draft and keep the saved version.');
   if(!window.confirm(msg)) return writer.clear();
   const arr=record.arrangement;
   try {
     const original=S.state.model;
     const model=buildModel(arr,{project:original.project,version:original.version,file:original.file});
-    hist.undo.push({label:'Riprendi bozza',arr:original.arr,selection:S.state.selection});
+    hist.undo.push({label:ui('Riprendi bozza', 'Resume draft'),arr:original.arr,selection:S.state.selection});
     S.set({model,dirty:true});
     S.services.restoreMonitor?.(arr.meta?.roccia_monitor);
     au('update',model);
-    toast('Bozza ripresa · Salva per creare una versione.');
-  } catch(err) { toast('Bozza non leggibile · '+err.message,'errore'); }
+    toast(ui('Bozza ripresa · Salva per creare una versione.', 'Draft restored · Save to create a version.'));
+  } catch(err) { toast(ui('Bozza non leggibile · ', 'Cannot read draft · ')+err.message,'errore'); }
 }
 
 // Opening another song and returning Home both end the previous session.
@@ -479,7 +500,7 @@ async function showVersion(name, keepMonitor=false, automatic=false, restore=fal
   }
   S.set(patch);
   if (!keepMonitor && !(live && before?.version==='live')) S.services.restoreMonitor?.(arr.meta?.roccia_monitor);
-  if (model.legacy) toast('questa versione è nel formato vecchio (chiavi italiane): chiedi all’AI di convertirla', 'errore');
+  if (model.legacy) toast(ui('questa versione è nel formato vecchio (chiavi italiane): chiedi all’AI di convertirla', 'This version uses the legacy format with Italian keys. Ask AI to convert it.'), 'errore');
   au('setMode', mode);
   const p = au('load', model);
   if (p && typeof p.catch === 'function') p.catch((err) => toast(`audio: ${err.message || err}`, 'errore'));
@@ -642,7 +663,7 @@ async function reloadOnce(live) {
     } catch (e) {
       if ((target.retries=(target.retries||0)+1)>=4) {
         waiting=null;
-        toast('Non riesco ad aprire '+target.name+' · '+e.message,'errore');
+        toast(ui('Non riesco ad aprire ', 'Cannot open ')+target.name+' · '+e.message,'errore');
         return;
       }
     }
@@ -706,9 +727,9 @@ function startJobsPoll() {
       const lavori = (r.lavori || []).filter((j) => j.tipo !== 'idea').map((j) => ({ ...j, versione: session.jobVersion.get(j.id) || (j.risultato && j.risultato.versione) || null }));
       for (const j of lavori) {
         const was = before.get(j.id);
-        if (was && ACTIVE_JOB.has(was) && j.stato === 'fatto') {
-          if (j.tipo === 'esporta') toast(`Esportazione pronta · ${j.p}/${j.risultato.cartella}`, 'ok');
-          else toast(j.tipo === 'render' ? `render pronto${j.versione ? `: ${versionLabel(j.versione).toLowerCase()}` : ''}` : 'fatto', 'ok');
+        if (was && ACTIVE_JOB.has(was) && j.stato === ui('fatto', 'Done')) {
+          if (j.tipo === 'esporta') toast(ui(`Esportazione pronta · ${j.p}/${j.risultato.cartella}`, `Export ready · ${j.p}/${j.risultato.cartella}`), 'ok');
+          else toast(j.tipo === 'render' ? `${ui('render pronto', 'Render ready')}${j.versione ? `: ${versionLabel(j.versione).toLowerCase()}` : ''}` : ui('fatto', 'Done'), 'ok');
           if (S.state.project && j.p === S.state.project.p) reloadProject();
         } else if (was && ACTIVE_JOB.has(was) && j.stato === 'errore') {
           toast(`${j.tipo}: ${j.errore || 'errore'}`, 'errore');
@@ -767,7 +788,7 @@ async function loadViews() {
     try {
       const m = await import(file);
       const mod = m && (m.default || m.view);
-      if (!mod || typeof mod !== 'object') throw new Error('il modulo non esporta la vista');
+      if (!mod || typeof mod !== 'object') throw new Error(ui('il modulo non esporta la vista', 'The module does not export the view'));
       views[mod.id || id] = mod;
     } catch (err) {
       viewErrors[id] = (err && err.message) || String(err);
@@ -806,7 +827,7 @@ function mountView(id, opts = {}) {
   } catch (err) {
     current.broken = true;
     console.error(`[app] mount ${id}`, err);
-    toast(`la vista ${viewName(id).toLowerCase()} non parte: ${err.message || err}`, 'errore');
+    toast(ui(`la vista ${viewName(id).toLowerCase()} non parte: ${err.message || err}`, `Cannot open ${viewName(id).toLowerCase()} view · ${err.message || err}`), 'errore');
   }
   if (dock) dock.refresh();
   renderViews();
@@ -923,7 +944,7 @@ async function saveVoices() {
       res = null;
       if (here()) {
         S.set({ dirty:true });
-        toast('Posizione voce non confermata · riprova con ⌘S · ' + (err.errori?.[0] || err.message), 'errore');
+        toast(ui('Posizione voce non confermata · riprova con ⌘S · ', 'Vocal placement unconfirmed · try ⌘S again · ') + (err.errori?.[0] || err.message), 'errore');
       }
     }
   }
@@ -964,18 +985,18 @@ function setModel(arr, dirty, layers, label) {
 function localTask(operation) {
   const { project, version, dirty, liveClaude } = S.state;
   if (!project || !version) return;
-  if (dirty) return toast('Salva prima di proseguire.');
-  const verb = operation === 'render' ? 'Prepara il render' : 'Esporta il pacchetto con gli stem e il progetto REAPER';
-  if (liveClaude && window.confirm(verb + ' con l’AI?')) {
-    return actions.ask(verb + ' di questa versione con motore/scripts/loops.py.', { operazione: operation });
+  if (dirty) return toast(ui('Salva prima di proseguire.', 'Save before continuing.'));
+  const verb = operation === 'render' ? ui('Prepara il render', 'Render') : ui('Esporta il pacchetto con gli stem e il progetto REAPER', 'Export stems and the REAPER project');
+  if (liveClaude && window.confirm(verb + ui(' con l’AI?', ' with AI?'))) {
+    return actions.ask(verb + ui(' di questa versione con motore/scripts/loops.py.', ' for this version using motore/scripts/loops.py.'), { operazione: operation });
   }
   if (!/^progetti\/[a-zA-Z0-9_-]+$/.test(project.p) || !/^v[0-9]+$/.test(version))
-    return toast('Chiedi alla tua AI di verificare il percorso del progetto e la versione.');
+    return toast(ui('Chiedi alla tua AI di verificare il percorso del progetto e la versione.', 'Ask your AI to check the project path and version.'));
   const win=/Win/.test(globalThis.navigator?.platform || '');
   const command=win
     ? '$py = if (Test-Path motore/.venv/Scripts/python.exe) { "motore/.venv/Scripts/python.exe" } else { "motore/venv/Scripts/python.exe" }; & $py'
     : 'py=./motore/.venv/bin/python; [ -x "$py" ] || py=./motore/venv/bin/python; "$py"';
-  window.prompt('Esegui dalla cartella Roccia MCP in '+(win?'PowerShell':'Terminale')+'.',
+  window.prompt(ui('Esegui dalla cartella Roccia MCP in ', 'Run from the Roccia MCP folder in ')+(win?'PowerShell':ui('Terminale', 'Terminal'))+'.',
     command+' motore/scripts/loops.py '+operation+' '+project.p+' '+version);
 }
 
@@ -986,11 +1007,11 @@ function telaTrial() {
 
 function explainTrial() {
   const trial = placement?.state;
-  if (trial?.range) return toast('Trascina sulle battute in alto o premi Esc.');
-  if (trial?.comparing) return toast('Torna su Con per tenere la prova o premi Esc per uscire.');
+  if (trial?.range) return toast(ui('Trascina sulle battute in alto o premi Esc.', 'Drag across the bars at the top or press Esc.'));
+  if (trial?.comparing) return toast(ui('Torna su Con per tenere la prova o premi Esc per uscire.', 'Return to With to keep the preview or press Esc to exit.'));
   toast(trial && !trial.proposal
-    ? 'Scegli una riga per la prova o premi Esc per uscire.'
-    : 'Prima tieni la prova con Tab o scartala con Esc.');
+    ? ui('Scegli una riga per la prova o premi Esc per uscire.', 'Choose a row to preview or press Esc to exit.')
+    : ui('Prima tieni la prova con Tab o scartala con Esc.', 'Press Tab to keep the preview or Esc to discard.'));
 }
 
 function changeTake(id, index, move) {
@@ -1011,7 +1032,7 @@ function changeTake(id, index, move) {
   if (!next) return false;
   const track = next.byId.get(activeId);
   actions.select(track ? selRows([activeId]) : null);
-  toast((move ? 'Take spostata su ' + activeId : 'Take rimossa · WAV conservato') + ' · ⌘Z annulla');
+  toast((move ? ui('Take spostata su ', 'Take moved to ') + activeId : ui('Take rimossa · WAV conservato', 'Take removed · WAV retained')) + ui(' · ⌘Z annulla', ' · ⌘Z undo'));
   return true;
 }
 
@@ -1029,7 +1050,7 @@ export const actions = {
       dock?.refresh();
       return true;
     } catch (e) {
-      toast('Impossibile portare il suono · ' + e.message, 'errore');
+      toast(ui('Impossibile portare il suono · ', 'Cannot apply sound · ') + e.message, 'errore');
       return false;
     }
   },
@@ -1040,7 +1061,7 @@ export const actions = {
     if (livePreview()) return null;
     const m = S.state.model;
     if (!m) {
-      toast('apri un brano prima', 'info');
+      toast(ui('apri un brano prima', 'Open a song first'), 'info');
       return null;
     }
     let next;
@@ -1069,7 +1090,7 @@ export const actions = {
     hist.redo.push({ label: e.label, arr: S.state.model.arr, selection: S.state.selection, layers: e.layers });
     setModel(e.arr, hist.saved ? hist.saved !== e.arr : hist.undo.length > 0, null, 'Annulla · ' + e.label);
     if (e.selection !== S.state.selection) actions.select(e.selection);
-    toast(`annullato: ${e.label}`);
+    toast(ui(`annullato: ${e.label}`, `Undone · ${e.label}`));
   },
 
   redo() {
@@ -1078,7 +1099,7 @@ export const actions = {
     hist.undo.push({ label: e.label, arr: S.state.model.arr, selection: S.state.selection, layers: e.layers });
     setModel(e.arr, true, e.layers, 'Ripeti · ' + e.label);
     if (e.selection !== S.state.selection) actions.select(e.selection);
-    toast(`rifatto: ${e.label}`);
+    toast(ui(`rifatto: ${e.label}`, `Redone · ${e.label}`));
   },
 
   voiceSaved() { return voiceWrite; },
@@ -1087,7 +1108,7 @@ export const actions = {
     if (livePreview()) return null;
     if (current?.mod.editing) {
       await current.mod.commitForSave?.();
-      if (current?.mod.editing) return toast('Completa la prova prima di salvare.');
+      if (current?.mod.editing) return toast(ui('Completa la prova prima di salvare.', 'Finish the preview before saving.'));
     }
     if (telaTrial()) return explainTrial();
     if (voiceWrite) {
@@ -1100,7 +1121,7 @@ export const actions = {
     if (session.saving || S.state.voiceRec) return null;
     if (S.services.midi?.pending?.length && !S.services.midi.commit()) return null;
     if (!S.state.dirty) {
-      toast('niente da salvare');
+      toast(ui('niente da salvare', 'Nothing to save'));
       return null;
     }
     const source = S.state.model;
@@ -1115,7 +1136,7 @@ export const actions = {
       if (S.state.project?.p===proj.p) hist.modified=res.modificato;
     } catch (err) {
       const first = err.errori && err.errori[0];
-      toast(`non salvata: ${first || err.message}`, 'errore');
+      toast(ui(`non salvata: ${first || err.message}`, `Could not save · ${first || err.message}`), 'errore');
       return null;
     } finally {
       session.saving = null;
@@ -1123,13 +1144,13 @@ export const actions = {
     }
     session.tenute[proj.p] = res.nome;
     persistSoon();
-    toast(res.variant ? revisionLabel(res)+' salvata' : `salvata: ${versionLabel(res.nome).toLowerCase()}`, 'ok');
+    toast(res.variant ? revisionLabel(res)+ui(' salvata', ' saved') : ui(`salvata: ${versionLabel(res.nome).toLowerCase()}`, `Saved · ${versionLabel(res.nome).toLowerCase()}`), 'ok');
     if (res.avvisi && res.avvisi.length && S.state.backend === 'server') toast(res.avvisi[0], 'info');
     const p = await api().getProject(proj.p);
     if (S.state.project?.p !== proj.p) return res;
     S.set({ project: p });
     if (S.state.model !== source || hist.monitorRev!==monitorRev) {
-      toast('Salvata la versione precedente. Restano modifiche da salvare.');
+      toast(ui('Salvata la versione precedente. Restano modifiche da salvare.', 'Previous version saved. You still have unsaved changes.'));
       return res;
     }
     draft?.clear();
@@ -1141,7 +1162,7 @@ export const actions = {
   offerDraft,
 
   async openProject(p, version, { restore = false, confirmed = false, fromHome = false } = {}) {
-    if (S.state.voiceRec || session.startingVoice) return toast('Ferma la registrazione prima di cambiare brano.');
+    if (S.state.voiceRec || session.startingVoice) return toast(ui('Ferma la registrazione prima di cambiare brano.', 'Stop recording before switching songs.'));
     if (!confirmed && S.state.project && !confirmLose()) return;
     const request=++projectLoad, service=api(), before=S.state.model, monitorRev=hist.monitorRev;
     let proj;
@@ -1151,7 +1172,7 @@ export const actions = {
       if (request!==projectLoad || service!==api() || before!==S.state.model || monitorRev!==hist.monitorRev ||
           session.startingVoice || S.state.voiceRec || voiceWrite || session.saving) return;
     } catch (err) {
-      toast(`non riesco ad aprire il brano: ${err.message}`, 'errore');
+      toast(ui(`non riesco ad aprire il brano: ${err.message}`, `Cannot open song · ${err.message}`), 'errore');
       return;
     }
     if (pendingMidi()) return;
@@ -1179,7 +1200,7 @@ export const actions = {
         waiting={p,name};
         return reloadProject();
       }
-      toast(`non riesco a leggere la ${versionLabel(name).toLowerCase()}: ${err.message}`, 'errore');
+      toast(ui(`non riesco a leggere la ${versionLabel(name).toLowerCase()}: ${err.message}`, `Cannot read ${versionLabel(name).toLowerCase()} · ${err.message}`), 'errore');
     } finally {
       if (session.opening===request) session.opening=null;
       emptyDirty = true;
@@ -1194,15 +1215,15 @@ export const actions = {
       S.state.jobs?.some(j=>j.p===path && ACTIVE_JOB.has(j.stato)) ||
       (active() && (S.state.dirty || session.autoRender || telaTrial() || current?.mod.editing ||
         hud?.editingTitle || S.services.hasAudioDraft?.() || S.services.midi?.pending?.length));
-    if (blocked()) return toast('Termina le operazioni in corso e salva le modifiche prima di eliminare il progetto.');
+    if (blocked()) return toast(ui('Termina le operazioni in corso e salva le modifiche prima di eliminare il progetto.', 'Finish current operations and save changes before deleting the project.'));
     session.removing=true;
     try {
       const summary=()=>S.state.projects?.find(row=>row.p===path);
       if (!summary()) await refreshProjects();
       const project=summary();
-      if (backend!==api() || !trashable(backend,project)) return toast('Progetto non disponibile. Riapri la cartella.');
+      if (backend!==api() || !trashable(backend,project)) return toast(ui('Progetto non disponibile. Riapri la cartella.', 'Project unavailable. Reopen the folder.'));
       const result=await confirmTrash(project,async()=>{
-        if (backend!==api() || !summary() || blocked()) throw new Error('Il progetto è in uso o la cartella è cambiata.');
+        if (backend!==api() || !summary() || blocked()) throw new Error(ui('Il progetto è in uso o la cartella è cambiata.', 'The project is in use or the folder has changed.'));
         session.trashing=path;
         if (active()) {
           au('stop');
@@ -1224,7 +1245,7 @@ export const actions = {
       S.set({projects:S.state.projects.filter(row=>row.p!==path)});
       clearTimeout(persistTimer);
       persistNow();
-      toast('Progetto spostato in '+result.cestino,'ok');
+      toast(ui('Progetto spostato in ', 'Project moved to ')+result.cestino,'ok');
     } finally {
       if (session.trashing) refreshProjects();
       session.removing=false;
@@ -1235,10 +1256,10 @@ export const actions = {
   async moveVersion(path,row,restore) {
     const backend=api(), active=S.state.project?.p===path;
     if (active && (updateBlocked() || session.autoRender))
-      throw new Error('Termina la registrazione o il salvataggio prima di spostare una versione.');
+      throw new Error(ui('Termina la registrazione o il salvataggio prima di spostare una versione.', 'Finish recording or saving before moving a version.'));
     if (active && !restore && S.state.version===row.nome) {
       const other=nextAfterRemoval(S.state.project.versioni,row);
-      if (!other || !await showVersion(other.nome)) throw new Error('Apri prima un’altra versione.');
+      if (!other || !await showVersion(other.nome)) throw new Error(ui('Apri prima un’altra versione.', 'Open another version first.'));
     }
     if (backend!==api()) return;
     await backend.moveVersion(path,row.nome,row.modificato,restore);
@@ -1246,7 +1267,7 @@ export const actions = {
     if (backend!==api()) return;
     if (S.state.project?.p===path) S.set({project});
     await refreshProjects();
-    toast(revisionLabel(row)+(restore?' ripristinata':' spostata nel cestino'));
+    toast(revisionLabel(row)+(restore?ui(' ripristinata', ' restored'):ui(' spostata nel cestino', ' moved to trash')));
   },
 
   async openVersion(name) {
@@ -1281,7 +1302,7 @@ export const actions = {
     if (!solo?.active && !solo?.start(false)) {
       S.set({ pinnedRows: null });
       actions.select(selection);
-      toast('Nessuna traccia attiva da ascoltare.');
+      toast(ui('Nessuna traccia attiva da ascoltare.', 'No active tracks to play.'));
     }
   },
 
@@ -1299,7 +1320,7 @@ export const actions = {
     });
     if (next) {
       actions.select(emptySelection());
-      toast('Clic sul cerchio vuoto per riaccendere · ⌘Z annulla');
+      toast(ui('Clic sul cerchio vuoto per riaccendere · ⌘Z annulla', 'Click the empty circle to unmute · ⌘Z undo'));
     }
     return true;
   },
@@ -1335,7 +1356,7 @@ export const actions = {
       if (!t || t.kind !== 'sound' || !groups.get(id).length) groups.delete(id);
     }
     if (!groups.size) {
-      toast(stems ? 'le tracce audio non hanno colpi: per tagliarle usa SUONO' : 'nessun colpo selezionato', 'info');
+      toast(stems ? ui('le tracce audio non hanno colpi: per tagliarle usa SUONO', 'Audio tracks have no hits. Use SOUND to trim them.') : ui('nessun colpo selezionato', 'No hits selected'), 'info');
       return false;
     }
     let n = 0;
@@ -1350,7 +1371,7 @@ export const actions = {
     });
     if (done) {
       actions.select({ ...sel, hits: null, cell: null, scope: sel.scope === 'riga' ? 'riga' : null });
-      toast(`${label} · ⌘Z annulla`);
+      toast(ui(`${label} · ⌘Z annulla`, `${label} · ⌘Z undo`));
     }
     return !!done;
   },
@@ -1365,18 +1386,18 @@ export const actions = {
   async openView(id, opts = {}) {
     if (S.state.voiceRec) return false;
     if (!views[id]) {
-      toast(`la vista ${viewName(id).toLowerCase()} non è disponibile`, 'info');
+      toast(ui(`la vista ${viewName(id).toLowerCase()} non è disponibile`, `${viewName(id)} view unavailable`), 'info');
       return false;
     }
     if (current && current.id === id && (!opts || !Object.keys(opts).length)) return true;
     if (id !== 'tela' && noNotes()) {
-      toast('Qui non c’è ancora nessuna nota. Registra l’idea o inizia vuoto.');
+      toast(ui('Qui non c’è ancora nessuna nota. Registra l’idea o inizia vuoto.', 'No notes here yet. Record your idea or start from scratch.'));
       return false;
     }
     if (current?.id==='scolpisci' && current.id!==id && current.mod.editing) {
       await current.mod.commitForSave?.();
       if (current?.mod.editing) {
-        toast('Completa la prova o premi Esc prima di cambiare vista.');
+        toast(ui('Completa la prova o premi Esc prima di cambiare vista.', 'Finish the preview or press Esc before switching views.'));
         return false;
       }
     }
@@ -1393,22 +1414,22 @@ export const actions = {
   },
 
   async ask(testo, contesto) {
-    if (!S.state.liveClaude) { toast('Monitor spento. Chiedi alla tua AI di attivare il monitor di Roccia MCP.'); return null; }
+    if (!S.state.liveClaude) { toast(ui('Monitor spento. Chiedi alla tua AI di attivare il monitor di Roccia MCP.', 'Monitor off. Ask your AI to enable the Roccia MCP monitor.')); return null; }
     const t = String(testo || '').trim();
     if (!t) return null;
     const proj = S.state.project;
     try {
       if (S.state.dirty) {
-        if (!window.confirm('Salvare le modifiche prima di inviare la richiesta?')) return null;
+        if (!window.confirm(ui('Salvare le modifiche prima di inviare la richiesta?', 'Save changes before sending your request?'))) return null;
         if (!await actions.save() || S.state.dirty || S.state.project?.p !== proj?.p) return null;
       }
       const r = await api().addRequest({ progetto: proj ? proj.p : null, versione: S.state.version, testo: t,
         contesto: { ...context(), ...contesto } });
-      toast(`richiesta in attesa: «${t}»`, 'claude');
+      toast(ui(`richiesta in attesa: «${t}»`, `Request queued · “${t}”`), 'claude');
       await refreshRequests();
       return r;
     } catch (err) {
-      toast(`richiesta non partita: ${err.message}`, 'errore');
+      toast(ui(`richiesta non partita: ${err.message}`, `Request not sent · ${err.message}`), 'errore');
       return null;
     }
   },
@@ -1440,18 +1461,18 @@ export const actions = {
     const ready=()=>S.state.model===model && S.state.project?.p===project.p && S.state.version===version &&
       backend===api() && !S.state.dirty && !S.state.voiceRec && !voiceWrite && !session.saving && !session.autoRender;
     if (!project || !version || !backend?.finalize || session.finalizing) return;
-    if (!ready()) return toast('Completa le modifiche e salva prima di confermare la finale.');
+    if (!ready()) return toast(ui('Completa le modifiche e salva prima di confermare la finale.', 'Finish editing and save before confirming the final version.'));
     session.finalizing=true;
     try {
       const plan=await backend.finalize(project.p,version);
       if (!ready()) return;
-      const mb=(plan.bytes/1048576).toLocaleString('it-IT',{maximumFractionDigits:2});
+      const mb=(plan.bytes/1048576).toLocaleString(ui('it-IT', 'en-US'),{maximumFractionDigits:2});
       const message=[
-        'Confermi '+version+' come finale di «'+project.progetto.title+'»?',
-        'Base conservata · '+plan.base,
-        'Versioni conservate · '+plan.keep.join(', '),
-        plan.remove.length ? 'Eliminazione definitiva delle versioni e dei render indicati ('+mb+' MB) · '+plan.remove.join(', ') : 'Nessuna versione da eliminare.',
-        'Registrazioni, parti, MIDI ed esportazioni restano al loro posto.',
+        ui('Confermi ', 'Confirm ')+version+ui(' come finale di «', ' as the final version of «')+project.progetto.title+'»?',
+        ui('Base conservata · ', 'Backing retained · ')+plan.base,
+        ui('Versioni conservate · ', 'Versions retained · ')+plan.keep.join(', '),
+        plan.remove.length ? ui('Eliminazione definitiva delle versioni e dei render indicati (', 'Permanently delete these versions and their renders (')+mb+' MB) · '+plan.remove.join(', ') : ui('Nessuna versione da eliminare.', 'No versions to delete.'),
+        ui('Registrazioni, parti, MIDI ed esportazioni restano al loro posto.', 'Recordings, parts, MIDI and exports stay in place.'),
       ];
       if (!window.confirm(message.join('\n\n')) || !ready()) return;
       const result=await backend.finalize(project.p,version,plan);
@@ -1461,7 +1482,7 @@ export const actions = {
         S.set({base:null,diff:null});
         persistSoon();
         await reloadProject();
-        toast('Finale confermata · '+version,'ok');
+        toast(ui('Finale confermata · ', 'Final version confirmed · ')+version,'ok');
       }
     } catch (e) { toast(e.message,'errore'); }
     finally { session.finalizing=false; }
@@ -1474,9 +1495,9 @@ export const actions = {
     if (!project || !version || !model || !monitor?.auto || !S.state.caps.render || session.autoRender) return;
     const busy=()=>S.state.voiceRec || session.startingVoice || session.saving || voiceWrite || placement?.state ||
       S.state.jobs?.some(j=>ACTIVE_JOB.has(j.stato));
-    if (busy()) return toast('Attendi la fine della registrazione, della prova o del lavoro in corso.');
+    if (busy()) return toast(ui('Attendi la fine della registrazione, della prova o del lavoro in corso.', 'Wait for the recording, preview or current job to finish.'));
     const ready=()=>!S.state.dirty && !S.state.solo?.length && !S.state.mute?.length;
-    if (!ready()) return toast('Salva le modifiche e disattiva Solo e Muto prima del render Auto.');
+    if (!ready()) return toast(ui('Salva le modifiche e disattiva Solo e Muto prima del render Auto.', 'Save changes and turn off Solo and Mute before starting an Auto render.'));
     session.autoRender=true;
     let copy;
     try {
@@ -1486,17 +1507,17 @@ export const actions = {
       if (check.errori?.length) throw new Error(check.errori[0]);
       if (busy() || !ready() || api()!==backend || S.state.model!==model || S.state.version!==version ||
           project.p!==S.state.project?.p || JSON.stringify(monitor)!==JSON.stringify(S.services.monitorState?.())) {
-        return toast('Ascolto cambiato · riprova il render Auto.');
+        return toast(ui('Ascolto cambiato · riprova il render Auto.', 'Playback settings changed · retry the Auto render.'));
       }
       copy=await backend.saveVersion(project.p,{da:version,arrangement,modifiche:['Mix e master Auto']});
       const job=await backend.render(project.p,copy.nome);
       session.jobVersion.set(job.id,copy.nome);
       S.set({jobs:[...(S.state.jobs || []).filter(j=>j.id!==job.id),{...job,versione:copy.nome}]});
       startJobsPoll();
-      toast('Render Auto avviato sulla copia '+copy.nome,'info');
+      toast(ui('Render Auto avviato sulla copia ', 'Auto render started on copy ')+copy.nome,'info');
       return job;
     } catch (err) {
-      toast((copy ? 'Copia '+copy.nome+' salvata · render non avviato · ' : 'Auto · ')+(err.errori?.[0] || err.message),'errore');
+      toast((copy ? ui('Copia ', 'Copy ')+copy.nome+ui(' salvata · render non avviato · ', ' saved · render failed to start · ') : 'Auto · ')+(err.errori?.[0] || err.message),'errore');
     } finally { session.autoRender=false; }
   },
 
@@ -1510,7 +1531,7 @@ export const actions = {
       const job = await api().render(proj.p, S.state.version);
       session.jobVersion.set(job.id, S.state.version);
       S.set({ jobs: [...(S.state.jobs || []).filter((j) => j.id !== job.id), { ...job, versione: S.state.version }] });
-      toast(`render della ${versionLabel(S.state.version).toLowerCase()} partito`, 'info');
+      toast(ui(`render della ${versionLabel(S.state.version).toLowerCase()} partito`, `Rendering ${versionLabel(S.state.version).toLowerCase()}`), 'info');
       startJobsPoll();
       return job;
     } catch (err) {
@@ -1524,7 +1545,7 @@ export const actions = {
     const { project, version, dirty } = S.state;
     if (!project) return;
     if (dirty || !project.versioni.find(v => v.nome === version)?.render) {
-      return toast('Prima salva e prepara il render di questa versione.');
+      return toast(ui('Prima salva e prepara il render di questa versione.', 'Save and render this version first.'));
     }
     try {
       if (!api()?.exportMix) return localTask('export');
@@ -1541,7 +1562,7 @@ export const actions = {
     if (!S.state.model) return;
     if (S.services.ascolta?.active) {
       if (S.state.pinnedRows && !S.state.playing) {
-        return au('play')?.catch(err=>toast('Impossibile riprendere · '+err.message,'errore'));
+        return au('play')?.catch(err=>toast(ui('Impossibile riprendere · ', 'Cannot resume · ')+err.message,'errore'));
       }
       return au('stop');
     }
@@ -1550,12 +1571,12 @@ export const actions = {
 
   /** "Idea a voce": in the open project, or in a new one created when the first recording is kept. */
   async recordIdea({ fresh = false } = {}) {
-    if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast('Ferma la registrazione prima di cominciare un’idea.');
+    if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast(ui('Ferma la registrazione prima di cominciare un’idea.', 'Stop recording before starting an idea.'));
     const proj = fresh ? null : S.state.project;
     try {
       const { openIdea } = await import('./idea-voce.js');
       openIdea(S, proj ? { p: proj.p, title: proj.progetto?.title || proj.p.split('/').pop() } : {});
-    } catch (err) { toast(`Idea a voce non disponibile · ${err.message}`, 'errore'); }
+    } catch (err) { toast(ui(`Idea a voce non disponibile · ${err.message}`, `Voice idea unavailable · ${err.message}`), 'errore'); }
   },
 
   /** A project created only in the folder has no version to edit. Write the empty first one and open it. */
@@ -1568,7 +1589,7 @@ export const actions = {
       const { title, bpm, key, genre } = proj.progetto || {};
       made = await api().saveVersion(proj.p, { da: null, arrangement: emptyArrangement({ title, bpm, key, genre }), modifiche: ['brano vuoto'] });
     } catch (err) {
-      toast(`non riesco a iniziare: ${err.message}`, 'errore');
+      toast(ui(`non riesco a iniziare: ${err.message}`, `Cannot start · ${err.message}`), 'errore');
     } finally { session.saving = false; }
     if (made && S.state.project?.p === proj.p) await actions.openProject(proj.p, made.nome);
   },
@@ -1577,10 +1598,10 @@ export const actions = {
     if (livePreview()) return null;
     if (session.startingVoice || S.state.voiceRec) return;
     if (!S.state.model && S.state.project && !api()?.demo) return actions.recordIdea();
-    if (!S.state.model || !S.state.project) return toast('Apri un brano per registrare la voce.');
+    if (!S.state.model || !S.state.project) return toast(ui('Apri un brano per registrare la voce.', 'Open a song to record vocals.'));
     if (S.state.view !== 'tela' && !await actions.openView('tela')) return;
     const draft = prepareVoice(S.state, S.services.audio?.position?.() ?? S.clock() ?? 0);
-    if (!draft) return toast('Due linee vocali già in uso.');
+    if (!draft) return toast(ui('Due linee vocali già in uso.', 'Both vocal lanes are in use.'));
     S.set({ voiceDrafts: [...S.state.voiceDrafts, draft] });
   },
 
@@ -1604,7 +1625,7 @@ export const actions = {
     const next = actions.apply(label, arr => setVoiceTake(arr, trackId, index));
     if (!next) return false;
     actions.select(selRows([trackId]));
-    toast(label + ' · ⌘Z annulla');
+    toast(label + ui(' · ⌘Z annulla', ' · ⌘Z undo'));
     return true;
   },
 
@@ -1621,14 +1642,14 @@ export const actions = {
       await voiceWrite;
       if (session.startingVoice || S.state.voiceRec || session.saving) return;
     }
-    if (placement?.state) return toast('Conferma o annulla prima la prova del suono.');
+    if (placement?.state) return toast(ui('Conferma o annulla prima la prova del suono.', 'Keep or discard the sound preview first.'));
     const drafts = S.state.voiceDrafts;
     const target = trackId && S.state.model.byId.get(trackId);
-    if (trackId && !target) return toast('Linea vocale non disponibile.');
+    if (trackId && !target) return toast(ui('Linea vocale non disponibile.', 'Vocal lane unavailable.'));
     const draft = target ? { slot, trackId, from: target.parts[0]?.from ?? 0 }
       : slot == null ? drafts.at(-1) : drafts.find(d => d.slot === slot);
     if (!draft) return slot == null ? actions.addVoice() : undefined;
-    if (api()?.demo) return toast('Nella demo il microfono resta spento.');
+    if (api()?.demo) return toast(ui('Nella demo il microfono resta spento.', 'The microphone is disabled in the demo.'));
     session.startingVoice = true;
     unlockAudio();
     const model = S.state.model;
@@ -1644,14 +1665,14 @@ export const actions = {
       }
     } catch (e) {
       S.services.voiceRecorder?.cancel();
-      toast('Registrazione non disponibile · ' + e.message, 'errore');
+      toast(ui('Registrazione non disponibile · ', 'Recording unavailable · ') + e.message, 'errore');
     } finally { session.startingVoice = false; }
   },
 
   listenSelection(passage = false) {
     unlockAudio();
     const solo = S.services.ascolta;
-    if (!solo?.active && !solo?.available(passage)) return toast('Seleziona un punto o una riga sulla Tela.');
+    if (!solo?.active && !solo?.available(passage)) return toast(ui('Seleziona un punto o una riga sulla Tela.', 'Select a point or row on the Canvas.'));
     return solo.toggle(passage);
   },
 
@@ -1665,26 +1686,26 @@ export const actions = {
     const {openMix}=await import('./mix-finale.js');
     if (!model || S.state.model!==model || version!==S.state.version || folder?.isShown()) return;
     if (telaTrial() || current?.mod.editing || voiceWrite || session.startingVoice || session.saving)
-      return toast('Completa prima la modifica in corso.');
+      return toast(ui('Completa prima la modifica in corso.', 'Finish your current edit first.'));
     openMix(S);
   },
   async renderSelected() {
     const {project,version,model}=S.state;
     const {mixOptions}=await import('./mix-finale.js');
     if(!project || !model || model!==S.state.model || version!==S.state.version || updateBlocked() ||
-       !mixOptions(S).ready || !api()?.renderSelected) return toast('Ricontrolla la versione e le impostazioni del mix.');
+       !mixOptions(S).ready || !api()?.renderSelected) return toast(ui('Ricontrolla la versione e le impostazioni del mix.', 'Check the version and mix settings again.'));
     try {
       const job=await api().renderSelected(project.p,version);
       session.jobVersion.set(job.id,version);
       S.set({jobs:[...(S.state.jobs || []).filter(j=>j.id!==job.id),{...job,versione:version}]});
       startJobsPoll();
-      toast('Elaborazione del brano intero · '+version);
+      toast(ui('Elaborazione del brano intero · ', 'Processing entire song · ')+version);
     } catch (e) { toast(e.message,'errore'); }
   },
   diagnose() { return openReview('diagnosis'); },
   masterTrials() { return openReview('masters'); },
   async masterSaved(p,base,name) {
-    toast('Master salvato in '+name+' · originale conservato.','ok');
+    toast(ui('Master salvato in ', 'Master saved to ')+name+ui(' · originale conservato.', ' · original retained.'),'ok');
     refreshProjects();
     if (S.state.project?.p!==p) return;
     await reloadProject();
@@ -1696,20 +1717,20 @@ export const actions = {
     if (livePreview()) return null;
     const {project,version,model,voiceRec}=S.state;
     if (!project || !version || !model) return;
-    if (voiceRec || voiceWrite || session.saving) return toast('Attendi la fine della registrazione e del salvataggio.');
-    if (telaTrial() || current?.mod.editing) return toast('Prima conferma o scarta la prova aperta.');
+    if (voiceRec || voiceWrite || session.saving) return toast(ui('Attendi la fine della registrazione e del salvataggio.', 'Wait for recording and saving to finish.'));
+    if (telaTrial() || current?.mod.editing) return toast(ui('Prima conferma o scarta la prova aperta.', 'Confirm or discard your preview first.'));
     try {
       if (S.state.dirty || S.services.midi?.pending?.length) {
-        if (!window.confirm('Salvo le modifiche prima di copiare la richiesta per l’AI?')) return;
+        if (!window.confirm(ui('Salvo le modifiche prima di copiare la richiesta per l’AI?', 'Save changes before copying the AI request?'))) return;
         const saved=await actions.save();
         if (!saved || S.state.dirty || S.state.project?.p!==project.p || S.state.version!==saved.nome) return;
       }
       const text=finalRequest(S.state,S.services.monitorState?.());
       try {
         await navigator.clipboard.writeText(text);
-        toast('Richiesta copiata · incollala nella chat con l’AI per creare il master finale.','ok');
+        toast(ui('Richiesta copiata · incollala nella chat con l’AI per creare il master finale.', 'Request copied · paste it into AI chat to create your final master.'),'ok');
       } catch {
-        window.prompt('Copia la richiesta e incollala nella chat con l’AI.',text);
+        window.prompt(ui('Copia la richiesta e incollala nella chat con l’AI.', 'Copy the request and paste it into AI chat.'),text);
       }
       return text;
     } catch (e) { toast(e.message,'errore'); }
@@ -1745,7 +1766,7 @@ export const actions = {
     let loop = null;
     if (bars && !(S.state.loop && S.state.loop[0] === bars[0] && S.state.loop[1] === bars[1])) loop = [bars[0], bars[1]];
     if (!bars && !S.state.loop) {
-      toast('Nessun loop attivo · usa ← e → per spostarti di una battuta.', 'info');
+      toast(ui('Nessun loop attivo · usa ← e → per spostarti di una battuta.', 'No active loop · use ← and → to move one bar.'), 'info');
       return;
     }
     S.set({ loop });
@@ -1756,7 +1777,7 @@ export const actions = {
     if (!S.state.pinnedRows) S.services.ascolta?.stop();
     const list = ids || (S.state.selection && S.state.selection.tracks) || [];
     if (!list.length) {
-      toast('seleziona una traccia', 'info');
+      toast(ui('seleziona una traccia', 'Select a track'), 'info');
       return;
     }
     const cur = new Set(S.state.mute || []);
@@ -1771,7 +1792,7 @@ export const actions = {
     S.services.ascolta?.stop();
     const list = ids || (S.state.selection && S.state.selection.tracks) || [];
     if (!list.length) {
-      toast('seleziona una traccia', 'info');
+      toast(ui('seleziona una traccia', 'Select a track'), 'info');
       return;
     }
     const cur = new Set(S.state.solo || []);
@@ -1790,8 +1811,8 @@ export const actions = {
   },
 
   showProjects() {
-    if (S.state.voiceRec || session.startingVoice) return toast('Ferma la registrazione prima di uscire.');
-    if (session.saving) return toast('Attendi il salvataggio del brano.');
+    if (S.state.voiceRec || session.startingVoice) return toast(ui('Ferma la registrazione prima di uscire.', 'Stop recording before leaving.'));
+    if (session.saving) return toast(ui('Attendi il salvataggio del brano.', 'Wait for your song to finish saving.'));
     if (!api()?.demo && !confirmLose()) return;
     const last=S.state.project?.p;
     ++projectLoad;
@@ -1835,7 +1856,7 @@ export const actions = {
   async copyInterface() {
     try {
       const r = await api().copyInterface();
-      toast(r && r.copiati ? `copiati ${r.copiati} file in interfaccia/` : 'la cartella interfaccia/ c’era già', 'ok');
+      toast(r && r.copiati ? ui(`copiati ${r.copiati} file in interfaccia/`, `Copied ${r.copiati} files to interfaccia/`) : ui('la cartella interfaccia/ c’era già', 'The interfaccia/ folder already exists'), 'ok');
     } catch (err) {
       toast(err.message, err.codice === 'senza_mcp' ? 'info' : 'errore');
     }
@@ -1919,9 +1940,9 @@ function editTitle() {
   const field=document.createElement('input');
   field.className='hud-titolo';
   field.maxLength=120;
-  field.setAttribute('aria-label','Titolo della versione');
+  field.setAttribute('aria-label',ui('Titolo della versione', 'Version title'));
   field.value=currentTitle;
-  field.title='Invio per confermare · Esc per annullare';
+  field.title=ui('Invio per confermare · Esc per annullare', 'Enter to confirm · Esc to cancel');
   hud.editingTitle=true;
   button.replaceWith(field);
   function close(accept) {
@@ -1930,7 +1951,7 @@ function editTitle() {
     field.replaceWith(button);
     const title=field.value.trim();
     if (accept && title && title!==currentTitle && model===S.state.model)
-      actions.apply('Titolo · '+title,arr=>{arr.title=title;});
+      actions.apply(ui('Titolo · ', 'Title · ')+title,arr=>{arr.title=title;});
   }
   field.addEventListener('blur',()=>close(true));
   field.addEventListener('keydown',e=>{
@@ -1951,7 +1972,7 @@ function buildHud() {
   const basso = document.getElementById('basso');
   if (!alto || !basso) return;
   alto.innerHTML = `
-    <button type="button" class="hud-brand" aria-label="I tuoi progetti" title="I tuoi progetti">
+    <button type="button" class="hud-brand" aria-label="${ui('I tuoi progetti', 'Your projects')}" title="${ui('I tuoi progetti', 'Your projects')}">
       <svg viewBox="-1 -1 48 28" role="img" aria-label="Roccia MCP">
         <path class="hud-luce" d="${LOGO_PATH}" pathLength="28" stroke-width="3" stroke-linecap="round" stroke-dasharray=".01 .99"/>
       </svg>
@@ -1959,43 +1980,43 @@ function buildHud() {
       <span class="hud-vnome">Roccia MCP</span>
     </button>
     <div class="hud-versione">
-      <button type="button" class="hud-trash-project" aria-label="Elimina progetto" title="Elimina progetto" data-trash-project hidden>${binIcon}</button>
-      <button type="button" class="hud-salva" aria-label="Salva nuova revisione" title="Salva nuova revisione · ⌘S"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12l4 4v12H2zM6 2v6h7V2M6 18v-6h8v6"/></svg></button>
-      <button type="button" class="hud-titolo"></button><button type="button" class="hud-numero" title="Varianti del progetto"></button>
+      <button type="button" class="hud-trash-project" aria-label="${ui('Elimina progetto', 'Delete project')}" title="${ui('Elimina progetto', 'Delete project')}" data-trash-project hidden>${binIcon}</button>
+      <button type="button" class="hud-salva" aria-label="${ui('Salva nuova revisione', 'Save a new revision')}" title="${ui('Salva nuova revisione', 'Save a new revision')} · ⌘S"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12l4 4v12H2zM6 2v6h7V2M6 18v-6h8v6"/></svg></button>
+      <button type="button" class="hud-titolo"></button><button type="button" class="hud-numero" title="${ui('Varianti del progetto', 'Project variants')}"></button>
       <button type="button" class="hud-revision" aria-haspopup="dialog" aria-expanded="false" hidden></button>
     </div>
     <div class="hud-metriche" hidden>
       <span class="hud-info"></span>
       <span class="hud-pos"></span>
       <span class="hud-tempo"></span>
-      <span class="hud-lufs" title="Loudness integrata del render completo"></span>
-      <div class="hud-livelli" title="Picchi stereo in uscita · dBFS">
+      <span class="hud-lufs" title="${ui('Loudness integrata del render completo', 'Integrated loudness of the full render')}"></span>
+      <div class="hud-livelli" title="${ui('Picchi stereo in uscita · dBFS', 'Stereo output peaks · dBFS')}">
         ${['L','R'].map(meterDots).join('')}
       </div>
     </div>`;
   basso.innerHTML = `
-    <button class="hud-voce" type="button" aria-label="Aggiungi linea vocale" hidden></button>
-    <nav class="hud-viste" aria-label="viste">${Object.entries(VIEW_INFO).map(([id, v], i) => `${i ? '<i>·</i>' : ''}<button type="button" data-v="${id}" title="${v.nome} · tasto ${v.tasto}">${v.nome}</button>`).join('')}</nav>
+    <button class="hud-voce" type="button" aria-label="${ui('Aggiungi linea vocale', 'Add vocal lane')}" hidden></button>
+    <nav class="hud-viste" aria-label="${ui('viste', 'views')}">${Object.entries(VIEW_INFO).map(([id, v], i) => `${i ? '<i>·</i>' : ''}<button type="button" data-v="${id}" title="${v.nome} · ${ui('tasto', 'key')} ${v.tasto}">${v.nome}</button>`).join('')}</nav>
     <div class="hud-stato">
-      <button type="button" class="hud-comandi" title="Comandi, salva, render ed esporta">MENU ⌘K</button>
+      <button type="button" class="hud-comandi" title="${ui('Comandi, salva, render ed esporta', 'Commands, save, render and export')}">MENU ⌘K</button>
       <button type="button" class="hud-dot" data-k="claude" hidden><i>●</i> AI</button>
     </div>
     <div class="hud-spazio"></div>
     <div class="hud-manopole" hidden></div>
     <div class="hud-trasporto">
-      <button class="hud-undo" type="button" aria-label="Annulla ultima azione" title="Annulla ultima azione · ⌘Z / Ctrl+Z">
+      <button class="hud-undo" type="button" aria-label="${ui('Annulla ultima azione', 'Undo last action')}" title="${ui('Annulla ultima azione', 'Undo last action')} · ⌘Z / Ctrl+Z">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3"/>
         </svg>
       </button>
-      <button class="hud-play" type="button" aria-label="suona o ferma">▶</button>
+      <button class="hud-play" type="button" aria-label="${ui('suona o ferma', 'Play or stop')}">▶</button>
       <button type="button" class="hud-loop"></button>
     </div>
-    <button class="hud-tasti" type="button" title="i tasti" aria-label="i tasti">?</button>
+    <button class="hud-tasti" type="button" title="${ui('i tasti', 'Keyboard shortcuts')}" aria-label="${ui('i tasti', 'Keyboard shortcuts')}">?</button>
     <div class="presa-voce" hidden>
       <span role="status"></span>
-      <button type="button" class="presa-tieni">■ Ferma e tieni</button>
-      <button type="button" class="presa-annulla">Annulla</button>
+      <button type="button" class="presa-tieni">${ui('■ Ferma e tieni', '■ Stop and keep')}</button>
+      <button type="button" class="presa-annulla">${ui('Annulla', 'Cancel')}</button>
     </div>`;
   hud = {
     paintLogo: makeLogo(alto.querySelector('.hud-brand svg')),
@@ -2076,7 +2097,7 @@ function buildHud() {
 function cancelVoice() {
   const rec = S.state.voiceRec;
   if (!rec || (rec.phase === 'saving' && !rec.error)) return;
-  if ((rec.phase === 'recording' || rec.error) && !window.confirm('Scartare questa registrazione?')) return;
+  if ((rec.phase === 'recording' || rec.error) && !window.confirm(ui('Scartare questa registrazione?', 'Discard this recording?'))) return;
   S.services.voiceRecorder?.cancel();
 }
 
@@ -2089,7 +2110,7 @@ function renderVoice() {
   const hasVoice = !hud.voice.hidden && S.state.model.tracks.some(isVoice);
   document.getElementById('avvisi')?.classList.toggle('con-voci', hasVoice || !!rec || S.state.voiceDrafts.length > 0);
   hud.voice.disabled = !!rec || full || S.state.version==='live';
-  hud.voice.title = full ? 'Voce e Doppie in uso · + Take per reincidere sulla stessa linea' : 'Aggiungi una linea · Voce o Doppie';
+  hud.voice.title = full ? ui('Voce e Doppie in uso · + Take per reincidere sulla stessa linea', 'Vocals and doubles in use · + Take to record again on the same lane') : ui('Aggiungi una linea · Voce o Doppie', 'Add a lane · Vocals or doubles');
   document.body?.classList.toggle('incisione', !!rec);
   for (const id of ['alto','pannello','claude']) {
     const el = document.getElementById(id);
@@ -2099,11 +2120,11 @@ function renderVoice() {
     if (el !== hud.rec) el.inert = !!rec;
   }
   if (!rec) return;
-  hud.recStatus.textContent = rec.error ? 'Presa in memoria · salvataggio non riuscito' :
-    ({ waiting:'Consenti il microfono · usa le cuffie', count:'Preparati · ' + (rec.count || ''), recording:'● ' + voiceLabel(rec.slot) + (rec.trackId ? ' · nuova take' : '') + ' · da battuta ' + rec.from,
-      saving:'Salvo la voce…' })[rec.phase];
+  hud.recStatus.textContent = rec.error ? ui('Presa in memoria · salvataggio non riuscito', 'Take in memory · could not save') :
+    ({ waiting:ui('Consenti il microfono · usa le cuffie', 'Allow microphone access · wear headphones'), count:ui('Preparati · ', 'Get ready · ') + (rec.count || ''), recording:'● ' + voiceLabel(rec.slot) + (rec.trackId ? ui(' · nuova take', ' · new take') : '') + ui(' · da battuta ', ' · from bar ') + rec.from,
+      saving:ui('Salvo la voce…', 'Saving vocals…') })[rec.phase];
   hud.recStop.hidden = !rec.error && rec.phase !== 'recording';
-  hud.recStop.textContent = rec.error ? 'Riprova' : '■ Ferma e tieni';
+  hud.recStop.textContent = rec.error ? ui('Riprova', 'Retry') : ui('■ Ferma e tieni', '■ Stop and keep');
   hud.recCancel.hidden = rec.phase === 'saving' && !rec.error;
 }
 
@@ -2127,10 +2148,10 @@ function renderKeys() {
     return sp > 0 ? row(c.slice(0, sp), c.slice(sp + 1)) : row(c, '');
   });
   keysEl.innerHTML = `<div class="tasti-box">
-    <div class="tasti-titolo">TASTI<button class="pal-close" type="button" aria-label="Chiudi">×</button></div>
+    <div class="tasti-titolo">${ui('TASTI', 'SHORTCUTS')}<button class="pal-close" type="button" aria-label="${ui('Chiudi', 'Close')}">×</button></div>
     ${GLOBAL_KEYS.map(([k, v]) => row(k, v)).join('')}
     ${hints.length ? `<div class="tasti-titolo">IN ${esc(viewName(S.state.view))}</div>${hints.join('')}` : ''}
-    <div class="tasti-piede">ESC o ? per chiudere</div>
+    <div class="tasti-piede">${ui('ESC o ? per chiudere', 'ESC or ? to close')}</div>
   </div>`;
 }
 
@@ -2142,32 +2163,32 @@ function renderTop() {
   const live=S.state.version==='live';
   const step=m?.arr?.meta?.roccia_live;
   const changes=live ? diffSummary(S.state.diff) : [];
-  const activity=live && (step?.message || changes[0] || 'Bozza in ascolto');
+  const activity=live && (step?.message || changes[0] || ui('Bozza in ascolto', 'Previewing draft'));
   const row=proj?.versioni?.find(v=>v.nome===S.state.version);
   const variant=variantOf(row);
   const name=variant?.title && !S.state.dirty ? variant.title : title;
-  hud.titolo.textContent=proj ? (name || 'Senza titolo')+(activity?' · '+activity:'') : '';
-  hud.titolo.title=live ? [title,activity,...changes].join('\n') : 'Modifica il titolo della revisione · '+title;
+  hud.titolo.textContent=proj ? (name || ui('Senza titolo', 'Untitled'))+(activity?' · '+activity:'') : '';
+  hud.titolo.title=live ? [title,activity,...changes].join('\n') : ui('Modifica il titolo della revisione · ', 'Edit revision title · ')+title;
   hud.numero.hidden=!m;
   hud.numero.textContent=live ? '● LIVE'+(step?.revision?' '+step.revision:'') :
     (variant?'V'+variant.id:(S.state.version || '').toUpperCase())+(proj?.live?' · LIVE ↗':'');
-  hud.numero.title=live ? 'Bozza AI in ascolto · versioni salvate' : 'Varianti del progetto';
-  hud.numero.setAttribute?.('aria-label',variant?'Variante V'+variant.id+' · '+variant.title+' · Tutte le varianti':hud.numero.title);
+  hud.numero.title=live ? ui('Bozza AI in ascolto · versioni salvate', 'Previewing AI draft · saved versions') : ui('Varianti del progetto', 'Project variants');
+  hud.numero.setAttribute?.('aria-label',variant?ui('Variante V', 'Variant V')+variant.id+' · '+variant.title+ui(' · Tutte le varianti', ' · All variants'):hud.numero.title);
   hud.revision.hidden=!m || !variant;
   hud.revision.disabled=!!S.state.voiceRec;
   hud.revision.textContent=variant?'V'+variant.revision:'';
-  hud.revision.title=variant?'Revisione V'+variant.revision+' · '+title+' · Tutte le revisioni':'';
+  hud.revision.title=variant?ui('Revisione V', 'Revision V')+variant.revision+' · '+title+ui(' · Tutte le revisioni', ' · All revisions'):'';
   hud.revision.setAttribute?.('aria-label',hud.revision.title);
   hud.versione.classList.toggle('sporco', !!S.state.dirty);
   hud.trashProject.hidden=!!m || !trashable(api(),proj);
   hud.salva.hidden=!m || live;
   hud.salva.disabled=!!S.state.voiceRec;
-  hud.salva.title='Salva nuova revisione · ⌘S';
+  hud.salva.title=ui('Salva nuova revisione · ⌘S', 'Save a new revision · ⌘S');
   const bits = [];
   const bpm = (m && m.bpm) || (proj && proj.progetto && proj.progetto.bpm);
   if (bpm) bits.push(`${fmtNum(bpm, 1)} BPM`);
   const key = (m && m.key) || (proj && proj.progetto && proj.progetto.key);
-  if (key) bits.push(keyToItalian(key));
+  if (key) bits.push(ui(keyToItalian(key), keyToEnglish(key)));
   hud.metrics.hidden = !m;
   if (!m) hud.paintLogo(0, 0, 0, false);
   const lufs = S.state.mode === 'render' && !S.state.dirty ? currentLufs() : null;
@@ -2179,8 +2200,8 @@ function renderTop() {
     if (k === 'claude') d.hidden = !S.state.liveClaude;
     d.className = `hud-dot ${k} ${k === 'claude' && S.state.liveClaude ? 'ok' : st[k] || 'attesa'}`;
     d.title = k === 'browser'
-      ? st.browser === 'ok' ? 'il browser vede la cartella' : st.browser === 'errore' ? 'lo studio non risponde' : 'il browser non vede ancora la cartella'
-      : 'Monitor attivo · Scrivi all’AI';
+      ? st.browser === 'ok' ? ui('il browser vede la cartella', 'The browser can access the folder') : st.browser === 'errore' ? ui('lo studio non risponde', 'Studio is not responding') : ui('il browser non vede ancora la cartella', 'The browser cannot access the folder yet')
+      : ui('Monitor attivo · Scrivi all’AI', 'Monitor active · Message the AI');
   }
 }
 
@@ -2190,7 +2211,7 @@ function renderBottom() {
   hud.play.textContent = S.state.playing ? '■' : '▶';
   hud.play.classList.toggle('suona', !!S.state.playing);
   showLoop();
-  hud.loop.title = S.state.ascolta ? 'Torna al mix' : 'Disattiva il loop';
+  hud.loop.title = S.state.ascolta ? ui('Torna al mix', 'Return to the mix') : ui('Disattiva il loop', 'Exit loop');
   const show = !!S.state.model;
   hud.undo.hidden = !show;
   hud.play.hidden = !show;
@@ -2213,7 +2234,7 @@ function updatePosition(now, ts) {
   const bars = Math.max(0, s / m.barS);
   const bar = Math.floor(bars + 1e-9);
   const beat = Math.max(1, Math.min(4, Math.floor((bars - bar) * 4 + 1e-9) + 1));
-  const txt = `BATTUTA ${bar}.${beat}`; // bars from 0 as in the arrangement; the beat inside the bar is 1–4
+  const txt = `${ui('BATTUTA', 'BAR')} ${bar}.${beat}`; // bars from 0 as in the arrangement; the beat inside the bar is 1–4
   if (txt !== hud.lastPos) {
     hud.pos.textContent = txt;
     hud.lastPos = txt;
@@ -2295,16 +2316,16 @@ function drawEmpty() {
   if (start) return;
   if (!S.state.model) {
     const open = (S.state.requests || []).some((r) => r.stato === 'aperta' && r.progetto === proj.p);
-    if (proj.versioni?.length) line = session.opening ? '' : 'NON RIESCO A LEGGERE QUESTA VERSIONE · ⌘K MENU';
+    if (proj.versioni?.length) line = session.opening ? '' : ui('NON RIESCO A LEGGERE QUESTA VERSIONE · ⌘K MENU', 'CANNOT READ THIS VERSION · ⌘K MENU');
     else if (open || proj.progetto?.schema==='roccia.project/1') {
-      line = 'IN ATTESA DELL’AI · LE PRIME NOTE APPARIRANNO QUI';
+      line = ui('IN ATTESA DELL’AI · LE PRIME NOTE APPARIRANNO QUI', 'WAITING FOR AI · THE FIRST NOTES WILL APPEAR HERE');
       color = TOKENS.blu;
-    } else line = 'NESSUNA VERSIONE · ⌘K MENU';
+    } else line = ui('NESSUNA VERSIONE · ⌘K MENU', 'NO VERSIONS · ⌘K MENU');
   } else if (!current) {
     const id = S.state.view;
-    line = `LA VISTA ${viewName(id)} NON C’È ANCORA · 1–3 PER LE ALTRE`;
+    line = ui(`LA VISTA ${viewName(id)} NON C’È ANCORA · 1–3 PER LE ALTRE`, `${viewName(id)} VIEW NOT AVAILABLE · 1–3 TO SWITCH`);
   } else if (current.broken) {
-    line = `LA VISTA ${viewName(current.id)} SI È FERMATA · 1–3 PER LE ALTRE`;
+    line = ui(`LA VISTA ${viewName(current.id)} SI È FERMATA · 1–3 PER LE ALTRE`, `${viewName(current.id)} VIEW STOPPED · 1–3 TO SWITCH`);
   }
   if (line) G.text(cx, cy + size * 0.42, line, { font: 'mono', size: 12, align: 'center', color, spacing: 2.4 });
 }
@@ -2339,7 +2360,7 @@ function frame(ts) {
       current.broken = true;
       emptyDirty = true;
       console.error(`[app] frame ${current.id}`, err);
-      toast(`la vista ${viewName(current.id).toLowerCase()} si è fermata: ${err.message || err}`, 'errore');
+      toast(ui(`la vista ${viewName(current.id).toLowerCase()} si è fermata: ${err.message || err}`, `${viewName(current.id)} view stopped · ${err.message || err}`), 'errore');
     }
   } else {
     drawEmpty();
@@ -2584,7 +2605,7 @@ function onKey(e) {
 function loadAudio() {
   return import('./audio.js')
     .then((m) => {
-      if (!m || typeof m.createAudio !== 'function') throw new Error('audio.js non esporta createAudio');
+      if (!m || typeof m.createAudio !== 'function') throw new Error(ui('audio.js non esporta createAudio', 'audio.js does not export createAudio'));
       return m.createAudio(S);
     })
     .then((a) => {
@@ -2604,7 +2625,7 @@ function loadAudio() {
       }
     })
     .catch((err) => {
-      audioNote = 'audio non disponibile: lo studio disegna ma non suona';
+      audioNote = ui('audio non disponibile: lo studio disegna ma non suona', 'Audio unavailable · Studio can display the song but cannot play it');
       console.info('[app] audio.js:', (err && err.message) || err);
     });
 }
@@ -2778,7 +2799,7 @@ export async function boot(temporaryApi = null) {
   try {
     a = temporaryApi || await connect();
   } catch (err) {
-    toast(`lo studio non parte: ${err.message || err}`, 'errore');
+    toast(ui(`lo studio non parte: ${err.message || err}`, `Cannot start Studio · ${err.message || err}`), 'errore');
     return;
   }
   S.services.api = a;
@@ -2852,7 +2873,7 @@ export function shutdown() {
 if (HAS_DOM && !globalThis.__ROCCIA_NO_BOOT__) {
   boot().catch((err) => {
     console.error('[app] boot', err);
-    toast(`errore all’avvio: ${err.message || err}`, 'errore');
+    toast(ui(`errore all’avvio: ${err.message || err}`, `Startup error · ${err.message || err}`), 'errore');
   });
 }
 

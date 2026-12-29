@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from ..engine import arrangement
+from ..export.midi import StemBudget, _notes_for_track
 from .multiverse import _require
 
 LIMIT = 24_000          # characters of notes in one answer. A long song is read by row number or bars
@@ -35,17 +36,13 @@ def _part(part: dict, lo: float, hi: float, align_end: bool = False) -> dict | N
     return dict(part) if part.get("from", 0) < hi and part.get("to", 0) > lo else None
 
 
-def _stem_hits(root: Path, arr: dict, track: dict, index: int, lo: float, hi: float) -> list[list]:
-    """What a rendered part plays, from its manifest. Recordings have no written notes."""
-    from ..export.midi import _notes_for_track
-    if track.get("bus") in ("voce", "vocals"):
-        return []
+def _stem_hits(arr, played):
+    """Convert just the requested markers to Studio steps."""
     bar = arrangement.bars_to_seconds(arr, 1)
     out = []
-    for t, midi, seconds, velocity in _notes_for_track(arr, track, index, str(root))[0]:
-        if lo <= t / bar + 1e-6 < hi:
-            n = int(t / bar + 1e-6)
-            out.append(_short([n, max(0.0, (t / bar - n) * 16), float(velocity), midi, seconds / bar * 16]))
+    for t, midi, seconds, velocity in played:
+        n = int(t / bar + 1e-6)
+        out.append(_short([n, max(0.0, (t / bar - n) * 16), float(velocity), midi, seconds / bar * 16]))
     return out
 
 
@@ -57,14 +54,25 @@ def notes(root: Path, arr: dict, ids: list[str] | None = None, bars: list[float]
                  and 0 <= bars[0] < bars[1], "bars is [from, to], zero-based, end exclusive")
     lo, hi = bars or (float("-inf"), float("inf"))
     found, left_out, size = {}, {}, 0
+    budget = StemBudget()
     for index, track in enumerate(arr["tracks"]):
         if ids is not None and track["id"] not in ids:
             continue
         row = {k: track[k] for k in ("bus", "sound", "stem", "note", "mute", "align_end") if k in track}
         if "stem" in track:
             row["parts"] = [p for p in track.get("parts") or [] if _part(p, lo, hi)]
-            if played := _stem_hits(root, arr, track, index, lo, hi):
-                row["stem_notes"] = played
+            if not row["parts"]:
+                continue
+            played = []
+            if track.get("bus") not in ("voce", "vocals"):
+                played, _ = _notes_for_track(arr, track, index, str(root), budget=budget, stem_bars=(lo, hi))
+            if played:
+                # A five-number JSON row takes at least 11 characters, even without spaces.
+                # Avoid formatting thousands of markers only to discard the oversized answer.
+                if 11 * len(played) > LIMIT - size:
+                    left_out[track["id"]] = len(played)
+                    continue
+                row["stem_notes"] = _stem_hits(arr, played)
             elif hits := (written or {}).get(track["id"]):
                 row["score_notes"] = _short(hits)
         else:
@@ -72,7 +80,7 @@ def notes(root: Path, arr: dict, ids: list[str] | None = None, bars: list[float]
         if not row["parts"]:
             continue
         length = len(json.dumps(row))
-        if (found or "score_notes" in row) and size + length > LIMIT:
+        if size + length > LIMIT:
             left_out[track["id"]] = (len(row.get("score_notes") or row.get("stem_notes") or ())
                                       or sum(len(p.get("hits") or ()) for p in row["parts"]) or len(row["parts"]))
             continue

@@ -15,7 +15,25 @@ Prefer a stronger replacement to doubling a weak source. Preserve existing takes
   voicing. Where necessary use `instrument_render` for sampled instruments, `synth_recipes` and `synth_render`
   or `synth_voice` for synthesis, `drum_make` for hits, and `sound_design` or `fx_apply` for transformations.
   Use `sample_chop` or `sample_resample` only with authorised material.
-- Stop searching once a candidate fulfils the role in context. Keep the working shortlist internal.
+- Compare distinct sources, typically two or three per open role when available. Skip duplicate sample layers.
+  Explore another family if the brief allows it. A search result's position is no evidence of musical fit.
+  Keep the shortlist internal. If the library is limited, name the gap and preserve the original.
+
+### First phrase in a new piece
+
+Translate the brief into an audible test. For a soft, short response between vocal lines, look for a clear
+onset, a playable register and a release that clears the next word. Search `sounds_search(role="synth",
+near_note="C4", limit=8)` using the intended role and register. If the brief calls for a particular instrument,
+start with its name in `query`. Recheck `sound_info` for the shortlisted refs. For a sampled note pass the real
+gate and pitch shift to `sound_analyze(ref_or_path=ref, gate_ms=180, transpose=0, clap=false)`.
+Use the actual durations and semitone shifts, including the phrase extremes. Stay within the user's palette.
+
+Build the motif, pulse and rests as an editable phrase in Studio. Assign each entrance a place in time,
+register and stereo space. Shape accents, note lengths and replies before adding voices. Use
+`studio_diagnose` with `version="live"`, `bars=[0,2]`, `tracks=[focus_id]`, `without=[support_id]` and
+`post_bus=true` to locate collisions. This is a measurement. Check `studio_live(action="status", review=true)`
+before committing the first playable version. Use its saved number for the comparison below. For an existing
+piece, begin with the requested base and skip the creation step.
 
 ## 2. Distinguish source, performance and processing
 
@@ -49,6 +67,38 @@ source intact.
 4. Choose the simplest option that works. For a composite sound identify each contribution, such as body,
    transient or ambience. Mute each layer in turn. Keep a layer only if it improves the intended gesture.
    If the user wants a comparison, offer a brief level-matched passage in context.
+
+### Compare several constellations before saving
+
+Read `studio_rows(project_dir, version="v1", notes=true)` for the real IDs, takes and entry points. Use
+`studio_constellation` in search mode for compatible refs on the requested tracks. Keep anchors and locks.
+For targeted refinement use `simili`. Explore a different palette with `compatibili`. Reserve `inaspettati`
+for a deliberate contrast. Check every proposed instrument against the brief, especially in an ensemble.
+Inspect `roles` in the search result for catalogue labels. In `studio_variations`, `query` matches text and
+`seed_role` requires the exact role. A choir sung softly may match the word piano. Use `seed_role="piano"`
+to limit seeds to pianos. Both filters apply only to the initial instrument. Pass one ID in `tracks` for
+a single replacement. For precise choices across several rows use `studio_constellation` with explicit overrides.
+
+Try `studio_variations` with these example arguments, replacing the project, version, track and bars.
+
+```json
+{"project_dir":"<project>","base":"v1","tracks":["lead"],"mode":"simili","count":3,"audition_bars":[0,2]}
+```
+
+- `tracks` limits replacements. The other parts stay in the mix. Optional `ranges=[[0,2]]` limits the replaced
+  attacks. `audition_bars` selects only the listening window, in zero-based bars, end excluded, 0.4–8 seconds.
+  Pick a phrase that contains the changed part. Repeat on a transition if necessary.
+- Listen to the local WAVs in `audition.clips`. First is the base. Match the rest to proposals by `preview_id`.
+  Each set shares a level target, normally LUFS. A change at the loudness gate can trigger RMS matching.
+  `difference_db` measures residual energy against the base. It cannot rank musical choices. For unchanged
+  audio, check placements. For silent or unsupported sections, choose another window or omit `audition_bars`
+  to inspect the plan. State when a listening comparison remains outstanding.
+- These are bounded pre-master estimates at 48 kHz with native processing. Dynamics and tails can differ from
+  a complete mix. Clips live in local cache for the latest three sets. Planning alone writes no audio.
+- Keep the original unless the change addresses the brief. To save one reviewed proposal, repeat the same
+  planning arguments without `audition_bars`, adding `preview_id`, a title and `save=true`. Listen again if
+  any source has changed. Check the resulting notes, groove and gain. Never save a branch for every trial
+  unless the user requested variants. Keep the reason, tradeoff and bars to revisit in the user's language.
 
 ## 4. Kit and arrangement checks
 

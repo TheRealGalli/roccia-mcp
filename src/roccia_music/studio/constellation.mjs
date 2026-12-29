@@ -33,7 +33,7 @@ function rowInfo({arr,number,bars,score,versionScore,includeScore}) {
   return {rows,parts:Object.fromEntries(parts)};
 }
 
-function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges, affinity=null}) {
+function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges, affinity=null, seed_role=''}) {
   const model = buildModel(arr);
   const notes = writtenParts(model,score,versionScore);
   const bank = palette(catalog);
@@ -51,9 +51,15 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
   if (mode==='variations') {
     // Only the public, licensed neighbour pools. No private takes as random seeds.
     function* candidates() {
-      if (affinity) {
-        const refs=query.trim() ? new Set(makeSearch(catalog)(query).map(i=>i.ref)) : null;
-        for (const {id,d} of engine.ranked(null,refs)) yield {item:d.item,selected:id};
+      if (affinity || seed_role) {
+        // A description containing "piano" can refer to dynamics on a choir recording.
+        // Match the exact catalogue role before truncation, leaving the rest of the cast free.
+        const items=query.trim() ? makeSearch(catalog)(query) : catalog;
+        const refs=query.trim() || seed_role ? new Set(items.filter(item=>
+          !seed_role || String(item.role || '').trim().toLowerCase()===seed_role).map(i=>i.ref)) : null;
+        for (const {id,d} of engine.ranked(null,refs)) {
+          if (!seed_role || String(d.item.role || '').trim().toLowerCase()===seed_role) yield {item:d.item,selected:id};
+        }
       } else if (query.trim()) {
         // Search the entire eligible catalog before truncating to the best local fits.
         const allowed=new Set([...bank.pools.values()].flat().map(d=>d.item));
@@ -90,11 +96,14 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
       plans.push(proposal);
       if (plans.length===limit) break;
     }
-    return {plans,rows:engine.rows.map(r=>({id:r.t.id,ref:r.t.kind==='sound' ? r.t.ref : null}))};
+    const roles = plans.length ? undefined : [...new Set([...bank.pools.values()].flat()
+      .filter(d=>engine.accepts(d.item)).map(d=>d.item.role).filter(Boolean))].sort().slice(0,64);
+    return {plans,roles,rows:engine.rows.map(r=>({id:r.t.id,ref:r.t.kind==='sound' ? r.t.ref : null}))};
   }
   if (mode === 'search') {
     const results = makeSearch(catalog)(query).filter(item => engine.accepts(item));
-    return {catalog:catalog.length, matches:results.length, rows:engine.rows.map(({t,events}) => ({
+    const roles=[...new Set(results.map(item=>item.role).filter(Boolean))].sort().slice(0,64);
+    return {catalog:catalog.length, matches:results.length, roles, rows:engine.rows.map(({t,events}) => ({
       id:t.id, bus:t.bus, ref:t.ref, midi:!!events, attacks:(events || t.events).length
     })), sounds:results.slice(0,limit).map(item => {
       const {ref,role,category,description,root_midi,duration_s,licence}=item;

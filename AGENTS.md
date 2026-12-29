@@ -1,7 +1,11 @@
 # For AI agents: install and use Roccia MCP
 
 The user gave you this repository so you can make music for them. Do the setup yourself, briefly, in the user's
-language; ask only where marked **(ask)**.
+language. Ask only where marked **(ask)**.
+
+Follow the user's language preference or the current conversation, independent of browser settings.
+Use it for new project, variant, revision and scene titles, messages, notes and reports.
+Pass its language tag to `project_new(language=...)`. Preserve supplied names, existing titles, lyrics, IDs and paths.
 
 ## Identify the shared folder first
 
@@ -70,7 +74,14 @@ plans with the matching preview_id. Compare with `studio_compare` and preserve t
 the approved score, render with stems, check the report and use `measure_mix` on the final WAV for LUFS, true
 peak, mono and playback warnings. Report missing processors and any differences from the audition.
 
-For sound versions, search the Studio library with `studio_constellation`. Use single or ensemble,
+For each new or changed sound, follow `guide(topic="sound-casting")`. Start from the user's intent,
+the part's role, register and space. Use `sounds_search` to compare several licensed sources per open role.
+Check `sound_info` and `sound_analyze` at the intended note lengths before writing the first playable phrase.
+On a saved vN use `studio_variations` with the target track IDs, `count=3` and `audition_bars=[start,end]`
+for a matched comparison of the original and available alternatives. Use `mode="simili"` for refinements
+or `"compatibili"` for a new palette. Protect requested sounds, rests, timing and the original mix.
+Keep the base unless a candidate improves the phrase. Document why, including what was actually heard.
+For precise choices, search the Studio library with `studio_constellation`. Use single or ensemble,
 optional tracks, ranges and precise overrides. Preview first. Save complete variations with unique titles
 from the same source. Use `studio_montage` to combine only those saved casts by track and fractional bar.
 Preserve the voice, score and groove. Check changes before saving. For explicit final delivery only,

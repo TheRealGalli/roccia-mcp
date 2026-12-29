@@ -35,11 +35,12 @@ import bisect
 import math
 import os
 import re
+import threading
 from collections import OrderedDict
 
 import numpy as np
 
-from ..core.audio import SR, load
+from ..core.audio import SR, _file_stamp, _readonly, load
 from ..core.dsp import pitch_resample
 from ..core.errors import MissingSound
 from . import catalog
@@ -47,20 +48,59 @@ from .sfz import note_value, read_sfz, region_root, zone_dicts
 
 _CACHE: OrderedDict = OrderedDict()
 _CACHE_BYTES = [0]
+_CACHE_LOCK = threading.Lock()
 CACHE_LIMIT = 512 * 1024 * 1024     # transposed samples kept in RAM (8 GB machines: stay modest)
 
 
 def _cached(key, make):
-    if key in _CACHE:
-        _CACHE.move_to_end(key)
-        return _CACHE[key]
-    v = make()
-    _CACHE[key] = v
-    _CACHE_BYTES[0] += v.nbytes
-    while _CACHE_BYTES[0] > CACHE_LIMIT and len(_CACHE) > 1:
-        _, old = _CACHE.popitem(last=False)
-        _CACHE_BYTES[0] -= old.nbytes
+    # Decoding and transposition can be slow. Never hold the lock during either operation.
+    with _CACHE_LOCK:
+        if key in _CACHE:
+            _CACHE.move_to_end(key)
+            return _CACHE[key]
+    v = _readonly(make())
+    if _file_stamp(key[0]) != key[1]:
+        raise OSError("sample changed during preparation")
+    if not 0 < v.nbytes <= CACHE_LIMIT:
+        return v
+    with _CACHE_LOCK:
+        if key in _CACHE:
+            _CACHE.move_to_end(key)
+            return _CACHE[key]
+        _CACHE[key] = v
+        _CACHE_BYTES[0] += v.nbytes
+        while _CACHE_BYTES[0] > CACHE_LIMIT or len(_CACHE) > 4096:
+            _, old = _CACHE.popitem(last=False)
+            _CACHE_BYTES[0] -= old.nbytes
     return v
+
+
+def _region_key(z):
+    path = z["file"]
+    return path, _file_stamp(path), z["region"].get("offset"), z["region"].get("end")
+
+
+def _sample(key, st):
+    path, _, offset, end = key
+
+    def decode():
+        try:
+            x = load(path)
+        except Exception as exc:
+            raise OSError("sample could not be decoded") from exc
+        if offset is not None or end is not None:
+            k = SR / _file_sr(path)
+            a = int(float(offset or 0) * k)
+            b = int(float(end) * k) if end is not None else x.shape[1]
+            section = x[:, a:b]
+            if section.shape[1] != x.shape[1]:
+                # A tiny region must not keep an entire recording alive after cache eviction.
+                return section.copy()
+        return x
+
+    if abs(st) < 1e-3:  # pitch_resample returns the input unchanged here
+        return _cached((*key, 0), decode)
+    return _cached((*key, st), lambda: pitch_resample(_sample(key, 0), st))
 
 
 FAST_OFF_S = 0.006                  # off_mode=fast (the SFZ default) choke time
@@ -413,24 +453,18 @@ class Instrument:
 
     # ---- audio
     def raw(self, z: dict) -> np.ndarray:
-        """Untransposed sample (2, n) at SR, from the SFZ offset/end on."""
-        def make():
-            try:
-                x = load(z["file"])
-            except Exception:                                  # a damaged sample in a library: skip it, keep rendering
-                self.warnings.append(f"{self.id}: sample {os.path.basename(z['file'])} could not be read: skipped")
-                return np.zeros((2, 1))
-            reg = z["region"]
-            if "offset" in reg or "end" in reg:
-                k = SR / _file_sr(z["file"])
-                a = int(float(reg.get("offset", 0)) * k)
-                b = int(float(reg["end"]) * k) if "end" in reg else x.shape[1]
-                x = x[:, a:b]
-            return np.ascontiguousarray(x)
-        return _cached((z["file"], z["region"].get("offset"), z["region"].get("end"), "raw"), make)
+        """Read-only untransposed sample (2, n) at SR, from the SFZ offset/end on."""
+        return self.audio(z, 0)
 
     def audio(self, z: dict, st: float) -> np.ndarray:
-        return _cached((z["file"], z["region"].get("offset"), round(st, 4)), lambda: pitch_resample(self.raw(z), st))
+        """Read-only sample. A transient read failure must never become a cached silent note."""
+        try:
+            return _sample(_region_key(z), st)
+        except OSError:
+            warning = f"{self.id}: sample {os.path.basename(z['file'])} could not be read: skipped"
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+            return np.zeros((2, 1))
 
     def gain(self, z: dict) -> float:
         return self.spec(z)["gain"]
@@ -460,8 +494,11 @@ class Instrument:
         reg = z["region"]
         if reg.get("loop_mode") in ("loop_continuous", "loop_sustain") and "loop_start" in reg and "loop_end" in reg:
             k = SR / _file_sr(z["file"]) / 2 ** (st / 12)
-            off = float(reg.get("offset", 0))
-            a, b = int((float(reg["loop_start"]) - off) * k), int((float(reg["loop_end"]) - off) * k)
+            off = _num(reg, "offset", 0)
+            start, end = _num(reg, "loop_start", None), _num(reg, "loop_end", None)
+            if start is None or end is None or start < off:
+                return None
+            a, b = int((start - off) * k), int((end - off) * k)
             if b - a > 64:
                 return a, b
         return None
@@ -469,41 +506,51 @@ class Instrument:
     def onset(self, z: dict) -> int:
         """Attack index of the untransposed sample: first sample above threshold_db re. the peak, back to -50 dB,
         minus 3 ms."""
-        key = (z["file"], z["region"].get("offset"))
-        if key not in self._onset:
-            e = np.abs(self.raw(z)).max(axis=0)
-            pk = e.max() if e.size else 0.0
-            if pk <= 0:
-                self._onset[key] = 0
-            else:
-                i = int(np.argmax(e > pk * 10 ** (self.p["threshold_db"] / 20)))
-                j = i
-                floor = pk * 10 ** (-50 / 20)
-                while j > 0 and e[j] > floor:
-                    j -= 1
-                self._onset[key] = max(0, min(j, i - int(0.003 * SR)))
-        return self._onset[key]
+        try:
+            region = _region_key(z)
+            path, stamp, offset, end = region
+            key = path, offset, end, self.p["threshold_db"]
+            memo = self._onset.get(key)
+            if memo is not None and memo[0] == stamp:
+                return memo[1]
+            e = np.abs(_sample(region, 0)).max(axis=0)
+        except OSError:
+            return 0
+        pk = e.max() if e.size else 0.0
+        onset = 0
+        if pk > 0:
+            i = int(np.argmax(e > pk * 10 ** (self.p["threshold_db"] / 20)))
+            j = i
+            floor = pk * 10 ** (-50 / 20)
+            while j > 0 and e[j] > floor:
+                j -= 1
+            onset = max(0, min(j, i - int(0.003 * SR)))
+        self._onset[key] = stamp, onset
+        return onset
 
 
 def _extend_loop(x: np.ndarray, span: tuple[int, int], need: int, xf: int | None = None) -> np.ndarray:
     """Repeat x[a:b] (equal-power seams: 5 ms, or `xf` samples from SFZ loop_crossfade) until x is `need` long."""
     a, b = span
-    if x.shape[1] >= need or b > x.shape[1]:
+    if x.shape[1] >= need or not 0 <= a < b <= x.shape[1]:
         return x
-    seg = x[:, a:b]
-    f = min(int(0.005 * SR) if xf is None else max(1, int(xf)), seg.shape[1] // 4 if xf is None else seg.shape[1] // 2)
-    out = [x[:, :b]]
-    total = b
-    fi, fo = np.sqrt(np.linspace(0, 1, f)), np.sqrt(np.linspace(1, 0, f))
-    while total < need:
-        nxt = seg.copy()
-        if f:
-            prev = out[-1] = out[-1].copy() if len(out) == 1 else out[-1]
-            prev[:, -f:] = prev[:, -f:] * fo + nxt[:, :f] * fi
-            nxt = nxt[:, f:]
-        out.append(nxt)
-        total += nxt.shape[1]
-    return np.concatenate(out, 1)
+    size = b - a
+    f = min(int(0.005 * SR), size // 4) if xf is None else min(max(1, int(xf)), size // 2)
+    step = size - f
+    out = np.empty((x.shape[0], need), dtype=x.dtype)
+    out[:, :b] = x[:, :b]
+    # All joins are identical. Only the very last pass keeps its original, unblended tail.
+    full = (need - b - 1) // step
+    last = b + full * step
+    cycles = out[:, b:last].reshape(x.shape[0], full, step)
+    cycles[:] = x[:, None, a + f:b]
+    if f:
+        fi, fo = np.sqrt(np.linspace(0, 1, f)), np.sqrt(np.linspace(1, 0, f))
+        seam = x[:, b - f:b] * fo + x[:, a:a + f] * fi
+        out[:, b - f:b] = seam
+        cycles[:, :, -f:] = seam[:, None, :]
+    out[:, last:] = x[:, a + f:a + f + need - last]
+    return out
 
 
 def _place(out, seg, env, g, j, mat=None):
@@ -556,6 +603,8 @@ def _voices(inst, notes, pedal) -> list[list]:
     lead = inst.p["lead_s"]
     has_rel = getattr(inst, "_rel_by_key", None) is not None
     for t, midi, dur, vel, dyn, cc in notes:
+        if vel <= 0:  # a rest must not select a take, trigger a release or choke a previous voice
+            continue
         end = t + dur
         for a, b in pedal or []:
             if a - 1e-6 <= t < b:
@@ -643,6 +692,8 @@ def render_curves(inst: Instrument, phrases: list[tuple], duration_s: float, pad
     P = int(pad_s * SR)
     out = np.zeros((2, n + 2 * P))
     for t, points, dur, vel, vib_c, vib_hz in sorted(phrases, key=lambda f: f[0]):
+        if vel <= 0:
+            continue
         p0 = float(points[0][1])
         for z, st0, xg in inst.note_voices(p0, vel):
             x = inst.raw(z)
@@ -712,7 +763,8 @@ def render_section(inst: Instrument, notes: list, duration_s: float, voices: int
     out = np.zeros((2, n + 2 * P))
     pans = np.linspace(-width, width, len(offsets))
     rng.shuffle(pans)
-    base = _norm_notes(notes, sort=False)
+    # Filter before drawing random timing and velocity offsets for the section.
+    base = [n for n in _norm_notes(notes, sort=False) if n[3] > 0]
     for i, off in enumerate(offsets):
         v = _Voice(inst, off, rng.uniform(-cents, cents))
         delay = rng.uniform(0, spread_s)

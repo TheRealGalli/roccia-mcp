@@ -205,6 +205,6 @@ async function run(page) {
 (async()=>{
   const executablePath=process.env.CHROMIUM || process.env.CHROME_PATH;
   const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),args:['--mute-audio']});
-  try { await run(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'})); }
+  try { await run(await browser.newPage({locale:'it-IT',viewport:{width:1440,height:900},reducedMotion:'reduce'})); }
   finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

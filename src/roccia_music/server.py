@@ -14,7 +14,6 @@ import math
 import sys
 import threading
 import time
-import traceback
 import uuid
 from pathlib import Path
 from typing import Any
@@ -24,12 +23,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import __version__
 from .core.errors import RocciaError
-from .tool_briefs import BRIEFS, PRODUCTION_RULE, PROJECT_RULE
+from .core.toolkit import tool_failure
+from .tool_briefs import BRIEFS, LANGUAGE_RULE, PRODUCTION_RULE, PROJECT_RULE
 
 REPO_URL = "https://github.com/TheRealGalli/roccia-mcp"
 
 INSTRUCTIONS = (
-    "Roccia MCP makes music through code. Respond in the user's language. Start with guide(topic='session') and doctor. "
+    "Roccia MCP makes music through code. " + LANGUAGE_RULE + "\n"
+    "Start with guide(topic='session') and doctor. "
     "See guide(topic='tools') for groups and 'tool:<name>' for detailed arguments.\n"
     "Reuse the configured workspace. Default to Desktop/Roccia MCP with motore/, progetti/, suoni-miei/ and .studio/. "
     "Never nest workspaces. " + PROJECT_RULE + "\n"
@@ -137,7 +138,10 @@ class _Registrar:
 
             @functools.wraps(fn)
             def wrapper(*a, **kw):
-                return jsonable(fn(*a, **kw))
+                try:
+                    return jsonable(fn(*a, **kw))
+                except Exception as error:
+                    return tool_failure(error)
             wrapper.__signature__ = sig.replace(return_annotation=dict[str, Any])
             wrapper.__annotations__ = {**{k: p.annotation for k, p in sig.parameters.items()}, "return": dict[str, Any]}
             del wrapper.__wrapped__   # make the MCP SDK read our signature, not the original one
@@ -154,7 +158,7 @@ class Jobs:
     def __init__(self, functions: dict[str, Any], keep: int = 50):
         self.functions = functions
         self.jobs: dict[str, dict] = {}
-        self.keep = keep
+        self.keep = max(1, keep)
         self._lock = threading.Lock()
 
     def start(self, tool: str, arguments: dict | None = None) -> dict:
@@ -177,43 +181,60 @@ class Jobs:
                 reason = exc.errors(include_input=False)[0]["msg"]
                 raise RocciaError(f"Invalid {tool}.{key}: {reason}", hint=f"Use guide(topic='tool:{tool}')") from None
         jid = uuid.uuid4().hex[:10]
-        job = {"job_id": jid, "tool": tool, "arguments": parsed, "status": "running",
-               "started": time.time(), "finished": None, "result": None, "error": None}
+        # Keep arguments only in the worker closure, never in the retained job history.
+        job = {"job_id": jid, "tool": tool, "status": "running", "ready": threading.Event(),
+               "started": time.monotonic(), "finished": None, "result": None, "error": None}
         with self._lock:
             self.jobs[jid] = job
-            for old in sorted(self.jobs.values(), key=lambda j: j["started"])[:-self.keep]:
-                if old["status"] != "running":
-                    self.jobs.pop(old["job_id"], None)
 
         def run():
+            error = None
             try:
-                job["result"] = fn(**parsed)
-                job["status"] = "done" if not (isinstance(job["result"], dict) and job["result"].get("ok") is False) else "failed"
-            except Exception as e:
-                job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"
-                log.error("job %s (%s) failed: %s", jid, tool, traceback.format_exc(limit=3))
-            job["finished"] = time.time()
-        threading.Thread(target=run, name=f"roccia-job-{jid}", daemon=True).start()
+                result = fn(**parsed)
+            except Exception as exc:
+                result = tool_failure(exc)
+                error = result["error"]
+            failed = isinstance(result, dict) and result.get("ok") is False
+            with self._lock:
+                job.update(result=result, error=error, finished=time.monotonic(), status="failed" if failed else "done")
+                # Retain the last completed results, including long jobs finishing after a burst.
+                completed = [entry for entry in self.jobs.values() if entry["finished"] is not None]
+                for old in sorted(completed, key=lambda entry: entry["finished"])[:-self.keep]:
+                    del self.jobs[old["job_id"]]
+                job["ready"].set()
+        try:
+            threading.Thread(target=run, name=f"roccia-job-{jid}", daemon=True).start()
+        except Exception:
+            with self._lock:
+                self.jobs.pop(jid, None)
+            raise
         return {"job_id": jid, "status": "running", "tool": tool,
                 "message": "poll job_status(job_id, wait_s=...) until status is done or failed"}
 
+    @staticmethod
+    def _summary(job):
+        out = {k: job[k] for k in ("job_id", "tool", "status")}
+        now = job["finished"] if job["finished"] is not None else time.monotonic()
+        out["elapsed_s"] = round(now - job["started"], 1)
+        return out
+
     def status(self, job_id: str, wait_s: float = 0.0) -> dict:
-        job = self.jobs.get(job_id)
+        with self._lock:
+            job = self.jobs.get(job_id)
         if job is None:
             raise RocciaError(f"unknown job {job_id!r} (jobs live in the server process; a restart forgets them)",
                               hint="jobs_list shows the known ones")
-        t_end = time.time() + max(0.0, min(float(wait_s), 50.0))
-        while job["status"] == "running" and time.time() < t_end:
-            time.sleep(0.25)
-        out = {k: job[k] for k in ("job_id", "tool", "status", "error")}
-        out["elapsed_s"] = round((job["finished"] or time.time()) - job["started"], 1)
-        if job["status"] != "running":
-            out["result"] = job["result"]
-        return out
+        job["ready"].wait(max(0.0, min(float(wait_s), 50.0)))
+        with self._lock:
+            out = self._summary(job)
+            out["error"] = job["error"]
+            if job["status"] != "running":
+                out["result"] = job["result"]
+            return out
 
     def list(self) -> dict:
-        return {"jobs": [{"job_id": j["job_id"], "tool": j["tool"], "status": j["status"],
-                          "elapsed_s": round((j["finished"] or time.time()) - j["started"], 1)} for j in self.jobs.values()]}
+        with self._lock:
+            return {"jobs": [self._summary(j) for j in self.jobs.values()]}
 
 
 def _register_jobs(reg: _Registrar) -> Jobs:
@@ -266,6 +287,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("serve", help="run the MCP server over stdio (default)")
+    av = sub.add_parser("av-score", help="exchange written timing and requests with a Vision project")
+    av.add_argument("request", help="JSON file of studio_av_score arguments")
     sub.add_parser("doctor", help="print the environment report as JSON")
     s = sub.add_parser("setup", help="register the server with an AI client (dry run unless --apply)")
     s.add_argument("client", choices=["claude-code", "claude-desktop", "cursor", "vscode", "windsurf", "codex"])
@@ -280,7 +303,7 @@ def main(argv: list[str] | None = None) -> None:
                                         "installer plan, never installed from the CLI)")
     pl.add_argument("names", nargs="*")
     st = sub.add_parser("studio", help="open Roccia MCP, the browser interface (a local server on 127.0.0.1)")
-    st.add_argument("--folder", help="the studio folder (default: the saved one, else ~/Desktop/Roccia MCP)")
+    st.add_argument("--folder", help="Roccia MCP folder (default: saved folder or ~/Desktop/Roccia MCP)")
     st.add_argument("--port", type=int, default=8765, help="first port to try (the next free one if busy)")
     st.add_argument("--no-open", action="store_true", help="do not open the browser")
     a = p.parse_args(argv)
@@ -295,6 +318,16 @@ def main(argv: list[str] | None = None) -> None:
         return
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
     try:
+        if a.cmd == "av-score":
+            from .studio.av_score import studio_av_score
+            try:
+                payload = json.loads(Path(a.request).read_text(encoding="utf-8"))
+                _print_json(studio_av_score(**payload))
+            except OSError:
+                raise RocciaError("Cannot read the av-score request file.") from None
+            except (ValueError, TypeError, RecursionError):
+                raise RocciaError("Expected an av-score request as a UTF-8 JSON object.") from None
+            return
         if a.cmd == "doctor":
             from .install.doctor import doctor
             _print_json(doctor())

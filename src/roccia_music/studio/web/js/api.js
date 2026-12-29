@@ -1,3 +1,4 @@
+import { language, t } from './lingua.js';
 import { trashProject } from './cestino-progetti.js';
 // Roccia MCP: one interface, two backends (contract §7.4).
 //
@@ -8,7 +9,7 @@ import { trashProject } from './cestino-progetti.js';
 // Paths: the routes take paths relative to the studio FOLDER, while Version.file, render.mix/stems/report, parti and
 // the `file` of recordings and sculpts are relative to the PROJECT. So readJSON/readText/readFile take (rel, p):
 // with p given they join `${p}/${rel}` themselves, e.g. readJSON(v.file, project.p); without p, rel is from the folder.
-// Errors are ApiError {message (Italian), status, body, codice, errori}. codice 'senza_mcp' = needs the MCP server.
+// Errors are ApiError {message, status, body, codice, errori}. codice 'senza_mcp' = needs the MCP server.
 //
 // The registro: the server (and the folder backend) write the "versione" lines; this module also logs
 // "nuovo_brano", "registrazione", "render" and "scolpisci" after newProject/saveRecording/render/sculpt succeed,
@@ -61,7 +62,7 @@ function watchChanges(tick, period) {
   };
 }
 const KEY_STORE = 'roccia.studio.key';
-export const SENZA_MCP = "collega l'MCP: apri lo studio con «roccia-mcp studio»";
+export const SENZA_MCP = t("collega l'MCP: apri lo studio con «roccia-mcp studio»", 'Connect MCP by starting Studio with “roccia-mcp studio”.');
 const AUDIO_EXT = /\.(wav|flac|mp3|ogg|aif|aiff|m4a)$/i;
 const IDEA_FILE = /^idea-([1-9]\d{0,5})\.(?:wav|json|click\.json)$/;
 const SKIP_DIRS = new Set(['.studio', 'interfaccia', 'node_modules']);
@@ -96,7 +97,7 @@ export function slugify(name) {
 
 function cleanRel(rel) {
   const segs = String(rel || '').split('/').filter((s) => s && s !== '.');
-  if (String(rel || '').startsWith('/') || segs.includes('..')) throw new ApiError('percorso non valido', 400);
+  if (String(rel || '').startsWith('/') || segs.includes('..')) throw new ApiError(t('percorso non valido','Invalid path.'), 400);
   return segs;
 }
 
@@ -188,13 +189,13 @@ export async function connect() {
         try {
           sessionStorage.removeItem(KEY_STORE);
         } catch { /* ignore */ }
-        note = 'la chiave dello studio è scaduta: riapri il link che stampa il terminale o che ti dà l’AI';
+        note = t('la chiave dello studio è scaduta: riapri il link che stampa il terminale o che ti dà l’AI','Your Studio key expired. Reopen the link from your terminal or AI.');
       } else {
-        note = 'il server dello studio non risponde: uso la cartella dal browser';
+        note = t('il server dello studio non risponde: uso la cartella dal browser','The Studio server is unreachable. Using the folder through your browser.');
       }
     }
   } else if (!portal && typeof location !== 'undefined' && /^https?:$/.test(location.protocol)) {
-    note = 'senza la chiave dello studio: apri il link che stampa «roccia-mcp studio» o che ti dà l’AI';
+    note = t('senza la chiave dello studio: apri il link che stampa «roccia-mcp studio» o che ti dà l’AI','Studio key missing. Open the link from “roccia-mcp studio” or your AI.');
   }
   const api = folderApi(null, null, portal);
   await api.init();
@@ -232,7 +233,7 @@ export function serverApi(key, base = '') {
       res = await fetch(base + path + query(q), { method, headers, body: payload, cache: 'no-store' });
     } catch (err) {
       health(false, err);
-      throw new ApiError('lo studio non risponde (il server è chiuso?)', 0, null, 'rete');
+      throw new ApiError(t('lo studio non risponde (il server è chiuso?)','Studio is not responding. Is the server running?'), 0, null, 'rete');
     }
     health(true);
     if (!res.ok) {
@@ -240,7 +241,7 @@ export function serverApi(key, base = '') {
       try {
         j = await res.json();
       } catch { /* not JSON */ }
-      throw new ApiError((j && j.errore) || `errore ${res.status}`, res.status, j);
+      throw new ApiError((j && j.errore) || t('errore ','error ')+res.status, res.status, j);
     }
     if (as === 'buffer') return res.arrayBuffer();
     if (as === 'text') return res.text();
@@ -277,7 +278,7 @@ export function serverApi(key, base = '') {
     finalize: (p, final, plan) => req('POST', '/api/finale', {body: {p,final,base:plan?.base,
       apply:!!plan,preview_id:plan?.preview_id}}),
     validate: (p, arrangement) => req('POST', '/api/valida', { body: { p, arrangement } }),
-    newProject: (o) => req('POST', '/api/progetti', { body: o }),
+    newProject: (o) => req('POST', '/api/progetti', { body: { ...o, language } }),
     requests: () => req('GET', '/api/richieste'),
     addRequest: (o) => req('POST', '/api/richieste', { body: o }),
     updateRequest: (id, patch) => req('PATCH', '/api/richieste', { body: { ...patch, id } }),
@@ -302,7 +303,7 @@ export function serverApi(key, base = '') {
         if (job?.stato === 'fatto') return job.risultato;
         onState?.(job?.stato);
         if (!id || !job || job.stato === 'errore') {
-          throw new ApiError(job?.errore || 'L’ascolto si è interrotto. La registrazione è salva.', 422, null, 'ascolto');
+          throw new ApiError(job?.errore || t('L’ascolto si è interrotto. La registrazione è salva.','Playback stopped. Your recording is safe.'), 422, null, 'ascolto');
         }
         await new Promise((resolve) => setTimeout(resolve, k < 6 ? pause : pause * 3));
         try {
@@ -390,11 +391,11 @@ export function serverApi(key, base = '') {
   api.categories = async () => bundled ? bank.categories() : server.categories();
   api.similar = async (ref,n) => bundled || bank?.lookup(ref) ? bank.similar(ref,n) : server.similar(ref,n);
   async function writableStudio() {
-    if (!window.showDirectoryPicker) throw new Error('Apri in Chrome per salvare nella cartella.');
+    if (!window.showDirectoryPicker) throw new Error(t('Apri in Chrome per salvare nella cartella.','Open in Chrome to save to the folder.'));
     const chosen = picked || await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'});
     const status = await api.status();
     const folder = status.cartella;
-    if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error('Scegli la cartella di Roccia MCP aperta.');
+    if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error(t('Scegli la cartella di Roccia MCP aperta.','Choose the current Roccia MCP folder.'));
     await chosen.getDirectoryHandle('progetti');
     await chosen.getDirectoryHandle('.studio');
     picked = chosen;
@@ -463,7 +464,7 @@ async function idb(mode, fn) {
   });
 }
 
-const LEGGIMI = `# Roccia MCP
+const LEGGIMI = t(`# Roccia MCP
 
 Questa è la cartella della tua musica: la vedono il browser (lo studio) e l’AI con accesso alla cartella.
 
@@ -473,29 +474,24 @@ Questa è la cartella della tua musica: la vedono il browser (lo studio) e l’A
 - Roccia MCP.html    interfaccia locale
 - .studio/     i file dello studio: cosa stai guardando, le richieste all’AI, il registro
 
-Puoi spostare e rinominare i brani: lo studio li ritrova da solo.
-`;
+Puoi spostare e rinominare i brani. Lo Studio li ritrova da solo.
+`, `# Roccia MCP
 
-const NOTES_TEMPLATE = (title, genre, bpm, key) => `# ${title}
+Studio in your browser and your AI can use this music folder when you grant access.
 
-Language for notes: it. Genre: ${genre || '?'}. BPM: ${bpm || '?'}. Key: ${key || '?'}.
+- progetti/    one folder per song, with versions (arrangements/vN.json), parts, renders and notes
+- suoni-miei/  your sounds, added to the library after your AI checks the license with you
+- motore/      code, Python environment and library index
+- Roccia MCP.html    local interface
+- .studio/     your current Studio selection, AI requests and activity log
 
-## Idea
-(what the user asked for, the theme, the main sound)
+Studio can find songs you move or rename within the projects folder.
+`);
 
-## Form (bar by bar)
-| bars | section | what happens |
-|---|---|---|
-
-## Sounds (casting)
-(chosen sounds with refs and why; main sound presented, not spammed)
-
-## Measurements
-(LUFS, true peak, drop bands, bounce, intro growth: from render reports)
-
-## What to listen for
-(questions for the user at the final listen)
-`;
+const NOTES_TEMPLATE = (title, genre, bpm, key) => {
+  const details = [genre, bpm ? bpm + ' BPM' : '', key].filter(Boolean).join(' · ');
+  return '# ' + title + '\n' + (details ? '\n' + details + '\n' : '');
+};
 
 const STARTER_KIT = {
   kick: { file: 'starter:drums/kick/roccia-hardtekk-kick-hard-g1', root_midi: 31.0, role: 'kick' },
@@ -507,7 +503,7 @@ const STARTER_KIT = {
 /** The empty piece of "Inizia da vuoto": 8 bars, four drum tracks with no hits yet. */
 export function emptyArrangement({ title, bpm, key, genre }) {
   const arr = {
-    schema: 'roccia.arrangement/1', title: title || 'senza titolo', bpm: Number(bpm) > 0 ? Number(bpm) : 120, bars: 8,
+    schema: 'roccia.arrangement/1', title: title || t('senza titolo', 'untitled'), bpm: Number(bpm) > 0 ? Number(bpm) : 120, bars: 8,
     sounds: clone(STARTER_KIT),
     tracks: Object.keys(STARTER_KIT).map((id) => ({ id, bus: 'drums', sound: id, parts: [] })),
     master: { lufs: -9.0, ceiling_db: -1.0 },
@@ -584,7 +580,7 @@ async function requireStudio(dir) {
       })(),
     ]);
   } catch {
-    throw new ApiError('Installa Roccia MCP e apri la cartella Roccia MCP che contiene motore.', 409, null, 'installazione');
+    throw new ApiError(t('Installa Roccia MCP e apri la cartella Roccia MCP che contiene motore.','Install Roccia MCP and open the Roccia MCP folder containing motore.'), 409, null, 'installazione');
   }
   try {
     const file = await (await (await dir.getDirectoryHandle('motore')).getFileHandle('libreria.json')).getFile();
@@ -592,7 +588,7 @@ async function requireStudio(dir) {
     if (data.schema === 'roccia.library/1' && Array.isArray(data.suoni) && data.suoni.length &&
         data.suoni.every(s => typeof s?.ref === 'string' && s.ref && typeof s.file === 'string' && s.file)) return;
   } catch { /* missing, unreadable or malformed index */ }
-  throw new ApiError('Libreria mancante o incompleta. Chiedi alla tua AI di rigenerare motore/libreria.json con scripts/loops_html.py.', 409, null, 'installazione');
+  throw new ApiError(t('Libreria mancante o incompleta. Chiedi alla tua AI di rigenerare motore/libreria.json con scripts/loops_html.py.','Library missing or incomplete. Ask your AI to rebuild motore/libreria.json with scripts/loops_html.py.'), 409, null, 'installazione');
 }
 
 export function folderApi(attached = null, catalog = null, portal = false) {
@@ -631,8 +627,8 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   const senzaMcp = () => Promise.reject(new ApiError(SENZA_MCP, 501, null, 'senza_mcp'));
 
   function need() {
-    if (!root) throw new ApiError('nessuna cartella scelta', 409, null, 'cartella');
-    if (permission !== 'granted') throw new ApiError('il browser ha perso l’accesso alla cartella: ridallo', 403, null, 'permesso');
+    if (!root) throw new ApiError(t('nessuna cartella scelta','No folder selected.'), 409, null, 'cartella');
+    if (permission !== 'granted') throw new ApiError(t('il browser ha perso l’accesso alla cartella: ridallo','Allow your browser to access the folder again.'), 403, null, 'permesso');
     return root;
   }
 
@@ -645,7 +641,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   async function fileAt(rel, create = false) {
     const segs = cleanRel(rel);
     const name = segs.pop();
-    if (!name) throw new ApiError('percorso non valido', 400);
+    if (!name) throw new ApiError(t('percorso non valido','Invalid path.'), 400);
     const d = await dirAt(segs.join('/'), create);
     return d.getFileHandle(name, { create });
   }
@@ -657,11 +653,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return r;
     } catch (err) {
       if (err instanceof ApiError) throw err;
-      if (err && (err.name === 'NotFoundError' || err.name === 'TypeMismatchError')) throw new ApiError('file non trovato', 404);
+      if (err && (err.name === 'NotFoundError' || err.name === 'TypeMismatchError')) throw new ApiError(t('file non trovato','File not found.'), 404);
       if (err && err.name === 'NotAllowedError') {
         permission = 'prompt';
         health(false, err);
-        throw new ApiError('il browser non ha il permesso sulla cartella', 403, null, 'permesso');
+        throw new ApiError(t('il browser non ha il permesso sulla cartella','Your browser needs permission to access the folder.'), 403, null, 'permesso');
       }
       health(false, err);
       throw new ApiError(err && err.message ? err.message : String(err), 500);
@@ -682,11 +678,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   }
 
   async function writeFile(rel, data, { overwrite = true } = {}) {
-    if (!overwrite && (await exists(rel))) throw new ApiError(`esiste già: ${rel}`, 409);
+    if (!overwrite && (await exists(rel))) throw new ApiError(t('esiste già: ','Already exists · ')+rel, 409);
     const fh = await fileAt(rel, true);
     const w = await fh.createWritable(overwrite ? {} : {mode:'exclusive'});
     try {
-      if (!overwrite && (await fh.getFile()).size) throw new ApiError(`esiste già: ${rel}`,409);
+      if (!overwrite && (await fh.getFile()).size) throw new ApiError(t('esiste già: ','Already exists · ')+rel,409);
       await w.write(data);
       await w.close();
     } catch (err) {
@@ -751,7 +747,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   function editHistory(p, edit) {
     const folder = need();
     const run = () => wrap(async () => {
-      if (folder !== need()) throw new ApiError('Cartella cambiata. Riapri il progetto.',409);
+      if (folder !== need()) throw new ApiError(t('Cartella cambiata. Riapri il progetto.','Folder changed. Reopen the project.'),409);
       return edit();
     });
     const locks = globalThis.navigator?.locks;
@@ -806,7 +802,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }
     const id = base?.id ?? highId + 1;
     const revision = highRevision + 1;
-    if (!positive(id) || !positive(revision)) throw new ApiError('Numero di variante o revisione non valido.',409);
+    if (!positive(id) || !positive(revision)) throw new ApiError(t('Numero di variante o revisione non valido.','Invalid variant or revision number.'),409);
     return {id, revision, title:base?.title || title || 'V' + id};
   }
 
@@ -942,12 +938,12 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         if (permission === 'granted') { await makeLayout(root); await loadLibrary(); }
         return api.status();
       }
-      if (!supported) throw new ApiError('questo browser non apre cartelle: usa Chrome o Edge', 501, null, 'browser');
+      if (!supported) throw new ApiError(t('questo browser non apre cartelle: usa Chrome o Edge','Use Chrome or Edge to open folders.'), 501, null, 'browser');
       let picked;
       try {
         picked = o.azione==='pacchetto' && portal ? o.directory : await window.showDirectoryPicker({ id: 'roccia-studio', mode: 'readwrite', startIn: 'desktop' });
       } catch (err) {
-        if (err && err.name === 'AbortError') throw new ApiError('nessuna cartella scelta', 400, null, 'annullato');
+        if (err && err.name === 'AbortError') throw new ApiError(t('nessuna cartella scelta','No folder selected.'), 400, null, 'annullato');
         throw err;
       }
       if (portal) await requireStudio(picked);
@@ -970,9 +966,9 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       try { return await trashProject(need(),summary); }
       catch (err) {
         if (err.name==='QuotaExceededError')
-          throw new ApiError('Spazio insufficiente per copiare il progetto nel cestino. Il progetto è ancora al suo posto.', 409);
+          throw new ApiError(t('Spazio insufficiente per copiare il progetto nel cestino. Il progetto è ancora al suo posto.','Not enough space to move the project to the trash. The project is still in place.'), 409);
         if (['SecurityError','AbortError','NotSupportedError'].includes(err.name) || /Safe Browsing/i.test(err.message))
-          throw new ApiError('Il browser ha bloccato la copia. Il progetto è ancora al suo posto. Puoi chiedere a Claude di spostarlo nel cestino.', 409);
+          throw new ApiError(t('Il browser ha bloccato la copia. Il progetto è ancora al suo posto. Puoi chiedere a Claude di spostarlo nel cestino.','The browser blocked the copy. The project is still in place. You can ask Claude to move it to the trash.'), 409);
         throw err;
       }
     }),
@@ -1000,7 +996,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       cleanRel(p);
       watched = p;
       const progetto = await readJSONMaybe(`${p}/project.json`, null);
-      if (!progetto) throw new ApiError('progetto non trovato', 404);
+      if (!progetto) throw new ApiError(t('progetto non trovato','Project not found'), 404);
       const [live, {versioni, trashed_versions}, renders] = await Promise.all([liveInfo(p), history(p), renderOf(p)]);
       if (watched === p) {
         openedMixes = new Map([...renders.values()].map(r => [p + '/' + r.mix, Math.round(r.modificato * 1000)]));
@@ -1034,24 +1030,24 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       if (personalRef.test(ref)) return api.readFile(ref.slice(6));
       if (/^(pack|starter|user):/.test(ref)) {
         const path = bank.lookup(ref)?.file;
-        if (!path || !AUDIO_EXT.test(path)) return Promise.reject(new ApiError('Campione non presente nella cartella · ' + ref, 404));
+        if (!path || !AUDIO_EXT.test(path)) return Promise.reject(new ApiError(t('Campione non presente nella cartella · ','Sample missing from folder · ') + ref, 404));
         return api.readFile(path);
       }
       return api.readFile(ref, p);
     },
 
     saveVersion: (p, { da, arrangement, modifiche, lavoro, modificato, new_variant = false }) => editHistory(p, async () => {
-      if (da === 'live') throw new ApiError('Attendi la pubblicazione della versione in lavorazione.',409);
+      if (da === 'live') throw new ApiError(t('Attendi la pubblicazione della versione in lavorazione.','Wait until the current version is saved.'),409);
       const check = lightValidate(arrangement);
-      if (check.errori.length) throw new ApiError('la versione non è valida', 422, { errore: 'la versione non è valida', errori: check.errori });
-      if (typeof new_variant !== 'boolean') throw new ApiError('Scelta variante non valida.',400);
+      if (check.errori.length) throw new ApiError(t('la versione non è valida','Invalid version'), 422, { errore: t('la versione non è valida','Invalid version'), errori: check.errori });
+      if (typeof new_variant !== 'boolean') throw new ApiError(t('Scelta variante non valida.','Invalid variant selection.'),400);
       const {versioni, trashed_versions} = await history(p);
       const rows = versioni.concat(trashed_versions);
       const origin = versioni.find(v => v.nome === da);
       if (((da != null || lavoro) && !origin) || ((lavoro || modificato != null) && origin?.modificato !== modificato))
-        throw new ApiError('La versione è cambiata su disco. Riaprila prima di salvare.',409);
+        throw new ApiError(t('La versione è cambiata su disco. Riaprila prima di salvare.','The version changed on disk. Reopen it before saving.'),409);
       const nome = nextVersionName(rows.map(v => v.nome));
-      if (!positive(Number(nome.slice(1)))) throw new ApiError('Numero di versione non valido.',409);
+      if (!positive(Number(nome.slice(1)))) throw new ApiError(t('Numero di versione non valido.','Invalid version number.'),409);
       const arr = clone(arrangement);
       const meta = arr.meta && typeof arr.meta === 'object' && !Array.isArray(arr.meta) ? arr.meta : {};
       // The selected on-disk base owns the lineage, even after undo or a
@@ -1060,7 +1056,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       arr.meta = { ...meta, roccia_variant:variant, studio: { da: da ?? null, modifiche: modifiche || [], quando: isoNow() } };
       const path=`${p}/arrangements/${nome}.json`;
       if (origin && (await getFile(p + '/' + origin.file)).lastModified / 1000 !== origin.modificato)
-        throw new ApiError('Versione modificata su disco',409);
+        throw new ApiError(t('Versione modificata su disco','Version changed on disk'),409);
       await writeFile(path, JSON.stringify(arr, null, 1), { overwrite:false });
       await appendLine('.studio/registro.jsonl', `${JSON.stringify({ quando: isoNow(), azione: 'versione', progetto: p, da: da ?? null, a: nome, modifiche: modifiche || [] })}\n`);
       return { nome, variant, file: `arrangements/${nome}.json`, avvisi: check.avvisi, modificato:(await getFile(path)).lastModified/1000 };
@@ -1069,40 +1065,40 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     validate: async (_p, arr) => lightValidate(arr),
 
     moveVersion: (p,nome,modificato,ripristina=false) => editHistory(p, async () => {
-      if (!numbered.test(nome)) throw new ApiError('Versione non valida',400);
+      if (!numbered.test(nome)) throw new ApiError(t('Versione non valida','Invalid version'),400);
       const active=p+'/arrangements', bin=active+'/.cestino';
       const from=ripristina?bin:active, to=ripristina?active:bin;
       const file=nome+'.json', source=from+'/'+file, dest=to+'/'+file;
-      if (!await exists(p+'/project.json')) throw new ApiError('Progetto non trovato',404);
+      if (!await exists(p+'/project.json')) throw new ApiError(t('Progetto non trovato','Project not found'),404);
       const original=await getFile(source);
       if (!ripristina) {
         const keep=p+'/.studio-final.json';
         const marker=await exists(keep)?JSON.parse(await (await getFile(keep)).text()):{};
-        if (!marker || typeof marker !== 'object' || Array.isArray(marker) || [marker.base,marker.final].includes(nome)) throw new ApiError('Versione protetta',409);
-        if (!(await versionFiles(p)).some(v=>numbered.test(v.nome) && v.nome!==nome)) throw new ApiError('Conserva almeno una versione',409);
-        if (original.lastModified/1000!==modificato) throw new ApiError('Versione modificata altrove',409);
+        if (!marker || typeof marker !== 'object' || Array.isArray(marker) || [marker.base,marker.final].includes(nome)) throw new ApiError(t('Versione protetta','Protected version'),409);
+        if (!(await versionFiles(p)).some(v=>numbered.test(v.nome) && v.nome!==nome)) throw new ApiError(t('Conserva almeno una versione','Keep at least one version'),409);
+        if (original.lastModified/1000!==modificato) throw new ApiError(t('Versione modificata altrove','Version changed elsewhere'),409);
       }
       // Directory handles do not universally support move. Verify both copies before removing one.
       const raw=await original.text();
       await writeFile(dest,raw,{overwrite:false});
       if (await (await getFile(dest)).text()!==raw || await (await getFile(source)).text()!==raw)
-        throw new ApiError('File modificato durante lo spostamento. Ho conservato entrambe le copie.',409);
+        throw new ApiError(t('File modificato durante lo spostamento. Ho conservato entrambe le copie.','File changed during the move. Both copies were kept.'),409);
       await (await dirAt(from)).removeEntry(file);
       return {nome,ripristinata:ripristina};
     }),
 
     renameProject: (p, title, previous) => wrap(async () => {
       title = title.trim();
-      if (!title || title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) throw new ApiError('Titolo non valido',400);
+      if (!title || title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) throw new ApiError(t('Titolo non valido','Invalid title'),400);
       const handle = await fileAt(`${p}/project.json`);
       const stream = await handle.createWritable({mode:'exclusive'});
       try {
         const raw = await (await handle.getFile()).text();
         const doc = JSON.parse(raw);
-        if (doc?.schema !== 'roccia.project/1') throw new ApiError('Controlla il file del progetto',409);
-        if (doc.title !== previous) throw new ApiError('Titolo cambiato altrove. Riapri il progetto.',409);
+        if (doc?.schema !== 'roccia.project/1') throw new ApiError(t('Controlla il file del progetto','Check the project file'),409);
+        if (doc.title !== previous) throw new ApiError(t('Titolo cambiato altrove. Riapri il progetto.','Title changed elsewhere. Reopen the project.'),409);
         doc.title = title;
-        if (await (await handle.getFile()).text() !== raw) throw new ApiError('Progetto modificato altrove',409);
+        if (await (await handle.getFile()).text() !== raw) throw new ApiError(t('Progetto modificato altrove','Project changed elsewhere'),409);
         await stream.write(JSON.stringify(doc,null,1));
         await stream.close();
         return doc;
@@ -1114,7 +1110,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
 
     newProject: (o = {}) => wrap(async () => {
       const nome = String(o.nome || '').trim();
-      if (!nome) throw new ApiError('dai un nome al brano', 400);
+      if (!nome) throw new ApiError(t('dai un nome al brano','Name the song'), 400);
       const base = `progetti/${slugify(nome)}`;
       let p=base;
       const used=new Set();
@@ -1125,17 +1121,17 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         const bpm = Number(o.bpm) > 0 ? Number(o.bpm) : null;
         const pj = {
           schema: 'roccia.project/1', title: nome, bpm, key: o.tonalita || null, genre: o.genere || null,
-          created: isoNow(), language: 'it',
+          created: isoNow(), language,
         };
         await writeFile(`${p}/project.json`, JSON.stringify(pj, null, 1), { overwrite: false });
         if (!(await exists(`${p}/NOTES.md`))) await writeFile(`${p}/NOTES.md`, NOTES_TEMPLATE(nome, pj.genre, pj.bpm, pj.key));
         if (o.inizio === 'vuoto') {
           const arr = emptyArrangement({ title: nome, bpm: bpm || 120, key: pj.key, genre: pj.genre });
-          arr.meta = { roccia_variant: {id:1, revision:1, title:nome}, studio: { da: null, modifiche: ['nuovo brano vuoto'], quando: isoNow() } };
+          arr.meta = { roccia_variant: {id:1, revision:1, title:nome}, studio: { da: null, modifiche: [t('nuovo brano vuoto', 'new empty song')], quando: isoNow() } };
           await writeFile(`${p}/arrangements/v1.json`, JSON.stringify(arr, null, 1), { overwrite: false });
         }
         if (o.idea && String(o.idea).trim()) {
-          await api.addRequest({ progetto: p, versione: null, testo: `prima bozza: ${String(o.idea).trim()}`, contesto: { tracce: [], battute: null, passo: null } });
+          await api.addRequest({ progetto: p, versione: null, testo: `${t('prima bozza', 'first draft')}: ${String(o.idea).trim()}`, contesto: { tracce: [], battute: null, passo: null } });
         }
       }
       return api.getProject(p);
@@ -1160,14 +1156,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     updateRequest: (id, patch = {}) => wrap(async () => {
       const doc = await readRequests();
       const r = doc.richieste.find((x) => x.id === id);
-      if (!r) throw new ApiError('richiesta non trovata', 404);
+      if (!r) throw new ApiError(t('richiesta non trovata','Request not found'), 404);
       Object.assign(r, patch, { id });
       await writeFile('.studio/richieste.json', JSON.stringify(doc, null, 1));
       return r;
     }),
 
     draftSlot(p,versione) {
-      if(!/^v[1-9]\d*$/.test(versione)) throw new ApiError('Versione non valida',400);
+      if(!/^v[1-9]\d*$/.test(versione)) throw new ApiError(t('Versione non valida','Invalid version'),400);
       return folderDraft(dirAt(p),p,versione);
     },
     getState: () => wrap(async () => readJSONMaybe('.studio/stato.json', {})),
@@ -1195,13 +1191,13 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     }),
 
     saveIdea: (p, wav, click) => wrap(async () => {
-      if (!(await exists(`${p}/project.json`))) throw new ApiError('progetto non trovato', 404);
+      if (!(await exists(`${p}/project.json`))) throw new ApiError(t('progetto non trovato','Project not found'), 404);
       const taken = (await list(`${p}/references`)).map((e) => IDEA_FILE.exec(e.name)).filter(Boolean).map((m) => Number(m[1]));
       const n = Math.max(0, ...taken) + 1;
       const file = `references/idea-${n}.wav`;
       await writeFile(`${p}/${file}`, wav, { overwrite: false });
       const size = (await getFile(`${p}/${file}`)).size;
-      if (size !== wav.byteLength) throw new ApiError('la registrazione non è stata scritta per intero', 500);
+      if (size !== wav.byteLength) throw new ApiError(t('la registrazione non è stata scritta per intero','The recording was only partially saved'), 500);
       // Only a take recorded over the click carries this file: the AI reads tempo and first beat from it.
       if (click) await writeFile(`${p}/references/idea-${n}.click.json`, JSON.stringify(click, null, 1));
       const res = { n, file, durata_s: wavSeconds(wav) };
@@ -1270,7 +1266,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     async sculpt(p, o) {
       const current = root;
       const { processEffect } = await import('./effetti-locali.js');
-      const check = () => { if (!current || current !== root) throw new Error('Cartella cambiata durante l’effetto'); };
+      const check = () => { if (!current || current !== root) throw new Error(t('Cartella cambiata durante l’effetto','Folder changed while applying the effect')); };
       const risultato = await processEffect({
         readSound(...args) { check(); return api.readSound(...args); },
         saveProcessed(...args) { check(); return api.saveProcessed(...args); },
@@ -1398,14 +1394,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   bindReviews(api,ApiError,{
     readLimited:(path,p,max)=>wrap(async()=>{
       const file=await getFile(join(path,p));
-      if(file.size>max) throw new ApiError('File di confronto troppo grande.',422);
+      if(file.size>max) throw new ApiError(t('File di confronto troppo grande.','Comparison file too large.'),422);
       return file.arrayBuffer();
     }),
     report:(p,v)=>wrap(async()=>{
       let file;
       try { file=await getFile(p+'/.studio/diagnosi/'+v+'.json'); }
       catch(e) { if(e.name==='NotFoundError') return null; throw e; }
-      if(file.size>2*1024*1024) throw new ApiError('Rapporto di diagnosi troppo grande.',422);
+      if(file.size>2*1024*1024) throw new ApiError(t('Rapporto di diagnosi troppo grande.','Diagnostic report too large.'),422);
       return JSON.parse(await file.text());
     })
   });

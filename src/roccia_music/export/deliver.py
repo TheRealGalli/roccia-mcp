@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from ..core import audio
 from ..core.errors import LicenceError, NotImplementedYet, NotInstalled, RocciaError
+from ..core.manifest import file_sha256
 
 FOOTER = "Made with Roccia MCP, built in collaboration with Claude."
 
@@ -31,17 +33,59 @@ def track_file_name(title: str, genre: str, bpm: float, slowed: bool = False, ex
 
 def _render_files(render_dir: str, slowed: bool) -> tuple[str, dict]:
     d = os.path.abspath(os.path.expanduser(render_dir))
+    if os.path.lexists(os.path.join(d, ".studio-render")):
+        raise RocciaError("unfinished Studio render", hint="wait for the render to finish before exporting")
     order = ("-slowed", "") if slowed else ("", "-slowed")
     for suf in order:
         mix = os.path.join(d, f"mix{suf}.wav")
-        if os.path.exists(mix):
+        if os.path.isfile(mix):
             rep = os.path.join(d, f"report{suf}.json")
             report = {}
             if os.path.exists(rep):
-                with open(rep, encoding="utf-8") as f:
-                    report = json.load(f)
+                if os.path.getsize(rep) > 16 * 1024**2:
+                    raise RocciaError("render report is too large")
+                try:
+                    with open(rep, encoding="utf-8") as f:
+                        report = json.load(f)
+                except (ValueError, RecursionError):
+                    raise RocciaError("invalid render report") from None
+            if not isinstance(report, dict):
+                raise RocciaError("invalid render report")
+            if suf and report.get("variant", "slowed") != "slowed":
+                raise RocciaError("render variant does not match mix-slowed.wav")
+            if slowed and not _is_slowed(mix, report):
+                raise RocciaError("no slowed mix in slowed_render_dir", hint="supply the slowed render or omit slowed_render_dir")
+            if "mix_sha256" in report and file_sha256(mix) != report["mix_sha256"]:
+                raise RocciaError("no matching render: mix length or contents differ from the stored WAV checksum",
+                                  hint="use the original WAV and its report together")
             return mix, report
     raise RocciaError(f"no mix.wav in {render_dir}", hint="render the arrangement first (render tool), then export")
+
+
+def _is_slowed(mix: str, report: dict) -> bool:
+    # Old reports may only carry a factor. A normal mix is never a fallback for a second delivery.
+    factor = report.get("factor")
+    return (os.path.basename(mix) == "mix-slowed.wav" or report.get("variant") == "slowed"
+            or ("variant" not in report and type(factor) in (float, int) and 0.5 <= factor < 1))
+
+
+def _slowed_bpm(report, original, warnings):
+    factor = report.get("factor")
+    if factor is not None and (type(factor) not in (float, int) or not .5 <= factor <= 1):
+        raise RocciaError("invalid slowed render factor")
+    if "bpm" in report and factor is not None:
+        # bpm_out is rounded in Roccia reports. Preserve the full clock for long sessions.
+        tempo = report["bpm"]
+    elif "bpm_out" in report:
+        tempo, factor = report["bpm_out"], 1.
+    else:
+        tempo = original
+        if factor is None:
+            factor = .89
+            warnings.append("No slowed tempo in the report. Check the assumed 0.89 speed factor.")
+    if type(tempo) not in (int, float) or not math.isfinite(tempo) or tempo <= 0:
+        raise RocciaError("invalid slowed tempo")
+    return tempo * factor
 
 
 def _encode(src_wav: str, dst: str, fmt: str, warnings: list, ceiling_db: float | None = None) -> str | None:
@@ -85,6 +129,20 @@ def _audit(arrangement: str | None, project_dir: str | None, warnings: list) -> 
     return res, text
 
 
+def _stem_names(sd, report, slowed, warnings):
+    stems = sorted(f for f in os.listdir(sd) if f.endswith(".wav") and f.endswith("-slowed.wav") == slowed) \
+        if os.path.isdir(sd) else []
+    # Ignore stale buses when an old render directory is reused, still supporting moved projects.
+    if isinstance(report.get("stems"), dict):
+        expected = {re.split(r"[\\/]", path)[-1] for path in report["stems"].values() if isinstance(path, str)}
+        stems = [name for name in stems if name in expected]
+        if len(stems) != len(expected):
+            warning = "one or more rendered stems are missing from the render folder"
+            if warning not in warnings:
+                warnings.append(warning)
+    return stems
+
+
 def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangement: str | None,
               project_dir: str | None, warnings: list) -> list[str]:
     """<export>/DAW: numbered stems that all start at bar 1 and have the same length (so they fall in time when dragged
@@ -94,16 +152,10 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
     os.makedirs(d, exist_ok=True)
     files: list[str] = []
     sd = os.path.join(os.path.dirname(mix), "stems")
-    slowed = os.path.basename(mix) == "mix-slowed.wav"
-    stems = sorted(f for f in os.listdir(sd) if f.endswith(".wav") and f.endswith("-slowed.wav") == slowed) \
-        if os.path.isdir(sd) else []
-    # Ignore stale buses when an old render directory is reused, still supporting moved projects.
-    if isinstance(report.get("stems"), dict):
-        expected = {re.split(r"[\\/]", path)[-1] for path in report["stems"].values() if isinstance(path, str)}
-        stems = [name for name in stems if name in expected]
-        if stems and len(stems) != len(expected):
-            warnings.append("one or more rendered stems are missing from the DAW folder")
-    bpm = float(report.get("bpm_out") if slowed and report.get("bpm_out") else report.get("bpm") or bpm)
+    slowed = _is_slowed(mix, report)
+    stems = _stem_names(sd, report, slowed, warnings)
+    if not slowed:
+        bpm = float(report.get("bpm") or bpm)
     if not stems:
         warnings.append("DAW folder without stems: REAPER plays the reference mix. Render with stems=true for separate tracks.")
     import soundfile as sf
@@ -118,12 +170,17 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
     reference = shutil.copy2(mix, os.path.join(d, f"00 {safe_name(title)} (mastered mix, reference).wav"))
     files.append(reference)
     key, notes, midi_path, sections = None, 0, None, None
+    midi_warnings = []
     if arrangement and os.path.exists(arrangement):
         from .midi import arrangement_to_midi
-        r = arrangement_to_midi(arrangement, os.path.join(d, safe_name(title) + ".mid"), project_dir=project_dir)
+        r = arrangement_to_midi(arrangement, os.path.join(d, safe_name(title) + ".mid"), project_dir=project_dir,
+                                playback_bpm=bpm if slowed else None)
         midi_path = r["midi"]
         files.append(midi_path)
         notes = r.get("notes", 0)
+        midi_warnings = r.get("warnings", [])
+        known = set(warnings)
+        warnings.extend(w for w in midi_warnings if w not in known)
         try:
             with open(arrangement, encoding="utf-8") as f:
                 arr = json.load(f)
@@ -135,15 +192,19 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
     from .reaper import write_project
     project = os.path.join(d, f"{safe_name(title)}.rpp")
     files.append(write_project(project, bpm, audio_tracks, reference, midi_path, sections))
-    lines = [f"{title}: {fmt_bpm(bpm)} BPM" + (f", key {key}" if key else "") + ", 4/4", "",
+    if slowed:
+        key = None  # The written key no longer describes the resampled WAV.
+    lines = [f"{title}: {bpm:.12g} BPM" + (f", key {key}" if key else "") + ", 4/4", "",
              f"REAPER: open {os.path.basename(project)} and keep the WAV files beside it."]
     if stems:
         lines.append("The Stems folder plays the pre-master mix. Mute it before unmuting the mastered reference.")
     else:
         lines.append("Only the mastered reference is available. Render with stems=true for separate tracks.")
+    if notes and slowed:
+        lines.append("MIDI keeps written pitches. Retune the instrument to match the varispeed audio.")
     if notes:
         lines.append("The embedded MIDI tracks are muted. Assign an instrument and unmute a track to hear it.")
-    lines += ["", "FL Studio (or any DAW):", f"1. Set the project tempo to {fmt_bpm(bpm)} BPM."]
+    lines += ["", "FL Studio (or any DAW):", f"1. Set the project tempo to {bpm:.12g} BPM."]
     if stems:
         lines += ["2. Drag the numbered WAVs starting with 01 into the Playlist at the very start, bar 1.",
                   "   These are the buses before mastering. Keep 00 muted as a reference."]
@@ -152,6 +213,8 @@ def _daw_pack(mix: str, report: dict, out: str, title: str, bpm: float, arrangem
     if midi_path:
         lines += [f"3. Drag {os.path.basename(midi_path)} in as well: one track per part ({notes} notes), tempo included.",
                   "   In FL Studio pick 'Import MIDI' and give each part the instrument you like."]
+    if midi_warnings:
+        lines += ["", "MIDI notes", *midi_warnings]
     lines += ["", FOOTER]
     rp = os.path.join(d, "HOW TO OPEN.txt")
     with open(rp, "w", encoding="utf-8") as f:
@@ -208,30 +271,35 @@ def _deliver(render_dir: str, out: str, title: str, genre: str, bpm: float, slow
             raise RocciaError("individual tracks require the saved arrangement", hint="supply arrangement_path and render again")
         arrangement = os.path.abspath(os.path.expanduser(arrangement))
     audit, credit_lines = _audit(arrangement, project_dir, warnings) if credits or individual_tracks else ({"available": False}, "")
-    os.makedirs(out, exist_ok=True)
     files: list[str] = []
     extra = {}
     fmts = [f for f in formats if f in ("mp3", "wav", "flac", "m4a")] or ["mp3"]
-    primary_slowed = individual_tracks and report.get("variant") == "slowed"
+    primary_slowed = _is_slowed(mix, report)
     if primary_slowed:
         if slowed_render_dir:
             raise RocciaError("the primary mix is already slowed", hint="omit slowed_render_dir or supply a normal render_dir")
-        bpm = report["bpm_out"]
-    jobs = [(mix, bpm, primary_slowed)]
+        bpm = _slowed_bpm(report, bpm, warnings)
+        if (midi or daw_pack) and arrangement and os.path.exists(arrangement):
+            warnings.append("MIDI follows the slowed tempo but keeps written pitches. Varispeed also detunes the audio.")
+    jobs = [(mix, bpm, primary_slowed, report)]
     if slowed_render_dir:
         smix, srep = _render_files(slowed_render_dir, slowed=True)
-        if individual_tracks and (srep.get("arrangement_fingerprint") != report.get("arrangement_fingerprint")
-                                  or srep.get("variant") != "slowed"):
+        first, second = report.get("arrangement_fingerprint"), srep.get("arrangement_fingerprint")
+        if ((first and second and first != second) or
+                (individual_tracks and (first != second or srep.get("variant") != "slowed"))):
             raise RocciaError("no matching slowed render", hint="render the slowed variant from this same arrangement")
-        factor = float(srep.get("factor") or 0.89)
-        jobs.append((smix, bpm * factor, True))
+        jobs.append((smix, _slowed_bpm(srep, bpm, warnings), True, srep))
+    if individual_tracks and not isinstance(report.get("stems"), dict):
+        # A strip export must never include leftover bus files from other versions.
+        report = {**report, "stems": {}}
+    os.makedirs(out, exist_ok=True)
     if individual_tracks:
         from .tracks import checked_score, write_tracks
         folder = Path(out) / "DAW" / "Tracks"
         extra["tracks"] = write_tracks(folder, Path(mix), report, Path(arrangement))
         files.extend(str(file) for file in sorted(folder.iterdir()))
-    ceiling = float((report.get("master") or {}).get("ceiling_db", -1.0))
-    for src, b, slow in jobs:
+    for src, b, slow, metadata in jobs:
+        ceiling = float((metadata.get("master") or {}).get("ceiling_db", -1.0))
         got = False
         for fmt in fmts:
             p = _encode(src, os.path.join(out, track_file_name(title, genre, b, slow, fmt)), fmt, warnings, ceiling)
@@ -244,18 +312,15 @@ def _deliver(render_dir: str, out: str, title: str, genre: str, bpm: float, slow
         sd = os.path.join(os.path.dirname(mix), "stems")
         if os.path.isdir(sd):
             os.makedirs(os.path.join(out, "stems"), exist_ok=True)
-            expected = {Path(p).name for p in report.get("stems", {}).values()} if individual_tracks else None
-            for f in sorted(os.listdir(sd)):
-                if expected is not None and f not in expected:
-                    continue
-                if f.endswith(".wav") and f.endswith("-slowed.wav") == primary_slowed:
-                    files.append(shutil.copy2(os.path.join(sd, f), os.path.join(out, "stems", f)))
+            for f in _stem_names(sd, report, primary_slowed, warnings):
+                files.append(shutil.copy2(os.path.join(sd, f), os.path.join(out, "stems", f)))
         else:
             warnings.append("no stems in the render folder (render with stems=true)")
     if midi:
         if arrangement and os.path.exists(arrangement):
             from .midi import arrangement_to_midi
-            r = arrangement_to_midi(arrangement, os.path.join(out, safe_name(title) + ".mid"), project_dir=project_dir)
+            r = arrangement_to_midi(arrangement, os.path.join(out, safe_name(title) + ".mid"), project_dir=project_dir,
+                                    playback_bpm=bpm if primary_slowed else None)
             files.append(r["midi"])
             warnings += r.get("warnings", [])
         else:

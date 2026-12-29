@@ -187,13 +187,24 @@ export function selectionFocus(arr, sel, id) {
 
 // ---------------------------------------------------------------- stems: where the audio comes from
 
+// Same per-part bound as arrangement.stem_loops. The editor can see a
+// legacy or unfinished score before validation, so skip invalid ranges here.
+export function stemPeriod(from, to, explicit, fallback) {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || !(from < to)) return 0;
+  if (explicit == null && fallback === Infinity) return Infinity; // unknown file length, one placement
+  const length = explicit ?? fallback;
+  if (!Number.isFinite(length) || !(length > 0) || (to - from) / length > 65536) return 0;
+  return from + length > from && to + length > to ? length : 0;
+}
+
 /** The engine's placements of a stem track: [{parte, start, end, L}] in bars (end = where that placement stops). */
 export function stemPlacements(arr, t, stemS = null) {
   const bar = barSeconds(arr.bpm);
   const out = [];
   (t.parts || []).forEach((p, j) => {
     if (!has(p, 'from') || !has(p, 'to')) return;
-    const L = p.length_bars || (stemS > 0 ? Math.max(1, pyRound(stemS / bar)) : Infinity);
+    const L = stemPeriod(p.from, p.to, p.length_bars, stemS > 0 ? Math.max(1, pyRound(stemS / bar)) : Infinity);
+    if (!L) return;
     for (let b = p.from; b < p.to - 1e-9; b += L) {
       out.push({ parte: j, start: b, end: Math.min(b + L, p.to), L });
       if (!Number.isFinite(L)) break;

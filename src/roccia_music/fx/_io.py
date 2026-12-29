@@ -8,11 +8,11 @@ import re
 
 import numpy as np
 
-from ..core.audio import SR, load, peak_db, save
+from ..core.audio import SR, db, load, save_with_stats, saved_blocks
 from ..core.errors import MissingSound, RocciaError
+from ..core.levels import METER_BLOCK, decoded_levels
 from ..core.manifest import read_manifest, write_manifest
 from ..core.notes import note_to_midi
-from . import _dsp
 
 REF = re.compile(r"^(pack|starter|user):")
 
@@ -80,12 +80,24 @@ def write_part(x: np.ndarray, out_path: str, generator: str, params: dict, sourc
     """Save (2, n) audio (format from extension) + its .roccia.json manifest. Returns the common result dict."""
     if not out_path:
         raise RocciaError("out_path is required", hint="give a .wav path (or .flac/.mp3)")
-    x = _dsp.st2(x)
-    path = save(x, out_path)
+    path, clipped, input_peak = save_with_stats(x, out_path)
+    peak, frames, level, status = decoded_levels(saved_blocks(path, METER_BLOCK), SR)
     man = write_manifest(path, generator, params=jsonable(params), sources=dedupe(sources),
                          notes=None if notes is None else [[float(a) for a in n] for n in notes], **jsonable(extra))
-    return {"path": path, "manifest": man, "duration_s": round(x.shape[1] / SR, 4), "peak_db": round(peak_db(x), 2),
-            "lufs": round(_dsp.lufs(x), 2)}
+    result = {"path": path, "manifest": man, "duration_s": round(frames / SR, 4),
+              "peak_db": round(float(db(peak)), 2), "lufs": round(level, 2), "lufs_status": status,
+              "clipped_samples": clipped}
+    if clipped:
+        result["pre_clip_peak_db"] = round(float(db(input_peak)), 2)
+    return result
+
+
+def note_velocity(n) -> float:
+    """Velocity zero is a rest. CC1/dynamics zero is still a valid layer selection."""
+    v = float(n[3]) if len(n) > 3 and n[3] is not None else 0.8
+    if not np.isfinite(v):
+        raise RocciaError("note velocity must be finite", hint="use 0..1 or a MIDI velocity 0..127")
+    return max(0.0, min(1.0, v / 127.0 if v > 1.0 else v))
 
 
 def to_notes(notes: list, time_unit: str = "seconds", bpm: float | None = None, keep_dyn: bool = False) -> list[tuple]:
@@ -101,10 +113,10 @@ def to_notes(notes: list, time_unit: str = "seconds", bpm: float | None = None, 
     for n in notes:
         if len(n) < 3:
             raise RocciaError(f"bad note {n!r}", hint="each note is [start, midi, duration, velocity 0..1]")
-        vel = float(n[3]) if len(n) > 3 else 0.8
-        if vel > 1.0:
-            vel = vel / 127.0
-        note = (float(n[0]) * k, float(note_to_midi(n[1])), float(n[2]) * k, max(0.0, min(1.0, vel)))
+        vel = note_velocity(n)
+        if not vel:
+            continue
+        note = (float(n[0]) * k, float(note_to_midi(n[1])), float(n[2]) * k, vel)
         if keep_dyn and len(n) > 4 and n[4] is not None:
             dyn = float(n[4])
             note += (max(0.0, min(1.0, dyn / 127.0 if dyn > 1.0 else dyn)),)

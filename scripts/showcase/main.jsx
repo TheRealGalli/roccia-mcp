@@ -4,7 +4,8 @@ import {createPlayer,duration} from './loops.js';
 import {galaxy} from './galaxy.js';
 import {planet} from './planet.js';
 
-import { archive, github, installation, showGuide } from '../../src/roccia_music/studio/web/js/portal.js';
+import { archive, github, installation, showGuide, soundSelection } from '../../src/roccia_music/studio/web/js/portal.js';
+import { t, language } from '../../src/roccia_music/studio/web/js/lingua.js';
 import { mobileHeader } from '../../src/roccia_music/studio/web/js/intro.js';
 
 const styles=[
@@ -55,14 +56,20 @@ function Art({paint,reactive=false}) {
 
 function Prompt({genre}) {
   const [copied,result]=useState(null);
-  const text=installation+' Componi un beat '+genre+' in Sol minore a 136 BPM. Crea subito il progetto e mostrami le parti in diretta. Crea altre tre costellazioni complete con strumenti diversi e lo stesso arrangiamento. Conserva ogni versione in Roccia MCP.';
+  const text=installation+' '+t(
+    `Componi un beat ${genre} in Sol minore a 136 BPM. Crea un solo progetto e mostrami le parti con studio_live. `,
+    `Make a ${genre} beat in G minor at 136 BPM. Create one project and show me the parts with studio_live. `)+soundSelection+' '+t(
+    'Prova tre alternative dalla stessa versione con mode="compatibili" e count=3. Mantieni note e ritmo. '+
+    'Conserva l’originale e salva nello stesso progetto tre varianti distinte dopo il confronto. Usa il preview_id di ciascuna e ometti audition_bars al salvataggio.',
+    'Try three alternatives from the same version with mode="compatibili" and count=3. Keep the notes and rhythm. '+
+    'Preserve the original and save three distinct variants in that project after comparison. Use each preview_id and omit audition_bars when saving.');
   async function copy() {
     try { await navigator.clipboard.writeText(text); result(true); }
     catch { result(false); }
   }
   return <div className="sc-prompt">
-    <button onClick={copy} aria-live="polite">{copied?'✓ Copiato':'Copia la richiesta per l’AI'}</button>
-    {copied===false && <textarea readOnly aria-label="Richiesta per l’AI" onFocus={e=>e.target.select()} value={text}/>}
+    <button onClick={copy} aria-live="polite">{copied?t('✓ Copiato','✓ Copied'):t('Copia la richiesta per l’AI','Copy the AI prompt')}</button>
+    {copied===false && <textarea readOnly aria-label={t('Richiesta per l’AI','AI prompt')} onFocus={e=>e.target.select()} value={text}/>}
   </div>;
 }
 
@@ -198,10 +205,10 @@ function App({root,desktop}) {
       index:which,position,progress:progress.current,
       spin:shot.direction*Math.sin(travel*Math.PI)**2,reduced:motion.matches});
   }
-  const cue=status==='blocked'?'Tocca il pianeta per ascoltare':
-    status==='paused'?'Tocca per riprendere':
-    status==='error'?'Audio non disponibile · Tocca per riprovare':
-    status==='loading'?'Caricamento…':'Scorri per cambiare suono ↓';
+  const cue=status==='blocked'?t('Tocca il pianeta per ascoltare','Tap the planet to listen'):
+    status==='paused'?t('Tocca per riprendere','Tap to resume'):
+    status==='error'?t('Audio non disponibile · Tocca per riprovare','Audio unavailable · Tap to retry'):
+    status==='loading'?t('Caricamento…','Loading…'):t('Scorri per cambiare suono ↓','Scroll to switch sounds ↓');
   return <>
     <div className="sc-head" ref={header} onClick={e=>{
       if (e.target.closest('[data-az="come"]')) {
@@ -211,20 +218,21 @@ function App({root,desktop}) {
     <section className="sc-intro sc-wrap">
       <div className="sc-cover">
         <div className="sc-heading">
-          <div className="sc-label">Il nuovo King del Rap presenta</div>
+          <div className="sc-label">{t('Il nuovo King del Rap presenta','The new King of Rap presents')}</div>
           <h1>VIBE<br/>PRODUCER<em>.</em></h1>
         </div>
         <div className="sc-art"><Art paint={galaxy}/></div>
         <div className="sc-copy">
-          <p><strong>Un beat, quattro costellazioni.</strong> Con Roccia MCP componi insieme alla tua AI. Scorri per passare dalla techno al metal senza perdere il tempo. Tocca il pianeta per mettere in pausa.</p>
-          <button className="sc-cta" onClick={listen}>▶　Ascolta Supercastle</button>
+          <p><strong>{t('Un beat, quattro costellazioni.','One beat, four constellations.')}</strong> {t('Con Roccia MCP componi insieme alla tua AI. Scorri per passare dalla techno al metal senza perdere il tempo. Tocca il pianeta per mettere in pausa.','Make music with your AI in Roccia MCP. Scroll from techno to metal without missing a beat. Tap the planet to pause.')}</p>
+          <button className="sc-cta" onClick={listen}>▶　{t('Ascolta Supercastle','Play Supercastle')}</button>
         </div>
       </div>
-      <div className="sc-line sc-rule"><a href={github}>GitHub ↗</a><button onClick={goInstall}>Come iniziare ↓</button></div>
+      <div className="sc-line sc-rule"><a href={github}>GitHub ↗</a><button onClick={goInstall}>{t('Come iniziare ↓','Get started ↓')}</button>
+        <button type="button" data-privacy="" aria-haspopup="dialog">Privacy</button></div>
     </section>
-    <section id="supercastle" ref={section} style={{'--tone':color}} aria-label="Ascolta Supercastle" onKeyDown={keys}>
+    <section id="supercastle" ref={section} style={{'--tone':color}} aria-label={t('Ascolta Supercastle','Play Supercastle')} onKeyDown={keys}>
       <div className="sc-stage" ref={stage} data-state={status} data-index={which}>
-        <button ref={orbit} className="sc-orbit" aria-label={(player.active?'Pausa':'Ascolta')+' · '+name+' · '+genre}
+        <button ref={orbit} className="sc-orbit" aria-label={(player.active?t('Pausa','Pause'):t('Ascolta','Play'))+' · '+name+' · '+genre}
           aria-describedby="sc-instructions" aria-keyshortcuts="ArrowLeft ArrowRight Escape"
           onPointerDown={e=>{
             panning.current=swiped.current=false;
@@ -235,7 +243,7 @@ function App({root,desktop}) {
           onClick={e=>{if (!swiped.current||!e.detail) toggle();swiped.current=false}}>
           <Art paint={orb} reactive/>
         </button>
-        <span id="sc-instructions" hidden>Scorri o usa le frecce destra e sinistra per cambiare costellazione. Premi Esc per proseguire.</span>
+        <span id="sc-instructions" hidden>{t('Scorri o usa le frecce destra e sinistra per cambiare costellazione. Premi Esc per proseguire.','Scroll or use the left and right arrow keys to switch constellations. Press Esc to continue.')}</span>
         <div className="sc-caption" aria-live="polite" aria-atomic="true">
           <span key={which} className="sc-title">{pad(which+1)} / 04　{name}</span>
           <span className="sc-hint">{cue}</span>
@@ -246,16 +254,16 @@ function App({root,desktop}) {
       <div className="sc-line"><span className="sc-label">Roccia MCP</span>
         <button onClick={()=>choose(which)}>↑ Supercastle</button></div>
       <div className="sc-cover">
-        <h2>CREA IL TUO<br/>BEAT<em>.</em></h2>
+        <h2>{t('CREA IL TUO','MAKE YOUR')}<br/>BEAT<em>.</em></h2>
         <div className="sc-copy">
-          <p>In Roccia MCP vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.</p>
-          <p>Sul computer scarica Roccia MCP sulla Scrivania. Copia la richiesta nella chat di un’AI con accesso ai file e al terminale. Apri la stessa cartella in Chrome o Edge.</p>
-          <a className="sc-cta" href={archive} download="Roccia MCP.zip">Scarica ZIP　↓</a>
+          <p>{t('In Roccia MCP vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.','Watch the notes appear as your AI writes. Swap instruments in Constellation, record your vocals and save the versions you like.')}</p>
+          <p>{t('Sul computer scarica Roccia MCP sulla Scrivania. Copia la richiesta nella chat di un’AI con accesso ai file e al terminale. Apri la stessa cartella in Chrome o Edge.','Download Roccia MCP to your Desktop. Paste the prompt into an AI chat with file and terminal access. Open the same folder in Chrome or Edge.')}</p>
+          <a className="sc-cta" href={archive} download="Roccia MCP.zip">{t('Scarica ZIP','Download ZIP')}　↓</a>
           <Prompt key={which} genre={genre}/>
         </div>
       </div>
       <div className="sc-line sc-rule"><span>Open source</span>
-        {desktop?<a href={location.pathname}>Apri Roccia MCP ↗</a>:<button onClick={()=>root.scrollTop=0}>Inizio ↑</button>}</div>
+        {desktop?<a href={location.pathname+'?lang='+language}>{t('Apri Roccia MCP ↗','Open Roccia MCP ↗')}</a>:<button onClick={()=>root.scrollTop=0}>{t('Inizio ↑','Top ↑')}</button>}</div>
     </section>
   </>;
 }

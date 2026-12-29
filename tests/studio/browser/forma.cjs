@@ -167,7 +167,7 @@ async function exercise(page) {
   const browser=await chromium.launch({channel:'chrome',args:['--mute-audio']});
   try {
     for(const width of [1280,360]) {
-      await exercise(await browser.newPage({viewport:{width,height:700}}));
+      await exercise(await browser.newPage({locale:'it-IT',viewport:{width,height:700}}));
       console.log('Forma OK',width);
     }
   } finally {await browser.close();}

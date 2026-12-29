@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 import { openAutomation } from './automazione.js';
 import { changeMovement, checkMovement } from './automazione-curve.js';
 import { songGrid, selZone, selRows } from './vista-geo.js';
@@ -65,40 +66,40 @@ export function initScene(root, store, pending, onMovement) {
       if (times && model.byId.get(tracks[0]).kind === 'stem') actions.openView('scolpisci', { track: tracks[0] });
     };
     const exact = range && sections.find(s => s.from === range[0] && s.to === range[1]);
-    const options = [['all','Brano intero'], ...sections.map(s => [s.name, (s.title || s.name) + ' · ' + s.from + '–' + s.to,
+    const options = [['all',ui('Brano intero', 'Entire song')], ...sections.map(s => [s.name, (s.title || s.name) + ' · ' + s.from + '–' + s.to,
       !activeIn(track, [s.from, s.to])])];
     const custom = !exact && sel?.scope && sel.scope !== 'riga';
-    if (custom) options.unshift(['custom', range ? 'Battute ' + range.join('–') : 'Colpi scelti', true]);
-    if (sections.length || custom) list('Sezione del brano', options, custom ? 'custom' : exact?.name || 'all', key => {
+    if (custom) options.unshift(['custom', range ? ui('Battute ', 'Bars ') + range.join('–') : ui('Colpi scelti', 'Selected hits'), true]);
+    if (sections.length || custom) list(ui('Sezione del brano', 'Song section'), options, custom ? 'custom' : exact?.name || 'all', key => {
       const s = sections.find(s => s.name === key);
       const times = s ? [s.from,s.to] : null;
       const partial = times && ids.length > 1 && ids.some(k => model.byId.get(k)?.kind === 'stem');
-      if (partial) return actions.toast?.('Per una sezione audio scegli un solo strumento.');
+      if (partial) return actions.toast?.(ui('Per una sezione audio scegli un solo strumento.', 'Choose a single instrument for an audio section.'));
       select(ids.filter(k => activeIn(model.byId.get(k), times)), times);
     });
     const tracks = model.tracks.filter(t => t.ref && activeIn(t, range));
-    list('Strumento nella sezione', tracks.map(t => [t.id, t.id]), id, key => select([key], range));
+    list(ui('Strumento nella sezione', 'Instrument in section'), tracks.map(t => [t.id, t.id]), id, key => select([key], range));
     if (sel?.scope === 'colpo' || sel?.scope === 'colpi') return;
     function openEditor() {
       if (store.state.voiceRec || store.state.version === 'live')
-        return actions.toast?.('Apri una versione salvata e concludi la registrazione prima di modificare la curva.');
+        return actions.toast?.(ui('Apri una versione salvata e concludi la registrazione prima di modificare la curva.', 'Open a saved version and finish recording before editing the curve.'));
       try {
         closeEditor?.();
         closeEditor = openAutomation(store, [id, ...ids.filter(k => k !== id)], range);
       } catch (e) { actions.toast?.(e.message, 'errore'); }
     }
-    const draw = ['disegna', 'Disegna o registra…'];
+    const draw = ['disegna', ui('Disegna o registra…', 'Draw or record…')];
     if (track.kind !== 'sound' && range) {
-      list('Movimento', [['','Movimento',true],draw], '', openEditor);
+      list(ui('Movimento', 'Movement'), [['',ui('Movimento', 'Movement'),true],draw], '', openEditor);
       return;
     }
     const others = tracks.filter(t => (!range || t.kind === 'sound') && t.id !== id);
-    if (others.length) list('Collega o scollega uno strumento nella stessa sezione',
-      [['', ids.length > 1 ? 'Collegati · ' + ids.length : '+ Collega', true],
+    if (others.length) list(ui('Collega o scollega uno strumento nella stessa sezione', 'Link or unlink an instrument in this section'),
+      [['', ids.length > 1 ? ui('Collegati · ', 'Linked · ') + ids.length : ui('+ Collega', '+ Link'), true],
         ...others.map(t => [t.id, (ids.includes(t.id) ? '✓ ' : '+ ') + t.id])], '', key =>
         select(ids.includes(key) ? ids.filter(k => k !== key) : [...ids, key], range));
-    list('Prova un movimento sulle tracce scelte', [['','Movimento',true],['apri','Apri filtro'],
-      ['chiudi','Chiudi filtro'],['ritmo','Pulsazione'],['onda','Oscilla S/D'],draw], '', key => {
+    list(ui('Prova un movimento sulle tracce scelte', 'Try a movement on selected tracks'), [['',ui('Movimento', 'Movement'),true],['apri',ui('Apri filtro', 'Open filter')],
+      ['chiudi',ui('Chiudi filtro', 'Close filter')],['ritmo',ui('Pulsazione', 'Pulse')],['onda',ui('Oscilla S/D', 'Pan L/R')],draw], '', key => {
       if (key === 'disegna') return openEditor();
       const [from,to] = range || [0, model.bars];
       const curve = movement(key, from, to, model.genre);

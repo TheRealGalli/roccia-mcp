@@ -80,9 +80,12 @@ async function run(page) {
     assert.equal(await page.locator('.king-location,.king-steps,.av-brano,.king-writer').count(),0);
     assert.doesNotMatch(await page.locator('#avvio').innerText(),/cerca il progetto|copia per|scrivi la tua|i tuoi progetti|senza installare/i);
   };
-  for(const [width,height] of [[320,800],[390,780],[691,800],[850,800],[1024,600],[1280,720],[1920,1080],[1440,768]]) {
+  for(const [width,height] of [[320,800],[351,800],[375,780],[390,780],[401,780],[691,800],[850,800],[1024,600],[1280,720],[1920,1080],[1440,768]]) {
     await page.setViewportSize({width,height});
     await checkWidth();
+    const lang=await page.locator('.king-head .king-lang').boundingBox();
+    const social=await page.locator('.king-head > a').boundingBox();
+    assert(lang.x+lang.width<=social.x && social.x+social.width<=width,'header links at '+width);
     await onScreen(control('usa'));
     await onScreen(control('scarica'));
     const open=await control('usa').boundingBox(), download=await control('scarica').boundingBox();
@@ -101,7 +104,7 @@ async function run(page) {
   await entry();
   await control('come').click();
   await page.locator('dialog .king-install').click();
-  assert.doesNotMatch(await page.evaluate(()=>window.written),/project_new|private|Musica/);
+  assert.doesNotMatch(await page.evaluate(()=>window.written),/project_new|private|Musica|sounds_search|audition_bars/);
   await control('usa').click();
   await page.locator('.king-linked').waitFor();
   await entry();
@@ -179,6 +182,6 @@ async function run(page) {
 
 (async()=>{
   const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
-  try {await run(await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'}));}
+  try {await run(await browser.newPage({locale:'it-IT',viewport:{width:1280,height:720},reducedMotion:'reduce'}));}
   finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

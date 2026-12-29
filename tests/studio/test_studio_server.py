@@ -225,6 +225,21 @@ def test_folder_creation():
         srv.stop()
 
 
+def test_project_creation_languages():
+    srv, c, root, tmp = start()
+    try:
+        for i, (name, language) in enumerate([("夜の雨", "ja"), ("قمر", "ar"), ("静夜", "en-GB")], 1):
+            st, body = c.json("POST", "/api/progetti", {"nome": name, "language": language, "inizio": "vuoto", "idea": "♪"})
+            assert st == 200 and body["progetto"]["language"] == language
+            assert body["p"] == "progetti/project" + (f"-{i}" if i > 1 else "")
+            assert body["progetto"]["title"] == body["versioni"][0]["titolo"] == name
+            assert body["note"].strip() == f"# {name}\n\n120 BPM"
+        _, req = c.json("GET", "/api/richieste")
+        assert sorted(r["testo"] for r in req["richieste"]) == ["first draft: ♪", "♪", "♪"]
+    finally:
+        srv.stop()
+
+
 def test_project_creation_vuoto_validates():
     srv, c, root, tmp = start()
     try:

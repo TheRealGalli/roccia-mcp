@@ -56,7 +56,14 @@ plans with the matching preview_id. Compare with `studio_compare` and preserve t
 the approved score, render with stems, check the report and use `measure_mix` on the final WAV for LUFS, true
 peak, mono and playback warnings. Report missing processors and any differences from the audition.
 
-For sound versions, search the Studio library with `studio_constellation`. Use single or ensemble,
+For each new or changed sound, follow `guide(topic="sound-casting")`. Start from the user's intent,
+the part's role, register and space. Use `sounds_search` to compare several licensed sources per open role.
+Check `sound_info` and `sound_analyze` at the intended note lengths before writing the first playable phrase.
+On a saved vN use `studio_variations` with the target track IDs, `count=3` and `audition_bars=[start,end]`
+for a matched comparison of the original and available alternatives. Use `mode="simili"` for refinements
+or `"compatibili"` for a new palette. Protect requested sounds, rests, timing and the original mix.
+Keep the base unless a candidate improves the phrase. Document why, including what was actually heard.
+For precise choices, search the Studio library with `studio_constellation`. Use single or ensemble,
 optional tracks, ranges and precise overrides. Preview first. Save complete variations with unique titles
 from the same source. Use `studio_montage` to combine only those saved casts by track and fractional bar.
 Preserve the voice, score and groove. Check changes before saving. For explicit final delivery only,
@@ -67,8 +74,11 @@ Built in collaboration with Claude.
 
 ## 0. First minute: explain yourself in the user's language
 
-1. Detect the user's language from their messages and **speak it for the whole session** (questions, notes, the
-   delivery report). This skill is written in English; translate what you show. Keep tool and file names as they are.
+1. Follow the user's language preference or the current conversation, independent of the browser, quoted titles and lyrics.
+   Pass its language tag to `project_new(language=...)` (e.g. `ja`, `pt-BR`). Use that language for replies, new project,
+   variant, revision and scene titles, sound labels, live messages, notes and reports. Preserve supplied names, existing
+   titles, lyrics, tool names, IDs and paths unless explicitly asked to change them. When adding to `NOTES.md`, write
+   headings and observations in that language, keeping earlier notes intact.
 2. Call `doctor()`. Roccia MCP is **one package and nothing in it is optional**: the five free plugins, the whole
    sound library, the CLAP ear and stem separation all belong to it, and the method below needs them. If
    `installation.complete` is false, say what is missing and the total size (`sounds_status(check_updates=true)` gives
@@ -116,9 +126,9 @@ See `guide(topic='method')` and `guide(topic='quality')` for details.
 1. **Brief**. Establish genre, feel, theme, focus, vocals and length. For revisions identify the desired change.
 2. **Research**. Read `guide(topic='genre:<id>')`. For an available reference use `reference_analyze`
    and `guide(topic='research')`. Map tempo, key and form. Mark the foreground, pulse and rests by section.
-3. **Casting**. Reuse the strongest material. For a missing role search or design a short list. Check the source
-   with `sound_info` and `sound_analyze`, then test its actual phrasing against the bass, groove and foreground.
-   See `guide(topic='sound-casting')`.
+3. **Casting**. Follow `guide(topic='sound-casting')`. Compare a shortlist for each open role, then several
+   casts on the same saved phrase. Listen for attack placement, harmony, release and space around the focus.
+   Preserve the preferred version when refining it. Change one variable at a time.
 4. **Arrangement**. Update the selected project with `studio_live` and check `arrangement_validate`.
    For parallel alternatives start each from the same requested base. Commit each once and let the user listen. **Steps 5-9 start when they ask for the file.**
 5. **Render**. Use `render(..., variant="normal")` for the requested version.

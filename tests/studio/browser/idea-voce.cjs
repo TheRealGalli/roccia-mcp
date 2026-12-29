@@ -116,7 +116,7 @@ async function main() {
 async function exercise(browser) {
   const shots = process.env.IDEA_SCREENSHOTS;
   async function open(s, {viewport={width:1440,height:900}, url='/?k=prova', init, reducedMotion}={}) {
-    const context = await browser.newContext({viewport,reducedMotion,permissions:['microphone']});
+    const context = await browser.newContext({locale:'it-IT',viewport,reducedMotion,permissions:['microphone']});
     await serve(context,s);
     const page = last = await context.newPage();
     page.errors = [];
@@ -261,7 +261,7 @@ async function exercise(browser) {
     assert.match(await page.says(),/ancora qui/);
     await page.press1('Salva');
     assert.match(await expectSaved(page),/Claude.*Idea 2.*progetti.idea-2.*idea 1.*rinomina.*prima base/);
-    assert.deepEqual(s.log[0],['nuovo',{nome:'Idea 2',inizio:'claude'}]);
+    assert.deepEqual(s.log[0],['nuovo',{nome:'Idea 2',inizio:'claude',language:'it'}]);
     assert.deepEqual(s.log.map(l=>l[0]),['nuovo','idea']);
     assert.deepEqual(s.projects['progetti/idea-2'].versions,{});
     assert.deepEqual(s.requests,[]);

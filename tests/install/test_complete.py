@@ -141,9 +141,10 @@ def test_sounds_install_tool_completes_the_installation(monkeypatch):
     assert calls == ["all", "keys", "keys!", "all!"]          # a repair only when asked
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
-    assert len(tools) == len(names) == 58
+    assert len(tools) == len(names) == 60
     assert f"<h3>{len(names)}</h3>MCP tools" in (REPO / "README.md").read_text(encoding="utf-8")
     assert {"studio_constellation", "studio_montage", "studio_live", "studio_rows", "cinematic_sound", "project_finalize"} <= names
+    assert {"project_commands", "studio_av_score"} <= names
     doc = next(t.description for t in tools if t.name == "sounds_install")
     assert "nothing in it is optional" in doc and "ear" in doc
 

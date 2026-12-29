@@ -19,11 +19,39 @@ They make three things possible: licence audit/credits (which source sounds ende
 """
 from __future__ import annotations
 
+import errno
+import hashlib
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 SUFFIX = ".roccia.json"
+
+
+def publish_file(source: Path, path: Path) -> None:
+    """Exclusive publication. On volumes without hard links, reserve with x and replace with staged bytes."""
+    try:
+        os.link(source, path)
+    except OSError as error:
+        if error.errno not in (errno.ENOTSUP, errno.ENOSYS, errno.EPERM, errno.EOPNOTSUPP):
+            raise
+        with path.open("xb"):
+            pass
+        try:
+            os.replace(source, path)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+
+
+def file_sha256(path: str | os.PathLike) -> str:
+    """Identify the exact bytes on disk with bounded memory, including large audio files."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        while block := stream.read(1024**2):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def manifest_path(audio_path: str) -> str:

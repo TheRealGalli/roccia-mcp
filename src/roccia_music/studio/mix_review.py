@@ -123,8 +123,16 @@ def _mix(render):
                         f"Il master arriva a {render['true_peak_db']:g} dBTP. Il limite scelto è {render['ceiling_db']:g} dBTP.",
                         "Verifica il livello in uscita sul WAV prima della consegna.", warning=True)
     if "gated_or_silent" in flags:
-        yield 0, _issue("gated_or_silent", "Master troppo basso", "Il volume del master è sotto la soglia di misura.",
-                        "Ascolta il file esportato e controlla i collegamenti al master.", warning=True)
+        explanation = {
+            "too_short": ("Estratto breve", "Il segnale dura meno di 400 ms.",
+                          "Controlla il picco. Per confrontare i LUFS scegli un passaggio più lungo."),
+            "silent": ("Master silenzioso", "Il master non contiene segnale.",
+                       "Controlla i collegamenti e le tracce in muto."),
+            "below_gate": ("LUFS non misurabili", "Il segnale è presente ma nessun blocco completo supera la soglia.",
+                           "Controlla i picchi e scegli un passaggio continuo per confrontare i livelli."),
+        }.get(render.get("lufs_status"), ("LUFS non disponibili", "La misura integrata non è disponibile.",
+                                         "Verifica la durata, il segnale e il picco del master."))
+        yield 0, _issue("gated_or_silent", *explanation, warning=True)
     if {"mono_loss", "low_correlation"} & set(flags):
         yield 1, _mono(render, warning=True)
     if "off_target_lufs" in flags:

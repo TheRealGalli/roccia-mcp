@@ -283,7 +283,7 @@ class Studio:
         return {"progetti": F.list_projects(self.root, self.projects.get(self.root))}
 
     def r_nuovo_progetto(self, q: dict, b: Any) -> dict:
-        from ..engine.project import new_project, slugify
+        from ..engine.project import new_project
         b = self._obj(b)
         self._need_folder()
         nome = str(b.get("nome") or "").strip()
@@ -308,21 +308,23 @@ class Studio:
         key = str(b.get("tonalita") or "").strip() or None
         genre = str(b.get("genere") or "").strip() or None
         idea = str(b.get("idea") or "").strip()
+        language = str(b.get("language") or "it").strip()
+        if not re.fullmatch(r"[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8}){0,6}", language):
+            raise ApiError(400, "Invalid language tag")
+        lang = language.split("-")[0].lower()
         parent = self.root / "progetti"
         with F._io_lock:
-            name, n = nome, 2
-            while (parent / slugify(name)).exists():      # never reuse another piece's folder
-                name, n = f"{nome} {n}", n + 1
             try:
-                res = new_project(name, str(parent), bpm=bpm, key=key, genre=genre, language="it")
+                res = new_project(nome, str(parent), bpm=bpm, key=key, genre=genre, language=language, force_new=True)
             except RocciaError as e:
                 raise ApiError(400, "Non riesco a creare il brano", self.scrub(e)) from None
         pdir = Path(res["project_dir"])
         p = F.rel_of(self.root, pdir)
         if inizio == "vuoto":
-            F.write_new_version(pdir, F.empty_arrangement(name, bpm, key, genre), new_variant=True)
+            F.write_new_version(pdir, F.empty_arrangement(nome, bpm, key, genre, language=lang), new_variant=True)
         if idea:
-            F.add_request(self.root, p, "v1" if inizio == "vuoto" else None, f"prima bozza: {idea}", {})
+            prefix = {"it": "prima bozza: ", "en": "first draft: "}.get(lang, "")
+            F.add_request(self.root, p, "v1" if inizio == "vuoto" else None, prefix + idea, {})
         self.projects.invalidate()
         return F.project_info(self.root, pdir)
 

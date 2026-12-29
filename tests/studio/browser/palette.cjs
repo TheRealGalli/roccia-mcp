@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'../../../src/roccia_music/studio/web');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,args:['--mute-audio']});
   try {
     for(const width of [1280,360]){
-      const page=await browser.newPage({viewport:{width,height:width>400?800:640}});
+      const page=await browser.newPage({locale:'it-IT',viewport:{width,height:width>400?800:640}});
       await page.route('https://studio.test/**',route=>{
         const file=path.resolve(root,'.'+new URL(route.request().url()).pathname);
         return file.startsWith(root+path.sep)?route.fulfill({path:file}):route.abort();

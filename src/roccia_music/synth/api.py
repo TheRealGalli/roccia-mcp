@@ -20,10 +20,10 @@ def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | No
     midi: a .mid file (or {"path", "track", ...}, see core.midifile) played instead of notes.
     automation: {knob name: [[time, raw value 0..1], ...]} with times in the notes' unit (beats when midi is given):
     the knob moves along the line between the points (held before the first and after the last)."""
-    notes, bpm, time_unit, mi = _from_midi(midi, notes, bpm, time_unit)
+    notes, bpm, time_unit, mi = _from_midi(midi, notes, bpm, time_unit, static_bends=False)
     ns = _io.to_notes(notes or [], time_unit, bpm)
     if not ns:
-        raise RocciaError("no notes", hint="notes: [[start, midi, duration, velocity 0..1], ...] or midi: a .mid file")
+        raise RocciaError("no playable notes", hint="give a MIDI file or at least one note with positive velocity")
     if loop_bars and not bpm:
         raise RocciaError("loop_bars needs bpm")
     r = recipes.get(recipe) if isinstance(recipe, str) else recipes.validate(recipe)
@@ -50,6 +50,8 @@ def synth_render(recipe: str, notes: list | None, out_path: str, bpm: float | No
         out["automated"] = info["automated"]
     if mi:
         out["midi"] = mi
+        if mi.get("pitch_bends"):
+            out["warnings"].append("Plugin recipes use written MIDI keys. Pitch bends are not sent.")
     return out
 
 
@@ -80,14 +82,14 @@ def knobs(recipe: str, words: str | None = None, limit: int = 60) -> dict:
         return recipes.knobs(recipe, words, limit)
 
 
-def _from_midi(midi, notes, bpm, time_unit, keep_dyn: bool = False):
+def _from_midi(midi, notes, bpm, time_unit, keep_dyn: bool = False, *, static_bends=True):
     """notes from a MIDI file when `midi` is given -> (notes, bpm, time_unit, info or None)."""
     if midi is None:
         return notes, bpm, time_unit, None
     if notes:
         raise RocciaError("give notes or midi, not both")
     from ..core import midifile
-    m = midifile.read(midi, bpm)
+    m = midifile.read(midi, bpm, static_bends=static_bends)
     ns = m["notes"] if keep_dyn else [n[:4] for n in m["notes"]]
     return ns, m["bpm"], "beats", m["info"]
 
@@ -144,9 +146,11 @@ def _voice_notes(notes, time_unit: str, bpm: float | None) -> tuple[list[list], 
     for n in notes or []:
         if not isinstance(n, (list, tuple)) or len(n) < 3:
             raise RocciaError(f"bad note {n!r}", hint="each note is [start, midi or 'A1', duration, velocity 0..1, ...]")
-        vel = float(n[3]) if len(n) > 3 and n[3] is not None else 0.8
-        vel = vel / 127.0 if vel > 1.0 else vel
-        out.append([float(n[0]), float(note_to_midi(n[1])), float(n[2]), max(0.0, min(1.0, vel)), *n[4:]])
+        vel = _io.note_velocity(n)
+        if vel:
+            out.append([float(n[0]), float(note_to_midi(n[1])), float(n[2]), vel, *n[4:]])
+    if notes and not out:  # phisem generates a pattern only when no notes were supplied
+        raise RocciaError("all notes are muted", hint="give at least one note a positive velocity")
     vbpm = float(bpm) if time_unit == "beats" else 60.0     # beats at 60 bpm = seconds
     return out, vbpm, 60.0 / vbpm
 

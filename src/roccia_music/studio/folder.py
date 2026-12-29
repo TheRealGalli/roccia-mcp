@@ -678,7 +678,7 @@ def project_info(root: Path, pdir: Path) -> dict:
             "ultima": versions[-1]["nome"] if versions else None, "parti": _parts(pdir), "note": notes}
 
 
-def empty_arrangement(title: str, bpm: float, key: str | None = None, genre: str | None = None) -> dict:
+def empty_arrangement(title: str, bpm: float, key: str | None = None, genre: str | None = None, *, language="it") -> dict:
     """The "vuoto" start: 8 bars, kick/snare/hat/clap from the starter set, empty tracks (they validate: an empty
     track is only a warning), studio-made."""
     a: dict[str, Any] = {"schema": "roccia.arrangement/1", "title": title, "bpm": bpm, "bars": 8}
@@ -690,7 +690,8 @@ def empty_arrangement(title: str, bpm: float, key: str | None = None, genre: str
     a["tracks"] = [{"id": sid, "bus": "drums", "sound": sid, "parts": []} for sid, _, _ in STARTER_DRUMS]
     a["master"] = {"lufs": -9.0, "ceiling_db": -1.0}
     a["end"] = {"bar": 8, "tail_s": 1.5}
-    a["meta"] = {"studio": {"da": None, "modifiche": ["brano nuovo, vuoto"], "quando": now_iso()}}
+    changes = {"it": ["brano nuovo, vuoto"], "en": ["new empty song"]}
+    a["meta"] = {"studio": {"da": None, "modifiche": changes.get(language, []), "quando": now_iso()}}
     return a
 
 

@@ -43,6 +43,22 @@ def test_localized_words_are_conjunctive_on_map_and_results(catalog, q, expected
     assert catalog == original
 
 
+def test_acoustic_pack_labels_and_instrument_boundaries(catalog):
+    catalog.extend([
+        _row(8, "piano", description="piano-felt-f4"),
+        _row(9, "strings", description="violas-pizz-g3"),
+        _row(10, "strings", description="violas-trem-g3"),
+        _row(11, "bass", description="upright-arco-fs1"),
+        _row(12, "bass", description="double-bass/pizz-eb1"),
+        _row(13, "piano", description="upright-piano"),
+        _row(14, "kick", description="double-bass-drum"),
+    ])
+    for q, ids in [("piano in feltro", [8]), ("viola pizzicata", [9]), ("contrabbasso", [11, 12]),
+                   ("contrabbasso pizzicato", [12]), ("piano in feltro lungo", [])]:
+        hits = library.search(q, None, None, None, None, 50)["risultati"]
+        assert [s["ref"] for s in hits] == [f"pack:live/{i}" for i in ids], q
+
+
 def test_filters_star_order_and_legacy_query_path(catalog, monkeypatch):
     catalog[5]["star"] = True
     assert library.search("cassa", "drums", None, None, None, 1)["risultati"][0]["ref"] == "pack:live/6"

@@ -37,17 +37,30 @@ Use the same IDs in both maps. Keep other metadata intact. See `guide(topic='stu
 ## 2. Conventions
 
 - **Bars count from 0**; a bar has 16 steps (4/4). Step 0, 4, 8, 12 are the quarter notes; 2, 6, 10, 14 the off-beats.
+- Use finite JSON numbers for timing, levels and pitches. Set a positive `bpm` and an integer `bars` above zero.
+  `end.bar` may be fractional. Keep it within the arrangement and use non-negative seconds for both tails.
 - Pattern characters: `x` accent (1.0), `o` normal (0.78), `g` ghost (0.45), `.` rest. Nothing else.
 - A part's `pattern16` can be a list: one pattern per bar, cycled. `last` replaces the pattern in the last bar of the
   part (fills, rolls, stops).
 - `hits`: `[bar, step, velocity, note_or_null, duration_steps_or_null]` for anything that is not a loop (main-sound
-  phrases, impacts, gestures). Steps can be fractional for swing or flams.
+  phrases, impacts, gestures). Steps can be fractional for swing or flams. Negative steps can anticipate a downbeat.
+  Signed velocity preserves polarity in the mixer. Use positive durations to cap playback. A duration of zero or
+  null leaves the existing gate in effect. Use zero velocity for a silent trigger.
+  A downward pitch shift lengthens the whole source before the gate is applied. If a single
+  transposition would add over 512 MiB of decoded audio, check `root_midi` and choose a closer
+  sample or a shorter source. The mixer rejects that expansion without truncating the sound.
 - Stems (`stem`): rendered parts (pads, riffs, phrases) looped every `length_bars` from `from`. Render them in key,
   at the project BPM, starting on a downbeat. Preserve a trimmed stem part’s `offset_s` when moving it.
   Each repeat skips that many seconds from the original recording. The clip ends at `to`.
+  For dense stems, read a short range with `studio_rows(bars=[from, to])`.
+  Live, score reads and MIDI export each allow up to 200,000 expanded stem notes per request. Excessive scans of
+  trimmed notes can also stop expansion. Reduce repeats or shorten the source part if that happens.
 - Sound references: `pack:<pack>/<id>`, `starter:<id>`, `user:<alias>/<file>` or a path relative to the project.
 - `align_end: true` on a track makes each sound END at its hit time: use it for risers, reverses, downlifters.
 - `choke: true` lets a new hit cut the previous one (kicks, 808s).
+- `sidechain`: list source sound-track IDs in `from` and destination bus names in `to`. Use a negative `db`
+  (0 bypasses ducking) and positive `release_ms` (default 140). The gain reaches its minimum at the hit after
+  a 2 ms lead-in. Zero-velocity hits can trigger ducking. Muted tracks, end-aligned hits and stems cannot.
 - Optional `release_ms` on a **sound track** sets a linear fade inside notes cut by `choke`, `max_s` or hit duration.
   Range 4–250 ms, default 4. Try a longer fade for abrupt sustained chords. It never extends a note or fades an
   uncut sample. The fade is capped at the played length, so check short attacks before keeping the change.
@@ -62,12 +75,24 @@ Use the same IDs in both maps. Keep other metadata intact. See `guide(topic='stu
   (skip without deleting), `role` (kick, snare, hat, 808, bass, lead, pad...: helps the MIDI export and the report),
   `description`.
 - Sounds: `role`, `description`, `licence` (for your own files; library sounds carry theirs).
-- Tape stops: `silence_steps` keeps the stopped buses silent for that many more steps after the stop (the rest of the
-  stop window), so the fill on the `fx`/`sd` buses plays alone.
+  A specific track role overrides the sound role. Use `drums` to allow a more specific drum name.
+  For pitched samples, supply `root_midi` or note values. A declared instrumental, vocal or bass role
+  without either uses the fallback key 36 + (track index modulo 24) as a sampler trigger on a melodic
+  MIDI channel. The export warns because this key does not establish a musical pitch.
+- For `tape_stops`, set `bar` and optionally `step` (a negative step can lead into a later bar). The combined
+  start must be inside the song. Use positive `steps` for the slowdown and positive `shape` for the curve.
+  Add `silence_steps` to hold silence after the stop. By default the `fx` and `sd` buses keep playing during
+  both phases. Specify `buses` to stop only the named buses.
 - Microtuning: `"tuning"` (a scale name such as `rast`, `bayati`, `hijaz`, `makam-hicaz`, `24-tet`, `shruti-22`, or a
   `.scl` file relative to the project) and `"tuning_root"` (the tonic: `"D"`, `"D4"` or a MIDI number), at the top
   level or on a track (the track wins; `"tuning": null` on a track turns it off, e.g. for drums). Write ordinary note
   names; the engine maps them to the scale before rendering, and the MIDI export carries the tuning.
+  MIDI export reserves channel 10 for percussion. If the 15 melodic channels cannot carry independent bends,
+  check the export warnings and route each affected track to a separate instrument. For conflicts within one
+  track, reduce simultaneous bent notes or split the voices across separate instruments.
+  On MIDI import, native voices and the sampler recover fixed bends with an explicit range (RPN 0 on the
+  same track and channel). Moving bends, unknown ranges and out-of-range pitches keep the written key.
+  Plugin recipes keep the written key for all bends. Check `midi.pitch_bends` for counts when present.
 
 ## 3. How the method maps to the format
 

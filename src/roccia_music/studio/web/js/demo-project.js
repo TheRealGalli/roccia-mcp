@@ -1,3 +1,4 @@
+import { language, t } from './lingua.js';
 // Only the files are temporary. Studio opens, edits, plays and saves them
 // with its production folder backend. No DOM, no global store or picker.
 import {folderApi, ApiError, isoNow} from './api.js';
@@ -14,12 +15,12 @@ const stages = [
 ];
 const parts = [
   // id, label, category, bus, MIDI root, gain, pan, length
-  ['kick','Cassa','drums','drums',31,-5,0,.43],
-  ['bass','Basso','bass','bass',31,-8,0,.33],
-  ['chord','Accordi','keys','music',55,-16,-.16,1.35],
-  ['snare','Rullante','drums','drums',null,-11,.06,.25],
+  ['kick',t('Cassa','Kick'),'drums','drums',31,-5,0,.43],
+  ['bass',t('Basso','Bass'),'bass','bass',31,-8,0,.33],
+  ['chord',t('Accordi','Chords'),'keys','music',55,-16,-.16,1.35],
+  ['snare',t('Rullante','Snare'),'drums','drums',null,-11,.06,.25],
   ['hat','Hi-hat','perc','drums',null,-14,.27,.15],
-  ['glass','Vetro','synth','music',67,-14,.36,1.65],
+  ['glass',t('Vetro','Glass'),'synth','music',67,-14,.36,1.65],
 ];
 const patchCount = 64;
 const ref = (id, number) => 'pack:supercastle/' + id + '/' + number + '.wav';
@@ -60,7 +61,7 @@ function score(id) {
 // The studio stores alternatives in meta.voice_takes, with exactly one
 // active stem per lane. Times inside a montage recipe are song seconds.
 const layers = ['full','constellation','takes','doubles','comp'];
-const labels = ['Ombra','Metallo','Voce','Doppie','Montaggio'];
+const labels = [t('Ombra','Shadow'),t('Metallo','Metal'),t('Voce','Voice'),t('Doppie','Doubles'),t('Montaggio','Comp')];
 const layerAt = step => layers.findLastIndex(name=>step>=stages.indexOf(name));
 const lead = ['parts/voce-t1.wav','parts/voce-t2.wav','parts/voce-montaggio.wav'];
 const doubles = ['parts/doppie-t1.wav','parts/doppie-t2.wav'];
@@ -172,7 +173,7 @@ export function demoArrangement(stage) {
     return {id,bus,sound:id,pan,gain_db,choke:id==='bass',parts:[{hits:score(id)}]};
   });
   return vocals({schema:'roccia.arrangement/1',title:'Supercastle',bpm,bars:8,key:'G minor',
-    end:{bar:8,tail_s:0},sections:{Giro:[0,4],Risposta:[4,8]},sounds,tracks},layer);
+    end:{bar:8,tail_s:0},sections:{[t('Giro','Loop')]:[0,4],[t('Risposta','Response')]:[4,8]},sounds,tracks},layer);
 }
 
 // Small, deterministic local instruments. The library stars are variations
@@ -180,7 +181,7 @@ export function demoArrangement(stage) {
 export function demoSample(file) {
   const [,id,num] = file.split(/[/.]/);
   const spec = parts.find(p=>p[0]===id);
-  if (!spec || !Number.isInteger(+num) || +num<0 || +num>=patchCount || file!==ref(id,+num)) throw new Error('Suono di prova sconosciuto');
+  if (!spec || !Number.isInteger(+num) || +num<0 || +num>=patchCount || file!==ref(id,+num)) throw new Error(t('Suono di prova sconosciuto','Unknown demo sound'));
   const rate = 44100, a = new Float32Array(Math.round(rate*spec[7]));
   const alt = Number(num)%2, shade = 1+Math.floor(Number(num)/2)*.012;
   const {exp,sin,tanh,PI} = Math, tau = PI*2;
@@ -236,7 +237,7 @@ export function demoSample(file) {
 }
 
 function catalog() {
-  const tones = ['Ombra','Metallo'];
+  const tones = [t('Ombra','Shadow'),t('Metallo','Metal')];
   const suoni = parts.flatMap(([id,label,category,,root_midi,,,duration_s],j)=>
     Array.from({length:patchCount},(_,i)=>{
       const tone = tones[i%2], shade = Math.floor(i/2);
@@ -247,7 +248,7 @@ function catalog() {
         category, role:roleOf(id), kind:'one_shot', root_midi, duration_s,
         x:brightness+.05*(i%2)+.13*shade/(patchCount/2),y:duration_s/1.8,
         genre_tags:['techno'],star:i<2,licence:'Roccia MCP',music_use:'free',
-        credit:'Supercastle · Roccia MCP',description:'Sintesi locale · '+tone,
+        credit:'Supercastle · Roccia MCP',description:t('Sintesi locale · ','Local synthesis · ')+tone,
       };
     }));
   return {schema:'roccia.library/1',suoni};
@@ -307,7 +308,7 @@ function memoryFolder() {
       sub:k=>child(k,'directory',true),
     };
   }
-  const root = directory('Supercastle · Prova temporanea');
+  const root = directory(t('Supercastle · Prova temporanea','Supercastle · Temporary demo'));
   function parent(path) {
     const segments = path.split('/');
     const key = segments.pop();
@@ -373,14 +374,14 @@ export function createDemoAPI() {
   for (const item of index.suoni) fs.put(item.file,()=>demoSample(item.ref));
   fs.put(project+'/project.json',{
     schema:'roccia.project/1',title:'Supercastle',bpm,key:'G minor',
-    genre:'Techno',created:isoNow(),language:'it',
+    genre:'Techno',created:isoNow(),language,
   });
-  fs.put(project+'/NOTES.md','Supercastle · 8 battute in Sol minore. Stessa partitura, due costellazioni.');
+  fs.put(project+'/NOTES.md',t('Supercastle · 8 battute in Sol minore. Stessa partitura, due costellazioni.','Supercastle · 8 bars in G minor. One score, two constellations.'));
   const api = folderApi(fs.root,localLibrary(index));
   // These are the only two folderApi methods that can acquire an external
   // directory (via IndexedDB or a picker). The demo never calls either one.
   api.init = async()=>{ api.first=await api.status(); };
-  api.setupFolder = async()=>{ throw new ApiError('Chiudi la demo per cambiare cartella.',409); };
+  api.setupFolder = async()=>{ throw new ApiError(t('Chiudi la demo per cambiare cartella.','Close the demo to switch folders.'),409); };
   Object.assign(api.caps,{libreria:true,scolpisci:true,registra:false});
 
   const watchers = new Set();
@@ -403,7 +404,7 @@ export function createDemoAPI() {
     const bank=layerAt(step);
     if (bank<0) {
       const arrangement = demoArrangement(name);
-      const messages = ['Progetto creato','136 BPM · Sol minore','Cassa','Basso','Accordi'];
+      const messages = [t('Progetto creato','Project created'),t('136 BPM · Sol minore','136 BPM · G minor'),t('Cassa','Kick'),t('Basso','Bass'),t('Accordi','Chords')];
       arrangement.meta = {roccia_live:{revision:++revision,message:messages[step]}};
       write(draft,arrangement);
     } else {

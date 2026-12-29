@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 import { requests } from './azioni-mcp.js';
 import { studioRows, rowLabel } from './row-refs.js';
 import { selRows, selZone, songGrid } from './vista-geo.js';
@@ -6,17 +7,17 @@ const versionOK=v=>typeof v==='string' && /^v[1-9]\d*$/.test(v);
 const validText=(s,max=600)=>typeof s==='string' && s.length<=max;
 const span=x=>Array.isArray(x) && x.length===2 && x.every(Number.isFinite) && x[0]>=0 && x[1]>x[0];
 const count=x=>Number.isSafeInteger(x) && x>=0;
-const decimal=n=>n.toFixed(1).replace('.',',');
+const decimal=n=>n.toFixed(1).replace('.',txt(',','.'));
 const clock=s=>{
   const ds=Math.round(s*10);
-  return Math.floor(ds/600)+':'+String(Math.floor(ds/10)%60).padStart(2,'0')+','+ds%10;
+  return Math.floor(ds/600)+':'+String(Math.floor(ds/10)%60).padStart(2,'0')+txt(',','.')+ds%10;
 };
 
 // The backend verifies the score digest. Resolve navigation against the
 // current model, never a path, command or URL supplied by a project file.
 export function checkReview(report,model,version) {
   const {schema,sha256,issues,render,coverage:c,summary}=report || {};
-  const invalid=()=>new Error('La diagnosi non corrisponde a questa versione.');
+  const invalid=()=>new Error(txt('La diagnosi non corrisponde a questa versione.','The diagnosis does not match this version.'));
   if (schema!=='roccia.mix-review/1' || !versionOK(version) || report.version!==version ||
       !validText(sha256,64) || !/^[a-f0-9]{64}$/.test(sha256) || !validText(summary) ||
       !Array.isArray(issues) || issues.length>512 || ![c?.measured,c?.active,c?.windows].every(count) ||
@@ -70,6 +71,65 @@ function button(parent,label,cls,run) {
   return el;
 }
 
+// Old and new reports share the Italian mix_review.py wire format.
+// Match complete engine sentences only. Never rewrite user titles or IDs.
+const reportText = new Map([
+  ['Un punto da riascoltare.', 'One point to review.'],
+  ['Nessuna criticità emersa negli estratti misurati.', 'No issues detected in the measured excerpts.'],
+  ['Nessun estratto attivo misurabile.', 'No active excerpts available for measurement.'],
+  ['Controlli bloccati', 'Controls locked'],
+  ['Auto attivo o già incorporato', 'Auto enabled or already applied'],
+  ['Modifiche della sorgente da preservare', 'Preserve source edits'],
+  ['Sorgente in parallelo su più tracce', 'Source shared by parallel tracks'],
+  ['Sidechain già presente', 'Existing sidechain'],
+  ['Trattamento già presente', 'Existing processing'],
+  ['Verifica prima la sorgente', 'Check the source first'],
+  ['Verifica il trattamento esistente', 'Review existing processing'],
+  ['Controlla in mono','Check in mono'],
+  ['Alterna stereo e mono. Ascolta se una parte si assottiglia o sparisce.', 'Switch between stereo and mono. Listen for parts that thin out or disappear.'],
+  ['Picco oltre il limite','Peak exceeds the ceiling'],
+  ['Verifica il livello in uscita sul WAV prima della consegna.','Check the WAV output level before delivery.'],
+  ['Master troppo basso','Master too quiet'],
+  ['Il volume del master è sotto la soglia di misura.', 'Master loudness is below the measurement threshold.'],
+  ['Ascolta il file esportato e controlla i collegamenti al master.', 'Play the exported file and check the routing to the master.'],
+  ['Volume del master','Master loudness'],
+  ['Controlla se lo scarto è intenzionale e confronta il risultato a pari volume.', 'Check whether the difference is intentional and compare at matched levels.'],
+  ['Basse frequenze laterali','Low frequencies in the side channel'],
+  ['Confronta le basse in stereo e in mono, ascoltando soprattutto il centro.', 'Compare the low end in stereo and mono. Listen closely to the center.'],
+  ['Sorgente non verificata','Unverified source'],
+  ['Il file manca o l’estratto non è leggibile.', 'Missing file or unreadable excerpt.'],
+  ['Controlla il collegamento al file della traccia.', 'Check the link to the track file.'],
+  ['Picchi sulla sorgente','Source peaks'],
+  ['Ascolta l’originale e controlla se gli attacchi distorcono.', 'Listen to the original and check for distortion on attacks.'],
+  ['Dinamica della voce','Vocal dynamics'],
+  ['Verifica insieme alla base se si perdono parole.', 'Listen with the backing track and check for words getting lost.'],
+  ['Frequenza in evidenza','Prominent frequency'],
+  ['Ascolta se il picco resta anche quando la nota cambia.', 'Listen for the peak as the note changes.'],
+  ['Cassa e basso','Kick and bass'],
+  ['Voce e accompagnamento','Vocals and backing'],
+  ['Ascolta se la cassa perde l’attacco quando entra il basso.', 'Listen for the kick losing its attack when the bass comes in.'],
+  ['Ascolta se le parole restano chiare quando suona anche la base.', 'Check whether the words stay clear over the backing track.'],
+]);
+const measuredText = [
+  [/^(\d+) punti da riascoltare\.$/, '$1 points to review.'],
+  [/^In mono l’energia scende di ([-+e.\d]+) dB\.$/, 'Energy drops by $1 dB in mono.'],
+  [/^I canali sinistro e destro hanno una correlazione bassa \(([-+e.\d]+)\)\.$/, 'Low correlation between left and right channels ($1).'],
+  [/^Il master arriva a ([-+e.\d]+) dBTP\. Il limite scelto è ([-+e.\d]+) dBTP\.$/, 'The master reaches $1 dBTP. The selected ceiling is $2 dBTP.'],
+  [/^Il mix misura ([-+e.\d]+) LUFS\. L’obiettivo salvato è ([-+e.\d]+) LUFS\.$/, 'The mix measures $1 LUFS. The saved target is $2 LUFS.'],
+  [/^Sotto 150 Hz il rapporto fra lati e centro è ([-+e.\d]+) dB\.$/, 'Below 150 Hz the side-to-mid ratio is $1 dB.'],
+  [/^L’estratto raggiunge ([-+e.\d]+) dBTP prima degli effetti di mix\.$/, 'The excerpt reaches $1 dBTP before mix processing.'],
+  [/^Fra le parti deboli e forti dell’estratto ci sono ([-+e.\d]+) dB\.$/, 'The difference between soft and loud parts of the excerpt is $1 dB.'],
+  [/^La voce ha un picco intorno a ([-+e.\d]+) Hz\.$/, 'The vocal peaks around $1 Hz.'],
+  [/^Le due parti condividono la zona fra ([-+e.\d]+) e ([-+e.\d]+) Hz per circa ([-+e.\d]+) ms\.$/, 'Both parts occupy $1–$2 Hz for about $3 ms.'],
+];
+function reportLabel(value) {
+  if (reportText.has(value)) return txt(value,reportText.get(value));
+  for (const [pattern,translated] of measuredText) {
+    if (pattern.test(value)) return txt(value,value.replace(pattern,translated));
+  }
+  return value;
+}
+
 function overview(parent,{render,coverage}) {
   const grid=node(parent,'div','','dg-metrics');
   function metric(label,value,context) {
@@ -78,21 +138,21 @@ function overview(parent,{render,coverage}) {
     node(cell,'strong',value);
     node(cell,'small',context);
   }
-  metric('Tracce attive',coverage.measured+' / '+coverage.active,'analizzate');
+  metric(txt('Tracce attive','Active tracks'),coverage.measured+' / '+coverage.active,txt('analizzate','analyzed'));
   if (render.status==='matched_score') {
-    metric('Loudness',decimal(render.lufs)+' LUFS','obiettivo '+decimal(render.target_lufs));
-    metric('Picco reale',decimal(render.true_peak_db)+' dBTP','limite '+decimal(render.ceiling_db));
+    metric('Loudness',decimal(render.lufs)+' LUFS',txt('obiettivo ','target ')+decimal(render.target_lufs));
+    metric(txt('Picco reale','True peak'),decimal(render.true_peak_db)+' dBTP',txt('limite ','ceiling ')+decimal(render.ceiling_db));
   } else {
     const empty=node(grid,'div','','dg-noprint');
     node(empty,'span','Master');
-    node(empty,'p',render.status==='missing' ? 'Manca il render. Puoi già verificare le sorgenti.' :
-      'Il render non è verificato per questa versione. Mostro solo le sorgenti.');
+    node(empty,'p',render.status==='missing' ? txt('Manca il render. Puoi già verificare le sorgenti.','No render yet. You can check the sources now.') :
+      txt('Il render non è verificato per questa versione. Mostro solo le sorgenti.','The render is unverified for this version. Showing sources only.'));
   }
   const lines=[];
-  if (coverage.windows) lines.push(coverage.windows===1 ? '1 finestra analizzata.' : coverage.windows+' finestre analizzate.');
-  if (coverage.limited) lines.push('Analisi parziale.');
-  lines.push('Le stime precedono gli insert.');
-  if (render.status==='matched_score') lines.push('LUFS e picco provengono dal render salvato.');
+  if (coverage.windows) lines.push(coverage.windows===1 ? txt('1 finestra analizzata.','1 window analyzed.') : coverage.windows+txt(' finestre analizzate.',' windows analyzed.'));
+  if (coverage.limited) lines.push(txt('Analisi parziale.','Partial analysis.'));
+  lines.push(txt('Le stime precedono gli insert.','Estimates are taken before inserts.'));
+  if (render.status==='matched_score') lines.push(txt('LUFS e picco provengono dal render salvato.','Loudness and peak values come from the saved render.'));
   node(parent,'p',lines.join(' '),'dg-scope');
 }
 
@@ -101,23 +161,23 @@ export async function openDiagnosis(store) {
   const {project,model,folder,version,dirty,voiceRec,demo,backend}=store.state;
   if (document.querySelector('dialog[open]')) return;
   if (!project?.p || !model || !versionOK(version) || dirty || voiceRec || midi?.pending?.length)
-    return actions.toast('Salva una versione del brano prima della diagnosi.');
-  if (demo || api?.demo || !api?.reviewMix) return actions.toast('Apri un tuo progetto per leggere la diagnosi.');
+    return actions.toast(txt('Salva una versione del brano prima della diagnosi.','Save a version of the song before running diagnostics.'));
+  if (demo || api?.demo || !api?.reviewMix) return actions.toast(txt('Apri un tuo progetto per leggere la diagnosi.','Open one of your projects to read the diagnosis.'));
   const p=project.p, local=(backend || api.mode)==='server';
   const dialog=node(document.body,'dialog','','diagnosi');
-  dialog.setAttribute('aria-label','Diagnosi del mix');
+  dialog.setAttribute('aria-label',txt('Diagnosi del mix','Mix diagnosis'));
   const top=node(dialog,'header');
   const title=node(top,'div');
-  node(title,'small',version+' · '+(model.title || 'Brano'));
-  node(title,'h2','Diagnosi del mix');
-  button(top,'×','dg-close',close).setAttribute('aria-label','Chiudi diagnosi');
+  node(title,'small',version+' · '+(model.title || txt('Brano','Song')));
+  node(title,'h2',txt('Diagnosi del mix','Mix diagnosis'));
+  button(top,'×','dg-close',close).setAttribute('aria-label',txt('Chiudi diagnosi','Close diagnosis'));
   const status=node(dialog,'p','','dg-status');
   status.setAttribute('role','status');
   const body=node(dialog,'div','','dg-body');
   const footer=node(dialog,'footer');
   const feedback=node(footer,'span');
   feedback.setAttribute('role','status');
-  const refresh=button(footer,'Aggiorna','dg-refresh',load);
+  const refresh=button(footer,txt('Aggiorna','Refresh'),'dg-refresh',load);
   let alive=true, borrowed=null, generation=0;
   const sameProject=()=>store.state.project?.p===p && store.state.folder===folder && store.services.api===api;
   const same=()=>sameProject() && store.state.version===version && store.state.model===model &&
@@ -152,7 +212,7 @@ export async function openDiagnosis(store) {
   async function listen(btn,target) {
     if (!alive || !same()) return;
     if (ascolta?.active || store.state.solo?.length || store.state.mute?.length) {
-      feedback.textContent='Disattiva Solo e Muto per ascoltare nel mix.';
+      feedback.textContent=txt('Disattiva Solo e Muto per ascoltare nel mix.','Turn off Solo and Mute to hear the full mix.');
       return;
     }
     if (borrowed?.btn===btn) { restore(); return; }
@@ -166,18 +226,18 @@ export async function openDiagnosis(store) {
     try {
       audio.stop();
       audio.setLoop(target.loop);
-      btn.textContent='■ Ferma';
+      btn.textContent=txt('■ Ferma','■ Stop');
       btn.setAttribute('aria-pressed','true');
       await audio.play(target.loop[0]*model.barS);
     } catch {
       if (borrowed!==token) return;
       restore();
-      feedback.textContent='Ascolto non disponibile. Verifica le sorgenti.';
+      feedback.textContent=txt('Ascolto non disponibile. Verifica le sorgenti.','Playback unavailable. Check the sources.');
     }
   }
   async function jump(target) {
     if (!alive || !same()) return;
-    if (ascolta?.active) { feedback.textContent='Torna al mix prima di selezionare altre tracce.'; return; }
+    if (ascolta?.active) { feedback.textContent=txt('Torna al mix prima di selezionare altre tracce.','Return to the mix before selecting other tracks.'); return; }
     close(target.times?.[0]);
     if (store.state.view!=='tela' && !await actions.openView('tela')) return;
     if (!same()) return;
@@ -191,33 +251,33 @@ export async function openDiagnosis(store) {
     const summary=node(card,'summary');
     node(summary,'span',rowLabel(index+1),item.severity==='warning'?'dg-warning':'dg-number');
     const heading=node(summary,'div');
-    node(heading,'strong',item.title);
+    node(heading,'strong',reportLabel(item.title));
     const tracks=item.tracks.map(id=>labels.get(id) || id).join(' + ');
     node(heading,'small',tracks || 'Master');
     const place=[item.section,target?.times && target.times.map(clock).join('–')].filter(Boolean).join(' · ');
     if (place) node(summary,'small',place,'dg-where');
     const text=node(card,'div','','dg-text');
     const details=[];
-    if (item.severity==='warning') details.push('Attenzione');
+    if (item.severity==='warning') details.push(txt('Attenzione','Warning'));
     if (target?.zone) {
       const [a,b]=target.zone;
-      details.push(b===a+1 ? 'Battuta '+a : 'Battute '+a+'–'+(b-1));
+      details.push(b===a+1 ? txt('Battuta ','Bar ')+a : txt('Battute ','Bars ')+a+'–'+(b-1));
     }
     if (item.band_hz) details.push(item.band_hz.join('–')+' Hz');
     if (details.length) node(text,'small',details.join(' · '),'dg-info');
-    node(text,'p',item.reason);
-    if (item.action) node(text,'p',item.action,'dg-action');
+    node(text,'p',reportLabel(item.reason));
+    if (item.action) node(text,'p',reportLabel(item.action),'dg-action');
     if (item.protected) {
-      const reasons=item.tracks.filter(id=>validText(item.holds?.[id],300)).map(id=>id+' · '+item.holds[id]);
-      node(text,'p',reasons.join(' · ') || 'Protezione attiva','dg-protected');
+      const reasons=item.tracks.filter(id=>validText(item.holds?.[id],300)).map(id=>id+' · '+reportLabel(item.holds[id]));
+      node(text,'p',reasons.join(' · ') || txt('Protezione attiva','Protection active'),'dg-protected');
     }
     if (target) {
       const tools=node(text,'div','','dg-tools');
       if (target.loop && item.code!=='unavailable' && audio?.play && !audio.stub) {
-        const play=button(tools,target.times ? '▶ Ascolta nel mix' : '▶ Ascolta dall’ingresso','dg-play',()=>listen(play,target));
+        const play=button(tools,target.times ? txt('▶ Ascolta nel mix','▶ Listen in the mix') : txt('▶ Ascolta dall’ingresso','▶ Play from entry'),'dg-play',()=>listen(play,target));
         play.setAttribute('aria-pressed','false');
       }
-      button(tools,'Apri in Tela','dg-jump',()=>jump(target));
+      button(tools,txt('Apri in Tela','Open in Canvas'),'dg-jump',()=>jump(target));
     }
     card.ontoggle=()=>{
       if (!card.open && borrowed && card.contains(borrowed.btn)) restore();
@@ -229,13 +289,13 @@ export async function openDiagnosis(store) {
     const entry=requests({...store.state,selection:{tracks:[],bars:null}}).find(r=>r.key==='diagnosis');
     if (!entry) return;
     const box=node(body,'section','','dg-request');
-    node(box,'h3','Prepara la diagnosi');
-    node(box,'p','Copia la richiesta e incollala nella chat con l’AI collegata a Roccia MCP. Quando ha finito, premi Aggiorna.');
-    const copy=button(box,'Copia richiesta','dg-copy pieno',async()=>{
+    node(box,'h3',txt('Prepara la diagnosi','Prepare a diagnosis'));
+    node(box,'p',txt('Copia la richiesta e incollala nella chat con l’AI collegata a Roccia MCP. Quando ha finito, premi Aggiorna.','Paste the prompt into the AI chat connected to Roccia MCP. When the report is ready, press Refresh.'));
+    const copy=button(box,txt('Copia richiesta','Copy prompt'),'dg-copy pieno',async()=>{
       if (!alive || !same()) return;
       try {
         await navigator.clipboard.writeText(entry.text);
-        copy.textContent='✓ Copiata';
+        copy.textContent=txt('✓ Copiata','✓ Copied');
       } catch {
         field.hidden=false;
         field.focus();
@@ -245,9 +305,9 @@ export async function openDiagnosis(store) {
     const field=node(box,'textarea');
     field.hidden=true;
     field.readOnly=true;
-    field.setAttribute('aria-label','Richiesta da copiare');
+    field.setAttribute('aria-label',txt('Richiesta da copiare','Prompt to copy'));
     field.value=entry.text;
-    node(box,'small','Il testo contiene il nome del progetto e la versione. L’audio resta sul computer.');
+    node(box,'small',txt('Il testo contiene il nome del progetto e la versione. L’audio resta sul computer.','The prompt includes the project name and version. Audio stays on your computer.'));
   }
   async function load() {
     if (!alive || !same() || refresh.disabled) return;
@@ -256,31 +316,31 @@ export async function openDiagnosis(store) {
     refresh.disabled=true;
     feedback.textContent='';
     body.replaceChildren();
-    status.textContent=local ? 'Analizzo le tracce sul computer…' : 'Cerco la diagnosi della versione salvata…';
+    status.textContent=local ? txt('Analizzo le tracce sul computer…','Analyzing tracks on this computer…') : txt('Cerco la diagnosi della versione salvata…','Looking for the saved version’s diagnosis…');
     status.classList.add('dg-busy');
     try {
       const report=await api.reviewMix(p,version);
       if (!alive || !same() || id!==generation) return;
       if (!report) {
-        status.textContent='Non c’è ancora una diagnosi per '+version+'.';
+        status.textContent=txt('Non c’è ancora una diagnosi per ','No diagnosis yet for ')+version+'.';
         request();
         return;
       }
       checkReview(report,model,version);
-      status.textContent=report.summary;
+      status.textContent=reportLabel(report.summary);
       overview(body,report);
       const labels=new Map(studioRows(model).flatMap(row=>row.tracks.map(t=>[t.id,'#'+rowLabel(row.number)+' '+t.id])));
       report.issues.forEach((issue,i)=>finding(issue,i,labels));
-      feedback.textContent='Sola lettura · '+version;
+      feedback.textContent=txt('Sola lettura · ','Read only · ')+version;
     } catch (e) {
       if (!alive || !same() || id!==generation) return;
       body.replaceChildren();
-      status.textContent=e.status===409 ? 'La versione è cambiata. Riaprila prima di ripetere la diagnosi.' :
-        e.status===403 ? 'Riapri la cartella di Roccia MCP per consentire la lettura del progetto.' :
-        e.status===404 ? 'Diagnosi non trovata per '+version+'.' :
-        e.status===422 ? 'Verifica che il progetto e le sorgenti siano leggibili.' :
-        e.status===501 ? 'Il browser non può verificare questa versione. Riaprila in Chrome.' :
-        'Non riesco a verificare la diagnosi di '+version+'.';
+      status.textContent=e.status===409 ? txt('La versione è cambiata. Riaprila prima di ripetere la diagnosi.','This version has changed. Reopen it before running diagnostics again.') :
+        e.status===403 ? txt('Riapri la cartella di Roccia MCP per consentire la lettura del progetto.','Reopen the Roccia MCP folder to allow project access.') :
+        e.status===404 ? txt('Diagnosi non trovata per ','No diagnosis found for ')+version+'.' :
+        e.status===422 ? txt('Verifica che il progetto e le sorgenti siano leggibili.','Check that the project and source files are readable.') :
+        e.status===501 ? txt('Il browser non può verificare questa versione. Riaprila in Chrome.','This browser cannot verify this version. Reopen it in Chrome.') :
+        txt('Non riesco a verificare la diagnosi di ','Cannot verify the diagnosis for ')+version+'.';
       if (!local && ![403,409,501].includes(e.status)) request();
     } finally {
       if (alive && id===generation) {

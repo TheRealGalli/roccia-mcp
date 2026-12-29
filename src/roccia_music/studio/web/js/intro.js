@@ -1,69 +1,100 @@
 // The same local entrance works in the standalone file and in Studio.
+import { t, languageLink } from './lingua.js';
 import { instagram } from './portal.js';
 
 const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
-  <nav aria-label="Guida">
-    <button data-az="come" aria-haspopup="dialog">Come funziona</button>
+  <nav aria-label="${t('Guida','Guide')}">
+    <button data-az="come" aria-haspopup="dialog">${t('Come funziona','How it works')}</button>
     ${withDemo ? '<button data-az="demo">Demo</button>' : ''}
+    ${languageLink}
   </nav>
   <a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
       <rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
     </svg>
   </a>
-</header>`;
+</header>
+${withDemo ? '<button type="button" class="king-privacy" data-privacy aria-haspopup="dialog">Privacy</button>' : ''}`;
 
 export const siteHeader = headerMarkup(true);
 export const mobileHeader = headerMarkup(false);
 
 export const ideas = [
-  { genre:'Rap', bpm:92, text:'Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.' },
-  { genre:'Reggaeton', bpm:96, text:'A 96 BPM, intreccia un oud e un basso profondo. Togli la batteria prima del ritornello.' },
-  { genre:'Trap', bpm:140, text:'Parti con un coro lontano. Al quinto giro fai entrare un 808 che scivola tra le note.' },
-  { genre:'Afro house', bpm:122, text:'Fai dialogare una kalimba e un basso caldo. Tieni la cassa fuori per le prime quattro battute.' },
-  { genre:'UK garage', bpm:132, text:'Piano spezzato, clap in ritardo e un sub che risponde alla voce. Raddoppia gli hi-hat nel ritornello.' },
-  { genre:'Boom bap', bpm:88, text:'Suona tre accordi jazz al piano, tagliali a pezzi e ricomponili sopra una batteria asciutta.' },
-  { genre:'Drum & bass', bpm:174, text:'Apri con un piano sospeso. Dopo otto battute, break velocissimi e un basso che ondeggia.' },
-  { genre:'Bossa nova', bpm:104, text:'Una chitarra di nylon a sinistra, spazzole leggere e una melodia di flauto che torna alla fine.' },
-  { genre:'Detroit techno', bpm:134, text:'Costruisci un giro metallico con quattro note. Apri lentamente il filtro fino al secondo ritornello.' },
-  { genre:'R&B', bpm:74, text:'Piano elettrico, basso in levare e un silenzio di un battito prima di ogni risposta vocale.' },
-  { genre:'Amapiano', bpm:112, text:'Fai entrare le percussioni una alla volta. Lascia che il log drum prenda il posto della melodia.' },
-  { genre:'Drill', bpm:142, text:'Metti un violino al contrario sopra un 808 che scivola. Ferma tutto sull’ultima parola della strofa.' },
-  { genre:'Disco', bpm:118, text:'Scrivi un basso in ottave e una chitarra in sedicesimi. Fai esplodere gli archi nel ritornello.' },
-  { genre:'Ambient', bpm:68, text:'Trasforma una sola nota di piano in un paesaggio. Aggiungi un impulso lontano ogni due battute.' },
-  { genre:'Dancehall', bpm:100, text:'Crea un dialogo fra fiati corti e rullante. Lascia il centro libero per la voce.' },
-  { genre:'Synthwave', bpm:106, text:'Un arpeggio notturno, tom enormi e una melodia che sale di un’ottava nel finale.' },
-  { genre:'Lo-fi', bpm:82, text:'Piano imperfetto e batteria morbida. Sposta appena il rullante dietro al tempo.' },
-  { genre:'Flamenco pop', bpm:110, text:'Chitarra, palmas e un basso moderno. Prima del ritornello lascia soltanto le mani.' },
-  { genre:'Jersey club', bpm:136, text:'Usa la cassa in terzine e trasforma un colpo di fiati in un ritornello di due note.' },
-  { genre:'Dub', bpm:78, text:'Basso in primo piano e accordi in levare. Manda in eco solo l’ultimo colpo di ogni frase.' },
-  { genre:'Hyperpop', bpm:158, text:'Apri con un carillon. Trasformalo in un synth distorto quando entra la batteria.' },
-  { genre:'Soul', bpm:86, text:'Suona una strofa in sei ottavi con organo e basso. Aggiungi i fiati solo sulle risposte.' },
-  { genre:'Hard techno', bpm:152, text:'Parti da una cassa ruvida. Costruisci tensione con un unico synth che cambia timbro.' },
-  { genre:'Arab pop', bpm:98, text:'Alterna oud e archi sopra una darbuka. Lascia quattro battute per un ritornello cantato.' },
-  { genre:'Cinema', bpm:80, text:'Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.' },
+  { genre:'Rap', bpm:92, text:t('Fammi un beat rap a 92 BPM. Piano scuro, cassa secca e otto battute libere per la mia voce.',
+    'Make a 92 BPM rap beat with dark piano and a tight kick. Leave eight bars for my vocals.') },
+  { genre:'Reggaeton', bpm:96, text:t('A 96 BPM, intreccia un oud e un basso profondo. Togli la batteria prima del ritornello.',
+    'Weave an oud through a deep bass line at 96 BPM. Drop the drums just before the chorus.') },
+  { genre:'Trap', bpm:140, text:t('Parti con un coro lontano. Al quinto giro fai entrare un 808 che scivola tra le note.',
+    'Start with a distant choir. Bring in a sliding 808 on the fifth loop.') },
+  { genre:'Afro house', bpm:122, text:t('Fai dialogare una kalimba e un basso caldo. Tieni la cassa fuori per le prime quattro battute.',
+    'Let a kalimba trade phrases with a warm bass. Keep the kick out for the first four bars.') },
+  { genre:'UK garage', bpm:132, text:t('Piano spezzato, clap in ritardo e un sub che risponde alla voce. Raddoppia gli hi-hat nel ritornello.',
+    'Chop up the piano, lay the clap back and let the sub answer the vocal. Double the hi-hats in the chorus.') },
+  { genre:'Boom bap', bpm:88, text:t('Suona tre accordi jazz al piano, tagliali a pezzi e ricomponili sopra una batteria asciutta.',
+    'Play three jazz chords on piano. Chop them up and rearrange them over a dry drum beat.') },
+  { genre:'Drum & bass', bpm:174, text:t('Apri con un piano sospeso. Dopo otto battute, break velocissimi e un basso che ondeggia.',
+    'Open with a floating piano line. Eight bars in, bring in rapid breaks and a rolling bass.') },
+  { genre:'Bossa nova', bpm:104, text:t('Una chitarra di nylon a sinistra, spazzole leggere e una melodia di flauto che torna alla fine.',
+    'Pan a nylon-string guitar left. Add soft brushes and a flute melody that returns at the end.') },
+  { genre:'Detroit techno', bpm:134, text:t('Costruisci un giro metallico con quattro note. Apri lentamente il filtro fino al secondo ritornello.',
+    'Build a metallic loop from four notes. Slowly open the filter until the second chorus.') },
+  { genre:'R&B', bpm:74, text:t('Piano elettrico, basso in levare e un silenzio di un battito prima di ogni risposta vocale.',
+    'Use electric piano and an offbeat bass line. Leave one beat of silence before each vocal response.') },
+  { genre:'Amapiano', bpm:112, text:t('Fai entrare le percussioni una alla volta. Lascia che il log drum prenda il posto della melodia.',
+    'Bring the percussion in one part at a time. Let the log drum take over the melody.') },
+  { genre:'Drill', bpm:142, text:t('Metti un violino al contrario sopra un 808 che scivola. Ferma tutto sull’ultima parola della strofa.',
+    'Layer a reversed violin over a sliding 808. Cut everything on the last word of the verse.') },
+  { genre:'Disco', bpm:118, text:t('Scrivi un basso in ottave e una chitarra in sedicesimi. Fai esplodere gli archi nel ritornello.',
+    'Write an octave bass line with sixteenth notes on guitar. Let the strings soar in the chorus.') },
+  { genre:'Ambient', bpm:68, text:t('Trasforma una sola nota di piano in un paesaggio. Aggiungi un impulso lontano ogni due battute.',
+    'Build a whole soundscape from one piano note. Add a distant pulse every two bars.') },
+  { genre:'Dancehall', bpm:100, text:t('Crea un dialogo fra fiati corti e rullante. Lascia il centro libero per la voce.',
+    'Trade short horn hits with the snare. Leave the center open for the vocal.') },
+  { genre:'Synthwave', bpm:106, text:t('Un arpeggio notturno, tom enormi e una melodia che sale di un’ottava nel finale.',
+    'Give me a late-night arpeggio, huge toms and a melody that jumps up an octave at the end.') },
+  { genre:'Lo-fi', bpm:82, text:t('Piano imperfetto e batteria morbida. Sposta appena il rullante dietro al tempo.',
+    'Use a slightly out-of-tune piano and soft drums. Nudge the snare just behind the beat.') },
+  { genre:'Flamenco pop', bpm:110, text:t('Chitarra, palmas e un basso moderno. Prima del ritornello lascia soltanto le mani.',
+    'Blend guitar and palmas with modern bass. Leave just the handclaps before the chorus.') },
+  { genre:'Jersey club', bpm:136, text:t('Usa la cassa in terzine e trasforma un colpo di fiati in un ritornello di due note.',
+    'Use kick triplets and turn a horn stab into a two-note hook.') },
+  { genre:'Dub', bpm:78, text:t('Basso in primo piano e accordi in levare. Manda in eco solo l’ultimo colpo di ogni frase.',
+    'Put the bass up front with chords on the offbeats. Echo only the last hit of each phrase.') },
+  { genre:'Hyperpop', bpm:158, text:t('Apri con un carillon. Trasformalo in un synth distorto quando entra la batteria.',
+    'Start with a music box. Turn it into a distorted synth when the drums come in.') },
+  { genre:'Soul', bpm:86, text:t('Suona una strofa in sei ottavi con organo e basso. Aggiungi i fiati solo sulle risposte.',
+    'Play a verse in 6/8 with organ and bass. Add horns only on the responses.') },
+  { genre:'Hard techno', bpm:152, text:t('Parti da una cassa ruvida. Costruisci tensione con un unico synth che cambia timbro.',
+    'Start with a gritty kick. Build tension by changing the tone of a single synth.') },
+  { genre:'Arab pop', bpm:98, text:t('Alterna oud e archi sopra una darbuka. Lascia quattro battute per un ritornello cantato.',
+    'Alternate oud and strings over a darbuka. Leave four bars for a sung chorus.') },
+  { genre:'Cinema', bpm:80, text:t('Da un violoncello solo a un’orchestra in sedici battute. Chiudi con un colpo secco e silenzio.',
+    'Go from solo cello to full orchestra in sixteen bars. End with one sharp hit and silence.') },
 ];
 const tau=Math.PI*2;
 export function intro(actions,folder,help='',{tour=false,recent=false}={}) {
   return `<div class="king-stage">
     <div class="king-copy">
-      <div class="king-credit">Il nuovo King del Rap presenta</div>
+      <div class="king-credit">${t('Il nuovo King del Rap presenta','The new King of Rap presents')}</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
-      <p>${tour?'Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.'
-        : recent?'Riprendi un brano o scegli una versione da modificare.'
-        :'L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.'}</p>
+      <p>${tour?t('Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.',
+          'Describe your beat to your AI and watch the notes appear live. Swap instruments in Constellation, record your vocals and pick a version.')
+        : recent?t('Riprendi un brano o scegli una versione da modificare.',
+          'Resume a track or pick a version to edit.')
+        :t('L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',
+          'AI writes music in code on your computer. Watch the notes appear live, swap instruments and record your vocals.')}</p>
       <div class="king-actions">${actions}</div>
       ${help}
     </div>
     <div class="king-art"><canvas aria-hidden="true"></canvas>
       <div class="king-demo">
         <div>
-          ${tour?'':'<button data-az="precedente" aria-label="Idea precedente">←</button>'}
+          ${tour?'':`<button data-az="precedente" aria-label="${t('Idea precedente','Previous idea')}">←</button>`}
           <span class="king-count"></span>
-          ${tour?'':'<button data-az="successiva" aria-label="Idea successiva">→</button>'}
+          ${tour?'':`<button data-az="successiva" aria-label="${t('Idea successiva','Next idea')}">→</button>`}
         </div>
-        <button data-az="esempio" title="Copia la richiesta per l’AI"></button>
+        <button data-az="esempio" title="${t('Copia la richiesta per l’AI','Copy the AI prompt')}"></button>
       </div>
     </div>
   </div>

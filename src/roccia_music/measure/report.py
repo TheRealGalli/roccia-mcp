@@ -1,14 +1,17 @@
 """Measurement reports (what the AI reads to judge a mix objectively)."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from ..core.audio import SR
 from . import BANDS
-from .loudness import integrated_lufs, per_bar_db, true_peak_db
-from .phone import phone_check
+from .filters import as2d
+from .loudness import SILENCE, integrated_lufs, lufs_status, per_bar_db, true_peak_db
+from .phone import _phone_spectrum
 from .rhythm import bounce, tail_after_end
-from .spectrum import band_balance
+from .spectrum import _balance, band_balance, power_spectrum
 from .stereo import correlation, side_below_db
 
 BOUNCE_TARGET = (16.0, 25.0)
@@ -25,12 +28,55 @@ def _load(path_or_audio) -> np.ndarray:
     return load(str(path_or_audio), cache=False)
 
 
+def _audio(x: np.ndarray) -> np.ndarray:
+    if not isinstance(x, np.ndarray) or x.ndim not in (1, 2) or not x.size or x.dtype.kind not in "iuf":
+        raise ValueError("Expected non-empty real mono or stereo audio")
+    x = as2d(x)
+    if x.shape[0] not in (1, 2) or not np.isfinite(x).all():
+        raise ValueError("Expected finite mono or stereo samples")
+    return x
+
+
+def _number(value, name):
+    if type(value) not in (int, float) or not 0 <= value <= 1e15:
+        raise ValueError(f"{name} must be a non-negative finite number")
+    return value
+
+
+def _span(bounds, name):
+    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
+        raise ValueError(f"{name} requires start and end")
+    a, b = (_number(t, name) for t in bounds)
+    if b < a:
+        raise ValueError(f"{name} ends before it starts")
+    return a, b
+
+
+def _bar_length(bpm, speed_factor=1.0):
+    rate = _number(bpm, "bpm") * _number(speed_factor, "speed_factor")
+    # Bounce uses 10 ms cells. Each beat needs at least one.
+    if not 0 < rate <= 6000 or not math.isfinite(240.0 * SR * 1e15 / rate):
+        raise ValueError("Invalid effective tempo")
+    return 240.0 / rate
+
+
 def _section(x: np.ndarray, t0: float, t1: float, bpm: float | None) -> dict:
     s = x[:, int(t0 * SR):int(t1 * SR)]
-    if s.shape[1] < int(0.5 * SR):
-        return {"lufs": None, "bands": None, "bounce": None, "seconds": [_r(t0), _r(t1)], "note": "section too short or outside the audio"}
-    return {"lufs": _r(integrated_lufs(s), 1), "bands": [_r(b, 1) for b in band_balance(s)],
-            "bounce": _r(bounce(s, bpm), 1) if bpm else None, "seconds": [_r(t0), _r(t1)]}
+    level = integrated_lufs(s) if s.shape[1] >= round(.4 * SR) else SILENCE
+    status = lufs_status(s, level)
+    row = {"lufs": None, "bands": None, "bounce": None, "seconds": [_r(t0), _r(t1)], "lufs_status": status}
+    if status != "ok":
+        row["note"] = {"silent": "silent section", "outside_audio": "empty section or outside the audio",
+                       "too_short": "shorter than one 400 ms block", "below_gate": "no complete block above the gate"}[status]
+        return row
+    row["lufs"] = _r(level, 1)
+    if len(s) == 2 and np.array_equal(s[0], -s[1]):
+        row["note"] = "opposite polarity cancels the mono signal"
+        return row
+    row["bands"] = [_r(b, 1) for b in band_balance(s)]
+    if bpm and s.shape[1] // (SR // 100) >= 6000.0 / bpm:
+        row["bounce"] = _r(bounce(s, bpm), 1)
+    return row
 
 
 def measure_array(x: np.ndarray, bpm: float, sections: dict[str, list[float]] | None = None,
@@ -38,17 +84,31 @@ def measure_array(x: np.ndarray, bpm: float, sections: dict[str, list[float]] | 
                   expected_tail_s: float = 1.5) -> dict:
     """measure_mix on an in-memory (2, n) array at 48 kHz. expected_tail_s: the planned tail after the end bar
     (in output seconds); more than that (+0.1 s) is flagged."""
-    bar = 240.0 / bpm / speed_factor
+    bar = _bar_length(bpm, speed_factor)
     eff_bpm = bpm * speed_factor
-    out: dict = {"total": {"lufs": _r(integrated_lufs(x), 1), "true_peak_db": _r(true_peak_db(x), 2)},
+    _number(expected_tail_s, "expected_tail_s")
+    if intro is not None:
+        _span(intro, "intro")
+    if end_bar is not None:
+        _number(end_bar, "end_bar")
+    if sections is not None and not isinstance(sections, dict):
+        raise ValueError("Expected a mapping of sections")
+    for name, bounds in (sections or {}).items():
+        if not isinstance(name, str):
+            raise ValueError("Expected a section name")
+        _span(bounds, "section")
+    x = _audio(x)
+    level = integrated_lufs(x)
+    freqs, mono = power_spectrum(x)
+    out: dict = {"total": {"lufs": _r(level, 1), "lufs_status": lufs_status(x, level), "true_peak_db": _r(true_peak_db(x), 2)},
                  "duration_s": _r(x.shape[1] / SR), "bpm": bpm, "speed_factor": speed_factor,
-                 "bands_total": [_r(b, 1) for b in band_balance(x)], "bands_hz": [list(b) for b in BANDS], "sections": {}}
+                 "bands_total": [_r(b, 1) for b in _balance(freqs, mono, BANDS)], "bands_hz": [list(b) for b in BANDS], "sections": {}}
     for name, (b0, b1) in (sections or {}).items():
         out["sections"][name] = _section(x, b0 * bar, b1 * bar, eff_bpm)
     out["per_bar_db"] = per_bar_db(x, bpm, end_bar=int(end_bar) if end_bar is not None else None, speed_factor=speed_factor)
     out["intro_per_bar_db"] = (per_bar_db(x, bpm, start_bar=int(intro[0]), end_bar=int(intro[1]), speed_factor=speed_factor)
                                if intro else None)
-    out["phone"] = phone_check(x)
+    out["phone"] = _phone_spectrum(x, freqs, mono)
     out["correlation"] = _r(correlation(x), 3)
     out["side_below_150_db"] = _r(side_below_db(x), 1)
     out["tail_after_end_s"] = _r(tail_after_end(x, end_bar * bar)) if end_bar is not None else None
@@ -57,6 +117,8 @@ def measure_array(x: np.ndarray, bpm: float, sections: dict[str, list[float]] | 
 
 
 def _flags(r: dict, expected_tail_s: float = 1.5) -> list[str]:
+    if r["total"].get("lufs_status") == "silent":
+        return []
     f = []
     mono = r.get("phone", {}).get("mono_vs_stereo_db")
     if mono is not None and mono < -4:
@@ -81,7 +143,7 @@ def _flags(r: dict, expected_tail_s: float = 1.5) -> list[str]:
     if t is not None and t > expected_tail_s + 0.1:
         f.append(f"{t:.1f} s of audio after the end bar: the ending is not hard (cut tails, check the end bar)")
     ip = r.get("intro_per_bar_db")
-    if ip and len(ip) >= 2 and ip[-1] - ip[0] < 3:
+    if ip and len(ip) >= 2 and max(ip) > -120 and ip[-1] - ip[0] < 3:
         f.append(f"intro grows only {ip[-1] - ip[0]:.1f} dB from its first to its last bar: start thinner")
     return f
 
@@ -91,8 +153,10 @@ def measure_mix(path: str, bpm: float, sections: dict[str, list[float]] | None =
                 expected_tail_s: float = 1.5) -> dict:
     """Full report of a mix file.
     sections: {"drop1": [bar0, bar1], ...}; intro: [bar0, bar1]; speed_factor: <1 for slowed renders (bars stretch).
-    Returns {"total": {"lufs", "true_peak_db"}, "duration_s",
-             "sections": {name: {"lufs", "bands": [7 floats], "bounce"}},
+    The total LUFS sentinel -99 is retained when unavailable. See lufs_status for
+    ok, silent, too_short, below_gate, or outside_audio (sections only).
+    Returns {"total": {"lufs", "lufs_status", "true_peak_db"}, "duration_s",
+             "sections": {name: {"lufs", "lufs_status", "bands": [7 floats] or None, "bounce"}},
              "per_bar_db": [...], "intro_per_bar_db": [...], "correlation", "side_below_150_db",
              "tail_after_end_s", "flags": [plain-language problems, e.g. "drop1 bounce 11 dB < 16 dB target"]}."""
     r = measure_array(_load(path), bpm, sections=sections, intro=intro, end_bar=end_bar, speed_factor=speed_factor,
@@ -109,7 +173,9 @@ def _summary_one(x: np.ndarray, t0: float | None, t1: float | None, bpm: float |
     s["true_peak_db"] = _r(true_peak_db(seg), 2) if seg.size else None
     s["correlation"] = _r(correlation(seg), 3) if seg.size else None
     s["side_below_150_db"] = _r(side_below_db(seg), 1) if seg.size else None
-    s["total_lufs"] = _r(integrated_lufs(x), 1)
+    level = integrated_lufs(x)
+    s["total_lufs"] = _r(level, 1)
+    s["total_lufs_status"] = lufs_status(x, level)
     return s
 
 
@@ -118,15 +184,21 @@ def compare(mix_path: str, reference_path: str, bpm: float | None = None,
     """Same measurements on both (reference sections given in seconds since its bars are unknown); returns both and
     the deltas {"lufs", "bands": [...], "bounce", "correlation"} with a plain-language summary.
     mix_section is in bars (needs bpm); the reference bounce uses the same bpm (same tempo assumed)."""
-    x, y = _load(mix_path), _load(reference_path)
-    if mix_section and not bpm:
-        raise ValueError("mix_section is in bars: pass bpm too")
-    bar = 240.0 / bpm if bpm else None
+    bar = _bar_length(bpm) if bpm is not None else None
+    if mix_section is not None:
+        _span(mix_section, "mix_section")
+        if not bpm:
+            raise ValueError("mix_section is in bars: pass bpm too")
+    if reference_section_s is not None:
+        _span(reference_section_s, "reference_section_s")
+    x, y = _audio(_load(mix_path)), _audio(_load(reference_path))
     a = _summary_one(x, mix_section[0] * bar if mix_section else None, mix_section[1] * bar if mix_section else None, bpm)
     rs = reference_section_s or [None, None]
     b = _summary_one(y, rs[0], rs[1], bpm)
 
     def d(k):
+        if any(s["lufs_status"] in ("silent", "outside_audio") for s in (a, b)):
+            return None
         return _r(a[k] - b[k], 2) if a.get(k) is not None and b.get(k) is not None else None
     deltas = {"lufs": d("lufs"), "true_peak_db": d("true_peak_db"), "bounce": d("bounce"), "correlation": d("correlation"),
               "side_below_150_db": d("side_below_150_db"),
@@ -140,17 +212,25 @@ def compare(mix_path: str, reference_path: str, bpm: float | None = None,
             summary.append(f"{n}: {abs(v):.1f} dB {'more' if v > 0 else 'less'} than the reference")
     if deltas["bounce"] is not None and abs(deltas["bounce"]) >= 3:
         summary.append(f"bounce {abs(deltas['bounce']):.1f} dB {'more' if deltas['bounce'] > 0 else 'less'} than the reference")
-    if deltas["correlation"] is not None and abs(deltas["correlation"]) >= 0.15:
+    if deltas["correlation"] is not None and min(a["correlation"], b["correlation"]) < 0:
+        summary.append("Negative L/R correlation. Check polarity and mono compatibility before adjusting width.")
+    elif deltas["correlation"] is not None and abs(deltas["correlation"]) >= 0.15:
         summary.append(f"stereo is {'narrower' if deltas['correlation'] > 0 else 'wider'} than the reference")
+    for label, item in (("Mix", a), ("Reference", b)):
+        if item.get("note"):
+            summary.append(f"{label} section has limited comparison data ({item['note']}).")
     if not summary:
-        summary.append("close to the reference on loudness, band balance, bounce and stereo")
+        if deltas["bounce"] is None:
+            summary.append("No large differences in the measured values. Bounce was unavailable.")
+        else:
+            summary.append("close to the reference on loudness, band balance, bounce and stereo")
     return {"mix": a, "reference": b, "deltas": deltas, "summary": summary, "bands_hz": [list(x_) for x_ in BANDS]}
 
 
 def _drop_sections(report: dict) -> dict:
-    secs = {k: v for k, v in (report.get("sections") or {}).items() if v.get("bands")}
+    secs = report.get("sections") or {}
     drops = {k: v for k, v in secs.items() if "drop" in k.lower()}
-    return drops or secs
+    return {k: v for k, v in (drops or secs).items() if v.get("bands")}
 
 
 def check_targets(report: dict, targets: dict) -> list[str]:
@@ -160,7 +240,10 @@ def check_targets(report: dict, targets: dict) -> list[str]:
     contains "drop" (all measured sections if none does; the whole mix if there are no sections)."""
     flags = []
     tot = report.get("total") or {}
-    if targets.get("lufs") is not None and tot.get("lufs") is not None:
+    status = tot.get("lufs_status", "ok")
+    if status == "silent":
+        return []
+    if status == "ok" and targets.get("lufs") is not None and tot.get("lufs") is not None:
         lo, hi = (targets["lufs"], targets["lufs"]) if isinstance(targets["lufs"], (int, float)) else targets["lufs"]
         if not lo - 0.3 <= tot["lufs"] <= hi + 0.3:
             flags.append(f"integrated loudness {tot['lufs']:.1f} LUFS outside the target {lo}..{hi} LUFS")
@@ -168,7 +251,8 @@ def check_targets(report: dict, targets: dict) -> list[str]:
         if tot["true_peak_db"] > targets["true_peak_db"] + 0.05:
             flags.append(f"true peak {tot['true_peak_db']:.2f} dBTP above the target {targets['true_peak_db']} dBTP")
     drops = _drop_sections(report)
-    if not drops and report.get("bands_total"):
+    if (not report.get("sections") and status == "ok" and report.get("bands_total")
+            and (report.get("phone") or {}).get("mono_vs_stereo_db") != -120):
         drops = {"whole mix": {"bands": report["bands_total"], "bounce": None}}
     tol = targets.get("band_tolerance_db", 2.5)
     names = [f"{lo}-{hi} Hz" for lo, hi in BANDS]
@@ -183,6 +267,6 @@ def check_targets(report: dict, targets: dict) -> list[str]:
                 flags.append(f"{sec} bounce {s['bounce']:.1f} dB outside the target {lo}..{hi} dB")
     g = targets.get("intro_growth_db")
     ip = report.get("intro_per_bar_db")
-    if g is not None and ip and len(ip) >= 2 and ip[-1] - ip[0] < g:
+    if g is not None and ip and len(ip) >= 2 and max(ip) > -120 and ip[-1] - ip[0] < g:
         flags.append(f"intro grows {ip[-1] - ip[0]:.1f} dB, target at least {g} dB")
     return flags

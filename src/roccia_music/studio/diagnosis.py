@@ -13,7 +13,7 @@ from ..core.toolkit import tool_result
 from ..engine import arrangement
 from ..engine.vocal_finish import _diagnostics, _spectra
 from ..engine.vocal_layers import printed_layer, vocal_stem
-from ..measure.loudness import SILENCE, integrated_lufs, true_peak_db
+from ..measure.loudness import SILENCE, integrated_lufs, lufs_status, true_peak_db
 from ..measure.stereo import correlation
 from . import mix_review
 from .inspection import _mapping, handoff
@@ -101,6 +101,7 @@ def _measure(excerpt, voice):
         return dict(status="quiet_excerpt", **stats)
     peak = np.max(np.abs(x), axis=0)
     lufs = integrated_lufs(x, sr) if len(peak) >= round(.4 * sr) else SILENCE
+    stats["lufs_status"] = lufs_status(x, lufs, sr)
     stats.update(sample_peak_dbfs=round(20 * math.log10(float(peak.max())), 2),
                  full_scale_frames=int(np.count_nonzero(peak >= .99996)),
                  true_peak_db=round(true_peak_db(x, sr), 2), lufs=None if lufs == SILENCE else round(lufs, 1))
@@ -246,6 +247,9 @@ def _report(directory, fingerprint, master, sources):
                      correlation=_number(meas.get("correlation")), side_below_150_db=_number(meas.get("side_below_150_db")))
         flags = _stereo_flags(stats)
         if lufs == SILENCE:
+            # Older reports used one number for silence, short clips and gated blocks.
+            status = final.get("lufs_status") or _mapping(meas.get("total")).get("lufs_status")
+            stats["lufs_status"] = status if status in ("silent", "too_short", "below_gate") else "unavailable"
             flags.append("gated_or_silent")
         elif abs(lufs - master["lufs"]) > .5:
             flags.append("off_target_lufs")
@@ -342,7 +346,8 @@ def register(server):
 
         For a short phrase in vN or live, pass zero-based bars=[start,end) spanning 0.4–8 seconds.
         Use tracks for the focus and without to simulate a mute (1–8 distinct active IDs per group).
-        Compare track sums, loudness-matched residual and competing energy during focus activity.
+        Compare track sums, level-matched residual and competing energy during focus activity.
+        Check matched.unit for LUFS or the RMS fallback if attenuation changes the loudness gate.
         Negative backing_change_db means less backing in the focus bands after muting. If focus_silent,
         check the passage. Default excludes inserts and buses. Set post_bus=true for an estimated pre-master
         including native inserts, sends, sidechain and bus effects with up to 4 s of history. Unsupported effects

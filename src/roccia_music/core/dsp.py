@@ -6,10 +6,17 @@ import math
 
 import numpy as np
 
-from .audio import SR
+from .audio import SR, resample
+from .errors import RocciaError
 
 
 def _pb(fx, x: np.ndarray, sr: int = SR) -> np.ndarray:
+    # A two-frame stereo buffer is square. Give the causal filters enough trailing
+    # zeros to unambiguously distinguish channels from time, then discard the padding.
+    if x.ndim == 2 and x.shape[1] <= x.shape[0]:
+        n = x.shape[1]
+        x = np.pad(x, ((0, 0), (0, x.shape[0] + 1 - n)))
+        return fx(np.ascontiguousarray(x, dtype=np.float32), sr)[:, :n].astype(np.float64)
     return fx(np.ascontiguousarray(x, dtype=np.float32), sr).astype(np.float64)
 
 
@@ -23,13 +30,26 @@ def lowpass(x: np.ndarray, hz: float, sr: int = SR) -> np.ndarray:
     return _pb(LowpassFilter(hz), x, sr)
 
 
+# Bound the expansion of a single one-shot independently of the cache budget.
+_MAX_PITCH_GROWTH = 512 * 1024**2
+
+
 def pitch_resample(x: np.ndarray, semitones: float) -> np.ndarray:
     """Sampler-style transposition (pitch and length change together). Uses soxr; +12 st = half length."""
     if abs(semitones) < 1e-3:
         return x
-    import soxr
-    r = 2 ** (semitones / 12)
-    return soxr.resample(np.ascontiguousarray(x.T), SR * r, SR, quality="VHQ").T.astype(np.float64)
+    try:
+        ratio = 2 ** (float(semitones) / 12)
+    except OverflowError:
+        raise RocciaError("Pitch shift is outside the resampling range") from None
+    if not math.isfinite(SR * ratio) or ratio <= 0:
+        raise RocciaError("Pitch shift is outside the resampling range")
+    # Reject extreme downward shifts before entering native code, without truncating audio.
+    pcm_bytes = x.size * 8
+    if ratio < pcm_bytes / (pcm_bytes + _MAX_PITCH_GROWTH):
+        raise RocciaError("Transposition would expand one sample by more than 512 MiB",
+                          hint="Check root_midi and pitch, use a closer sample or shorten the source.")
+    return resample(x, SR * ratio, SR)
 
 
 def fade(x: np.ndarray, fade_in_s: float = 0.0, fade_out_s: float = 0.0, curve: float = 1.0) -> np.ndarray:
@@ -67,11 +87,13 @@ def widen(x: np.ndarray, db: float = 3.0, above_hz: float = 1500.0) -> np.ndarra
     return np.stack([M + S, M - S])
 
 
-def pan(x: np.ndarray, p: float) -> np.ndarray:
+def pan_gains(p: float) -> np.ndarray:
     """-1 = left, +1 = right (balance law used by the original engine)."""
-    if not p:
-        return x
-    return x * np.array([[min(1, 1 - p)], [min(1, 1 + p)]])
+    return np.array([[min(1, 1 - p)], [min(1, 1 + p)]])
+
+
+def pan(x: np.ndarray, p: float) -> np.ndarray:
+    return x * pan_gains(p) if p else x
 
 
 def _svf_states(a, b, c, d, u, v):
@@ -95,7 +117,7 @@ def _svf_states(a, b, c, d, u, v):
 
 
 def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q: float = 0.8, *,
-                  v5_window: bool = False) -> np.ndarray:
+                  v5_window: bool = False, first_frame: int = 0) -> np.ndarray:
     """TPT low/high-pass with log-linear cutoff in Hz, held outside its control points.
 
     Run one continuous filter, carrying both integrator states across bounded blocks.
@@ -104,6 +126,8 @@ def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q
     if not points:
         return x
     if v5_window:
+        if first_frame:
+            raise RocciaError("Legacy filter requires a full render")
         return _svf_v5(x, mode, points, q)
     pts = sorted(points, key=lambda p: p[0])
     times = [p[0] for p in pts]
@@ -118,7 +142,7 @@ def svf_automated(x: np.ndarray, mode: str, points: list[tuple[float, float]], q
         if not (s1.any() or s2.any() or inp.any()):
             y[:, start:end] = 0
             continue
-        f = np.exp(np.interp(np.arange(start, end) / SR, times, logs))
+        f = np.exp(np.interp(np.arange(first_frame + start, first_frame + end) / SR, times, logs))
         g = np.tan(np.pi * np.clip(f, 20, 0.45 * SR) / SR)
         # TPT integrators updated by reflection. Apply the incoming state once.
         alpha = 2 / (1 + g * (g + k))
@@ -170,18 +194,38 @@ def _svf_v5(x: np.ndarray, mode: str, points: list[tuple[float, float]], q: floa
     return y
 
 
-def varispeed_stop(x: np.ndarray, start: int, n: int, shape: float = 1.6) -> np.ndarray:
-    """Tape stop on x[:, start:start+n]: playback rate goes 1 -> 0 (curve `shape`), 30 ms fade at the end,
-    high-pass 28 Hz. Returns the full array with the segment replaced (silence is NOT added after; caller decides)."""
-    n = min(n, x.shape[1] - start)
+def varispeed_stop(x: np.ndarray, start: int, n: int, shape: float = 1.6, *, inplace: bool = False) -> np.ndarray:
+    """Rate 1 -> 0, 30 ms fade, high-pass 28 Hz. Only the mixer can opt into reusing its own bus."""
+    if any(isinstance(v, bool) or not isinstance(v, (int, np.integer)) or v < 0 for v in (start, n)):
+        raise RocciaError("tape stop start and length must be non-negative sample counts")
+    if isinstance(shape, bool) or not isinstance(shape, (int, float, np.integer, np.floating)) or not math.isfinite(shape) or shape <= 0:
+        raise RocciaError("tape stop shape must be finite and positive")
+    start = int(start)
+    n = min(int(n), x.shape[1] - start)
     if n <= 0:
         return x
-    u = np.linspace(0, 1, n)
-    rate = np.clip(1 - u ** shape, 0, 1)
-    pos = start + np.concatenate([[0.0], np.cumsum(rate[:-1])])
-    p0 = np.floor(pos).astype(int); fr = pos - p0
-    env = np.ones(n); f = min(n, int(0.03 * SR)); env[-f:] = np.linspace(1, 0, f)
-    y = (x[:, p0] * (1 - fr) + x[:, np.minimum(p0 + 1, x.shape[1] - 1)] * fr) * env
-    out = x.copy()
+    # Build just the affected span in the filter's input precision. Carry the exact
+    # cumulative rate across blocks, then filter once to keep a continuous state.
+    y = np.empty((x.shape[0], n), dtype=np.float32)
+    step = 1.0 / max(1, n - 1)
+    f = min(n, int(0.03 * SR))
+    fade = np.linspace(1., 0., f)
+    phase = 0.
+    block = 65536
+    for a in range(0, n, block):
+        b = min(a + block, n)
+        u = np.arange(a, b, dtype=float) * step
+        rate = np.clip(1 - u ** shape, 0, 1)
+        offsets = np.cumsum(np.concatenate(([phase], rate)))
+        phase = offsets[-1]
+        pos = start + offsets[:-1]
+        p0 = np.floor(pos).astype(int)
+        fr = pos - p0
+        part = x[:, p0] * (1 - fr) + x[:, np.minimum(p0 + 1, x.shape[1] - 1)] * fr
+        if b > n - f:
+            j = max(a, n - f)
+            part[:, j-a:] *= fade[j-n+f:b-n+f]
+        y[:, a:b] = part
+    out = x if inplace else x.copy()
     out[:, start:start + n] = highpass(y, 28)
     return out

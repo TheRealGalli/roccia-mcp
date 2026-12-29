@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "roccia-mcp"
-version = "0.11.4"
+version = "0.12.0"
 description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
 readme = "README.md"
 license = "Apache-2.0"
@@ -58,10 +58,45 @@ Documentation = "https://github.com/TheRealGalli/roccia-mcp#readme"
 Issues = "https://github.com/TheRealGalli/roccia-mcp/issues"
 Credits = "https://github.com/TheRealGalli/roccia-mcp/blob/main/CREDITS.md"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/roccia_music"]
+[tool.hatch.build]
+# Walk only the two source trees. Explicitly select runtime files there, so
+# project exports and workspace backups cannot ride along with the guides.
+exclude = [
+  "/src/roccia_music/**", "/skill/roccia-music/**",
+  "!/src/roccia_music/**/*.py",
+  "!/src/roccia_music/instruments/catalog.json", "!/src/roccia_music/sounds/sky.json",
+  "!/src/roccia_music/synth/recipes/*.json",
+  "!/src/roccia_music/sounds/starter/credits.json", "!/src/roccia_music/sounds/starter/index.sqlite",
+  "!/src/roccia_music/sounds/starter/files/**/*.flac", "!/src/roccia_music/sounds/starter/files/**/*.sfz",
+  "!/src/roccia_music/studio/*.mjs", "!/src/roccia_music/studio/web/js/*.js",
+  "!/src/roccia_music/studio/web/index.html", "!/src/roccia_music/studio/web/*.css",
+  "!/src/roccia_music/studio/web/disco.webp", "!/src/roccia_music/studio/web/giradischi.webp",
+  "!/src/roccia_music/studio/web/roccia.png", "!/src/roccia_music/studio/web/fonts/OFL.md",
+  "!/src/roccia_music/studio/web/fonts/*.woff2", "!/src/roccia_music/studio/web/demo/supercastle-[1-4].mp3",
+  "!/skill/roccia-music/SKILL.md",
+  "!/skill/roccia-music/references/arrangement-format.md", "!/skill/roccia-music/references/av-controls.md",
+  "!/skill/roccia-music/references/delivery.md", "!/skill/roccia-music/references/fx.md",
+  "!/skill/roccia-music/references/method.md", "!/skill/roccia-music/references/quality.md",
+  "!/skill/roccia-music/references/research.md", "!/skill/roccia-music/references/sound-casting.md",
+  "!/skill/roccia-music/references/subagents.md", "!/skill/roccia-music/references/synth-recipes.md",
+  "!/skill/roccia-music/references/vocals.md", "!/skill/roccia-music/references/voice-idea.md",
+  "!/skill/roccia-music/references/genres/*.md", "!/skill/roccia-music/references/genres/*.json",
+  "**/.*", "**/__pycache__/**", "**/tests/**", "**/projects/**", "**/progetti/**",
+  "**/renders/**", "**/arrangements/**", "**/workspace/**", "**/private/**",
+  "**/*.roccia.json", "**/*.performance.json", "**/*.timing.json",
+]
 
-[tool.hatch.build.targets.wheel.force-include]
+[tool.hatch.build.targets.sdist]
+only-include = [
+  "src/roccia_music", "skill/roccia-music", "README.md", "LICENSE", "NOTICE",
+  "pyproject.toml", "CREDITS.md", "CHANGELOG.md",
+]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["src/roccia_music", "skill/roccia-music"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src" = ""
 "skill/roccia-music" = "roccia_music/_skill"
 
 [tool.pytest.ini_options]

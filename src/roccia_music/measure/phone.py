@@ -28,8 +28,18 @@ def _ratio(numerator, denominator):
 def phone_check(x: np.ndarray) -> dict:
     """Compare the stereo channel average power to the fold-down and three filtered mono signals."""
     channels = as2d(x)
-    f, mono = power_spectrum(channels)
-    stereo = mono if len(channels) == 1 else sum(power_spectrum(c)[1] for c in channels) / len(channels)
+    return _phone_spectrum(channels, *power_spectrum(channels))
+
+
+def _phone_spectrum(channels, f, mono):
+    # For stereo, mean channel power is mid power + side power. Reuse
+    # the exact mono spectrum already computed for the band's report.
+    if len(channels) == 2:
+        stereo = mono + power_spectrum((channels[0] - channels[1]) * .5)[1]
+    elif len(channels) == 1:
+        stereo = mono
+    else:
+        stereo = sum(power_spectrum(c)[1] for c in channels) / len(channels)
     audible = (f >= 20) & (f <= 20000)
     mids = (f >= 500) & (f < 2000)
     body = (f >= 180) & (f < 500)

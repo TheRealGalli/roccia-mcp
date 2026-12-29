@@ -71,7 +71,10 @@ def test_design_star_scope_and_opt_out(studio):
     result = design.design_star(*args, None)
     assert "star" in result, result
     assert index.info(result["star"]["mcp_ref"])["recipe"]["kind"] == "impact"
-    assert "star" not in design.design_star(*args, False)
+    with pytest.raises(RocciaError, match="fresh"):
+        design.design_star(*args, False)
+    opt_out = str(studio / "progetti/beat/parts/Unlisted.wav")
+    assert "star" not in design.design_star("impact", opt_out, *args[2:], False)
     assert "star" not in design.design_star("impact", str(studio / "hit.wav"), *args[2:], None)
 
 

@@ -166,3 +166,11 @@ def test_sum_of_volume_lanes_agrees_with_offline_mixer(tmp_path):
     predicted = float(subprocess.check_output([node, "--input-type=module", "-e", script,
                                                module.as_uri(), json.dumps(lanes)]))
     assert predicted == pytest.approx(level[:SR].mean(), abs=2e-5)
+
+
+def test_preview_is_stable_across_local_and_mcp_bar_numbers(kit):
+    opts = dict(mode="compatibili", tracks=["kick"], count=1)
+    first, = variations(kit, "v1", ranges=[[0, 1]], **opts)["proposals"]
+    second, = variations(kit, "v1", ranges=[[0.0, 1.0]], **opts)["proposals"]
+    assert first["preview_id"] == second["preview_id"]
+    assert first["changes"] == second["changes"]

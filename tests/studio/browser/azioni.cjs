@@ -154,7 +154,7 @@ async function exercise(page) {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || undefined});
   try {
     for (const [width,height] of [[1280,800],[390,680]]) {
-      const page = await browser.newPage({viewport:{width,height}});
+      const page = await browser.newPage({locale:'it-IT',viewport:{width,height}});
       await exercise(page);
       await page.close();
       console.log('Azioni ok',width,height);

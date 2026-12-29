@@ -7,7 +7,7 @@ import numpy as np
 
 from ..core.audio import SR
 from ..core.errors import RocciaError
-from .loudness import SILENCE, integrated_lufs, true_peak_db
+from .loudness import SILENCE, integrated_lufs, lufs_status, true_peak_db
 from .spectrum import power_spectrum
 from .stereo import correlation
 
@@ -61,7 +61,7 @@ def _band_share(x, sr):
 def _measure(x, windows, sr):
     loudness = integrated_lufs(x, sr)
     peak = true_peak_db(x, sr)
-    return dict(lufs=round(loudness, 4), true_peak_db=round(peak, 4),
+    return dict(lufs=round(loudness, 4), lufs_status=lufs_status(x, loudness, sr), true_peak_db=round(peak, 4),
                 plr_db=round(peak - loudness, 3) if loudness > SILENCE else None,
                 correlation=round(correlation(x), 4), bands_pct=_band_share(x, sr), **_levels(x),
                 sections={name: dict(seconds=[round(a / sr, 4), round(b / sr, 4)], **_levels(x[:, a:b]))
@@ -113,7 +113,7 @@ def _check(before, row, ceiling):
     if row["true_peak_db"] > min(0, ceiling + .05):
         blocked.add("above_ceiling")
     if row["lufs"] == SILENCE:
-        blocked.add("silent")
+        blocked.add(row["lufs_status"])
         return warnings, blocked
     if row["correlation"] < .2:
         warnings.add("low_correlation")
@@ -173,6 +173,8 @@ def audit_masters(premaster, previews, *, sections=None, ceilings=None, sr=SR):
     source = _stereo(premaster, sr)
     windows = _windows(sections, source.shape[1], sr)
     before = _measure(source, windows, sr)
+    if before["lufs_status"] == "below_gate":
+        raise RocciaError("Premaster has audio but no complete 400 ms block above the gate. Choose a sustained passage.")
     if before["lufs"] == SILENCE:
         raise RocciaError("The chosen premaster excerpt is silent. Choose a louder passage.")
     candidates = {}
@@ -203,7 +205,8 @@ def audit_masters(premaster, previews, *, sections=None, ceilings=None, sr=SR):
         matched = np.asarray(previews[key], dtype=np.float64) * 10 ** (trim / 20)
         # Re-measure rather than assume the absolute LUFS gate retained the same blocks.
         heard = integrated_lufs(matched, sr)
-        row.update(trim_db=trim, matched_lufs=round(heard, 3), matched_true_peak_db=round(row["true_peak_db"] + trim, 4))
+        row.update(trim_db=trim, matched_lufs=round(heard, 3), matched_lufs_status=lufs_status(matched, heard, sr),
+                   matched_true_peak_db=round(row["true_peak_db"] + trim, 4))
         if not row["blocked"] and abs(heard - target) > .3:
             row["warnings"].append("match_drift")
     return dict(before=before, candidates=candidates, target_lufs=round(target, 4))

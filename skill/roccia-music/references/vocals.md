@@ -11,6 +11,9 @@ Start from the requested saved version. Use `studio_rows` for Tela row numbers a
 `studio_inspect` for track IDs, locks, Auto, Forma, plugins and printed work. Preserve manual moves.
 Check `meta.voice_edits` for tuning already in the WAV and `meta.voice_space` for existing backing moves.
 Respect holds. Avoid repeating effects already printed on doubles, returns and edited takes.
+Check `song_context.vocal_layers` for separate `vocal_double` and `vocal_fx` stems. Keep their placements and buses.
+For a focused change use `vocal_produce` with `duck=false` and `insert_edits`. Use the one-based insert
+numbers from the unedited chain including bypassed steps. Rebuild printed audio from its source in a new revision.
 Run `studio_diagnose` on the version for peaks, mono compatibility and competition with other parts.
 Use `vocal_finish` with `voice_ids` and `backing_ids=[]` for a read-only phrase and room check.
 Pick a phrase that contains a quiet word, a loud vowel and the breath before the next line.

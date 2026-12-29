@@ -1,3 +1,4 @@
+import { t as txt } from './lingua.js';
 import { buildModel, versionLabel } from './model.js';
 
 let active = null;
@@ -8,26 +9,26 @@ export function compatible(a, b) {
 }
 
 export async function compare(store, name) {
-  if (loading) throw new Error('Sto già caricando un render per il confronto.');
+  if (loading) throw new Error(txt('Sto già caricando un render per il confronto.','A render is already loading for comparison.'));
   const { audio, api } = store.services;
   const { project, version, model } = store.state;
   const a = project?.versioni.find(v => v.nome === version);
   const b = project?.versioni.find(v => v.nome === name);
-  if (!model || !a?.render?.mix || !b?.render?.mix || a === b) throw new Error('Servono due versioni con il render.');
+  if (!model || !a?.render?.mix || !b?.render?.mix || a === b) throw new Error(txt('Servono due versioni con il render.','Choose two rendered versions.'));
   function ready() {
     const s = store.state;
     return s.model === model && s.project?.p === project.p && s.version === version && !s.dirty && !s.voiceRec &&
       s.mode === 'render' && !s.solo?.length && !s.mute?.length && !s.ascolta;
   }
-  if (!ready()) throw new Error('Passa al render completo e disattiva Solo e Muto per il confronto.');
-  if (!audio?.compareBuffer) throw new Error('Audio non disponibile.');
+  if (!ready()) throw new Error(txt('Passa al render completo e disattiva Solo e Muto per il confronto.','Switch to the full render and turn off Solo and Mute to compare.'));
+  if (!audio?.compareBuffer) throw new Error(txt('Audio non disponibile.','Audio unavailable.'));
   active?.();
   loading = true;
   let buffer;
   try {
     const other = buildModel(await api.readJSON(b.file, project.p));
-    if (!compatible(model, other)) throw new Error('Per allineare i render servono gli stessi BPM e la stessa battuta finale.');
-    store.emit('toast', { testo: 'Carico il confronto · ' + name });
+    if (!compatible(model, other)) throw new Error(txt('Per allineare i render servono gli stessi BPM e la stessa battuta finale.','To align the renders, both need the same tempo and final bar.'));
+    store.emit('toast', { testo: txt('Carico il confronto · ','Loading comparison · ') + name });
     await audio.load();
     if (!ready()) return;
     buffer = await audio.ctx.decodeAudioData(await api.readFile(b.render.mix, project.p));
@@ -36,13 +37,14 @@ export async function compare(store, name) {
 
   const root = document.createElement('div');
   root.className = 'confronto';
-  root.innerHTML = '<button type="button"></button><button type="button"></button><button type="button" aria-label="Chiudi confronto e torna ad A">×</button>';
+  root.innerHTML = '<button type="button"></button><button type="button"></button><button type="button">×</button>';
   const [first, second, close] = root.children;
   first.textContent = 'A · ' + version;
   second.textContent = 'B · ' + name;
-  first.title = 'Torna al render aperto · ' + versionLabel(version);
-  second.title = 'Ascolta il render di confronto · ' + versionLabel(name);
-  close.title = 'Chiudi confronto e torna ad A';
+  first.title = txt('Torna al render aperto · ','Return to the current render · ') + versionLabel(version);
+  second.title = txt('Ascolta il render di confronto · ','Play the comparison render · ') + versionLabel(name);
+  close.title = txt('Chiudi confronto e torna ad A','Close comparison and return to A');
+  close.setAttribute('aria-label', close.title);
   const levels = document.querySelector('.hud-lufs');
   function choose(useB) {
     audio.compareBuffer(useB ? buffer : null);

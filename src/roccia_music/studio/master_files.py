@@ -1,10 +1,11 @@
 """Read-only lookup of local Studio master previews. Never open a path taken from a manifest."""
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
+
+from ..core.manifest import file_sha256 as _digest
 
 PROFILES = ("naturale", "definito", "potente")
 MIB = 1024**2
@@ -17,14 +18,6 @@ def _plain(root: Path, *names: str) -> Path | None:
         if path.is_symlink():
             return None
     return path if path.is_file() else None
-
-
-def _digest(path):
-    with path.open("rb") as f:
-        h = hashlib.sha256()
-        while data := f.read(MIB):
-            h.update(data)
-        return h.hexdigest()
 
 
 def read_trial(project: Path, version: str, preview: str | None = None, key: str | None = None):

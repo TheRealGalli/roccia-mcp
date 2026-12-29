@@ -125,7 +125,7 @@ async function exercise(page, width) {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || undefined,args:['--mute-audio']});
   try {
     for (const [width,height] of [[1280,800],[390,844],[320,568],[667,375]]) {
-      const page = await browser.newPage({viewport:{width,height}});
+      const page = await browser.newPage({locale:'it-IT',viewport:{width,height}});
       await exercise(page,width);
       await page.close();
       console.log('Tela OK',width,height);

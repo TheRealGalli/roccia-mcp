@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import BANDS
-from .filters import as2d, filt, first_order
+from .filters import as2d, filtered_blocks, first_order
 
 
 def _lr(x: np.ndarray) -> np.ndarray:
@@ -14,20 +14,31 @@ def _lr(x: np.ndarray) -> np.ndarray:
 def correlation(x: np.ndarray) -> float:
     """Pearson L/R correlation (should be > 0). 1.0 for identical or silent channels."""
     x = _lr(x)
-    a, b = x[0] - x[0].mean(), x[1] - x[1].mean()
-    d = np.sqrt((a * a).sum() * (b * b).sum())
+    if not x.size:
+        raise ValueError("Expected non-empty audio")
+    center = x.mean(axis=1, keepdims=True)
+    cov = np.zeros((2, 2))
+    for start in range(0, x.shape[1], 65536):
+        delta = x[:, start:start+65536] - center
+        cov += delta @ delta.T
+    d = np.sqrt(cov[0, 0] * cov[1, 1])
     if d < 1e-20:
         return 1.0
-    return float((a * b).sum() / d)
+    return float(np.clip(cov[0, 1] / d, -1., 1.))
 
 
 def side_below_db(x: np.ndarray, hz: float = 150, sr: int = 48000) -> float:
     """Side/mid energy ratio in dB below `hz` (should be very low: lows in mono). Two first-order low-passes,
     as in the original measurement scripts."""
     lp = first_order("lp", hz, sr)
-    lo = filt(_lr(x), [lp, lp])
-    s, m = lo[0] - lo[1], lo[0] + lo[1]
-    return float(10 * np.log10(np.mean(s ** 2) / (np.mean(m ** 2) + 1e-12) + 1e-12))
+    x = _lr(x)
+    if not x.size:
+        raise ValueError("Expected non-empty audio")
+    side = mid = 0.
+    for left, right in filtered_blocks(x, [lp, lp]):
+        side += float(np.sum((left - right) ** 2))
+        mid += float(np.sum((left + right) ** 2))
+    return float(10 * np.log10(side / (mid + x.shape[1] * 1e-12) + 1e-12))
 
 
 def width_by_band(x: np.ndarray, sr: int = 48000) -> dict[str, float]:

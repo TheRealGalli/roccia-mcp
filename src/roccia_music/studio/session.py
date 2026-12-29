@@ -20,6 +20,9 @@ def session():
                        "variant.revision to nome. Check studio_live status before editing. Use guide(topic='studio') "
                        "for older revisions, ambiguous selections, takes, monitoring and edit details. "
                        "Use guide(topic='start') for setup and the full method. Confirm downloads. Audit licences.")
+    if (folder.studio_dir(root) / "commands.json").is_file():
+        result["project_commands"] = ("For a saved workflow call project_commands(action='list'), then resolve its id. "
+                                      "Never use the open song as a substitute.")
     selection = state.get("selezione")
     if isinstance(selection, dict):
         if len(json.dumps(selection)) <= 768:

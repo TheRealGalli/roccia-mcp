@@ -111,11 +111,17 @@
   .king-results {order:2}
   .king-location:has(.king-find)+.av-lista button {scroll-margin-top:calc(var(--site-bar) + 140px)}
 }
-@media (max-width:370px) {
+@media (max-width:400px) {
   #avvio .king-head {gap:3px;padding-inline:8px}
   #avvio .king-head strong {font-size:12px}
-  #avvio .king-head a {width:34px;margin-right:-5px}
+  #avvio .king-head > a {width:34px;margin-right:-5px}
+  #avvio .king-head nav a.king-lang {width:26px}
   #avvio .king-head [data-az=demo] {padding-inline:6px}
+}
+@media (max-width:350px) {
+  #avvio .king-head strong img {display:none}
+}
+@media (max-width:370px) {
   #avvio .king:not(.king-tour) .king-actions :is(a,button) {padding-inline:6px;font-size:10px}
 }
 
@@ -166,3 +172,19 @@ dialog.av-conferma {box-sizing:border-box;width:min(460px,92vw);padding:clamp(18
   .av-progetto:is(.av-aperto,.av-trascina) :is(.b-bpm,.b-v) {display:none}
 }
 @media (prefers-reduced-motion:reduce) {.av-progetto>.av-brano {transition:none}}
+
+/* Language is a small, explicit alternative to automatic detection. */
+.king-head nav a.king-lang {margin:0;width:30px;font:500 11px var(--mono);letter-spacing:.07em;
+  color:var(--testo2);text-decoration:none}
+#avvio>.king-privacy {position:fixed;z-index:4;bottom:6px;right:clamp(16px,4vw,48px);
+  padding:0 4px;min-height:32px;background:var(--nero);color:var(--testo2);border:none;
+  font:500 11px var(--mono);letter-spacing:.06em;text-transform:none}
+#avvio>.king-privacy:is(:hover,:focus-visible) {color:var(--arancio)}
+[data-studio-demo] .king-privacy {display:none}
+.king-privacy-note {width:min(625px,94vw);overflow-wrap:anywhere;user-select:text}
+.king-privacy-note a {text-decoration:underline;text-underline-offset:.2em}
+.king-privacy-note :focus-visible {outline:2px solid var(--arancio);outline-offset:3px}
+@media (max-width:370px) {
+  #presentazione .king-head nav a.king-lang {width:24px;margin:0}
+  #presentazione .king-head strong {font-size:11px}
+}

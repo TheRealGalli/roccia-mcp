@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.12.0 · Compare sounds on the same phrase
+
+- Search by sound and musical role. `studio_variations` accepts `seed_role` to disambiguate a search
+  and `audition_bars` to compare a saved arrangement with up to three proposals at matched playback
+  levels. Listen to the 24-bit, 48 kHz WAV excerpts before deciding whether to save any version.
+  These temporary pre-master estimates cover 0.4 to 8 seconds. Keep the chosen version in Studio.
+- Use `project_commands` to recall named local preferences. Studio supports English and Italian.
+  Assistant instructions follow the conversation language and preserve existing names.
+- Check note overlap, including short events crossing the selected boundary. The mixer, MIDI, Studio
+  preview and cue calculations now share more timing rules for pickups, silent triggers and automation.
+  The master comparison reports gated and silent passages and warns about mismatched listening levels.
+- `studio_av_score` previews timing from a saved score or measures a corresponding completed mix.
+  Use `track_signals` in score mode to follow two instruments independently even when they share a role.
+  Preview works without a video engine. Export and replies require an existing local video project.
+- Large measurements and sample reads use bounded blocks. Shared cached audio is read-only.
+  Python callers can use `load(..., cache=False)` for editing. `fx_apply` and `sound_design`
+  require fresh output and sidecar paths to preserve originals.
+- Older launcher bundles can find installed packs and plugins from the terminal.
+  Package builds select program files, public guides and bundled library assets explicitly.
+
 ## 0.11.4 · Windows project trash
 
 - Studio releases the internal LIVE file handle before moving a project folder on Windows. A separate lock

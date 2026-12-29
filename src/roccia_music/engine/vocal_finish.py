@@ -156,7 +156,8 @@ def _segments(arr, track, root, lo, hi, voice, clips=None):
             changes = np.flatnonzero(np.diff(np.r_[False, active, False]))
             for a, b in changes.reshape(-1, 2):
                 if not voice or b - a >= 2:
-                    intervals.append((start + a * hop, min(end, start + b * hop)))
+                    # Keep saved automation in native JSON numbers, even before a file round trip.
+                    intervals.append((start + int(a) * hop, min(end, start + int(b) * hop)))
     merged = _merge(intervals, .22 if voice else .04)
     return [(s, e) for s, e in merged if not voice or e - s >= .1], peak
 

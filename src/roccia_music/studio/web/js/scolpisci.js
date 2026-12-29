@@ -1,3 +1,4 @@
+import { t as ui } from './lingua.js';
 // A gesture only changes the audition. Keep publishes the entire shape in one undo step.
 import { buildModel } from './model.js';
 import { changeMovement } from './scena.js';
@@ -25,9 +26,12 @@ import { createCrystal, displayValues, followCurves } from './cristallo.js';
 import { showChain } from './catena-suono.js';
 import { createMixLive, mixChange } from './mix-live.js';
 import { stemPlacements } from './model-split.js';
-import { roleWord, guessRole, shortName, packName } from './costellazione-geo.js';
+import { roleLabel, guessRole, shortName, packName } from './costellazione-geo.js';
 
-const HINTS = 'TRASCINA LA FORMA · Catena per pennello e raggio · E esplora preset · Alt dettaglio · Tab tieni · Esc scarta';
+const HINTS = ui(
+  'TRASCINA LA FORMA · Catena per pennello e raggio · E esplora preset · Alt dettaglio · Tab tieni · Esc scarta',
+  'DRAG the shape · CHAIN brush and radius · E explore presets · ALT detail · TAB keep · ESC discard'
+);
 const PX_PER_SEMI = 10;
 const NO_CUT = 3600; // live max_s meaning "the whole sample" (null would fall back to the track's own max_s)
 const HANDLE_R = 16;
@@ -1514,7 +1518,7 @@ function drawHalo(G) {
   }
   const lx = L.cx + rx * 0.72;
   const ly = L.cy - ry * 0.72 - 12;
-  G.text(lx, ly, "SPAZIO · trascina l'alone", { color: hot ? TOKENS.testo : TOKENS.grigio2, size: 9, spacing: 1.5, alpha: 0.85 });
+  G.text(lx, ly, ui("SPAZIO · trascina l'alone", "SPACE · drag the halo"), { color: hot ? TOKENS.testo : TOKENS.grigio2, size: 9, spacing: 1.5, alpha: 0.85 });
 }
 
 function drawRail(G, x, label, top, bottom, n, hot, opts = {}) {
@@ -1579,12 +1583,12 @@ function valoriLines() {
 function drawValori(G) {
   const L = S.L;
   let y = L.cy - L.hh - 22;
-  G.text(L.valoriX, y, 'VALORI', { color: TOKENS.grigio2, size: 9, spacing: 2.5 });
+  G.text(L.valoriX, y, ui('VALORI', 'VALUES'), { color: TOKENS.grigio2, size: 9, spacing: 2.5 });
   y += 26;
   for (const l of valoriLines()) {
     const color = l.state === 'bake' ? TOKENS.arancio : l.state === 'chg' ? TOKENS.testo : TOKENS.grigio2;
     G.text(L.valoriX, y, l.txt, { color, size: 10, spacing: 1.2 }); // words are uppercase, units stay (kHz, s)
-    if (l.state === 'bake') G.text(L.valoriX, y + 13, 'DA CUOCERE', { color: TOKENS.arancio, size: 8, spacing: 2, alpha: 0.8 });
+    if (l.state === 'bake') G.text(L.valoriX, y + 13, ui('DA CUOCERE', 'TO BAKE'), { color: TOKENS.arancio, size: 8, spacing: 2, alpha: 0.8 });
     y += l.state === 'bake' ? 32 : 22;
   }
   drawBeat(G, L.valoriX, y + 18);
@@ -1607,7 +1611,7 @@ function drawBeat(G, x, y) {
     const i = Math.max(0, Math.min(15, Math.round(e.step)));
     row[i] = Math.max(row[i], e.vel || 0);
   }
-  G.text(x, y, 'NEL BEAT', { color: TOKENS.grigio2, size: 9, spacing: 2.5 });
+  G.text(x, y, ui('NEL BEAT', 'IN THE BEAT'), { color: TOKENS.grigio2, size: 9, spacing: 2.5 });
   const step = Math.min(12, (S.L.valoriW - 10) / 16);
   for (let s = 0; s < 16; s++) {
     const gx = x + 4 + s * step;
@@ -1634,14 +1638,14 @@ function drawWords(G) {
   const r = lastRequest();
   if (r && r.stato === 'aperta') {
     G.glyph(L.x0, y, '●', TOKENS.blu, 12, 1);
-    G.text(L.x0 + 14, y, `«${r.testo}» · RICHIESTA IN ATTESA`, { color: TOKENS.blu, size: 10, spacing: 1.5 });
+    G.text(L.x0 + 14, y, `«${r.testo}» · ${ui('RICHIESTA IN ATTESA', 'REQUEST QUEUED')}`, { color: TOKENS.blu, size: 10, spacing: 1.5 });
   } else if (r && r.stato === 'fatta' && r.risposta) {
     G.glyph(L.x0, y, '●', TOKENS.blu, 12, 0.7);
     G.text(L.x0 + 14, y, `«${r.testo}»`, { color: TOKENS.blu, size: 10, spacing: 1.5, alpha: 0.8 });
     G.text(L.x0 + 14, y + 18, String(r.risposta), { color: TOKENS.blu, size: 13, font: 'sans', alpha: 0.8 });
   } else {
     G.glyph(L.x0, y, '●', TOKENS.blu, 12, 0.9);
-    G.text(L.x0 + 14, y, 'O A PAROLE, CON L’AI · ⌘K «più corta e più scura»', { color: TOKENS.grigio2, size: 10, spacing: 1.5 });
+    G.text(L.x0 + 14, y, ui('O A PAROLE, CON L’AI · ⌘K «più corta e più scura»', 'OR ASK AI · ⌘K “shorter and darker”'), { color: TOKENS.grigio2, size: 10, spacing: 1.5 });
   }
 }
 
@@ -1650,7 +1654,7 @@ function drawCook(G) {
   S.buttons = [];
   const y = L.axisY + 46;
   if (S.job) {
-    G.text(L.x0, y, `APPLICO · ${S.job.label} · ${String(S.job.stato || 'in coda').toUpperCase()}`, { color: TOKENS.arancio, size: 10, spacing: 2 });
+    G.text(L.x0, y, `${ui('APPLICO', 'APPLYING')} · ${S.job.label} · ${String(S.job.stato || 'in coda').toUpperCase()}`, { color: TOKENS.arancio, size: 10, spacing: 2 });
     return;
   }
   if (!S.pending) return;
@@ -1662,11 +1666,11 @@ function drawCook(G) {
   const w0 = G.text(L.x0, y, t1.toUpperCase(), { color: TOKENS.arancio, size: 10, spacing: 1.5 });
   let x = L.x0 + w0 + 22;
   const hotC = S.hot === 'cuoci';
-  const w1 = G.text(x, y, 'CUOCI ↵', { color: hotC ? TOKENS.crema : TOKENS.testo, size: 11, spacing: 2.5 });
+  const w1 = G.text(x, y, ui('CUOCI ↵', 'BAKE ↵'), { color: hotC ? TOKENS.crema : TOKENS.testo, size: 11, spacing: 2.5 });
   S.buttons.push({ act: 'cuoci', x: x - 4, y, w: w1 + 8, h: 22 });
   x += w1 + 18;
   const hotA = S.hot === 'annulla';
-  const w2 = G.text(x, y, 'ANNULLA esc', { color: hotA ? TOKENS.testo : TOKENS.grigio2, size: 10, spacing: 2 });
+  const w2 = G.text(x, y, ui('ANNULLA esc', 'CANCEL esc'), { color: hotA ? TOKENS.testo : TOKENS.grigio2, size: 10, spacing: 2 });
   S.buttons.push({ act: 'annulla', x: x - 4, y, w: w2 + 8, h: 22 });
 }
 
@@ -1753,7 +1757,7 @@ function drawSculpture(G) {
         ink.ring?.(x,y,6,TOKENS.arancio,1,1.3);
       }
     }
-    const label=S.job ? 'APPLICO…' : S.point?.rendering ? 'SYNTH · IN ELABORAZIONE…' : S.point?.fx?.label;
+    const label=S.job ? ui('APPLICO…', 'APPLYING…') : S.point?.rendering ? ui('SYNTH · IN ELABORAZIONE…', 'SYNTH · PROCESSING…') : S.point?.fx?.label;
     if (label) G.text(L.cx,L.hint,label,{align:'center',color:TOKENS.arancio,size:10});
     return;
   }
@@ -1767,9 +1771,9 @@ function drawSculpture(G) {
   const request = lastRequest();
   const curved = S.now.lp === 'curva' || S.now.reverb === 'curva';
   if (pending || (S.expanded && request) || curved) {
-    const label = pending ? pendingLabel(pending) + ' · ANTEPRIMA'
+    const label = pending ? pendingLabel(pending) + ui(' · ANTEPRIMA', ' · PREVIEW')
       : request ? ('AI · ' + (request.risposta || request.testo)).slice(0, 42)
-      : 'REGOLARE IL FILTRO O LO SPAZIO SOSTITUISCE LA RELATIVA CURVA';
+      : ui('REGOLARE IL FILTRO O LO SPAZIO SOSTITUISCE LA RELATIVA CURVA', 'ADJUSTING FILTER OR SPACE REPLACES ITS CURVE');
     G.text(L.left + 4, L.titleY + 40, label, { color: pending ? TOKENS.arancio : request ? TOKENS.blu : TOKENS.grigio2, size: 9, spacing: 1 });
   }
 }
@@ -1779,15 +1783,15 @@ function draw(G) {
   const st = store.state;
   if (macros && !S.expanded && S.status==='ok') return drawSculpture(G);
   const a = S.prima;
-  const word = S.crystal ? 'INSIEME' : S.role ? roleWord(S.role) : String(S.trackId).toUpperCase();
+  const word = S.crystal ? ui('INSIEME', 'GROUP') : S.role ? roleLabel(S.role) : String(S.trackId).toUpperCase();
   const left = L.left + 4;
 
   G.text(L.cx, L.cy, word, { font: 'title', size: macros ? Math.min(L.hh * 1.36, G.w * 1.22 / word.length) : Math.min(G.h * 0.28, 230), align: 'center', color: TOKENS.testo, alpha: 0.06, outline: 1, spacing: 2 });
   const count = S.group?.size || 1;
-  const scope = count > 1 && st.selection?.scope === 'riga' ? ' · ' + count + ' TRACCE'
+  const scope = count > 1 && st.selection?.scope === 'riga' ? ' · ' + count + ui(' TRACCE', ' TRACKS')
     : st.selection?.scope ? ' · ' + selectionLabel(st.selection) : '';
   const narrow = macros && G.w < 800;
-  const title = narrow ? word : 'SCOLPISCI · ' + word + scope;
+  const title = narrow ? word : ui('SCOLPISCI · ', 'SCULPT · ') + word + scope;
   G.text(left, L.titleY, title, { color: TOKENS.testo, size: 11, spacing: 2 });
   const nowRef = (S.now || a).ref;
   const file = S.crystal ? [...S.group.keys()].join(' · ').toUpperCase()
@@ -1797,11 +1801,11 @@ function draw(G) {
     { color: TOKENS.grigio2, size: 10, spacing: 2 });
 
   if (S.status === 'carico') {
-    G.text(L.cx, L.cy, 'LEGGO IL SUONO…', { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
+    G.text(L.cx, L.cy, ui('LEGGO IL SUONO…', 'LOADING SOUND…'), { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
     return;
   }
   if (S.status === 'errore') {
-    G.text(L.cx, L.cy, 'NON RIESCO A LEGGERE QUESTO SUONO', { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
+    G.text(L.cx, L.cy, ui('NON RIESCO A LEGGERE QUESTO SUONO', 'CANNOT READ THIS SOUND'), { color: TOKENS.grigio2, size: 11, spacing: 3, align: 'center' });
     return;
   }
 
@@ -1810,11 +1814,11 @@ function draw(G) {
   // legend
   const ly = L.cy - L.hh - 44;
   G.glyph(L.x0, ly, '·', TOKENS.grigio2, 13, 0.5);
-  G.text(L.x0 + 10, ly, 'PRIMA', { color: TOKENS.grigio2, size: 9, spacing: 2, alpha: 0.7 });
+  G.text(L.x0 + 10, ly, ui('PRIMA', 'BEFORE'), { color: TOKENS.grigio2, size: 9, spacing: 2, alpha: 0.7 });
   G.glyph(L.x0 + 70, ly, '●', TOKENS.testo, 11, 1);
-  G.text(L.x0 + 80, ly, 'DOPO', { color: TOKENS.testo, size: 9, spacing: 2 });
+  G.text(L.x0 + 80, ly, ui('DOPO', 'AFTER'), { color: TOKENS.testo, size: 9, spacing: 2 });
   const hotCloud = S.hot === 'nuvola' || (S.drag && S.drag.kind === 'nuvola');
-  G.text(L.cx, ly, 'VOLUME ↕ · ⇧↕ ALTEZZA · ↔ CODA', { color: hotCloud ? TOKENS.testo : TOKENS.grigio2, size: 9, spacing: 2, align: 'center', alpha: 0.85 });
+  G.text(L.cx, ly, ui('VOLUME ↕ · ⇧↕ ALTEZZA · ↔ CODA', 'VOLUME ↕ · ⇧↕ PITCH · ↔ TAIL'), { color: hotCloud ? TOKENS.testo : TOKENS.grigio2, size: 9, spacing: 2, align: 'center', alpha: 0.85 });
 
   drawHalo(G);
   const changed = S.D !== S.P || S.drag || S.pending || S.sporcoN > 0 || JSON.stringify(dopo()) !== JSON.stringify(S.prima);
@@ -1910,7 +1914,7 @@ function openChain(id) {
     }:null,
     durationMs:(S.point?.buffer || S.D?.buffer)?.duration*1000,
     channels:(S.point?.buffer || S.D?.buffer)?.numberOfChannels,
-    change:()=>{chain.textContent=S.brush.explore?'Esplora':'· Catena';},
+    change:()=>{chain.textContent=S.brush.explore?ui('Esplora', 'Explore'):ui('· Catena', '· Chain');},
     compare:!mix && S.point?.parts && !S.point.rendering && !S.curve ? comparePCM : null,
     cancelNative:S.point?.rendering ? ()=>{
       if (!S.point?.rendering) return report?.close();
@@ -1999,8 +2003,8 @@ function navigation(ctx, id = null) {
   chain = document.createElement('button');
   chain.type='button';
   chain.className='sc-chain';
-  chain.textContent='· Catena';
-  chain.title='Pennello, raggio e catena · E per esplorare altri preset';
+  chain.textContent=ui('· Catena', '· Chain');
+  chain.title=ui('Pennello, raggio e catena · E per esplorare altri preset', 'Brush, radius and chain · E to explore other presets');
   chain.onclick=()=>openChain(id);
   ctx.canvas.parentNode.appendChild(chain);
   if (Object.isExtensible(ctx)) ctx.chain=chain;
@@ -2256,8 +2260,8 @@ const view = {
       if (!e.repeat) {
         S.brush.explore=!S.brush.explore;
         if(S.brush.explore) S.brush.tool='auto';
-        if(chain) chain.textContent=S.brush.explore?'Esplora':'· Catena';
-        toast(S.brush.explore?'Esplora · i prossimi gesti possono cambiare preset':'Modella · sorgenti conservate');
+        if(chain) chain.textContent=S.brush.explore?ui('Esplora', 'Explore'):ui('· Catena', '· Chain');
+        toast(S.brush.explore?ui('Esplora · i prossimi gesti possono cambiare preset', 'Explore · your next gestures can change presets'):ui('Modella · sorgenti conservate', 'Shape · sources preserved'));
       }
       return true;
     }

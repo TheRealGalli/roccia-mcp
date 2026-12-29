@@ -270,7 +270,12 @@ def test_resources_registered_and_readable():
 
 
 def test_prompts_registered_and_render():
-    args = {"start": {"language": "it"}, "make_track": {"idea": "a dark beat", "genre": "hardtekk"},
+    from roccia_music.server import INSTRUCTIONS
+    from roccia_music.studio.guide import STUDIO_INSTRUCTIONS
+    from roccia_music.tool_briefs import LANGUAGE_RULE
+
+    args = {"start": {"language": "it"}, "voice_idea": {"title": "夜の雨", "language": "pt-BR"},
+            "make_track": {"idea": "a dark beat", "genre": "hardtekk"},
             "research_reference": {"path": "ref.wav"}, "sound_casting": {"role": "kick", "genre": "hardtekk"},
             "review_mix": {"render_dir": "renders/v1"}}
 
@@ -283,7 +288,10 @@ def test_prompts_registered_and_render():
     assert set(args) <= names
     for n, res in out.items():
         assert res.messages and len(res.messages[0].content.text) > 80, n
+        assert LANGUAGE_RULE in res.messages[0].content.text
+    assert LANGUAGE_RULE in INSTRUCTIONS and LANGUAGE_RULE in STUDIO_INSTRUCTIONS
     assert " it" in out["start"].messages[0].content.text
+    assert all(value in out["voice_idea"].messages[0].content.text for value in ("pt-BR", "夜の雨"))
 
 
 def test_one_render_rule_everywhere():
