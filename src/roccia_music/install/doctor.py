@@ -12,6 +12,7 @@ import sys
 
 from .. import __version__
 from ..core import paths, plugins
+from ..core.errors import NotInstalled
 from .complete import LIBRARIES as CORE_DEPS  # every library is a core dependency: nothing is optional
 
 
@@ -92,6 +93,11 @@ def _installation() -> dict:
 def _node() -> dict:
     """Node.js runs the Studio planners (rows, shape, chain, automate, variations, constellation, montage, audition)."""
     from ..studio.multiverse import node_path
+    try:
+        if override := paths.configured_program("ROCCIA_NODE"):
+            return {"path": override[0], "source": "environment", "version": override[1], "ok": True}
+    except NotInstalled as error:
+        return {"path": None, "version": None, "ok": False, "error": str(error)}
     path = node_path()
     version = None
     if path:
@@ -120,7 +126,10 @@ def doctor() -> dict:
     found = plugins.available()
     skill = paths.skill_dir()
     from ..core.audio import ffmpeg_info
-    _ff = ffmpeg_info()
+    try:
+        _ff = ffmpeg_info()
+    except NotInstalled as error:
+        _ff = {"path": None, "source": None, "error": str(error)}
     out = {
         "version": __version__,
         "python": sys.version.split()[0], "python_executable": sys.executable,
@@ -161,10 +170,14 @@ def doctor() -> dict:
         ns.append("the sound library works but is not whole (" + ", ".join([*gone, *(f"section {s}" for s in lib.get("not_installed", []))])
                   + " not on this disk). Search shows only what can be played: cast from it, not from fixed names. It may be the "
                   "user's choice to save space. Only if they want the rest, tell the size and use sounds_install(repair=true)")
-    if not out["ffmpeg"]:
+    if "error" in _ff:
+        ns.append(_ff["error"])
+    elif not out["ffmpeg"]:
         ns.append("ffmpeg is missing (MP3/M4A delivery) although it is part of the package: run `pip install -e .` again in "
                   f"the repo venv, or install the system one with `{_ffmpeg_hint()}`")
-    if not out["node"]["ok"]:
+    if "error" in out["node"]:
+        ns.append(out["node"]["error"])
+    elif not out["node"]["ok"]:
         ns.append(("Node.js " + str(out["node"]["version"]) + " is too old" if out["node"]["path"] else "Node.js is missing")
                   + ": the Studio editing tools (studio_rows, studio_shape, studio_chain...) need 22.12 or newer. Ask the user to "
                   "install it from https://nodejs.org, then restart the client. Composing, recording and rendering work without it")

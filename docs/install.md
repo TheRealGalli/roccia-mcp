@@ -134,6 +134,13 @@ use `job_start(tool="render", arguments={...})` and poll `job_status(job_id, wai
 
 ## 5. Environment variables
 
+To select particular executables, set `ROCCIA_NODE` and/or `ROCCIA_FFMPEG` in the environment of the
+MCP server. Use absolute paths to the actual programs, including the `.exe` extension on Windows.
+A path can contain spaces. Leave out command flags and surrounding quotes in the variable value.
+Restart the client and run `doctor`. The source for each valid override is `environment`.
+If the program cannot run or Node.js is older than 22.12, fix the path or unset the variable.
+An invalid override prevents automatic fallback for that program. Unset variables keep the usual search order.
+
 `ROCCIA_MUSIC_HOME` (data root), `ROCCIA_MUSIC_PACKS` (pack folder), `ROCCIA_MUSIC_LOCK` (heavy-job lock file),
 `ROCCIA_MUSIC_NO_LOCK=1` (disable the lock on big machines/CI), `ROCCIA_MUSIC_PLUGINS` (where the package's plugins
 are unpacked), `ROCCIA_MUSIC_VST3` (extra plugin folder, searched first), `ROCCIA_MUSIC_SURGE_DATA`,

@@ -6,13 +6,51 @@ bundled plugins), ROCCIA_MUSIC_LOCK (lock file).
 from __future__ import annotations
 
 import os
+import re
+import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from platformdirs import user_cache_dir, user_config_dir, user_data_dir
 
+from .errors import NotInstalled
+
 APP = "roccia-music"
+
+
+@lru_cache(maxsize=8)
+def _check_program(name, path, stamp):
+    """Probe only an explicit override. A replacement on disk invalidates a successful check."""
+    node = name == "ROCCIA_NODE"
+    proc = subprocess.run([path, "--version" if node else "-version"], stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=5, check=True)
+    if node:
+        match = re.fullmatch(rb"v(\d+)\.(\d+)\.\d+", proc.stdout.strip())
+        if match and tuple(map(int, match.groups())) >= (22, 12):
+            return proc.stdout.strip()[1:].decode("ascii")
+    elif proc.stdout.startswith(b"ffmpeg version "):
+        return None
+    raise ValueError
+
+
+def configured_program(name: str) -> tuple[str, str | None] | None:
+    """Return a verified user override and optional Node version. Never search or fall back here."""
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    path = Path(value)
+    try:
+        if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
+            raise ValueError
+        if os.name == "nt" and path.suffix.lower() != ".exe":
+            raise ValueError
+        st = path.stat()
+        return value, _check_program(name, value, (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        program = "Node.js 22.12+" if name == "ROCCIA_NODE" else "FFmpeg"
+        raise NotInstalled(f"Set {name} to the absolute path of a working {program} executable or unset it.") from None
 
 
 def data_dir() -> Path:

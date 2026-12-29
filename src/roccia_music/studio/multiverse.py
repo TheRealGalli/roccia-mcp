@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from ..core.errors import RocciaError
+from ..core.paths import configured_program
 from ..engine import arrangement
 from . import folder, library
 
@@ -44,6 +45,8 @@ def _hash(arr):
 
 def node_path() -> str | None:
     """Node.js on PATH, else in the usual folders: an app opened from the Dock or the Start menu gets a short PATH."""
+    if override := configured_program("ROCCIA_NODE"):
+        return override[0]
     if found := shutil.which("node"):
         return found
     home = Path.home()

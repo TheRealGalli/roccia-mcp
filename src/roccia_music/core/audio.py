@@ -17,6 +17,7 @@ from collections import OrderedDict
 import numpy as np
 
 from .errors import NotInstalled, RocciaError
+from .paths import configured_program
 
 SR = 48000
 CACHE_BYTES = 256 * 1024 * 1024          # decoded audio kept between calls: the server stays open for days on 8 GB
@@ -52,8 +53,9 @@ def _remember(key: tuple, x: np.ndarray) -> np.ndarray:
 
 
 def ffmpeg_info() -> dict:
-    """{"path": str | None, "source": "system" | "bundled" | None}. System first (PATH and the usual folders), then
-    the program that comes with the package."""
+    """Use an explicit override first, then the system and finally the bundled copy."""
+    if override := configured_program("ROCCIA_FFMPEG"):
+        return {"path": override[0], "source": "environment"}
     p = shutil.which("ffmpeg")
     if not p:
         p = next((c for c in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg") if os.path.exists(c)), None)
