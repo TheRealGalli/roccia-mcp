@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -159,6 +160,7 @@ class Jobs:
         self.functions = functions
         self.jobs: dict[str, dict] = {}
         self.keep = max(1, keep)
+        self._completed: deque[str] = deque()
         self._lock = threading.Lock()
 
     def start(self, tool: str, arguments: dict | None = None) -> dict:
@@ -197,10 +199,10 @@ class Jobs:
             failed = isinstance(result, dict) and result.get("ok") is False
             with self._lock:
                 job.update(result=result, error=error, finished=time.monotonic(), status="failed" if failed else "done")
-                # Retain the last completed results, including long jobs finishing after a burst.
-                completed = [entry for entry in self.jobs.values() if entry["finished"] is not None]
-                for old in sorted(completed, key=lambda entry: entry["finished"])[:-self.keep]:
-                    del self.jobs[old["job_id"]]
+                # Consecutive completions can share a clock tick. Evict in the order results become visible.
+                self._completed.append(jid)
+                if len(self._completed) > self.keep:
+                    del self.jobs[self._completed.popleft()]
                 job["ready"].set()
         try:
             threading.Thread(target=run, name=f"roccia-job-{jid}", daemon=True).start()

@@ -57,7 +57,9 @@ class FailureResponses(unittest.TestCase):
 
 
 class JobState(unittest.TestCase):
-    def test_paused_job_is_not_evicted_and_last_completion_wins(self):
+    @patch("roccia_music.server.time")
+    def test_paused_job_is_not_evicted_and_last_completion_wins(self, clock):
+        clock.monotonic.return_value = 123.456
         release = threading.Event()
 
         def run(index: int):
@@ -83,12 +85,30 @@ class JobState(unittest.TestCase):
         self.assertEqual(set(jobs.jobs), {ids[0], ids[4]})
         self.assertTrue(all(j["status"] == "done" for j in jobs.list()["jobs"]))
 
+    def test_success_and_failure_share_one_bounded_history(self):
+        def run(index: int):
+            if index % 2:
+                raise ValueError("synthetic")
+            return {"ok": True, "value": index}
+
+        jobs = Jobs({"trial": run}, keep=3)
+        ids = []
+        for i in range(12):
+            jid = jobs.start("trial", {"index": i})["job_id"]
+            ids.append(jid)
+            self.assertEqual(jobs.status(jid, 2)["status"], "failed" if i % 2 else "done")
+            self.assertEqual(list(jobs._completed), ids[-3:])
+            self.assertEqual(set(jobs.jobs), set(ids[-3:]))
+        with self.assertRaises(RocciaError):
+            jobs.status(ids[0])
+
     def test_worker_launch_failure_leaves_no_phantom_job(self):
         jobs = Jobs({"trial": lambda: {"ok": True}})
         with patch.object(threading.Thread, "start", side_effect=RuntimeError("no worker")):
             with self.assertRaises(RuntimeError):
                 jobs.start("trial")
         self.assertFalse(jobs.list()["jobs"])
+        self.assertFalse(jobs._completed)
 
     def test_wait_uses_completion_event_not_an_unconditional_sleep(self):
         jobs = Jobs({"trial": lambda: {"ok": False, "error": "Test refusal"}})
