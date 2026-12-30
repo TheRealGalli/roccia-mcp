@@ -28,6 +28,18 @@ class Selection(unittest.TestCase):
     def call(self, mode, names=None, action="export"):
         return studio_av_score(str(self.music), "v1", "visual", action=action, controls=mode, signals=names)
 
+    def test_absolute_half_open_preview(self):
+        args = dict(project_dir=str(self.music), version="v1", controls="score", bars=[.125, .225], hit_groups=["kick"])
+        out = studio_av_score(**args, action="preview")
+        window = out.pop("window")
+        self.assertEqual(out, self.call("score", action="preview"))
+        row = window["hits"]["kick"]
+        self.assertEqual((row["firstIndex"], row["count"], row["omitted"]), (1, 2, 0))
+        self.assertEqual([p[0] for p in row["points"]], [.25, .35])
+        with self.assertRaises(RocciaError):
+            studio_av_score(**args, vision_project="visual", action="export")
+        self.assertFalse(list((self.visual / "assets").iterdir()))
+
     def test_subset_same_bytes_as_projection_without_changing_full_file(self):
         for mode, keys in (("score", ["scoreDrive", "scoreDrums"]), ("mix", ["attackFlux", "energy"])):
             full = self.call(mode)

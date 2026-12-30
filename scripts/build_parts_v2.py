@@ -59,6 +59,7 @@ from roccia_music.sounds.policy import (  # noqa: E402
     FREE_LICENCES,
     SHARE_ALIKE_LICENCES,
     index_row_problems,
+    licence_hold,
     music_use_for,
     normalize_licence,
 )
@@ -503,6 +504,9 @@ def plan_part(v2: str, part: str) -> dict:
                                 f"{cs['name']} ({sources[used[k]]['licence']})")
             rows.append(row)
         for rel in sorted(needed):
+            if reason := licence_hold(f"{sid}/{rel}"):
+                problems.append(f"{sid}/{rel}: {reason}")
+                continue
             copies.append((os.path.join(sdir, *rel.split("/")), f"{sid}/{rel}"))
     # unique ids
     seen: set[str] = set()

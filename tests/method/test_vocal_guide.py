@@ -65,3 +65,10 @@ def test_documented_vocoder_audition_is_playable(tmp_path, monkeypatch):
     assert report["published"] and report["comparable"] == 2, report
     assert all(Path(item["wav"]).is_file() for item in [report["reference"], *report["candidates"]])
     assert saved.read_bytes() == original and not (saved.parent / "v2.json").exists()
+
+
+def test_vocal_guide_sections_keep_full_reference():
+    titles = guide_text("vocals", section="?")["sections"]
+    assert "One production pass" in titles
+    content = [guide_text("vocals", section=title)["text"] for title in titles]
+    assert "".join(content) == guide_text("vocals")["text"]

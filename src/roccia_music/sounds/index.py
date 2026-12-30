@@ -328,7 +328,10 @@ def clap_vector(blob):
 
 
 def decode_row(row: dict) -> dict:
-    out = dict(row)
+    from .policy import correct_source, licence_hold
+    out = correct_source(dict(row))
+    if reason := licence_hold(out.get("id"), out.get("path"), out.get("source")):
+        out.update(licence="unknown", music_use="unknown", redistributable=False, credit="", licence_warning=reason)
     for c in JSON_COLUMNS:
         if isinstance(out.get(c), str):
             try:
@@ -460,6 +463,10 @@ def find_by_path(path: str) -> dict | None:
         if not ap.startswith(base + os.sep):
             continue
         rel = raw[len(base) + 1:].replace(os.sep, "/")
+        from .policy import licence_hold
+        if reason := licence_hold(rel):
+            return dict(path=raw, rel_path=rel, licence="unknown", music_use="unknown",
+                        redistributable=False, licence_warning=reason)
         con = connect(ix["db"], readonly=True)
         try:
             r = con.execute("SELECT id FROM sounds WHERE path = ?", (rel,)).fetchone()

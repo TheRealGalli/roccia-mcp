@@ -470,6 +470,11 @@ class Source:
         self.licence_raw = licence_raw or ""
         self.licence = normalize_licence(licence_raw)
         self.author, self.url, self.credit = author or "", url or "", credit or ""
+        from roccia_music.sounds import policy
+        if key == policy.ORKS:
+            self.url = policy.ORKS_URL
+        elif key == "discordgm-sitar-shanai":
+            self.url, self.credit = policy.SITAR_URL, policy.SITAR_CREDIT
         self.licence_file, self.licence_text, self.notes = licence_file, licence_text or "", notes or ""
         self.folder, self.category, self.include = folder, category, include
         self.refused = self._check()
@@ -1005,6 +1010,11 @@ def write_repo_credits(pack_credits: dict | None, starter_credits: dict | None) 
     b, e = "<!-- pack-v2-parts:begin -->", "<!-- pack-v2-parts:end -->"
     parts_block = old[old.index(b):old.index(e) + len(e)] if b in old and e in old else ""
     parts = [head.rstrip() + "\n", "## Sounds", "",
+             "> **Legacy packs under review.** Historical labels below are retained for attribution.\n"
+             "> Music excludes the Discord GM Shanai, OpenAIR York, self-rendered plates and the\n"
+             "> Basel, Natalie, AWI, NPS, NASA and NOAA field recordings listed in the\n"
+             "> [review policy](src/roccia_music/sounds/policy.py) pending evidence for the specific files.\n"
+             "> Run `scripts/audit_library.py` on older installations to identify affected entries.", "",
              "Every sound shipped in this repository (the starter set) or in a release sound pack is listed in its index "
              "(`index.sqlite`) with its licence, author, source URL and credit line. Our own sounds (sound design, drum "
              "kits, synth renders and one-shots made for this project, made with Claude) are released under **CC0 1.0**. "
@@ -1042,7 +1052,9 @@ def build(args) -> dict:
         def starter_ok(it):
             src = sources[it["source"]]
             lic = normalize_licence(it["licence_override"]) if it.get("licence_override") else src.licence
-            return lic in FREE_LICENCES and (it.get("starter") or (allowed_ids and it["id"] in allowed_ids))
+            from roccia_music.sounds.policy import licence_hold
+            return (lic in FREE_LICENCES and not licence_hold(it["source"], it.get("dest"))
+                    and (it.get("starter") or (allowed_ids and it["id"] in allowed_ids)))
         items = [i for i in items if starter_ok(i)]
         gens = [g for g in gens if starter_ok(g["item"])]
         need_dest = {i["dest"] for i in items}
@@ -1145,18 +1157,26 @@ def build(args) -> dict:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _check_pack_file(path, arc):
+    from roccia_music.sounds.policy import licence_hold
+    if reason := licence_hold(path, arc):
+        raise SystemExit(f"STOP: {arc}: {reason}")
+
+
 class _DirSink:
     decode_lossy = True     # the starter set goes into git: FLAC only
     def __init__(self, root):
         self.root, self.bytes_written = root, 0
 
     def add_file(self, path, arc):
+        _check_pack_file(path, arc)
         dst = os.path.join(self.root, *arc.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(path, dst)
         self.bytes_written += os.path.getsize(dst)
 
     def add_bytes(self, data, arc):
+        _check_pack_file(None, arc)
         dst = os.path.join(self.root, *arc.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(dst, "wb") as f:
@@ -1172,11 +1192,13 @@ class _ZipSink:
         self.bytes_written = 0
 
     def add_file(self, path, arc):
+        _check_pack_file(path, arc)
         comp = zipfile.ZIP_DEFLATED if arc.endswith((".sfz", ".txt", ".json", ".md", ".sqlite")) else zipfile.ZIP_STORED
         self.z.write(path, arc, compress_type=comp)
         self.bytes_written += os.path.getsize(path)
 
     def add_bytes(self, data, arc):
+        _check_pack_file(None, arc)
         self.z.writestr(zipfile.ZipInfo(arc, date_time=(2026, 1, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_DEFLATED)
         self.bytes_written += len(data)
 

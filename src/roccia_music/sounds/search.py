@@ -7,13 +7,14 @@ import math
 import os
 import re
 import sqlite3
+from urllib.parse import urlsplit
 
 import numpy as np
 
 from ..core.errors import RocciaError
-from . import index, sky
+from . import index, sky, terms
 from ._measure import midi_name
-from .policy import FREE_LICENCES
+from .policy import FREE_LICENCES, PACK_ALLOWED, correct_source, licence_hold, music_use_for
 
 log = logging.getLogger("roccia_music.sounds")
 
@@ -26,6 +27,21 @@ def _free_clause() -> str:
     free = ", ".join(f"'{x}'" for x in sorted(FREE_LICENCES))
     ufree = ", ".join(f"'user-declared:{x}'" for x in sorted(FREE_LICENCES))
     return _FREE_SQL.format(free=free, ufree=ufree)
+
+
+def _open_row(row):
+    """Conservative pack metadata check. Does not verify the upstream rights chain."""
+    licence = row["licence"]
+    if (licence not in PACK_ALLOWED or row["music_use"] != music_use_for(licence)
+            or row["redistributable"] != 1
+            or (licence not in FREE_LICENCES and not (row["credit"] or "").strip())):
+        return False
+    try:
+        source = (row["source_url"] or "").strip()
+        url = urlsplit(source)
+        return url.scheme in {"http", "https"} and bool(url.hostname) and not re.search(r"\s", source)
+    except ValueError:
+        return False
 
 
 def _fts_query(q: str, mode: str = "AND") -> str:
@@ -44,6 +60,8 @@ def _norm_key(key: str) -> str | None:
 
 
 def _compact(ix: dict, r: dict) -> dict:
+    if ix["kind"] != "user":
+        r = correct_source(dict(r))
     gt = r.get("genre_tags")
     try:
         gt = json.loads(gt) if isinstance(gt, str) else gt
@@ -100,13 +118,18 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
         where.extend(["kind IN ('oneshot','loop','ambience')", "bands IS NOT NULL",
                       "music_use IN ('free','attribution','share-alike')"])
     if category:
-        where.append("(lower(category) = ? OR lower(category) LIKE ? OR lower(subcategory) = ?)")
-        c = category.lower()
-        params += [c, c + "/%", c]
+        c = terms.filter_name(category)
+        choices = dict.fromkeys((category.lower(), c, {"winds": "woodwinds", "perc": "percussion"}.get(c, c)))
+        where.append("(" + " OR ".join("(lower(category) = ? OR lower(category) LIKE ? OR lower(subcategory) = ?)"
+                                       for _ in choices) + ")")
+        for value in choices:
+            params += [value, value + "/%", value]
     if role:
-        where.append("(lower(role) = ? OR lower(subcategory) = ? OR lower(role) LIKE ?)")
-        r = role.lower()
-        params += [r, r, f"%{r}%"]
+        choices = dict.fromkeys((role.lower(), terms.filter_name(role)))
+        where.append("(" + " OR ".join("(lower(role) = ? OR lower(subcategory) = ? OR lower(role) LIKE ?)"
+                                       for _ in choices) + ")")
+        for value in choices:
+            params += [value, value, f"%{value}%"]
     if genre:
         where.append("lower(genre_tags) LIKE ?")
         params.append(f'%"{genre.lower()}"%')
@@ -122,6 +145,8 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
     if lic:
         if lic == "free":
             where.append(_free_clause())
+        elif lic == "open":
+            where.append("redistributable = 1")
         elif lic == "plugin-render":
             # Match the effective licence exposed by index.preset_fields,
             # including genuine pre-migration previews but never unknowns.
@@ -141,7 +166,9 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
 
     rows: list[tuple[dict, dict, float]] = []
     labels = {}
-    named = sky.ref_for_name(query)
+    display = query.strip().removeprefix("@") if query else ""
+    named = sky.ref_for_name(display)
+    musical = terms.fts(query)
     priority = {named: 0} if named else {}
     fallback = []
     searched = []
@@ -149,6 +176,8 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
     want = max(limit * 10, 200) if (similar_to or text_clap) else max(limit * 5, 100)
     for ix in index.installed_indexes():
         preset_bank = ix["kind"] == "pack" and ix["name"] == "presets"
+        if lic == "open" and (ix["kind"] not in {"pack", "starter"} or preset_bank):
+            continue
         if presets_only and not preset_bank:
             continue
         if (lic == "plugin-render" and not preset_bank) or (preset_bank and lic in ("free", "cc0-1.0")):
@@ -173,11 +202,13 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             prefix = index.ref_for(ix, "")
             name_ids = [named[len(prefix):]] if named and named.startswith(prefix) else []
             if query and ix["kind"] == "user":
-                term = query.strip().casefold()
-                matches = [ref for ref, label in labels.items() if label.casefold() == term]
+                names = {query.strip().casefold(), display.casefold()}
+                matches = [ref for ref, label in labels.items() if label.casefold() in names]
                 priority.update(dict.fromkeys(matches, 1))
                 name_ids = [ref[len(prefix):] for ref in matches]
             modes = ("AND", "OR") if query and not exact and len(re.findall(r"[\w#]+", query)) > 1 else ("AND",)
+            if musical:
+                modes = tuple(musical)
             # A source preset may share its old title with another star.
             # Try exact display names first, then retain ordinary text matches.
             if name_ids:
@@ -191,10 +222,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                     w.append("id IN (" + ",".join("?" for _ in name_ids) + ")")
                     p.extend(name_ids)
                 if query and not exact and mode != "NAME":
-                    fq = _fts_query(query, mode)
+                    fq = musical[mode] if musical else _fts_query(query, mode)
                     if not fq:
                         break
-                    sql = ("SELECT s.*, f.score AS score FROM sounds s JOIN (SELECT rowid AS rid, bm25(sounds_fts) AS score "
+                    # The family and role outweigh incidental words in a description.
+                    rank = "bm25(sounds_fts,2,4,5,6,1,1,1)" if musical else "bm25(sounds_fts)"
+                    sql = (f"SELECT s.*, f.score AS score FROM sounds s JOIN (SELECT rowid AS rid, {rank} AS score "
                            "FROM sounds_fts WHERE sounds_fts MATCH ?) f ON s.rowid = f.rid" +
                            (" WHERE " + " AND ".join(w) if w else ""))
                     p = [fq] + p
@@ -210,12 +243,16 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                 # Every preset with a precomputed vector must be considered,
                 # including names beyond the first alphabetic page.
                 full_rank = component is not None or (preset_bank and (similar_to or text_clap))
-                if not full_rank and not available_only:
+                if not full_rank and not available_only and ix["kind"] == "user":
                     sql += " LIMIT ?"
                     p.append(want)
                 # A partially populated bank can have hundreds of missing
                 # files before the first playable result. Stream until full.
                 for row in con.execute(sql, p):
+                    if ix["kind"] != "user" and licence_hold(row["id"], row["path"], row["source"]):
+                        continue
+                    if lic == "open" and not _open_row(correct_source(dict(row))):
+                        continue
                     if available_only:
                         if ix["kind"] == "user":
                             path = _compact(ix, dict(row)).get("path")
@@ -249,10 +286,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             seen.add((ix["kind"] if ix["kind"] != "pack" else "pack", r["id"]))
             # A broad OR hit in a large bank must not displace a complete
             # match in a smaller one. BM25 is relative to each index.
-            group = fallback if available_only and mode == "OR" else rows
+            group = fallback if mode == "FAMILY" or (available_only and mode == "OR") else rows
             group.append((ix, r, float(r.get("score") or 0.0)))
     if not rows:
         rows = fallback
+        if musical and rows:
+            warnings.append("No complete text match. Showing the requested instrument family without extra descriptors.")
 
     # global ordering
     if root_midi_near is not None:
@@ -285,10 +324,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                 pitch = root_midi_near - row["root_midi"]
                 if abs(pitch) <= 24:
                     hit["pitch"] = round(pitch, 4)
-    if presets_only and lic in ("free", "cc0-1.0"):
+    if presets_only and lic in ("free", "cc0-1.0", "open"):
         warnings.append("Local preset previews are plugin-render audio, excluded by this licence filter.")
     elif presets_only and not searched:
         warnings.append("no preset previews indexed yet: run scripts/index_presets.py or use synth_recipes(presets=...)")
+    elif not searched and lic == "open":
+        warnings.append("No starter or sound pack index available for the open licence filter.")
     elif not searched:
         warnings.append("no sound index installed: the starter set is missing and no pack is installed (sounds_install)")
     return {"results": out, "warnings": warnings, "searched": searched}

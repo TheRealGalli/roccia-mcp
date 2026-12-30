@@ -54,8 +54,38 @@ def _genre(name: str) -> dict:
     return {"topic": f"genre:{g['id']}", **({"note": note} if note else {}), "text": genres.markdown(g["id"]), "template": g}
 
 
-def guide_text(topic: str = "start") -> dict:
+def _section(topic: str, section: str) -> dict:
+    """Slice static reference guides at H2 boundaries, preserving fenced examples."""
+    if topic not in loader.method_topics():
+        raise RocciaError("Sections apply to static references such as vocals, dj and sound-casting")
+    text = guide_text(topic)["text"]
+    headings, offsets = ["intro"], [0]
+    fence = None
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        marker = line.lstrip()[:3]
+        if marker in {"```", "~~~"}:
+            if fence is None:
+                fence = marker
+            elif marker == fence:
+                fence = None
+        elif not fence and line.startswith("## "):
+            headings.append(line[3:].strip())
+            offsets.append(i)
+    if section == "?":
+        return {"topic": topic, "sections": headings}
+    matches = [i for i, title in enumerate(headings) if title.casefold() == section.strip().casefold()]
+    if len(matches) != 1:
+        raise RocciaError("Select one section by title", hint=", ".join(headings))
+    i = matches[0]
+    offsets.append(len(lines))
+    return {"topic": topic, "section": headings[i], "text": "".join(lines[offsets[i]:offsets[i+1]])}
+
+
+def guide_text(topic: str = "start", section: str | None = None) -> dict:
     t = (topic or "start").strip().lower()
+    if section is not None:
+        return _section(t, section)
     topics = loader.method_topics()
     if t in ("start", "skill", "help", ""):
         return {"topic": "start", "text": loader.read("SKILL.md"),
@@ -91,14 +121,18 @@ def _text_resource(server, uri: str, name: str, description: str, fn) -> None:
 
 def register(server) -> None:
     @server.tool()
-    def guide(topic: str = "start") -> dict:
+    def guide(topic: str = "start", section: str | None = None) -> dict:
         """READ THIS FIRST. The Roccia MCP method: how to work (research -> sound design -> arrangement; render only when
         the user asks for the file), where the user decides, quality rules with numbers, subagents, genre templates.
         topic: session (current selection and versions without launching Studio) |
-        start | method | quality | subagents | research | sound-casting | arrangement-format | fx | vocals |
+        start | method | quality | subagents | research | sound-casting | arrangement-format | fx |
+        dj (blend windows, transitions, rhythmic edits and vocal throws) | vocals |
         synth-recipes | delivery | voice-idea (a beat described with the voice) | genres | genre:<id or common name> |
         studio (the browser interface: link, folder, what the user has open, their open requests).
-        tools lists available groups. tool:<name> gives the full manual and defaults. Answer in the user’s language."""
+        tools lists available groups. tool:<name> gives the full manual and defaults. Answer in the user’s language.
+        For static references use section="?" for headings, then section="intro" or an exact heading."""
+        if section is not None:
+            return tool_result(guide_text, topic, section)
         if topic == "tools":
             groups = {}
             for name, fn in server.functions.items():

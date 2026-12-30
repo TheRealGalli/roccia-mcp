@@ -33,9 +33,12 @@ def register(server):
                         name: str = "main", actor: str = "", expected_revision: int | None = None,
                         request_id: str = "", decision: str = "", message: str = "",
                         controls: Literal["score", "mix"] | None = None, signals: list[str] | None = None,
-                        track_signals: dict[str, str] | None = None) -> dict:
+                        track_signals: dict[str, str] | None = None, bars: list[float] | None = None,
+                        hit_groups: list[str] | None = None) -> dict:
         """Exchange timing and feedback with a local Vision project (simple folder name). Use a saved vN.
         preview returns a summary without Vision or writes. export saves timing in vision_project assets.
+        For preview only, bars=[start,end) from zero adds a window with absolute seconds and strengths.
+        Narrow with hit_groups (up to 8 groups, 16 points each). Top-level statistics cover the full song.
         Omit controls for original hits. score adds written motion (scorePulse, scoreDrive). mix measures
         the matching normal master (energy, attackFlux and bands). Neither creates a render.
         Select curves with signals (e.g. ["attackFlux"] for mix). Omit for all. Written hits stay intact.
@@ -46,7 +49,7 @@ def register(server):
         Writes only to Vision. Decisions never change the song, takes, Studio state or masters."""
         from .av_score import studio_av_score as run
         return tool_result(run, project_dir, version, vision_project, action, name, actor, expected_revision,
-                           request_id, decision, message, controls, signals, track_signals)
+                           request_id, decision, message, controls, signals, track_signals, bars, hit_groups)
 
     @server.tool()
     def studio_inspect(project_dir: str, version: str, tracks: list[str] | None = None) -> dict:

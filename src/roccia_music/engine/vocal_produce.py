@@ -69,13 +69,67 @@ TONE = {
 }
 
 
-def _preset(family, voice, cleanup="auto"):
+def _tuning(options, selected, tracks, arr):
+    """Only target explicitly named, dry performances. Follow Studio edits back through prior takes."""
+    from .protections import changes_pitch
+
+    if options is None:
+        return {}
+    if not isinstance(options, dict) or not options:
+        raise RocciaError("tuning must map selected vocal track IDs to mode, key and scale")
+    meta = arr.get("meta") or {}
+    edits = meta.get("voice_edits") or {}
+    if not isinstance(edits, dict):
+        raise RocciaError("Check take history before tuning")
+    steps = {}
+    for tid, spec in options.items():
+        if tid not in selected or not isinstance(spec, dict) or set(spec) != {"mode", "key", "scale"}:
+            raise RocciaError("Use tuning={track_id: {mode, key, scale}} on a selected solo vocal")
+        mode = spec["mode"]
+        if mode not in ("natural", "hard"):
+            raise RocciaError("Tuning mode must be natural or hard")
+        track = tracks[tid]
+        if printed_layer(track) or any(changes_pitch(s) for s in track.get("inserts", [])):
+            raise RocciaError(f"{tid} already has pitch processing or a printed layer. Select the dry vocal.")
+        stem = track["stem"]
+        form = (meta.get("roccia_forme") or {}).get(tid)
+        if isinstance(form, dict) and form.get("ref") == stem:
+            raise RocciaError(f"{tid} has a baked Forma edit. Select the original recording.")
+        seen = set()
+        while stem in edits:
+            edit = edits[stem]
+            if stem in seen or not isinstance(edit, dict) or not isinstance(edit.get("steps"), list):
+                raise RocciaError(f"{tid} has unclear take history. Select the original recording.")
+            seen.add(stem)
+            if any(not isinstance(s, dict) or s.get("action") == "pitch_correct" for s in edit["steps"]):
+                raise RocciaError(f"{tid} has a processed take. Select the original before retuning.")
+            base = edit.get("base")
+            if not isinstance(base, dict) or not isinstance(base.get("stem"), str):
+                raise RocciaError(f"{tid} has unclear take history. Select the original recording.")
+            stem = base["stem"]
+        amount, speed, limit = (.45, 85, 45) if mode == "natural" else (1., 5, 100)
+        steps[tid] = {"effect": "pitch_correct", "params": {
+            "key": spec["key"], "scale": spec["scale"], "amount": amount, "retune_ms": speed, "max_cents": limit}}
+    return steps
+
+
+def _preset(family, voice, cleanup="auto", treatment="balanced", pitch=None):
     _, hp, ratio, attack, release, room, wet, beats, echo = FAMILIES[family]
     info = voice["analysis"]
     phone = cleanup == "phone"
     double = voice["role"] == "double"
     noisy, tails = info["noise_detected"], info["tail_detected"]
     presence, air = TONE[family]
+    comp_threshold, deess = -17, 4
+    if treatment == "light":
+        comp_threshold, ratio, deess = -14, min(ratio, 2.), 2
+        presence *= .65
+        air *= .65
+        wet = echo = 0
+    elif treatment == "heavy":
+        comp_threshold, ratio, deess = -20, max(ratio, 4.), 6
+        room = min(.8, room + .12)
+        wet, echo = min(.16, wet * 1.35), min(.12, echo * 1.45)
     if double:
         hp += 30
         presence *= .35
@@ -107,21 +161,23 @@ def _preset(family, voice, cleanup="auto"):
     if info["resonance_hz"]:
         cut = min(1.8, .12 * info["resonance_db"])
         steps.append({"effect": "eq", "params": {"hz": info["resonance_hz"], "db": -round(cut, 2), "q": 3.2}})
+    if pitch:
+        steps.append(pitch)
     leveler = {"target_db": -25 if double else -21, "max_gain_db": 2 if noisy else 4}
     if phone and noisy:
         leveler["floor_db"] = threshold
     steps.extend([
         {"effect": "vocal_level", "params": leveler},
-        {"effect": "compressor", "params": {"threshold_db": -17, "ratio": ratio, "attack_ms": attack, "release_ms": release}},
+        {"effect": "compressor", "params": {"threshold_db": comp_threshold, "ratio": ratio, "attack_ms": attack, "release_ms": release}},
     ])
     if not (phone and noisy) and info["presence_db"] is not None and info["presence_db"] < -6:
         steps.append({"effect": "eq", "params": {"hz": 3200, "db": round(presence, 2), "q": .85}})
     if not phone and not noisy and info["air_db"] is not None and info["air_db"] < -15:
         steps.append({"effect": "eq", "params": {"hz": 11000, "db": round(air, 2), "q": .7}})
-    steps.append({"effect": "deess", "params": {"max_db": 4}})
+    steps.append({"effect": "deess", "params": {"max_db": deess}})
     if echo and not tails and not phone:
         steps.append({"effect": "delay", "params": {"beats": beats, "feedback": .22, "mix": echo}})
-    if not tails and not phone:
+    if wet and not tails and not phone:
         steps.append({"effect": "reverb", "params": {"room": room, "wet": wet}})
     return steps
 
@@ -201,7 +257,9 @@ def _edit_inserts(arr, edits, changes):
 
 def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=None, chains=None,
                   duck=True, master="project", save=False, preview_id=None, take_numbers=None, master_inserts=None,
-                  insert_edits=None, cleanup="auto"):
+                  insert_edits=None, cleanup="auto", treatment="balanced", tuning=None, compact=False):
+    if treatment not in ("light", "balanced", "heavy"):
+        raise RocciaError("treatment must be light, balanced or heavy")
     if cleanup not in ("auto", "phone"):
         raise RocciaError("cleanup must be auto or phone")
     path = Path(arrangement_path).expanduser().resolve()
@@ -232,6 +290,7 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
     selected = voice_ids if voice_ids is not None else [
         k for k, t in tracks.items() if vocal_stem(t) and not printed_layer(t) and not t.get("mute")]
     inventory = _takes(arr, tracks, selected, take_numbers if take_numbers is not None else {}, changes)
+    pitch = _tuning(tuning, selected, tracks, arr)
     if insert_edits is not None:
         _edit_inserts(arr, insert_edits, changes)
     pending = []
@@ -288,11 +347,15 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
                             backing_ids=backing_ids if duck else [], _planned=arr)
     if not analysis["phrases"]:
         raise RocciaError("No sustained voice activity. Check the take, selected tracks and cuts.")
+    eligible = {v["track"] for v in analysis["voices"] if v["phrases"] and v["track"] in pending}
+    if pitch.keys() - eligible:
+        raise RocciaError("Tuning requires an active dry vocal with a new automatic chain.",
+                          hint="For existing or explicit chains, edit pitch_correct directly.")
     for voice in analysis["voices"]:
         tid = voice["track"]
         if tid not in pending or not voice["phrases"]:
             continue
-        steps = _preset(family, voice, cleanup)
+        steps = _preset(family, voice, cleanup, treatment, pitch.get(tid))
         if cleanup == "phone":
             info = voice["analysis"]
             denoise = next((s["mix"] for s in steps if s["effect"] == "plugin"), 0)
@@ -335,7 +398,7 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
     from .protections import assert_locks
     assert_locks(json.loads(raw), arr)
     plan = {"tracks": changes, "master": arr.get("master", {}), "family": family,
-            "genre": template["id"] if template else None}
+            "genre": template["id"] if template else None, "treatment": treatment}
     token = _revision(path, root, raw, tracks, plan)
     result = {"source": str(path), "preview_id": token, "saved": False, "plan": plan, "takes": inventory,
               "available_plugins": [n for n, row in catalog()["processors"].items() if row["available"]],
@@ -357,4 +420,12 @@ def vocal_produce(arrangement_path, style="auto", voice_ids=None, backing_ids=No
                       render_args={"arrangement_path": str(dest), "project_dir": str(root),
                                    "out_dir": str(root / "renders" / version), "stems": True},
                       next="Open the new editable version in Studio. Use render_args only when the user requests final files.")
+    if compact:
+        # The complete plan signs the same revision in both views. Keep edits, warnings and measurements.
+        result["phrase_count"] = len(result.pop("phrases"))
+        result.pop("vocal_layers")
+        result.pop("available_plugins")
+        result["takes"] = {tid: {"active": t["active"], "selected": t["selected"],
+                                 "file": t["files"][t["selected"] - 1]} for tid, t in inventory.items()}
+        result["detail"] = "Use compact=false on preview for all phrases, take timelines, existing inserts and plugins."
     return result

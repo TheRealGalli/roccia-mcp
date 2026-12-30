@@ -111,12 +111,18 @@ def register(server) -> None:
                       take_numbers: dict[str, int] | None = None,
                       duck: bool = True, master: str = "project", save: bool = False, preview_id: str | None = None,
                       master_inserts: list[dict] | None = None,
-                      insert_edits: dict[str, list[dict]] | None = None, cleanup: Literal["auto", "phone"] = "auto") -> dict:
+                      insert_edits: dict[str, list[dict]] | None = None, cleanup: Literal["auto", "phone"] = "auto",
+                      treatment: Literal["light", "balanced", "heavy"] = "balanced",
+                      tuning: dict[str, dict] | None = None, compact: bool = False) -> dict:
         """Preview a V6 vocal production on a saved Studio arrangement. Read guide(topic='vocals') first.
         style: auto, a genre ID/alias, pop, rap or intimate. Active voice stems get a genre chain unless already
         processed. duck adds phrase-based volume moves to backing_ids (default up to three musical tracks).
         cleanup="phone" for field or phone takes keeps the suggested chain dry, using parallel RNNoise
         only for measured background noise when available. Explicit chains and existing inserts take priority.
+        treatment adjusts new presets only. light stays dry, balanced follows genre, heavy adds compression.
+        For a dry solo melody only, opt in per track with tuning={"lead":{"mode":"natural","key":"A","scale":"minor"}}.
+        Use mode hard for deliberate fast correction. Confirm the scale first. Omit tuning for speech or uncertainty.
+        compact retains the full plan, selected takes, analysis and warnings. Omit it for phrase and insert inventories.
         See takes.timeline for each file, zero-based bars and start_s relative to the backing.
         take_numbers selects a saved take by lane, starting at 1.
         chains maps ANY active track ID to steps e.g. {"voce":[{"effect":"deess","params":{"max_db":4}}]}.
@@ -132,4 +138,4 @@ def register(server) -> None:
         Never changes the source files. Analysis estimates activity, not lyrics, musical intent or pitch accuracy."""
         from .vocal_produce import vocal_produce as produce
         return tool_result(produce, arrangement_path, style, voice_ids, backing_ids, chains, duck, master, save,
-                           preview_id, take_numbers, master_inserts, insert_edits, cleanup)
+                           preview_id, take_numbers, master_inserts, insert_edits, cleanup, treatment, tuning, compact)

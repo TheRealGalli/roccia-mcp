@@ -1405,36 +1405,13 @@
   "threshold_db": -30,
   "vel_curve": 1.0,
   "default_style": "none",
-  "credit": "Sitar and shehnai: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank",
+  "credit": "Sitar: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank",
   "licence": "CC0-1.0",
   "star": false,
   "notes": "Sitar plucks, one layer. Licence evidence is only a CC0 line in the original SFZ header: kept out of the starred set.",
   "build": {
    "from": "sfz",
    "staging": "discordgm-sitar-shanai/roccia-sitar.sfz"
-  }
- },
- "shehnai": {
-  "pack": "core",
-  "sfz": "instruments/shehnai/shehnai.sfz",
-  "family": "world",
-  "range": [
-   "C3",
-   "C6"
-  ],
-  "max_st": 2,
-  "lead_s": 0.004,
-  "release_s": 0.25,
-  "threshold_db": -30,
-  "vel_curve": 1.2,
-  "default_style": "none",
-  "credit": "Sitar and shehnai: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank",
-  "licence": "CC0-1.0",
-  "star": false,
-  "notes": "Shehnai (Indian double reed): the nearest open-licence stand-in for duduk/zurna. Licence evidence is only a CC0 line in the original SFZ header: kept out of the starred set.",
-  "build": {
-   "from": "sfz",
-   "staging": "discordgm-sitar-shanai/roccia-shehnai.sfz"
   }
  },
  "dan_tranh": {

@@ -6,6 +6,14 @@ Prefer a stronger replacement to doubling a weak source. Preserve existing takes
 
 ## 1. Select candidates
 
+- Try `sounds_search(query="cassa corta", licence="open", compact=true, limit=5)` or
+  `instruments_list(query="violoncello pizzicato", family="archi", installed_only=true)`.
+  A matching star name can be entered as `@name`. Keep the returned ref for edits. If a family fallback
+  warning appears, check the missing attributes by ear. A name alone tells you little about timbre.
+- `open` filters pack and starter declarations, including credit and share-alike licences. Exclude local
+  plugin previews from redistribution. Inspect provenance and run `licence_audit` before delivery.
+  Replace held sources. Keep full credit lines even when using compact results.
+
 - Identify the role, register, playing range, rhythm, desired attack and decay, space and surrounding parts.
   Include the section and the reason for the change. A bright sound may be ideal in one register and abrasive
   an octave higher.

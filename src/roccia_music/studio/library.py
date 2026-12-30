@@ -69,6 +69,7 @@ def _band_vec(bands: Any) -> list[float] | None:
 def _load() -> dict:
     """Read every installed index once (light columns), cache until an index file changes."""
     from ..sounds import index, search
+    from ..sounds.policy import licence_hold
     idx = _indexes()
     key = _index_key(idx)
     with _lock:
@@ -91,6 +92,8 @@ def _load() -> dict:
             finally:
                 con.close()
             for r in raw:
+                if ix["kind"] != "user" and licence_hold(r["id"], r["path"]):
+                    continue
                 k = ("pack" if ix["kind"] in ("pack", "starter") else ix["kind"], r["id"])
                 if ix["kind"] == "starter" and k in seen:
                     continue          # the starter set repeats pack ids: keep the pack copy (as search_ex does)

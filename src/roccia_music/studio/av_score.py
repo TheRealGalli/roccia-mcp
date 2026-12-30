@@ -8,6 +8,7 @@ import math
 import os
 import re
 import tempfile
+from bisect import bisect_left
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -301,6 +302,40 @@ def _summary(timing):
     return out
 
 
+def _window(timing, bars, hit_groups):
+    """Bound the preview payload. Preserve absolute positions in the full timing map."""
+    _require(isinstance(bars, list) and len(bars) == 2
+             and all(type(b) in (float, int) and math.isfinite(b) for b in bars)
+             and 0 <= bars[0] < bars[1], "Give bars=[start,end) from bar zero")
+    bar = 60 * timing["beatsPerBar"] / timing["bpm"]
+    start, end = [round(b * bar + timing["offset"], 9) for b in bars]
+    _require(start < end <= timing["seconds"], "Keep the preview inside this version's duration")
+    hits = timing["hits"]
+    groups = sorted(hits)[:8] if hit_groups is None else hit_groups
+    _require(hit_groups is None or (isinstance(groups, list) and 1 <= len(groups) <= 8
+             and all(isinstance(k, str) and k in hits for k in groups) and len(set(groups)) == len(groups)),
+             "Select up to eight distinct hit_groups from preview hits: " + ", ".join(sorted(hits)))
+    sections = [s for s in timing["sections"] if s["from"] < end and start < s["to"]]
+    out = {"schema": "roccia.cue-window/1", "arrangementSha256": timing["source"]["arrangementSha256"],
+           "bpm": timing["bpm"], "offset": timing["offset"], "beatsPerBar": timing["beatsPerBar"],
+           "bars": bars, "from": start, "to": end, "sections": sections[:16],
+           "sectionsOmitted": max(0, len(sections) - 16), "hits": {}, "groupsOmitted": len(hits) - len(groups)}
+    if "controls" in timing["source"]:
+        # Match the mixer's rounding at half-sample ties on either edge.
+        from .control_score import hit_timestamp
+        left, right = (hit_timestamp(b * bar + timing["offset"]) for b in bars)
+    else:
+        left, right = start, end
+    for name in groups:
+        points = hits[name]
+        a, b = (start, end) if name == "riseEnd" else (left, right)
+        lo = bisect_left(points, a, key=lambda p: p[0])
+        hi = bisect_left(points, b, key=lambda p: p[0])
+        out["hits"][name] = {"firstIndex": lo, "count": hi - lo, "points": points[lo:min(hi, lo + 16)],
+                             "omitted": max(0, hi - lo - 16)}
+    return out
+
+
 def _check_revision(folder, name, version):
     # A spurious revision zero must not mask a hole in the sequence.
     count = last = 0
@@ -328,7 +363,8 @@ def _unchanged(path, expected, limit):
 
 
 def _run(project_dir, version, vision_project="", action="read", name="main", actor="", expected_revision=None,
-         request_id="", decision="", message="", controls=None, signals=None, track_signals=None):
+         request_id="", decision="", message="", controls=None, signals=None, track_signals=None,
+         bars=None, hit_groups=None):
     music = _project(project_dir)
     _require(isinstance(version, str) and re.fullmatch(r"v[1-9][0-9]*", version), "Give a saved technical version vN")
     raw, checksum = _read(music / "arrangements" / (version + ".json"), 8 * LIMIT)
@@ -339,9 +375,15 @@ def _run(project_dir, version, vision_project="", action="read", name="main", ac
              "Use controls=score or mix for preview or export")
     _require(signals is None or controls is not None, "Select signals with controls=score or mix")
     _require(track_signals is None or controls == "score", "Use track_signals only with controls=score")
+    _require(bars is None or action == "preview", "bars only applies to preview. Export the complete timing map.")
+    _require(hit_groups is None or bars is not None, "Select preview bars before filtering hit_groups")
     if action == "preview":
-        return _summary(_map(raw, music, version, checksum, controls, summary_only=True, signals=signals,
-                             track_signals=track_signals))
+        timing = _map(raw, music, version, checksum, controls, summary_only=True, signals=signals,
+                      track_signals=track_signals)
+        out = _summary(timing)
+        if bars is not None:
+            out["window"] = _window(timing, bars, hit_groups)
+        return out
     _identifier(name)
     home = os.environ.get("VISIONS_HOME")
     if not home:

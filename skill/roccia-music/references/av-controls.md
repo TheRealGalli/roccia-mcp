@@ -2,6 +2,14 @@
 
 Use `studio_av_score` with the saved technical version (for example `v7`) of the existing Music project. Resolve the visible variant and revision first. Never create a song to exchange timing.
 
+For a transition add `bars=[7,9], hit_groups=["kick","snare"]` to a preview. Use names from the full
+preview hit counts. Only `window` is scoped. Bars start at zero and exclude the right edge. Each group
+has a zero-based firstIndex into the full timing map, count, up to 16 [absolute seconds, strength]
+points and the omitted count. Narrow the window when needed. Transfer the version and arrangement
+hash with the cue. Export always writes the full map. Use the existing song import in Vision to avoid
+reanalyzing the same track. Check the cue sheet, preview the lead-in, change and return, then review
+the finished mix and visual quality before delivery.
+
 1. Pass `project_dir`, `version`, `action="preview"` and either `controls="score"` or `controls="mix"`. Check duration, signal peaks, event counts and warnings. This reads Music only. It needs no visual engine and creates no render.
 2. When asked to exchange timing, use `action="export"` with the same options and the simple name of an existing local `vision_project`. Use the returned relative `timing` file and `sha256`. Keep past maps and their AV revisions. Omit `controls` to preserve the original event-only format and naming.
 3. For an existing AV score, use `action="read"` without controls. To answer a request, supply the observed revision and request ID with `action="reply"`. A reply records a decision. A musical edit requires a separate Studio revision.

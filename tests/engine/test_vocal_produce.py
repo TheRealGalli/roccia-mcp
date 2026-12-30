@@ -42,6 +42,27 @@ def project(tmp_path):
     return path
 
 
+def test_treatment_tuning_and_compact_preview(project):
+    args = dict(voice_ids=["take"], treatment="light", duck=False,
+                tuning={"take": {"mode": "natural", "key": "A", "scale": "minor"}})
+    full = vocal_produce(project, **args)
+    short = vocal_produce(project, compact=True, **args)
+    assert short["preview_id"] == full["preview_id"] and short["plan"] == full["plan"]
+    assert short["phrase_count"] == len(full["phrases"]) and "phrases" not in short
+    steps = short["plan"]["tracks"]["take"]["append_inserts"]
+    effects = [step["effect"] for step in steps]
+    assert effects.index("pitch_correct") < effects.index("vocal_level")
+    assert not {"reverb", "delay"}.intersection(effects)
+    heavy = vocal_produce(project, voice_ids=["take"], duck=False, treatment="heavy")
+    chain = heavy["plan"]["tracks"]["take"]["append_inserts"]
+    assert all(step["effect"] != "pitch_correct" for step in chain)
+    assert next(s["params"]["ratio"] for s in chain if s["effect"] == "compressor") >= 4
+    with pytest.raises(RocciaError):
+        vocal_produce(project, **args, chains={"take": []})
+    with pytest.raises(RocciaError):
+        vocal_produce(project, **args, save=True, preview_id=heavy["preview_id"])
+
+
 def test_end_to_end(project):
     server = build_server()
 

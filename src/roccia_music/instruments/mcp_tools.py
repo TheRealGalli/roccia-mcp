@@ -4,11 +4,11 @@ from ..core.toolkit import tool_result
 from . import api
 
 
-def _listing(family, pack, installed_only, details) -> dict:
-    rows = api.list_instruments(family, pack, installed_only)
+def _listing(family, pack, installed_only, details, query=None) -> dict:
+    rows = api.list_instruments(family, pack, installed_only, query)
     if details:
         return {"instruments": rows}
-    keep = ("id", "family", "star", "notes") if family or pack else ("id", "family", "star")
+    keep = ("id", "family", "star", "notes") if family or pack or query else ("id", "family", "star")
     here = [{**{k: r[k] for k in keep if r.get(k)}, "range": "-".join(map(str, r.get("range") or []))} for r in rows if r["installed"]]
     absent: dict[str, list[str]] = {}
     for r in rows:
@@ -21,12 +21,13 @@ def _listing(family, pack, installed_only, details) -> dict:
 def register(server) -> None:
     @server.tool()
     def instruments_list(family: str | None = None, pack: str | None = None, installed_only: bool = False,
-                         details: bool = False) -> dict:
+                         details: bool = False, query: str | None = None) -> dict:
         """The real sampled instruments that play right now (piano, strings, brass, Rhodes, guitar, choir, percussion,
         vintage synths, world...), with range. star = best of its kind. not_installed: ids by pack, unusable until the user
         agrees to sounds_install. family: keys|strings|brass|woodwind|guitar|bass|choir|synth|percussion|drums|world|...
-        adds their character. pack: core or a section. details=true: every field, licence and credit included."""
-        return tool_result(_listing, family, pack, installed_only, details)
+        adds their character. query matches instrument, articulation and tone in English or Italian,
+        e.g. 'felt piano' or 'violoncello pizzicato'. pack: core or a section. details=true includes credits."""
+        return tool_result(_listing, family, pack, installed_only, details, query)
 
     @server.tool()
     def instrument_render(instrument: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,

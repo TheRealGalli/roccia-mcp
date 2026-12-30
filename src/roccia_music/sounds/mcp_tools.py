@@ -14,9 +14,12 @@ def register(server) -> None:
                       genre: str | None = None, key: str | None = None, near_note: str | None = None,
                       bpm: float | None = None, licence: str | None = None, kind: str | None = None,
                       similar_to: str | None = None, describe: str | None = None, limit: int = 20,
-                      component: Literal["sub", "body", "mids", "highs"] | None = None) -> dict:
+                      component: Literal["sub", "body", "mids", "highs"] | None = None, compact: bool = False) -> dict:
         """Search the sound library (installed pack + starter set + the user's registered folders) by text, category,
-        role, genre, key, nearest note, bpm, licence ("free" = CC0/PD only), kind (oneshot|loop|multisample|ir|preset).
+        role, genre, key, nearest note, bpm, licence, kind (oneshot|loop|multisample|ir|preset).
+        "open" filters packaged metadata for redistributable licences including BY and BY-SA. Check credits.
+        "free" includes CC0, public domain, Unlicense and qualifying user declarations.
+        compact keeps identity, musical use, tuning and rights. Fetch descriptions and file details with sound_info.
         For cinematic_sound layers, component ranks measured local audio by relative energy in sub (20-70 Hz),
         body (70-500), mids (500-2000) or highs (2000-20000). Filter with query/category/role and near_note.
         component_db closer to zero means a greater share. With near_note, pitch gives a sample layer's semitone
@@ -37,7 +40,16 @@ def register(server) -> None:
                                   available_only=True, component=component)
             if kind == "preset" and not any((category, genre, key, near_note, bpm, licence, similar_to, describe, component)):
                 from ..synth import presets
-                result["catalog"] = presets.find(query, role=role, limit=limit)
+                from .terms import filter_name
+                result["catalog"] = presets.find(query, role=filter_name(role, preset=True), limit=limit)
+            if compact:
+                omit = {"path", "genre_tags", "description", "star"}
+                result["results"] = [{k: v for k, v in hit.items() if k not in omit and v is not None}
+                                     for hit in result["results"]]
+                if "catalog" in result:
+                    for preset in result["catalog"]["presets"]:
+                        for key_name in ("path", "layer", "author"):
+                            preset.pop(key_name, None)
             return result
         return tool_result(run)
 

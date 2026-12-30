@@ -19,7 +19,7 @@ import os
 from ..core.errors import MissingSound, RocciaError
 from ..core.manifest import read_manifest
 from . import index
-from .policy import PENDING_LICENCES, music_use_for, normalize_licence, verdict
+from .policy import PENDING_LICENCES, licence_hold, music_use_for, normalize_licence, verdict
 
 REF_PREFIXES = ("pack:", "starter:", "user:")
 FILE_KEYS = {"file", "stem", "sample", "path", "ir", "source", "audio"}
@@ -164,6 +164,10 @@ def _add(out: dict, rec: dict, used_by: set[str], via: str | None, reason: str) 
             out[key].setdefault("via", []).append(via)
         return
     rec = dict(rec)
+    hold = licence_hold(rec.get("ref"), rec.get("file"))
+    if hold:
+        rec.update(licence="unknown", music_use="unknown", credit="")
+        reason = hold
     lic = rec.get("licence") or "unknown"
     if not lic.startswith("user-declared:"):
         rec["licence"] = normalize_licence(lic)
@@ -174,7 +178,7 @@ def _add(out: dict, rec: dict, used_by: set[str], via: str | None, reason: str) 
         pend = f"licence {rec['licence']} is pending confirmation"
         reason = f"{reason}; {pend}" if reason else pend
     rec["verdict"] = verdict(rec.get("music_use"))
-    if rec["verdict"] == "credit" and not rec.get("credit"):
+    if rec["verdict"] in ("credit", "share-alike") and not rec.get("credit"):
         rec["credit"] = _fallback_credit(rec)
     rec["used_by"] = sorted(used_by)
     if via:

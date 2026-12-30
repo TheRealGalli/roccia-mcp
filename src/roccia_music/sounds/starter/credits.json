@@ -1,25 +1,7 @@
 {
- "count": 50,
- "size_mb": 49.1,
+ "count": 48,
+ "size_mb": 45.2,
  "sources": [
-  {
-   "key": "field-pd-basel",
-   "name": "Public-domain recordings: Basel",
-   "licence": "PD",
-   "author": "Basel",
-   "url": "https://commons.wikimedia.org/wiki/File%3APeitschen.ogg",
-   "credit": "Basel (public domain)",
-   "music_use": "free"
-  },
-  {
-   "key": "field-pd-nps",
-   "name": "Public-domain recordings: NPS (Natural Sounds and Night Skies Division)",
-   "licence": "PD",
-   "author": "NPS (Natural Sounds and Night Skies Division)",
-   "url": "https://www.nps.gov/subjects/sound/sounds-thunder.htm",
-   "credit": "NPS (Natural Sounds and Night Skies Division) (public domain)",
-   "music_use": "free"
-  },
   {
    "key": "hadzi-fia-voice",
    "name": "Hadzi-Fia voice (excerpt)",
@@ -85,8 +67,6 @@
   }
  ],
  "counts": {
-  "field-pd-basel": 1,
-  "field-pd-nps": 1,
   "hadzi-fia-voice": 1,
   "karoryfer-big-rusty-drums": 2,
   "karoryfer-frankensnare": 2,

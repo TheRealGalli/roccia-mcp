@@ -34,6 +34,8 @@ from pathlib import Path
 
 from ..core import paths
 from ..core.errors import MissingSound, RocciaError
+from ..sounds import terms
+from ..sounds.policy import licence_hold
 
 CATALOG = Path(__file__).with_name("catalog.json")
 DEFAULTS = {"max_st": 2, "lead_s": 0.0, "release_s": 0.25, "threshold_db": -30, "vel_curve": 1.2, "default_style": "none",
@@ -165,7 +167,7 @@ def _pack_found() -> dict:
             for sfz in sorted((base / "instruments").glob("*/*.sfz")):
                 rel = sfz.relative_to(base).as_posix()
                 iid = sfz.parent.name
-                if rel in known or iid in shipped or iid in found:
+                if rel in known or iid in shipped or iid in found or licence_hold(f"instrument:{iid}", rel):
                     continue
                 found[iid] = {**DEFAULTS, "pack": m.group(1), "sfz": rel, "notes": "found in an installed pack (no catalogue notes)"}
     except OSError:
@@ -200,26 +202,39 @@ def get(instrument_id: str) -> dict:
     if instrument_id not in entries:
         raise MissingSound(f"unknown instrument {instrument_id!r}",
                            hint="call instruments_list to see the available instruments (or pass a path to an .sfz file)")
-    e = {**DEFAULTS, **entries[instrument_id], "id": instrument_id}
+    return _resolved(instrument_id, entries[instrument_id])
+
+
+def _resolved(instrument_id, entry):
+    e = {**DEFAULTS, **entry, "id": instrument_id}
     e["sfz_abs"] = sfz_path(e)
     e["installed"] = e["sfz_abs"] is not None
     e["install"] = None if e["installed"] or e.get("user") else f"sounds_install('{e.get('pack') or 'core'}')"
     return e
 
 
-def list_instruments(family: str | None = None, pack: str | None = None, installed_only: bool = False) -> list[dict]:
+def list_instruments(family: str | None = None, pack: str | None = None, installed_only: bool = False,
+                     query: str | None = None) -> list[dict]:
     """[{id, family, range, credit, licence, installed: bool, notes, pack, install}] (+ default_style, star).
     pack: only that pack/part ("core", "keys", ...); install = the call that installs a missing one."""
     out = []
-    for iid in all_entries():
-        e = get(iid)
-        if family and e["family"] != family:
+    ranks = {}
+    words = set(terms.query_words(query)) if query else set()
+    families = {family, terms.filter_name(family, family=True)}
+    for iid, entry in all_entries().items():
+        if family and entry.get("family", "other") not in families:
             continue
-        if pack and (e.get("pack") or ("user" if e.get("user") else "core")) != pack:
+        if pack and (entry.get("pack") or ("user" if entry.get("user") else "core")) != pack:
             continue
+        if words:
+            rank = terms.instrument_rank(words, iid, {**DEFAULTS, **entry})
+            if rank is None:
+                continue
+            ranks[iid] = (iid != query.strip().casefold(), *rank)
+        e = _resolved(iid, entry)
         if installed_only and not e["installed"]:
             continue
         out.append({k: e.get(k) for k in ("id", "family", "range", "credit", "licence", "installed", "notes",
                                           "default_style", "star", "pack", "install")})
-    out.sort(key=lambda r: (r["family"], not r["star"], r["id"]))
+    out.sort(key=lambda r: (ranks.get(r["id"]), r["family"], not r["star"], r["id"]))
     return out

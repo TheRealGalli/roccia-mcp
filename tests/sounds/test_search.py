@@ -24,6 +24,26 @@ def _row(i, licence, root=None, role="kick", cat="drums", desc="punchy kick"):
             "genre_tags": ["hardtekk"] if i % 2 else ["phonk"]}
 
 
+def test_open_pack_and_bilingual_query(home):
+    from roccia_music.sounds.search import search_ex
+    rows = [dict(_row(i, "CC0-1.0", desc="short"), source="demo", source_url="https://example.org/kit")
+            for i in range(1, 5)]
+    rows[1]["source_url"] = ""
+    rows[2].update(licence="CC-BY-4.0", music_use="attribution", credit="")
+    rows[3]["id"] = "instruments/discordgm-sitar-shanai-roccia-shehnai"
+    _fake_pack(home, rows)
+    found = search_ex(query="cassa corta", category="batteria", licence="open")
+    assert [r["ref"] for r in found["results"]] == ["pack:core/drums/kick/s1"]
+    assert not found["warnings"]
+    assert search_ex(query="cassa introvabile", licence="open")["warnings"]
+
+
+def test_instrument_family_ignores_accompaniment_suggestions(home):
+    from roccia_music.instruments.catalog import list_instruments
+    ids = {e["id"] for e in list_instruments(query="violoncello pizzicato", family="archi")}
+    assert "cellos_pizz" in ids and "violas_pizz" not in ids
+
+
 def test_free_filter_and_near_note(home):
     from roccia_music.sounds.search import search
     _fake_pack(home, [_row(1, "CC0-1.0", 31.2), _row(2, "CC-BY-4.0", 31.0), _row(3, "PD", 36.0), _row(4, "CC0-1.0", 28.0),
@@ -110,6 +130,7 @@ def test_sky_names_are_unique_and_searchable_without_renaming_files(home):
     other = _row(2, "CC0-1.0", desc=names[ref])
     _fake_pack(home, [hit, other])
     results = search.search(names[ref].upper())
+    assert search.search("@" + names[ref])[0]["ref"] == ref
     assert [r["ref"] for r in results] == [ref, "pack:core/" + other["id"]]
     assert index.info(ref)["name"] == search.search("punchy")[0]["name"] == names[ref]
     assert not search.search(names[ref], category="pad")

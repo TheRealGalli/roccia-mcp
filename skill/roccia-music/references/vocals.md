@@ -1,5 +1,17 @@
 # Producing a recorded voice in Roccia MCP
 
+On an untreated voice ask once if needed, e.g. “Voce naturale, più presente o con effetti evidenti?”
+Respect a master-only brief. For a delegated vocal mix start balanced. A heavy mix never implies tuning.
+Use `treatment="light"` for dry, gentle dynamics, `"balanced"` for genre defaults, `"heavy"` for firmer
+compression and controlled space. These affect newly proposed automatic chains only. For creative effects
+choose one timed gesture from the recipes below and listen through the next line.
+
+For requested tuning on a dry solo singer, pass `voice_ids=["lead"]` and
+`tuning={"lead":{"mode":"natural","key":"A","scale":"minor"}}` with the actual ID, tonic and scale.
+Use `hard` only for an intentional snap. Skip speech, chords, printed layers and previously tuned takes.
+Check held notes, slides, consonants and transitions at matched loudness. After inspecting takes and
+existing inserts use `compact=true` to omit the repeated inventory. Keep the same preview arguments on save.
+
 For a phone or portable recorder, preview `vocal_produce(cleanup="phone", duck=false)` with the saved arrangement path.
 Check each voice's cleanup report and listen to a phrase with a pause using `studio_audition`.
 The suggested chain leaves out new room, echo and air boosts. Stable background noise close to the voice can

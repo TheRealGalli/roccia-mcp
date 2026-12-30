@@ -37,6 +37,50 @@ VERDICTS = ("ok", "credit", "share-alike", "blocked")
 DOUBT_MARKERS = ("not verif", "unverif", "pending", "unclear", "to re-read", "to verify", "exclude", "unknown", "?")
 
 
+# These legacy banks need evidence for the actual recordings or render recipes.
+# A pending review says nothing about whether the original author grants rights.
+_REVIEW = frozenset({
+    "field-pd-basel", "field-pd-natalie", "field-awi", "field-pd-nasa-jpl-caltech",
+    "field-pd-nasa-jpl-caltech-swri-univ-o", "field-pd-noaa-fisheries", "field-pd-noaa-pmel-acoustics-program",
+    "field-pd-nps", "field-pd-nps-neal-herbert", "openair-york", "ir-plates-selfrender",
+})
+_LEGACY_ID = re.compile(
+    r"^(?:starter:|pack:[^/]+/)(?:fx/foley/(?:nps-|peitschen$|water-vaporizing-on-hot-stones$)"
+    r"|fx/texture/(?:awi|nasa|noaa|pmel)-|ir/[^/]+/(?:openair-york|ir-plates-selfrender)-)"
+)
+ORKS = "vocal-chops-local-orks--vox-ork-kit"
+ORKS_URL = "https://shop.karoryfer.com/pages/free-272-merry-orks"
+SITAR_URL = "https://github.com/sfzinstruments/Discord-SFZ-GM-Bank/blob/HEAD/Discord%20GM/Melodic/105-Sitar.sfz"
+SITAR_CREDIT = "Sitar: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank"
+
+
+def correct_source(row: dict) -> dict:
+    """Repair known labels on read. Never grant a licence or change a file."""
+    if row.get("source") == ORKS:
+        row["source_url"] = ORKS_URL
+    elif row.get("source") == "discordgm-sitar-shanai" and (row.get("path") or "").casefold().startswith(
+            ("discordgm-sitar-shanai/105-sitar", "discordgm-sitar-shanai/roccia-sitar.sfz")):
+        row.update(source_url=SITAR_URL, credit=SITAR_CREDIT)
+    return row
+
+
+def licence_hold(*ids: str | None) -> str | None:
+    """Overrides for legacy indexes and part manifests. The sibling 105-Sitar has a separate grant."""
+    for raw in ids:
+        if not raw:
+            continue
+        path = str(raw).replace("\\", "/").casefold()
+        if _REVIEW.intersection(path.split("/")) or _LEGACY_ID.match(path):
+            return "Source pending verification for this recording or impulse response. Replace it before export."
+        if (path in {"instrument:shehnai", "instrument:roccia-shehnai", "instrument:112-shanai"}
+                or "instruments/discordgm-sitar-shanai-roccia-shehnai" in path
+                or "discordgm-sitar-shanai/112-shanai" in path
+                or "discordgm-sitar-shanai/roccia-shehnai.sfz" in path
+                or "instruments/shehnai/" in path or path.endswith("instruments/shehnai")):
+            return "Discord GM 112-Shanai licence is unclear in the upstream SFZ. Replace this source."
+    return None
+
+
 def normalize_licence(text: str | None) -> str:
     """Free text ("CC0 1.0 Universal", "Creative Commons Attribution 4.0", "public domain (NASA)") -> licence id."""
     if not text:
@@ -160,6 +204,8 @@ def index_row_problems(row: dict) -> list[str]:
     """Pack index rule: every row has a pack-allowed licence and a source url, plus a credit line when the licence
     asks for attribution (CC BY / CC BY-SA). [] = the row is fine."""
     out = pack_licence_problems(row.get("licence"), row.get("credit"), row.get("source_url"))
+    if reason := licence_hold(row.get("id"), row.get("path"), row.get("source")):
+        out.append(reason)
     mu = row.get("music_use")
     if mu and normalize_licence(row.get("licence")) in PACK_ALLOWED and mu != music_use_for(normalize_licence(row.get("licence"))):
         out.append(f"music_use {mu!r} does not match licence {row.get('licence')}")

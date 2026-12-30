@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · 0.12.0
+# Roccia MCP · 0.13.0
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,11 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in 0.12.0](CHANGELOG.md)** · Audition up to three sound choices against the same phrase in your saved
+**[New in 0.13.0](CHANGELOG.md)** · Choose a [vocal mix](docs/vocal-production.md) and optional pitch correction
+per take. Find instruments by role in Italian or English, plan [DJ transitions](skill/roccia-music/references/dj.md)
+and inspect video cues by bar. See [credits and pending sources](CREDITS.md) before using older packs.
+
+**[0.12.0](CHANGELOG.md)** · Audition up to three sound choices against the same phrase in your saved
 song, with playback levels matched. Keep your takes, notes and groove. Select the version you prefer.
 [Compare sounds](#compare-sounds-in-your-song) · [Timing and motion](skill/roccia-music/references/av-controls.md)
 

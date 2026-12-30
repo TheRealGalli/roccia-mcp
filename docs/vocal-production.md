@@ -3,6 +3,24 @@
 Start with one verse, a hook and the transition between them. Listen to the dry performance in the beat.
 Pick a line that disappears and a gap where the instruments could answer. Keep the original as comparison A.
 
+## Choose the amount of processing
+
+For a master-only request keep the vocal mix intact. If an untreated recording needs a mix and the
+brief leaves it open, ask one short question about how the voice should feel.
+
+| `treatment` | New automatic chains |
+|---|---|
+| `light` | Gentle compression and de-essing, restrained EQ, no new reverb or delay |
+| `balanced` | Default genre chain |
+| `heavy` | Stronger compression and de-essing, additional space where the recording allows it |
+
+Tuning is optional and independent of intensity. For a dry solo take with a known key, preview
+`vocal_produce(arrangement_path=".../arrangements/v7.json", voice_ids=["lead"], treatment="light", tuning={"lead":{"mode":"natural","key":"A","scale":"minor"}}, duck=false)`.
+Use the actual track ID. The built-in pitch corrector runs before leveling. Natural uses 45% correction
+with an 85 ms response. Hard uses full correction with a 5 ms response. Check the result against the dry
+phrase, especially vibrato and slides. Use explicit inserts for custom chains. Once you have checked
+the takes, `compact=true` shortens the response while preserving the full plan and its preview ID.
+
 ## Plan a lyric cue with song_context
 
 Call `song_context(arrangement_path=".../arrangements/v7.json", find="city lights", language="auto")`.

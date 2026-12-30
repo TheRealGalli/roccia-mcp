@@ -16,17 +16,21 @@ SOURCES.md and complete source code are on the release plugins-v1. OTT and TDR N
 
 ## Sounds
 
+> **Legacy packs under review.** Historical labels below are retained for attribution.
+> Music excludes the Discord GM Shanai, OpenAIR York, self-rendered plates and the
+> Basel, Natalie, AWI, NPS, NASA and NOAA field recordings listed in the
+> [review policy](src/roccia_music/sounds/policy.py) pending evidence for the specific files.
+> Run `scripts/audit_library.py` on older installations to identify affected entries.
+
 Every sound shipped in this repository (the starter set) or in a release sound pack is listed in its index (`index.sqlite`) with its licence, author, source URL and credit line. Our own sounds (sound design, drum kits, synth renders and one-shots made for this project, made with Claude) are released under **CC0 1.0**. Music you make with these sounds is yours; CC BY sounds only ask for the credit line.
 
-### Starter set (in this repository, 50 sounds, 49.1 MB)
+### Starter set (in this repository, 48 sounds, 45.2 MB)
 
 CC0 / public domain (no credit required, gladly given):
 
 - Big Rusty Drums by Karoryfer Samples, CC0-1.0, https://shop.karoryfer.com/pages/free-big-rusty-drums (2 entries)
 - Frankensnare by Karoryfer Samples, CC0-1.0, https://shop.karoryfer.com/pages/free-frankensnare (2 entries)
 - Hadzi-Fia voice by Karoryfer Samples (CC0), CC0-1.0, https://github.com/sfzinstruments/legato_vocal_tutorial (1 entries)
-- Basel (public domain), PD, https://commons.wikimedia.org/wiki/File%3APeitschen.ogg (1 entries)
-- NPS (Natural Sounds and Night Skies Division) (public domain), PD, https://www.nps.gov/subjects/sound/sounds-thunder.htm (1 entries)
 - Renoise community instruments (CC0 selection) by per kit, see each subfolder, CC0-1.0, https://files.renoise.com/forum/downloads/Instruments/ (5 entries)
 - Roccia MCP original sounds (CC0), CC0-1.0, https://github.com/TheRealGalli/roccia-mcp (33 entries)
 - VCSL by Versilian Studios (CC0), CC0-1.0, https://github.com/sgossner/VCSL (4 entries)
@@ -83,7 +87,8 @@ CC0 / public domain (no credit required, gladly given):
 - AKWF single-cycle waveforms by Adventure Kid (CC0), CC0-1.0, https://github.com/KristofferKarlAxelEkstrand/AKWF-FREE (65 entries)
 - Big Rusty Drums by Karoryfer Samples, CC0-1.0, https://shop.karoryfer.com/pages/free-big-rusty-drums (378 entries)
 - Body percussion by sfzinstruments (CC0), CC0-1.0, https://github.com/sfzinstruments/body_percussion (1 entries)
-- Sitar and shehnai: Dr. Narayan Bhagawan Raikar (CC0), Discord SFZ GM Bank, CC0-1.0, https://github.com/sfzinstruments/Discord-SFZ-GM-Bank (Discord GM/Melodic/105-Sitar, 112-Shanai) (23 entries)
+- Sitar by Dr. Narayan Bhagawan Raikar, Discord SFZ GM Bank, [105-Sitar](https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/HEAD/Discord%20GM/Melodic/105-Sitar.sfz), CC0 (22 entries).
+  One legacy entry for [112-Shanai](https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/HEAD/Discord%20GM/Melodic/112-Shanai.sfz) is on hold. The original licence field is ambiguous. Disregard the old CC0 label for that instrument.
 - Double bass by D. Smolken / Karoryfer (CC0), CC0-1.0, https://github.com/sfzinstruments/dsmolken.double-bass (7 entries)
 - Emilyguitar by Karoryfer Samples (CC0), CC0-1.0, https://github.com/sfzinstruments/karoryfer.emilyguitar (6 entries)
 - Frankensnare by Karoryfer Samples, CC0-1.0, https://shop.karoryfer.com/pages/free-frankensnare (276 entries)
@@ -172,7 +177,7 @@ CC0 / public domain (no credit required, gladly given):
 
 - Chopin recordings by Musopen (Set Chopin Free), CC0, CC0-1.0, https://archive.org/details/musopen-chopin (17 entries)
 - Open Goldberg Variations, performed by Kimiko Ishizaka, CC0, CC0-1.0, https://archive.org/details/OpenGoldbergVariations (19 entries)
-- 272 Merry Orks by Karoryfer Samples, CC0, CC0-1.0, https://github.com/thepok/epic-choir (41 entries)
+- 272 Merry Orks by Karoryfer Samples, CC0, CC0-1.0, https://shop.karoryfer.com/pages/free-272-merry-orks (41 entries)
 
 #### Part `drums-plus` (10 entries, 0.3 GB)
 

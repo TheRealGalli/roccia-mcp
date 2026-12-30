@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.0 · Voice, sound selection and transition cues
+
+- Preview light, balanced or heavy automatic vocal chains. Request natural or hard pitch correction
+  for specific dry singing tracks. Existing inserts, note locks and prior take edits stay protected.
+  Compact previews retain the proposed changes, measurements, warnings and save token.
+- Search sounds and playable instruments in Italian or English. Look up a star with @name.
+  Use the DJ guide for timing, insert choices, transitions and return checks across genres.
+- Inspect selected hit groups and sections with preview bars in `studio_av_score`. Export remains complete.
+- Revisit one reference section with `guide(topic="vocals", section="One production pass")`.
+  Use `section="?"` for the index. Omit the parameter for the complete guide.
+- The starter now has 48 sounds. Two field recordings are on hold. Legacy packs have additional
+  holds pending licence verification. Existing local files stay in place. Older arrangements using
+  held sources need replacements before export. See CREDITS.md for details.
+  Run `python3 scripts/audit_library.py /path/to/motore/packs --json report.json` for local checks.
+  A nonzero review result can also indicate incomplete installation or missing evidence.
+  The `open` filter checks packaged metadata. Inspect the source and credit before release.
+
 ## 0.12.0 · Compare sounds on the same phrase
 
 - Search by sound and musical role. `studio_variations` accepts `seed_role` to disambiguate a search
