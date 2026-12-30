@@ -102,6 +102,34 @@ def _component_db(raw, name):
         return None
 
 
+def _shape_order(row, cues):
+    """Only for family fallback. File length and high-band share are proxies, never audio verdicts."""
+    key = []
+    if "short" in cues or "long" in cues:
+        duration = row.get("duration_s")
+        known = isinstance(duration, (int, float)) and math.isfinite(duration) and duration > 0
+        key.append((not known, (duration if "short" in cues else -duration) if known else 0))
+    if "bright" in cues or "dark" in cues:
+        highs = _component_db(row.get("bands"), "highs")
+        key.append((highs is None, (highs if "dark" in cues else -highs) if highs is not None else 0))
+    return key
+
+
+def _variety(rows):
+    """Offer different timbres before alternate velocities, rounds and notes of the same pack sound."""
+    seen = set()
+    for ix, row, _ in rows:
+        if ix["kind"] == "user" or row["kind"] != "oneshot":
+            continue
+        sid = re.sub(r"[-_](?:vl|rr)\d+(?=[-_]|$)", "", row["id"], flags=re.I)
+        if row.get("root_midi") is not None:
+            sid = re.sub(r"[-_][a-g][sb#]?\d$", "", sid, flags=re.I)
+        variant = (ix["name"], sid)
+        row["_alternate"] = variant in seen
+        seen.add(variant)
+    rows.sort(key=lambda t: (t[1].get("_family_rank", (0, 0)), t[1].get("_alternate", False)))
+
+
 def search_ex(query: str | None = None, category: str | None = None, role: str | None = None, genre: str | None = None,
               key: str | None = None, root_midi_near: float | None = None, bpm: float | None = None,
               licence: str | None = None, music_use: str | None = None, kind: str | None = None,
@@ -169,6 +197,8 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
     display = query.strip().removeprefix("@") if query else ""
     named = sky.ref_for_name(display)
     musical = terms.fts(query)
+    words = set(terms.query_words(query)) if musical else set()
+    cues = words & {"short", "long", "bright", "dark"}
     priority = {named: 0} if named else {}
     fallback = []
     searched = []
@@ -242,7 +272,8 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                     sql += " ORDER BY star DESC, category, id"
                 # Every preset with a precomputed vector must be considered,
                 # including names beyond the first alphabetic page.
-                full_rank = component is not None or (preset_bank and (similar_to or text_clap))
+                full_rank = component is not None or (preset_bank and (similar_to or text_clap)) or (
+                    mode == "FAMILY" and cues and root_midi_near is None)
                 if not full_rank and not available_only and ix["kind"] == "user":
                     sql += " LIMIT ?"
                     p.append(want)
@@ -260,11 +291,12 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
                             path = os.path.join(ix["files_dir"], row["path"])
                         if not path or not os.path.isfile(path):
                             continue
-                        # Legacy ids retain the wrong drum prefix for these vowels.
-                        if (row["source"] == "epic-choir" and row["category"] == "choir"
-                                and query and re.search(r"\b(hats?|drums?)\b", query, re.I)):
-                            continue
                     entry = dict(row)
+                    if musical and mode != "NAME":
+                        rank = terms.sample_rank(words, entry)
+                        if rank is None:
+                            continue
+                        entry["_family_rank"] = rank
                     if component:
                         db = _component_db(entry.get("bands"), component)
                         if db is None:
@@ -288,18 +320,27 @@ def search_ex(query: str | None = None, category: str | None = None, role: str |
             # match in a smaller one. BM25 is relative to each index.
             group = fallback if mode == "FAMILY" or (available_only and mode == "OR") else rows
             group.append((ix, r, float(r.get("score") or 0.0)))
+    use_shape = False
     if not rows:
         rows = fallback
         if musical and rows:
-            warnings.append("No complete text match. Showing the requested instrument family without extra descriptors.")
+            use_shape = bool(cues and root_midi_near is None and not (similar_to or text_clap or component))
+            warnings.append("No complete text match. Showing the requested instrument family." + (
+                " Used indexed duration or high-band share where available. Confirm the timbre by ear." if use_shape else ""))
 
     # global ordering
     if root_midi_near is not None:
         rows.sort(key=lambda t: (abs((t[1]["root_midi"] or 0) - root_midi_near), -int(t[1].get("star") or 0)))
+    elif musical:
+        rows.sort(key=lambda t: (t[1].get("_family_rank", (0, 0)), _shape_order(t[1], cues) if use_shape else (),
+                                 t[2], -int(t[1].get("star") or 0)))
     elif query:
         rows.sort(key=lambda t: (t[2], -int(t[1].get("star") or 0)))
     else:
         rows.sort(key=lambda t: -int(t[1].get("star") or 0))
+    if ((musical or (role and not query)) and root_midi_near is None
+            and not (use_shape or component or similar_to or text_clap or priority)):
+        _variety(rows)
 
     if similar_to or text_clap:
         rows = _clap_rank(rows, similar_to, text_clap, warnings)

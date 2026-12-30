@@ -56,6 +56,19 @@ def _genre(name: str) -> dict:
 
 def _section(topic: str, section: str) -> dict:
     """Slice static reference guides at H2 boundaries, preserving fenced examples."""
+    if topic.startswith(("genre:", "genre ")):
+        template, note = genres.resolve(topic[6:].strip())
+        out = {"topic": "genre:" + template["id"], **({"note": note} if note else {})}
+        if section == "?":
+            return {**out, "sections": [*template, "text"]}
+        keys = [key.strip().lower() for key in section.split(",")]
+        if not all(key in template or key == "text" for key in keys):
+            raise RocciaError("Unknown genre field", hint=", ".join([*template, "text"]))
+        if "text" in keys:
+            out["text"] = genres.markdown(template["id"])
+        if fields := {key: template[key] for key in keys if key != "text"}:
+            out["template"] = fields
+        return out
     if topic not in loader.method_topics():
         raise RocciaError("Sections apply to static references such as vocals, dj and sound-casting")
     text = guide_text(topic)["text"]
@@ -86,10 +99,13 @@ def guide_text(topic: str = "start", section: str | None = None) -> dict:
     t = (topic or "start").strip().lower()
     if section is not None:
         return _section(t, section)
+    if t == "tasks" or t.startswith("task:"):
+        from .routes import route
+        return route(t)
     topics = loader.method_topics()
     if t in ("start", "skill", "help", ""):
         return {"topic": "start", "text": loader.read("SKILL.md"),
-                "topics": ["start", *topics, "genres", "genre:<id>", "session", "studio"]}
+                "topics": ["start", "tasks", "task:<key>", *topics, "genres", "genre:<id>", "session", "studio"]}
     if t == "genres":
         return {"topic": t, "text": genres_index(), "genres": genres.list_genres()}
     if t.startswith("genre:") or t.startswith("genre "):
@@ -129,8 +145,10 @@ def register(server) -> None:
         dj (blend windows, transitions, rhythmic edits and vocal throws) | vocals |
         synth-recipes | delivery | voice-idea (a beat described with the voice) | genres | genre:<id or common name> |
         studio (the browser interface: link, folder, what the user has open, their open requests).
+        tasks lists goals. task:<key> returns a focused workflow, relevant tools and a deeper guide.
         tools lists available groups. tool:<name> gives the full manual and defaults. Answer in the user’s language.
-        For static references use section="?" for headings, then section="intro" or an exact heading."""
+        Use section="?" for available sections. For references give an exact heading. For genre:<name>
+        give a comma-separated subset such as section="mix,targets,avoid" or "text" for the prose."""
         if section is not None:
             return tool_result(guide_text, topic, section)
         if topic == "tools":

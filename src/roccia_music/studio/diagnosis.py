@@ -346,6 +346,8 @@ def register(server):
 
         For a short phrase in vN or live, pass zero-based bars=[start,end) spanning 0.4–8 seconds.
         Use tracks for the focus and without to simulate a mute (1–8 distinct active IDs per group).
+        With a focus and no mute, mute_trials identifies up to three tracks sharing energy in the same
+        bands and 50 ms frames before shared buses. Check listen_bar, then try one track in without.
         Compare track sums, level-matched residual and competing energy during focus activity.
         Check matched.unit for LUFS or the RMS fallback if attenuation changes the loudness gate.
         Negative backing_change_db means less backing in the focus bands after muting. If focus_silent,

@@ -1,31 +1,13 @@
 """Conservative bilingual family queries over Studio's playable catalog."""
 from __future__ import annotations
 
-import json
 import math
 import re
-import unicodedata
-from pathlib import Path
 
 from ..core.notes import note_to_midi
+from ..core.sound_terms import _families, _filler, _names, _opposite, _shape, _tokens
 
-# Standalone Studio embeds .js modules only. Read their JSON data, never execute JS.
-_source = Path(__file__).with_name("web") / "js" / "termini-suoni.js"
-_language = json.loads(_source.read_text(encoding="utf-8").split("export default ", 1)[1].strip().removesuffix(";"))
-_names = {w: group.split()[0] for group in _language["groups"] for w in group.split()}
-_families = set(_language["families"].split())
-_filler = set(_language["filler"].split())
-_shape = _language["shape"]
-_opposite = _language["opposites"]
 _solfege = dict(zip("do re mi fa sol la si".split(), "CDEFGAB", strict=True))
-
-
-def _tokens(text):
-    text = unicodedata.normalize("NFD", text.lower().replace("♯", "#").replace("♭", "b"))
-    text = re.sub(r"[\u0300-\u036f]", "", text)
-    text = re.sub(r"[^\w#]|_", " ", text)
-    text = re.sub(r"\b(hi hat|gran cassa|hip hop|lo fi|boom bap|synth wave|hard style)\b", lambda m: m[0].replace(" ", ""), text)
-    return text.split()
 
 
 def _pitch(word):

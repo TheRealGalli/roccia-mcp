@@ -10,11 +10,13 @@ It does NOT judge the quality of a mix: use the measurements for that, and the u
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 
 import numpy as np
 
 from ..core import paths
+from ..core.errors import RocciaError
 from ..lock import heavy_job
 
 MODEL = "laion/clap-htsat-unfused"
@@ -74,16 +76,26 @@ def _load_model():
 
 def _cache_file(path: str, seconds: float) -> str:
     st = os.stat(path)
-    k = hashlib.sha1(f"{os.path.abspath(path)}|{st.st_mtime_ns}|{st.st_size}|{seconds}|{MODEL}".encode()).hexdigest()
+    k = hashlib.sha1(f"fold2|{os.path.abspath(path)}|{st.st_mtime_ns}|{st.st_size}|{seconds}|{MODEL}".encode()).hexdigest()
     d = paths.cache_dir() / "clap"
     d.mkdir(parents=True, exist_ok=True)
     return str(d / f"{k}.npy")
 
 
 def _audio(path: str, seconds: float) -> np.ndarray:
-    from ..core.audio import load
-    x = load(path, sr=SR, cache=False).mean(axis=0)
-    return x[: int(seconds * SR)].astype(np.float32)
+    from ..core.audio import load_prefix
+    if not math.isfinite(seconds) or seconds < 1 / SR:
+        raise RocciaError("Choose a positive listening duration")
+    stereo = load_prefix(path, int(seconds * SR), SR)
+    if not stereo.size:
+        raise RocciaError("No audio to compare")
+    mono = stereo.mean(axis=0)
+    power = np.mean(stereo**2, axis=1)
+    # Near-opposite channels can erase the sound in a mono embedding.
+    # Select a real channel only for severe cancellation (>18 dB loss).
+    if np.mean(mono**2) < power.mean() * 10**(-18/10):
+        mono = stereo[int(np.argmax(power))]
+    return mono.astype(np.float32)
 
 
 def _features(out) -> np.ndarray:

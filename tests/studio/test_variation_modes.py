@@ -43,6 +43,37 @@ def kit(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_exact_order_preserves_choices_and_expires_on_audio_change(kit):
+    refs = ["kick-bright.wav", "missing.wav", "kick-dark.wav"]
+    args = dict(tracks=["kick"], candidate_refs=refs)
+    full = variations(kit, "v1", **args)
+    short = variations(kit, "v1", **args, compact=True)
+    assert full["skipped"] == ["missing.wav"]
+    assert [p["seed"] for p in full["proposals"]] == [refs[0], refs[-1]]
+    for a, b in zip(full["proposals"], short["proposals"], strict=True):
+        assert a["preview_id"] == b["preview_id"] and a["changes"] == b["changes"]
+        assert "summary" not in b and b["changes"][0]["music_use"] == "free"
+    save = dict(save=True, title="Selected", preview_id=short["proposals"][0]["preview_id"])
+    with pytest.raises(RocciaError, match="Stale"):
+        variations(kit, "v1", tracks=["kick"], candidate_refs=refs[::-1], **save)
+    sf.write(kit / refs[0], np.full(4800, .1), SR)
+    with pytest.raises(RocciaError, match="Stale"):
+        variations(kit, "v1", **args, **save)
+    assert not variations(kit, "v1", tracks=["kick"], candidate_refs=["missing.wav"])["proposals"]
+    assert folder.version_names(kit) == ["v1"]
+
+
+@pytest.mark.parametrize("kwargs", [
+    dict(tracks=["kick", "hat"], candidate_refs=["kick-dark.wav"]),
+    dict(tracks=["kick"], candidate_refs=["kick-dark.wav"], query="dark"),
+    dict(tracks=["kick"], candidate_refs=["kick-dark.wav"] * 2),
+    dict(tracks=["kick"], candidate_refs=[]),
+])
+def test_exact_comparison_has_unambiguous_scope(kit, kwargs):
+    with pytest.raises(RocciaError):
+        variations(kit, "v1", **kwargs)
+
+
 def test_mcp_modes_and_classic_default(kit):
     server = MCPServer(name="variation-tests")
     register(_Registrar(server))

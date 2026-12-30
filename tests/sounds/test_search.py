@@ -44,6 +44,60 @@ def test_instrument_family_ignores_accompaniment_suggestions(home):
     assert "cellos_pizz" in ids and "violas_pizz" not in ids
 
 
+def test_sample_search_distinguishes_accompaniment_and_dynamics(home):
+    from roccia_music.sounds.search import search_ex
+    _fake_pack(home, [
+        _row(1, "CC0-1.0", role="strings", cat="strings", desc="Cello section pizzicato."),
+        _row(2, "CC0-1.0", role="strings", cat="strings", desc="Viola pizzicato. Pairs with cellos_pizz."),
+        dict(_row(3, "CC0-1.0", role="choir", cat="choir", desc="Coro O piano E5"),
+             source="epic-choir", id="drums/hat-open/epic-choir-s-oh-p-e5"),
+    ])
+    for query in ("violoncello pizzicato", "cello pizz"):
+        assert [x["ref"] for x in search_ex(query)["results"]] == ["pack:core/strings/strings/s1"]
+    for query in ("charleston", "hi hat", "pianoforte"):
+        assert not search_ex(query, available_only=True)["results"]
+
+
+def test_role_is_not_a_patch_named_after_another_part(home):
+    from roccia_music.sounds.search import search_ex
+    _fake_pack(home, [
+        dict(_row(1, "CC0-1.0", role="perc", cat="perc", desc="Dark concert bass drum."),
+             id="instruments/concert_bass_drum"),
+        _row(2, "CC0-1.0", role="bass", cat="synth", desc="Dark bass."),
+        _row(3, "CC0-1.0", role="sax", cat="woodwind", desc="Hard sax stabs. Answers to a lead."),
+        _row(4, "CC0-1.0", role="lead", cat="synth", desc="Hard lead."),
+    ])
+    for query, role in [("basso scuro", "bass"), ("dark bass", "bass"), ("bass drum", "perc"),
+                        ("lead aggressivo", "lead"), ("hard lead", "lead")]:
+        assert [x["role"] for x in search_ex(query)["results"]] == [role]
+
+
+def test_family_before_patch_name_and_different_timbres_before_other_notes(home):
+    from roccia_music.sounds.search import search_ex
+    rows = [dict(_row(i, "CC0-1.0", root, role="808", cat="bass"), id=f"bass/808/{name}")
+            for i, (name, root) in enumerate([("clean-a1", 33), ("clean-g1", 31), ("fuzzy-g1", 31)])]
+    rows.append(dict(_row(7, "CC0-1.0", 40, role="lead", cat="synth"), id="synth/lead/808"))
+    _fake_pack(home, rows)
+    hits = search_ex("808")["results"]
+    assert [r["role"] for r in hits] == ["808", "808", "808", "lead"]
+    assert {r["ref"].split("/")[-1].split("-")[0] for r in hits[:2]} == {"clean", "fuzzy"}
+    assert "fuzzy" in search_ex(role="808", limit=2)["results"][1]["ref"]
+    assert [r["root_midi"] for r in search_ex("808", root_midi_near=31)["results"]] == [31, 31, 33, 40]
+
+
+def test_fallback_uses_measured_shape_and_reports_its_limits(home):
+    from roccia_music.sounds.search import search_ex
+    _fake_pack(home, [
+        dict(_row(1, "CC0-1.0"), duration_s=.2, bands=[-2, -10, -25, -30, -40, -40, -45]),
+        dict(_row(2, "CC0-1.0"), duration_s=1, bands=[-40, -40, -40, -30, -25, -10, -2]),
+        dict(_row(3, "CC0-1.0"), duration_s=None, bands=[None] * 7),
+    ])
+    for query, first in [("cassa brillante", "s2"), ("dark kick", "s1"), ("kick lungo", "s2"), ("short kick", "s1")]:
+        r = search_ex(query=query)
+        assert r["results"][0]["ref"].endswith(first)
+        assert "No complete text match" in r["warnings"][0]
+
+
 def test_free_filter_and_near_note(home):
     from roccia_music.sounds.search import search
     _fake_pack(home, [_row(1, "CC0-1.0", 31.2), _row(2, "CC-BY-4.0", 31.0), _row(3, "PD", 36.0), _row(4, "CC0-1.0", 28.0),

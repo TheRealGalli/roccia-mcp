@@ -4,30 +4,41 @@ from ..core.toolkit import tool_result
 from . import api
 
 
-def _listing(family, pack, installed_only, details, query=None) -> dict:
-    rows = api.list_instruments(family, pack, installed_only, query)
+def _listing(family, pack, installed_only, details, query=None, verify=False, verify_audio=None) -> dict:
+    rows = api.list_instruments(family, pack, installed_only, query, verify, verify_audio)
+    info = {}
+    if verify_audio is not None:
+        info["verification"] = ("sample_check.status covers the SFZ map. audio counts present files only. "
+                                "Avoid failed files. Unchecked files remain uncertain. Audition the actual phrase.")
+    elif verify:
+        info["verification"] = ("SFZ dependencies only. Prefer complete, skip empty, check partial or unchecked "
+                                "before use. Audition the actual phrase. Ask before repairing a pack.")
     if details:
-        return {"instruments": rows}
+        return {"instruments": rows, **info}
     keep = ("id", "family", "star", "notes") if family or pack or query else ("id", "family", "star")
+    if verify or verify_audio is not None:
+        keep += ("sample_check",)
     here = [{**{k: r[k] for k in keep if r.get(k)}, "range": "-".join(map(str, r.get("range") or []))} for r in rows if r["installed"]]
     absent: dict[str, list[str]] = {}
     for r in rows:
         if not r["installed"]:
             absent.setdefault(r.get("pack") or "user", []).append(r["id"])
-    return {"instruments": here, **({"not_installed": absent} if absent else {}),
+    return {"instruments": here, **info, **({"not_installed": absent} if absent else {}),
             "more": "Pass family for the character of each one, details=true for licence and credit."}
 
 
 def register(server) -> None:
     @server.tool()
     def instruments_list(family: str | None = None, pack: str | None = None, installed_only: bool = False,
-                         details: bool = False, query: str | None = None) -> dict:
-        """The real sampled instruments that play right now (piano, strings, brass, Rhodes, guitar, choir, percussion,
-        vintage synths, world...), with range. star = best of its kind. not_installed: ids by pack, unusable until the user
+                         details: bool = False, query: str | None = None, verify: bool = False,
+                         verify_audio: str | None = None) -> dict:
+        """Sampled instruments by range and role. star = curated pick. verify=true checks local SFZ dependencies
+        for matches without decoding audio. verify_audio="recorder" selects one exact ID and also checks audio
+        in blocks (up to 128 files, 12M channel samples). Skip empty, prefer complete. not_installed: ids by pack until the user
         agrees to sounds_install. family: keys|strings|brass|woodwind|guitar|bass|choir|synth|percussion|drums|world|...
         adds their character. query matches instrument, articulation and tone in English or Italian,
         e.g. 'felt piano' or 'violoncello pizzicato'. pack: core or a section. details=true includes credits."""
-        return tool_result(_listing, family, pack, installed_only, details, query)
+        return tool_result(_listing, family, pack, installed_only, details, query, verify, verify_audio)
 
     @server.tool()
     def instrument_render(instrument: str, out_path: str, notes: list[list[float]] | None = None, bpm: float | None = None,

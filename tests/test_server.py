@@ -260,6 +260,68 @@ def test_tool_manual_and_grouped_discovery(server):
     assert "phone" in tools["vocal_produce"].input_schema["properties"]["cleanup"]["enum"]
 
 
+def test_shortlist_inspection_keeps_order_rights_and_actions(server, monkeypatch, tmp_path):
+    import soundfile as sf
+
+    from roccia_music.sounds import search
+    wav = tmp_path / "source.wav"
+    x = np.full(12000, .2)
+    sf.write(wav, np.stack((x, -x), axis=1), 48000)
+
+    def fake_search(*args, **kwargs):
+        hits = [dict(ref=f"test:{i}", kind="oneshot", path=str(wav), licence="CC0") for i in range(7)]
+        hits[1]["path"] = str(tmp_path / "missing.wav")
+        hits[2]["kind"] = "multisample"
+        return dict(results=hits, warnings=["original warning"])
+
+    monkeypatch.setattr(search, "search_ex", fake_search)
+
+    def call(tool, **args):
+        return asyncio.run(server.call_tool(tool, args)).structured_content
+
+    full = call("sounds_search", inspect=True)
+    small = call("sounds_search", inspect=True, compact=True)
+    assert full["ok"] and small["ok"] and len(json.dumps(small)) < len(json.dumps(full))
+    assert small["warnings"] == full["warnings"] and len(small["warnings"]) == 2
+    assert small["warnings"][0] == "original warning"
+    for i, row in enumerate(small["results"]):
+        assert row["ref"] == f"test:{i}" and row["licence"] == "CC0" and "path" not in row
+        if i >= 6:
+            assert "quality" not in row
+        elif i in (1, 2):
+            assert row["quality"]["coverage"] == "unavailable"
+        else:
+            q = row["quality"]
+            assert q["coverage"] == "full" and "check_mono" in q["flags"]
+            assert [small["checks"][flag] for flag in q["flags"]] == full["results"][i]["quality"]["actions"]
+    sound = call("sound_analyze", ref_or_path=str(wav), quality=True, clap=False, gate_ms=80, transpose=12)
+    assert sound["ok"] and sound["articulation"]["source_ms"] == 125
+    assert "check_mono" in sound["quality"]["flags"]
+    assert any("note-off" in action for action in sound["quality"]["actions"])
+
+
+def test_task_guides_cover_the_server_and_resolve_sections(server):
+    def guide(topic, **kwargs):
+        return asyncio.run(server.call_tool("guide", {"topic": topic, **kwargs})).structured_content
+
+    tools = {t.name for t in asyncio.run(server.list_tools())}
+    covered = {"guide"}
+    for key in guide("tasks")["tasks"]:
+        result = guide("task:" + key)
+        assert result["ok"] and result["text"] and len(result["text"]) < 500
+        covered.update(result["tools"])
+        assert guide(**result["guide"])["ok"]
+    assert covered == tools
+    assert not guide("task:missing")["ok"]
+    topic = "genre:neurofunk"
+    original = guide(topic)
+    assert "targets" in guide(topic, section="?")["sections"]
+    excerpt = guide(topic, section="mix, targets")
+    assert excerpt["template"] == {k: original["template"][k] for k in ("mix", "targets")}
+    assert "text" not in excerpt and guide(topic, section="text")["text"] == original["text"]
+    assert not guide(topic, section="mix,missing")["ok"]
+
+
 def test_background_arguments_obey_the_tool_contract(server):
     def start(name, args):
         return asyncio.run(server.call_tool("job_start", {"tool": name, "arguments": args})).structured_content

@@ -5,6 +5,13 @@ description: Make real music through code with the Roccia MCP - beats, songs, fi
 
 # Roccia MCP
 
+For a focused workflow use `guide(topic="tasks")` or go directly to `task:cast`, `task:dense`, `task:voice`,
+`task:mix`, `task:dj`, `task:vision` or `task:deliver`. Use the returned guide arguments when more detail
+is needed. Reuse unchanged findings. Refresh them after edits. For targeted questions read one section
+of `listening` or request e.g. `guide(topic="genre:neurofunk", section="mix,targets,avoid")`.
+Measure dry sources, compare the actual phrase and preserve quality checks. Do not claim to have listened
+on the strength of file metadata, CLAP similarity or meters.
+
 Use the brief and saved choices first. Ask one short question when an unresolved choice changes the result.
 When the user delegates, pick a restrained starting point. For a DJ edit use `guide(topic="dj")`.
 Start with one focal part and enough support to establish the groove. Check timing, register, envelope and
@@ -62,7 +69,7 @@ plans with the matching preview_id. Compare with `studio_compare` and preserve t
 the approved score, render with stems, check the report and use `measure_mix` on the final WAV for LUFS, true
 peak, mono and playback warnings. Report missing processors and any differences from the audition.
 
-For each new or changed sound, follow `guide(topic="sound-casting")`. Start from the user's intent,
+Use `guide(topic="task:cast")` for new or changed sounds and reuse the checklist. Start from the user's intent,
 the part's role, register and space. Use `sounds_search` to compare several licensed sources per open role.
 Check `sound_info` and `sound_analyze` at the intended note lengths before writing the first playable phrase.
 On a saved vN use `studio_variations` with the target track IDs, `count=3` and `audition_bars=[start,end]`
@@ -132,7 +139,7 @@ See `guide(topic='method')` and `guide(topic='quality')` for details.
 1. **Brief**. Establish genre, feel, theme, focus, vocals and length. For revisions identify the desired change.
 2. **Research**. Read `guide(topic='genre:<id>')`. For an available reference use `reference_analyze`
    and `guide(topic='research')`. Map tempo, key and form. Mark the foreground, pulse and rests by section.
-3. **Casting**. Follow `guide(topic='sound-casting')`. Compare a shortlist for each open role, then several
+3. **Casting**. See `guide(topic='sound-casting')` for details. Compare a shortlist for each open role, then several
    casts on the same saved phrase. Listen for attack placement, harmony, release and space around the focus.
    Preserve the preferred version when refining it. Change one variable at a time.
 4. **Arrangement**. Update the selected project with `studio_live` and check `arrangement_validate`.
@@ -246,7 +253,7 @@ poll `job_status(job_id, wait_s=30)` until `status` is `done` (the `result` is e
 | Measure | `measure_mix(...)`, `measure_compare(...)` |
 | Deliver | `export_track(...)`, `export_midi(...)` |
 
-Guide topics: `start`, `method`, `quality`, `subagents`, `research`, `sound-casting`, `arrangement-format`, `fx`,
+Guide topics: `tasks`, `task:<id>`, `listening`, `start`, `method`, `quality`, `subagents`, `research`, `sound-casting`, `arrangement-format`, `fx`,
 `synth-recipes`, `delivery`, `genres`, `genre:<id>`. The same texts are MCP resources (`roccia://skill`,
 `roccia://method/<topic>`, `roccia://genres/<id>`), and there are prompts `start`, `make_track`,
 `research_reference`, `sound_casting`, `review_mix`.

@@ -167,7 +167,7 @@ def articulation(x, sr, gate_ms, transpose=0):
 
 
 def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True, *,
-            gate_ms: float | None = None, transpose: float = 0) -> dict:
+            gate_ms: float | None = None, transpose: float = 0, quality: bool = False) -> dict:
     """{"duration_s", "root_midi", "root_note", "pitch_confidence", "lufs", "peak_db", "crest_db",
     "attack_ms", "t20_ms" (time to -20 dB), "t60_ms", "bands": [7], "centroid_hz", "stereo_width",
     "is_loop": bool, "bpm_guess", "key_guess", "clap_tags": [[tag, score], ...]}.
@@ -176,12 +176,27 @@ def analyze(ref_or_path: str, bpm: float | None = None, clap: bool = True, *,
         raise RocciaError("gate_ms must be positive and at most 60000")
     if not -48 <= transpose <= 48 or (transpose and gate_ms is None):
         raise RocciaError("Use transpose within -48..48 semitones together with gate_ms")
+    if quality:
+        from .index import resolve
+        from .quality import inspect_file
+        inspection = inspect_file(resolve(ref_or_path))
+        if "nonfinite" in inspection["flags"] or "empty" in inspection["flags"]:
+            return {"quality": inspection, "warnings": ["Unusable audio. Other measurements skipped."]}
     x, sr, p = _load(ref_or_path)
     out = {"path": p, **analyze_array(x, sr, bpm)}
     out["signal_checks"] = signal_checks(M.as2(x))
     out["stereo_width"] = out.get("stereo_width_db")
     if gate_ms is not None:
         out["articulation"] = articulation(x, sr, gate_ms, transpose)
+    if quality:
+        out["quality"] = inspection
+        gate = out.get("articulation", {})
+        if gate.get("status") == "silent_gate":
+            inspection["actions"].append("No audible energy in this gate. Verify the pickup or try a longer note.")
+        elif gate.get("before_cut_db", -120) > -12:
+            inspection["actions"].append("Strong energy at note-off. Check the release in the phrase before shortening.")
+        elif gate.get("source_ends_early_ms", 0) > 50:
+            inspection["actions"].append("Source ends before note-off. If sustain is needed, compare a longer sample.")
     out["clap_tags"] = None
     if clap:
         from . import ear

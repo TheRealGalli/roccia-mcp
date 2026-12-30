@@ -2,10 +2,37 @@ from __future__ import annotations
 
 from typing import Literal
 
+from ..core.errors import RocciaError
 from ..core.toolkit import tool_result
 from . import analyze as _an
 from . import ear, index, licences, pack, user
 from . import search as _s
+
+
+def _inspect_shortlist(result, compact):
+    """Keep rankings intact. A failed file should not hide the rest of the shortlist."""
+    from .quality import inspect_file
+    hits = result["results"]
+    actions = {}
+    for hit in hits[:6]:
+        if hit["kind"] in {"multisample", "collection"} or not hit.get("path"):
+            hit["quality"] = {"coverage": "unavailable", "hint": "Inspect a rendered note or check instruments_list(verify=true)."}
+            continue
+        try:
+            row = inspect_file(hit["path"])
+        except RocciaError as exc:
+            hit["quality"] = {"coverage": "unavailable", "hint": exc.hint or str(exc)}
+            continue
+        if compact:
+            actions.update(zip(row["flags"], row.pop("actions"), strict=True))
+            for key in ("sample_rate", "duration_s", "channels", "analyzed_s"):
+                if key != "duration_s" or hit.get("duration_s") is not None:
+                    row.pop(key, None)
+        hit["quality"] = row
+    if actions:
+        result["checks"] = actions
+    if len(hits) > 6:
+        result["warnings"].append("Dry inspection limited to the first six results.")
 
 
 def register(server) -> None:
@@ -14,12 +41,15 @@ def register(server) -> None:
                       genre: str | None = None, key: str | None = None, near_note: str | None = None,
                       bpm: float | None = None, licence: str | None = None, kind: str | None = None,
                       similar_to: str | None = None, describe: str | None = None, limit: int = 20,
-                      component: Literal["sub", "body", "mids", "highs"] | None = None, compact: bool = False) -> dict:
+                      component: Literal["sub", "body", "mids", "highs"] | None = None, compact: bool = False,
+                      inspect: bool = False) -> dict:
         """Search the sound library (installed pack + starter set + the user's registered folders) by text, category,
         role, genre, key, nearest note, bpm, licence, kind (oneshot|loop|multisample|ir|preset).
         "open" filters packaged metadata for redistributable licences including BY and BY-SA. Check credits.
         "free" includes CC0, public domain, Unlicense and qualifying user declarations.
         compact keeps identity, musical use, tuning and rights. Fetch descriptions and file details with sound_info.
+        inspect measures up to six dry files at native rate (up to 12 seconds each). Check quality.coverage,
+        timing, sample peaks, mono loss and flags. Compact results share actions in checks. Listen in the mix.
         For cinematic_sound layers, component ranks measured local audio by relative energy in sub (20-70 Hz),
         body (70-500), mids (500-2000) or highs (2000-20000). Filter with query/category/role and near_note.
         component_db closer to zero means a greater share. With near_note, pitch gives a sample layer's semitone
@@ -42,6 +72,8 @@ def register(server) -> None:
                 from ..synth import presets
                 from .terms import filter_name
                 result["catalog"] = presets.find(query, role=filter_name(role, preset=True), limit=limit)
+            if inspect:
+                _inspect_shortlist(result, compact)
             if compact:
                 omit = {"path", "genre_tags", "description", "star"}
                 result["results"] = [{k: v for k, v in hit.items() if k not in omit and v is not None}
@@ -65,17 +97,19 @@ def register(server) -> None:
 
     @server.tool()
     def sound_analyze(ref_or_path: str, bpm: float | None = None, gate_ms: float | None = None,
-                      transpose: float = 0, clap: bool = True) -> dict:
+                      transpose: float = 0, clap: bool = True, quality: bool = False) -> dict:
         """Measure pitch, envelope, loudness, stereo and bands. Set clap=false to skip semantic tags.
         For a dry one-shot, pass the intended gate_ms and sampler transpose in semitones (-48 to 48)
-        to check attack, sustain and energy before note-off. Measurements cannot certify timbre or quality."""
-        return tool_result(_an.analyze, ref_or_path, bpm=bpm, gate_ms=gate_ms, transpose=transpose, clap=clap)
+        to check attack, sustain and energy before note-off. quality=true adds source flags, coverage and
+        reversible audition suggestions. Technical flags alone cannot certify musical quality."""
+        return tool_result(_an.analyze, ref_or_path, bpm=bpm, gate_ms=gate_ms, transpose=transpose, clap=clap, quality=quality)
 
     @server.tool()
     def sound_listen(files: list[str], describe: list[str] | None = None, references: list[str] | None = None,
                      seconds: float = 4.0) -> dict:
         """CLAP semantic similarity to text or reference files. Use to narrow candidates, never to score quality
-        or claim listening. Check the actual phrase in context. Heavy model load on first call."""
+        or claim listening. Checks an opening excerpt. Near mono cancellation uses the stronger channel for
+        matching only. Check actual mono compatibility separately. Heavy model load on first call."""
         def run():
             if not ear.available():
                 from ..core import NotInstalled

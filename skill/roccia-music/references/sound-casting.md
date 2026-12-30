@@ -6,6 +6,15 @@ Prefer a stronger replacement to doubling a weak source. Preserve existing takes
 
 ## 1. Select candidates
 
+- Inspect the first few results with `inspect=true`. Inspect coverage before interpreting flags. Read
+  `guide(topic="listening", section="Dry source")` for treatment choices. For sampled instruments
+  add `verify=true` to check the local map or `verify_audio="instrument_id"` to decode a bounded set.
+  Avoid empty maps. A partial mapping needs a check of the actual pitches and articulations.
+- To compare specific one-shots use `studio_variations` with one track, an ordered list of up to
+  three `candidate_refs`, `compact=true` and `audition_bars`. Omit query and seed_role. Check skipped
+  references. Listen before and after the strongest change at `comparison.listen_bar`. Keep the same
+  order when saving. Compare busy passages and exposed ones before deciding.
+
 - Try `sounds_search(query="cassa corta", licence="open", compact=true, limit=5)` or
   `instruments_list(query="violoncello pizzicato", family="archi", installed_only=true)`.
   A matching star name can be entered as `@name`. Keep the returned ref for edits. If a family fallback

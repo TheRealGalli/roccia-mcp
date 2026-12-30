@@ -74,8 +74,12 @@ def test_mcp_starter_casts_share_a_window_and_keep_preview_ids(kit):
         assert true_peak_db(audio.T) < -.99 and clip["trim_db"] <= 0
         if first is None:
             first = audio
+            assert "comparison" not in clip
         else:
             assert not np.array_equal(audio, first)
+            change = clip["comparison"]
+            assert 0 <= change["listen_bar"] < 1 and change["status"] in ("changed", "low_residual")
+            assert "crest_delta_db" in change and "mono_delta_db" in change
     assert folder.version_names(kit) == ["v1"] and not list(kit.glob("renders/*"))
     with pytest.raises(RocciaError, match="previews only"):
         variations(**options, audition_bars=[0, 1], save=True, preview_id=clips[1]["preview_id"], title="Chosen")
@@ -85,6 +89,30 @@ def test_mcp_starter_casts_share_a_window_and_keep_preview_ids(kit):
     assert folder.version_names(kit) == ["v1", "v2"]
 
 
+def test_exact_search_to_inspection_audition_and_save(kit):
+    server = build_server()
+
+    def call(tool, **kw):
+        result = asyncio.run(server.call_tool(tool, kw)).structured_content
+        assert result["ok"], result
+        return result
+
+    hits = call("sounds_search", role="kick", licence="open", inspect=True, compact=True, limit=6)["results"]
+    assert len(hits) >= 2 and all(r["quality"]["coverage"] == "full" and "path" not in r for r in hits)
+    original = json.loads((kit / "arrangements/v1.json").read_text())["sounds"]["kick"]["file"]
+    ref = next(r["ref"] for r in hits if r["ref"] != original)
+    measured = call("sound_analyze", ref_or_path=ref, quality=True, clap=False, gate_ms=80)
+    assert "flags" in measured["quality"] and "articulation" in measured
+    args = dict(project_dir=str(kit), base="v1", tracks=["kick"], candidate_refs=[ref])
+    out = call("studio_variations", **args, compact=True, audition_bars=[0, 1])
+    proposal, = out["proposals"]
+    assert proposal["changes"][0]["ref"] == ref
+    clip = out["audition"]["clips"][1]
+    assert clip["preview_id"] == proposal["preview_id"] and "comparison" in clip
+    saved = call("studio_variations", **args, save=True, title="Selected", preview_id=proposal["preview_id"])
+    assert saved["changes"] == proposal["changes"] and saved["version"] == "v2"
+
+
 def test_invalid_or_empty_windows_never_publish_audio(kit):
     for bars in ([1], [-1, 0], [1, 1], [0, .1], [0, 4.1], [0, 9]):
         with pytest.raises(RocciaError):
@@ -92,6 +120,36 @@ def test_invalid_or_empty_windows_never_publish_audio(kit):
     with pytest.raises(RocciaError, match="Silent"):
         variations(kit, "v1", tracks=["kick"], mode="compatibili", audition_bars=[6, 7])
     assert not list((kit.parent / "CACHE").rglob("*.wav"))
+
+
+def test_comparison_is_stereo_and_tracks_fold_down_without_inventing_a_tonal_change():
+    tone = np.sin(2*np.pi*640*np.arange(SR)/SR)
+    a, b = np.stack((tone, tone)), np.stack((tone, -tone))
+    left, right = casting._profile(a), casting._profile(b)
+    ab = casting._comparison(b-a, 3.01, left, right, 0, 2)
+    ba = casting._comparison(a-b, 3.01, right, left, 0, 2)
+    assert ab["mono_null"] == "proposal" and ba["mono_null"] == "base"
+    assert ab["crest_delta_db"] == 0 and "band_hz" not in ab
+    assert "mono_delta_db" not in ab
+    assert casting._comparison(a-a, -120, left, left, 0, 2) == {"status": "unchanged"}
+
+
+def test_comparison_uses_absolute_bars_and_monitors_changes_in_the_matched_mix():
+    t = np.arange(SR)/SR
+    low, body = np.sin(2*np.pi*60*t), np.sin(2*np.pi*640*t)
+    a = np.tile(.1*low + .2*body, (2, 1))
+    b = np.tile(.2*low + .2*body, (2, 1))
+    original, trial = casting._profile(a), casting._profile(b)
+    ab = casting._comparison(b-a, -7, original, trial, 8*SR, 2)
+    assert ab["band_hz"] == [45, 70] and ab["band_delta_db"] == pytest.approx(6.02, abs=.05)
+    assert ab["mono_delta_db"] == 0 and ab["crest_delta_db"] > 0
+    ba = casting._comparison(a-b, -9, trial, original, 8*SR, 2)
+    assert ba["band_delta_db"] == -ab["band_delta_db"]
+    b = a.copy()
+    b[:, -SR//20:] += .001
+    result = casting._comparison(b-a, -57, original, casting._profile(b), 8*SR, 2)
+    assert result["status"] == "low_residual" and result["listen_bar"] == 4.475
+    json.dumps(result, allow_nan=False)
 
 
 def test_expired_comparison_never_publishes(kit, monkeypatch):

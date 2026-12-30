@@ -77,6 +77,35 @@ def test_same_phrase_as_native_mixer(project, kind):
                 np.testing.assert_allclose(clip, expected, rtol=0, atol=1e-8)
 
 
+@pytest.mark.parametrize("post_bus", [False, True])
+def test_mute_trials_locate_overlap_in_one_pass(project, post_bus, monkeypatch):
+    before = files(project)
+    reads = []
+    original = passage._Window.track
+
+    def track(reader, row, path):
+        reads.append(row["id"])
+        return original(reader, row, path)
+
+    monkeypatch.setattr(passage._Window, "track", track)
+    result = diagnose(project, "v1", ["focus"], bars=[.25, 1], post_bus=post_bus)
+    assert sorted(reads) == ["focus", "layer", "pad"]
+    assert [t["track"] for t in result["mute_trials"]] == ["layer", "pad"]
+    trial = result["mute_trials"][0]
+    assert trial["band_hz"] == [240, 500] and .25 <= trial["listen_bar"] < 1
+    assert trial["relative_db"] == pytest.approx(-6.02, abs=.05)
+    assert files(project) == before
+
+
+def test_overlap_needs_coincident_band_and_time():
+    x = np.zeros((2, SR))
+    t = np.arange(SR//2) / SR
+    x[:, :SR//2] = np.sin(2*np.pi*100*t)
+    others = {"later": passage._frames(x[:, ::-1]), "unison": passage._frames(x),
+              "treble": passage._frames(np.tile(np.sin(2*np.pi*4000*t), (2, 2)))}
+    assert [r["track"] for r in passage._overlap_candidates(x, others, 2, 2)] == ["unison"]
+
+
 def test_same_signal_level_match_and_silent_focus(project):
     old = files(project)
     a = diagnose(project, "v1", ["focus"], bars=[0, 1], without=["layer"])

@@ -92,7 +92,7 @@ def _load() -> dict:
             finally:
                 con.close()
             for r in raw:
-                if ix["kind"] != "user" and licence_hold(r["id"], r["path"]):
+                if ix["kind"] != "user" and licence_hold(r["id"], r["path"], r["source"]):
                     continue
                 k = ("pack" if ix["kind"] in ("pack", "starter") else ix["kind"], r["id"])
                 if ix["kind"] == "starter" and k in seen:

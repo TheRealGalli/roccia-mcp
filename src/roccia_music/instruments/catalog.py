@@ -33,9 +33,9 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..core import paths
+from ..core import sound_terms as terms
 from ..core.errors import MissingSound, RocciaError
-from ..sounds import terms
-from ..sounds.policy import licence_hold
+from ..core.sound_holds import licence_hold
 
 CATALOG = Path(__file__).with_name("catalog.json")
 DEFAULTS = {"max_st": 2, "lead_s": 0.0, "release_s": 0.25, "threshold_db": -30, "vel_curve": 1.2, "default_style": "none",
@@ -214,14 +214,21 @@ def _resolved(instrument_id, entry):
 
 
 def list_instruments(family: str | None = None, pack: str | None = None, installed_only: bool = False,
-                     query: str | None = None) -> list[dict]:
+                     query: str | None = None, verify: bool = False, verify_audio: str | None = None) -> list[dict]:
     """[{id, family, range, credit, licence, installed: bool, notes, pack, install}] (+ default_style, star).
-    pack: only that pack/part ("core", "keys", ...); install = the call that installs a missing one."""
+    pack: only that pack/part ("core", "keys", ...); install = the call that installs a missing one.
+    verify checks local SFZ dependencies. verify_audio selects one exact ID for a bounded decode check.
+    installed always means the program is present."""
     out = []
     ranks = {}
     words = set(terms.query_words(query)) if query else set()
     families = {family, terms.filter_name(family, family=True)}
-    for iid, entry in all_entries().items():
+    entries = all_entries()
+    if verify_audio is not None:
+        if not isinstance(verify_audio, str) or verify_audio not in entries:
+            raise RocciaError("verify_audio needs one exact ID from instruments_list")
+        entries = {verify_audio: entries[verify_audio]}
+    for iid, entry in entries.items():
         if family and entry.get("family", "other") not in families:
             continue
         if pack and (entry.get("pack") or ("user" if entry.get("user") else "core")) != pack:
@@ -236,5 +243,8 @@ def list_instruments(family: str | None = None, pack: str | None = None, install
             continue
         out.append({k: e.get(k) for k in ("id", "family", "range", "credit", "licence", "installed", "notes",
                                           "default_style", "star", "pack", "install")})
+        if (verify or verify_audio is not None) and e["installed"]:
+            from .sample_check import check_samples
+            out[-1]["sample_check"] = check_samples(e, decode=verify_audio is not None)
     out.sort(key=lambda r: (ranks.get(r["id"]), r["family"], not r["star"], r["id"]))
     return out

@@ -230,14 +230,46 @@ def _matched(full, reduced, a, b):
     return result
 
 
+_EDGES = (1, 3, 6, 12, 25, 50, 100, 200, 400, 800, SR//40 + 1)
+
+
 def _frames(x):
     """Stereo power per 50 ms frame and octave band. Never null anti-phase stereo by summing channels."""
     size = SR//20
     blocks = np.pad(x, ((0, 0), (0, -x.shape[1] % size))).reshape(2, -1, size)
     # Frames do not overlap. A taper here would suppress on-grid transients at every boundary.
     power = np.abs(np.fft.rfft(blocks))**2
-    edges = [1, 3, 6, 12, 25, 50, 100, 200, 400, 800, size//2+1]
-    return np.stack([power[:, :, a:b].sum((0, 2)) for a, b in zip(edges, edges[1:], strict=False)], axis=1)
+    return np.stack([power[:, :, a:b].sum((0, 2)) for a, b in zip(_EDGES, _EDGES[1:], strict=False)], axis=1)
+
+
+def _overlap_candidates(lead, others, start, bar, direct=None):
+    """Find useful mute trials in one pass. Keep only the strongest shared time/band cells."""
+    focus = _frames(lead)
+    energy = focus.sum(axis=1)
+    active = energy > energy.max() * 1e-4
+    if direct is not None:
+        attack = _frames(direct).sum(axis=1)
+        active &= attack > attack.max() * 1e-4
+    # Ignore weak leakage bands around an on-grid hit. Bound each contribution by
+    # the energy present in the focus, so an unrelated loud sound cannot dominate.
+    region = active[:, None] & (focus >= .05 * energy[:, None])
+    target = np.where(region, focus, 0)
+    found = []
+    for tid, rival in others.items():
+        shared = np.minimum(target, rival)
+        shared[shared < .001 * target] = 0
+        weight = float(shared.sum())
+        if weight <= target.sum() * .001:
+            continue
+        i, band = np.unravel_index(np.argmax(shared), shared.shape)
+        frames = np.flatnonzero(shared.sum(axis=1))
+        samples = np.minimum(SR//20, lead.shape[1] - frames * (SR//20))
+        cue = dict(track=tid, listen_bar=round(float(start + i * .05) / bar, 5),
+                   band_hz=[20 * _EDGES[band], min(SR//2, 20 * _EDGES[band+1])],
+                   overlap_ms=round(float(samples.sum()) * 1000 / SR),
+                   relative_db=_ratio(rival[region].sum(), target.sum()))
+        found.append((-weight, tid, cue))
+    return [cue for _, _, cue in sorted(found)[:3]]
 
 
 def _contrast(focus, backing, remove, start, bar, direct=None, alternate=None):
@@ -321,6 +353,9 @@ def _mix_phrase(root, raw, bars, tracks, without, post_bus, stamps):
     _require(len(ids) == len(rows) and len(ids) <= MAX_TRACKS and focus | omit <= ids, "Check active track IDs (64 tracks max)")
     reader = _Window(arr, start, stop, post_bus)
     active, ignored = [], []
+    scan = bool(focus and not omit)
+    pre_bus_lead = np.zeros((2, stop-start)) if scan and post_bus else None
+    others = {}
 
     def read(track):
         key = track["id"]
@@ -334,6 +369,12 @@ def _mix_phrase(root, raw, bars, tracks, without, post_bus, stamps):
             raise RocciaError(f"Cannot probe {key} ({type(exc).__name__}). Check the source format and track settings.") from exc
         if signal is not None and np.any(signal[:, reader.trim:] if post_bus else signal):
             active.append(key)
+            if scan:
+                region = signal[:, reader.trim:] if post_bus else signal
+                if key not in focus:
+                    others[key] = _frames(region)
+                elif pre_bus_lead is not None:
+                    pre_bus_lead[:] += region
             has_inserts = any(not step.get("bypass") and step.get("mix", 1) for step in track.get("inserts") or [])
             if not post_bus and (has_inserts or any(a["type"] == "reverb" for a in track.get("automation") or [])):
                 ignored.append(key)
@@ -362,6 +403,11 @@ def _mix_phrase(root, raw, bars, tracks, without, post_bus, stamps):
         result["focus"] = sorted(focus)
         alternate = reduced-backing if post_bus and omit else None
         result["competition"] = _contrast(lead, backing, remove, start/SR, bar, direct, alternate)
+        if scan and result["competition"]["status"] == "ok":
+            result["mute_trials"] = _overlap_candidates(pre_bus_lead if post_bus else lead, others, start/SR, bar, direct)
+            if result["mute_trials"]:
+                result["trial_scope"] = ("Pre-bus overlap in 50 ms bands. relative_db compares track to focus in "
+                                         "focus-dominant cells. Retry one ID in without, then listen before changing it.")
     if omit:
         b = _levels(reduced, arr["bpm"])
         result.update(without=sorted(omit), with_mute=b, muted_active=sorted(omit.intersection(active)))

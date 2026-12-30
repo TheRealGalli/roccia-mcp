@@ -1013,7 +1013,7 @@ def write_repo_credits(pack_credits: dict | None, starter_credits: dict | None) 
              "> **Legacy packs under review.** Historical labels below are retained for attribution.\n"
              "> Music excludes the Discord GM Shanai, OpenAIR York, self-rendered plates and the\n"
              "> Basel, Natalie, AWI, NPS, NASA and NOAA field recordings listed in the\n"
-             "> [review policy](src/roccia_music/sounds/policy.py) pending evidence for the specific files.\n"
+             "> [review policy](src/roccia_music/core/sound_holds.py) pending evidence for the specific files.\n"
              "> Run `scripts/audit_library.py` on older installations to identify affected entries.", "",
              "Every sound shipped in this repository (the starter set) or in a release sound pack is listed in its index "
              "(`index.sqlite`) with its licence, author, source URL and credit line. Our own sounds (sound design, drum "

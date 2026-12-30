@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 · Listening in context
+
+- Start with `guide(topic="tasks")` for 19 short workflows. Load individual genre sections and
+  detailed tool instructions on demand. See the [listening guide](skill/roccia-music/references/listening.md).
+- Inspect a shortlist with `sounds_search(inspect=true, compact=true)`. Check attack, mono loss,
+  peak plateaus and note cuts with `sound_analyze(quality=true)`. These measurements flag passages
+  for listening. They do not grade the artistic quality of a sound or alter the source.
+- Compare up to three exact one-shot references on one track with `studio_variations`. Keep the
+  same arrangement and audition bars. Review skipped candidates and the time of greatest change.
+- Locate competing parts with focused `studio_diagnose` passages. Try removing one part at a time
+  before changing the arrangement or the processing.
+- Check a specific multisample instrument with `instruments_list(verify_audio="recorder")`.
+  The bounded read reports partial coverage, missing files and incomplete decodes separately.
+
 ## 0.13.0 · Voice, sound selection and transition cues
 
 - Preview light, balanced or heavy automatic vocal chains. Request natural or hard pitch correction

@@ -109,19 +109,27 @@ def _checked_decode(x: np.ndarray) -> np.ndarray:
     return x
 
 
-def _decode(path: str, sr: int) -> np.ndarray:
+def _decode(path: str, sr: int, *, prefix: int | None = None) -> np.ndarray:
     """Keep the decoder's stereo allocation. Discard extra channels before resampling."""
     import soundfile as sf
     try:
-        data, sr_in = sf.read(path, dtype="float64", always_2d=True)
+        if prefix is None:
+            data, sr_in = sf.read(path, dtype="float64", always_2d=True)
+        else:
+            with sf.SoundFile(path) as source:
+                sr_in = source.samplerate
+                # Extra context for the VHQ filter. Discard it after conversion.
+                length = prefix if sr_in == sr else (prefix * sr_in + sr - 1) // sr + sr_in // 4
+                data = source.read(min(source.frames, length), dtype="float64", always_2d=True)
     except sf.LibsndfileError:
         # Keep ffmpeg's original stream selection and request the target rate directly.
-        result = subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-i", path, "-f", "f32le",
+        limit = [] if prefix is None else ["-t", str((prefix + 1) / sr)]
+        result = subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-i", path, *limit, "-f", "f32le",
                                  "-ac", "2", "-ar", str(sr), "-"], capture_output=True, check=True)
         if len(result.stdout) % 8:
             raise OSError("incomplete stereo frame from ffmpeg") from None
         decoded = np.frombuffer(result.stdout, dtype="<f4").reshape(-1, 2)
-        return _checked_decode(decoded.T.astype(np.float64, order="C"))
+        return _checked_decode(decoded[:prefix].T.astype(np.float64, order="C"))
 
     # Unlike arbitrary arrays, SoundFile data is unambiguously frames × channels,
     # including one-frame multichannel clips. Preserve the first two channels.
@@ -131,8 +139,21 @@ def _decode(path: str, sr: int) -> np.ndarray:
     del data
     if sr_in != sr:
         x = _checked_decode(resample(x, sr_in, sr))
+    if prefix is not None:
+        x = x[:, :prefix]
     # Duplicate only the final mono data. Both channels must be independently editable.
     return np.repeat(x, 2, axis=0) if x.shape[0] == 1 else x
+
+
+def load_prefix(path: str, frames: int, sr: int = SR) -> np.ndarray:
+    """Uncached, stereo analysis excerpt. Never put a short read in the playback cache."""
+    if type(frames) is not int or frames < 1:
+        raise RocciaError("Specify a positive analysis window")
+    stamp = _file_stamp(path)
+    x = _decode(path, sr, prefix=frames)
+    if stamp != _file_stamp(path):
+        raise OSError("Audio changed during decoding. Retry after the write finishes.")
+    return x
 
 
 def load(path: str, sr: int = SR, cache: bool = True) -> np.ndarray:

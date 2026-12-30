@@ -31,7 +31,7 @@
  M C P  ·  music by code, made with your AI
 ```
 
-# Roccia MCP · 0.13.0
+# Roccia MCP · 0.14.0
 
 **Your AI plays the instruments. You can change every note.**
 
@@ -46,7 +46,10 @@ The song is a file you can read:
 
 Change `12` to `13` and that clap lands one sixteenth later. The rest of the arrangement stays where it was.
 
-**[New in 0.13.0](CHANGELOG.md)** · Choose a [vocal mix](docs/vocal-production.md) and optional pitch correction
+**[New in 0.14.0](CHANGELOG.md)** · Check the dry sound, compare exact choices in the same mix and
+locate the moment a part might cover the hook. [Listening in context](skill/roccia-music/references/listening.md)
+
+**[0.13.0](CHANGELOG.md)** · Choose a [vocal mix](docs/vocal-production.md) and optional pitch correction
 per take. Find instruments by role in Italian or English, plan [DJ transitions](skill/roccia-music/references/dj.md)
 and inspect video cues by bar. See [credits and pending sources](CREDITS.md) before using older packs.
 
@@ -143,6 +146,19 @@ the plugins, sounds and listening models. After installation, try one of these p
 Ask the assistant to resolve the saved version and track ID with `studio_rows`. It can search the installed
 library with `studio_constellation` and use an exact `seed_role` from the results to narrow the alternatives.
 A text search alone can match a word used in a different musical sense.
+
+Start with `guide(topic="task:cast")`. Use `sounds_search(query="short kick", licence="open",
+inspect=true, compact=true, limit=4)` for a small shortlist with waveform checks. To hear specific
+one-shots pass their ordered `candidate_refs` and one track ID in `tracks` to `studio_variations`.
+Check skipped choices. Use `comparison.listen_bar` to locate the largest change, then listen to the phrase.
+
+> The lead disappears halfway through the drop. Keep the layers and show me what competes with it.
+
+Use `guide(topic="task:dense")` and request only the relevant genre notes, for example
+`guide(topic="genre:neurofunk", section="mix,targets,avoid")`. Run `studio_diagnose` on the saved
+project with the lead in `tracks`, the affected `bars` and `post_bus=true`. The `mute_trials` list
+identifies parts active in the same bands at the same time. Repeat with one candidate in `without`
+and check whether the lead becomes clearer. Shared energy can also be deliberate reinforcement.
 
 On a saved version, `studio_variations` accepts `audition_bars=[0,2]` for the first two bars at 120 BPM.
 Choose a passage between 0.4 and 8 seconds with the instrument playing. Each preview set contains the

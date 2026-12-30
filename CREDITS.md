@@ -19,7 +19,7 @@ SOURCES.md and complete source code are on the release plugins-v1. OTT and TDR N
 > **Legacy packs under review.** Historical labels below are retained for attribution.
 > Music excludes the Discord GM Shanai, OpenAIR York, self-rendered plates and the
 > Basel, Natalie, AWI, NPS, NASA and NOAA field recordings listed in the
-> [review policy](src/roccia_music/sounds/policy.py) pending evidence for the specific files.
+> [review policy](src/roccia_music/core/sound_holds.py) pending evidence for the specific files.
 > Run `scripts/audit_library.py` on older installations to identify affected entries.
 
 Every sound shipped in this repository (the starter set) or in a release sound pack is listed in its index (`index.sqlite`) with its licence, author, source URL and credit line. Our own sounds (sound design, drum kits, synth renders and one-shots made for this project, made with Claude) are released under **CC0 1.0**. Music you make with these sounds is yours; CC BY sounds only ask for the credit line.

@@ -33,7 +33,8 @@ function rowInfo({arr,number,bars,score,versionScore,includeScore}) {
   return {rows,parts:Object.fromEntries(parts)};
 }
 
-function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges, affinity=null, seed_role=''}) {
+function planning({arr, score, versionScore, catalog, query, tracks, limit, mode, seed, variation, overrides, ranges,
+                   affinity=null, seed_role='', candidate_refs=null}) {
   const model = buildModel(arr);
   const notes = writtenParts(model,score,versionScore);
   const bank = palette(catalog);
@@ -49,9 +50,19 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
   const ids = engine.rows.map(r => r.t.id);
   for (const id of tracks || []) check(ids.includes(id), 'Unavailable or protected row: '+id);
   if (mode==='variations') {
+    const skipped=[];
     // Only the public, licensed neighbour pools. No private takes as random seeds.
     function* candidates() {
-      if (affinity || seed_role) {
+      if (candidate_refs) {
+        // The same protected, playable pool as automatic casts, in the caller's order.
+        // Resolve pack aliases to canonical refs without allowing a text fallback.
+        const eligible=new Set(engine.ranked(ids[0],new Set(candidate_refs)).map(r=>r.d));
+        for (const ref of candidate_refs) {
+          const d=bank.byRef.get(ref);
+          if (!eligible.delete(d)) { skipped.push(ref); continue; }
+          yield {item:d.item,selected:ids[0],requested:ref};
+        }
+      } else if (affinity || seed_role) {
         // A description containing "piano" can refer to dynamics on a choir recording.
         // Match the exact catalogue role before truncation, leaving the rest of the cast free.
         const items=query.trim() ? makeSearch(catalog)(query) : catalog;
@@ -75,16 +86,17 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
     }
     const used=new Set(), plans=[];
     const rowsById=new Map(engine.rows.map(r=>[r.t.id,r]));
-    for (const {item,selected} of candidates()) {
+    for (const {item,selected,requested} of candidates()) {
       if (used.has(item.ref)) continue;
       used.add(item.ref);
       const variation=plans.length;
       const plan=engine.plan(item,{variation,selected});
-      if (!plan) continue;
+      if (!plan) { if (requested) skipped.push(requested); continue; }
       const choices=[...plan.choices.values()];
       const key=JSON.stringify(choices.map(c=>[c.id,c.ref]).sort());
       if (plans.some(p=>p.key===key)) continue;
       const proposal={key,seed:item.ref,variation,choices};
+      if (requested && requested!==item.ref) proposal.requested=requested;
       if (affinity) {
         proposal.details=Object.fromEntries(choices.map(({id,ref})=>{
           const d=bank.byRef.get(ref);
@@ -98,7 +110,7 @@ function planning({arr, score, versionScore, catalog, query, tracks, limit, mode
     }
     const roles = plans.length ? undefined : [...new Set([...bank.pools.values()].flat()
       .filter(d=>engine.accepts(d.item)).map(d=>d.item.role).filter(Boolean))].sort().slice(0,64);
-    return {plans,roles,rows:engine.rows.map(r=>({id:r.t.id,ref:r.t.kind==='sound' ? r.t.ref : null}))};
+    return {plans,roles,skipped,rows:engine.rows.map(r=>({id:r.t.id,ref:r.t.kind==='sound' ? r.t.ref : null}))};
   }
   if (mode === 'search') {
     const results = makeSearch(catalog)(query).filter(item => engine.accepts(item));
