@@ -24,4 +24,4 @@ node tests/studio/browser/showcase.cjs
 
 5. Review the entire staged file list and compare the generated site with a clean worktree of the current deployment. Resolve any stale files individually. Keep the two branches separate. Confirm the Audio release and its links first, then deploy the tested site and switch the portal source. Verify the live HTML, module page, scripts, hashes and download. If a rollback is needed, restore the portal and matching installer together, keeping the latest approved sound policy in force.
 
-The public builder always uses Audio alone. Vision is available to authorized users separately. Never publish credentials, local installations, creative projects, private source files or media from other workspaces.
+The starter always contains Audio alone. For a public Vision release, verify its separate ZIP, record its repository, version, commit, URL, byte length and SHA-256 in the catalog and link the exact release on the modules page. Check the cover, metadata and both languages. Never publish credentials, local installations, creative projects, private source files or media from other workspaces.

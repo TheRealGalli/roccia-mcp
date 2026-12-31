@@ -1,14 +1,27 @@
-# Roccia MCP
+<p align="center">
+  <a href="https://rocciamcp.com/modules.html"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
+</p>
 
-[Prova lo Studio](https://rocciamcp.com/) · [Scopri i moduli](https://rocciamcp.com/modules.html) · [Scarica Roccia MCP con Audio](https://rocciamcp.com/Roccia%20MCP.zip)
+<p align="center">
+  <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
+  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.1-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.1"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.8.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+</p>
+
+# Roccia MCP · Lo studio per musica e immagini
+
+[Prova lo Studio](https://rocciamcp.com/) · [Tutti i download](https://rocciamcp.com/modules.html) · [English](README.md) · [Scarica Roccia MCP con Audio](https://rocciamcp.com/Roccia%20MCP.zip)
 
 Roccia MCP è il punto di partenza per lavorare con un’AI sulla musica e sulle immagini. Puoi usare un motore da solo oppure aprire la cartella comune e lasciare che la stessa chat coordini i due progetti.
 
 | Modulo | Cosa puoi chiedere | Accesso |
 |---|---|---|
 | [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | «Controlla se il basso copre la voce nelle battute da 9 a 16. Fammi sentire la differenza prima di modificare il mix.» | [Scarica solo Audio](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip) |
-| Roccia Vision | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | Privato, tramite un’AI con accesso autorizzato come Claude |
+| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.8.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Entrambi | «Usa la terza versione del brano. Fai aprire il meccanismo sul primo colpo di cassa del ritornello.» | Richiede tutti e due i moduli |
+
+**Vuoi anche Vision?** Scarica il suo ZIP e affianca `Roccia Vision/` a `Roccia Audio/` dentro `Roccia MCP/`. Per usare Vision da solo basta il suo ZIP. Servono Node.js 20 o successivo e `npm install` nella cartella Vision. Per i film installa anche FFmpeg. [Prova la scia 3D](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/pose-path.md).
 
 ## Primo avvio
 

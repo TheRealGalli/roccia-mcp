@@ -1,16 +1,27 @@
-# Roccia MCP
+<p align="center">
+  <a href="https://rocciamcp.com/modules.html"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
+</p>
 
-**One workspace for making music and directing visual work with AI.**
+<p align="center">
+  <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
+  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.1-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.1"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.8.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+</p>
 
-[Try Studio](https://rocciamcp.com/) · [Choose a module](https://rocciamcp.com/modules.html) · [Download Roccia MCP with Audio](https://rocciamcp.com/Roccia%20MCP.zip) · [Italiano](README.it.md)
+# Roccia MCP · A studio for music and visuals
+
+[Try Studio](https://rocciamcp.com/) · [All downloads](https://rocciamcp.com/modules.html) · [Download Roccia MCP with Audio](https://rocciamcp.com/Roccia%20MCP.zip) · [Italiano](README.it.md)
 
 Start with a sound, a line of dialogue or a movement. Ask Claude or another MCP client to work in one folder. Each engine has its own files and version. You choose which modules to use.
 
 | Module | What you can do | Availability |
 |---|---|---|
 | [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | Play sampled instruments, arrange parts, record vocals, refine the mix and export audio, stems and MIDI | [Audio only · 0.15.1](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip) · [Source and updates](https://github.com/TheRealGalli/RocciaAudio/releases) |
-| Roccia Vision | Design objects, animate particles and direct a visual agent that changes expression as it speaks | Private access through an authorized local AI client such as Claude |
+| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | Design objects, animate particles and direct a visual agent that changes expression as it speaks | [Vision only · 0.8.0](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.8.0/RocciaVision.zip) · [Install](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Both | Connect a saved song version to a visual project. Let a camera move follow a drum hit or a mask blink between words | Requires both modules |
+
+**Want Vision too?** Extract its separate ZIP beside `Roccia Audio/` inside `Roccia MCP/`. To use Vision alone, start with just the Vision ZIP. Use Node.js 20+ and run `npm install` in the Vision folder. Films also need FFmpeg. [Try a speaking mask](https://github.com/TheRealGalli/RocciaVision#a-face-for-a-visual-agent) · [Follow a 3D path](https://github.com/TheRealGalli/RocciaVision#leave-a-trail)
 
 ## Start with the public download
 
@@ -33,7 +44,7 @@ Roccia MCP/
 │   ├── progetti/                  songs and revisions
 │   ├── suoni-miei/                personal samples
 │   └── .studio/                   local state
-└── Roccia Vision/                 optional, private
+└── Roccia Vision/                 optional, installed separately
     └── projects/                  visual projects and versions
 ```
 
@@ -52,8 +63,8 @@ python3 roccia.py doctor "/path/to/Roccia MCP"
 python3 roccia.py claude "/path/to/Roccia MCP"
 ```
 
-For an authorized Vision installation, append `--vision-profile ai` to the second command for compact tool discovery or `--vision-profile full` to expose all tools directly, including live speech and drawing.
+With Vision installed, append `--vision-profile ai` to the second command for compact tool discovery or `--vision-profile full` to expose all tools directly, including live speech and drawing.
 
 The second command prints Claude Desktop entries for modules with the expected runtime files. It leaves settings untouched. Check the paths, preserve any custom entries and verify the tools in your client. [Migration and compatibility](MIGRATION.md) · [Build and verification](RELEASE.md) · [SHA-256 of the public download](https://rocciamcp.com/SHA256SUMS.txt)
 
-Original portal code and documentation are available under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) and the [Audio credits](https://github.com/TheRealGalli/RocciaAudio/blob/main/CREDITS.md) for separate sound licenses. Vision is distributed privately.
+Original portal code and documentation are available under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) and the [Audio credits](https://github.com/TheRealGalli/RocciaAudio/blob/main/CREDITS.md) for separate sound licenses. Vision has a separate distribution.

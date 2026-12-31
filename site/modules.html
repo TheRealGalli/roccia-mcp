@@ -5,11 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Roccia MCP · Produci musica con Roccia Audio, progetta e anima in 3D con Roccia Vision. Scegli i moduli per il tuo studio.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Roccia MCP · Audio + Vision">
+<meta property="og:description" content="One studio for music, 3D design and animation. Choose a module and open the workspace with your AI.">
+<meta property="og:image" content="https://rocciamcp.com/roccia-mcp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://rocciamcp.com/roccia-mcp.jpg">
+<meta property="og:url" content="https://rocciamcp.com/modules.html">
 <title data-en="Roccia MCP · Modules">Roccia MCP · Moduli</title>
 <style>
 *{box-sizing:border-box}
-:root{--ink:#f7f5ef;--muted:#b7b9b7;--line:#393b3b;--gold:#ffcc7c;--ice:#8be2d7;--mono:ui-monospace,Menlo,Consolas,monospace}
+:root{--ink:#f7f5ef;--muted:#b7b9b7;--line:#393b3b;--gold:#ffda44;--ice:#48ed80;--mono:ui-monospace,Menlo,Consolas,monospace}
 body{margin:0;background:#101112;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 body>header,main,footer{width:min(1080px,91%);margin:auto}
 header,footer,.row,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
@@ -34,8 +42,12 @@ p{color:var(--muted);max-width:65ch}
 .title>.actions{flex-shrink:0}
 .modules,.intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 article{border:1px solid var(--border);border-radius:18px;background:radial-gradient(ellipse at 50% 40%,var(--glow),transparent 77%),#17191a;color:var(--ink);padding:24px 26px;display:flex;flex-direction:column}
-#audio{--tone:var(--gold);--glow:#4932199c;--border:#5d4c32}
-#vision{--tone:var(--ice);--glow:#14413f9c;--border:#335452}
+.cover{display:block;width:100%;height:auto;margin:22px 0 0;border-radius:16px}
+article h2 span{color:var(--tone)}
+article{scroll-margin:20px}
+article:target{outline:2px solid var(--tone);outline-offset:3px}
+#audio{--tone:var(--ice);--glow:#14462a9c;--border:#2c5637}
+#vision{--tone:var(--gold);--glow:#49381a9c;--border:#5e5129}
 .tag{color:var(--tone);font:600 13px/1.4 system-ui,sans-serif;border:1px solid var(--border);border-radius:22px;padding:5px 11px}
 .signal{width:100%;height:auto;color:var(--tone);margin:14px 0}
 article p{color:#dadbd8;flex-grow:1}
@@ -72,10 +84,11 @@ footer{border-top:1px solid var(--line);padding:22px 0 36px;color:var(--muted);f
   <a id="language" lang="en" hreflang="en" href="?lang=en">English</a>
 </header>
 <main>
+  <img class="cover" src="roccia-mcp.jpg" width="2172" height="724" alt="Roccia MCP · Audio + Vision">
   <div class="title">
     <div>
       <h1 data-en="Two engines, one folder.">Due motori, una cartella.</h1>
-      <p data-en="The public ZIP includes Roccia MCP and Roccia Audio. If you have private access, you can add Roccia Vision to the same folder.">Lo ZIP pubblico include Roccia MCP e Roccia Audio. Se hai accesso privato, puoi aggiungere Roccia Vision nella stessa cartella.</p>
+      <p data-en="Start with Studio and Roccia Audio. Add Roccia Vision separately for 3D design and animation.">Lo ZIP include lo Studio e Roccia Audio. Per progettare e animare in 3D puoi aggiungere Roccia Vision a parte.</p>
     </div>
     <div class="actions">
       <a class="primary" href="/Roccia%20MCP.zip" download="Roccia MCP.zip"><span data-en="Download Roccia MCP">Scarica Roccia MCP</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2V16 M5 10 12 17 19 10 M3 21H21"/></svg></a>
@@ -83,22 +96,23 @@ footer{border-top:1px solid var(--line);padding:22px 0 36px;color:var(--muted);f
   </div>
   <div class="modules">
     <article id="audio">
-      <div class="row"><h2>Roccia Audio</h2><span class="tag" data-en="Public · 0.15.1">Pubblico · 0.15.1</span></div>
+      <div class="row"><h2>Roccia <span>Audio</span></h2><span class="tag" data-en="Included · 0.15.1">Incluso · 0.15.1</span></div>
       <svg class="signal" viewBox="0 0 440 124" aria-hidden="true" id="wave" stroke="currentColor" stroke-linecap="round"></svg>
       <p data-en="Start a track, record vocals and compare two mixes. Studio keeps each version in the same project.">Crea un brano, registra la voce e confronta due mix. Studio conserva ogni versione nello stesso progetto.</p>
-      <div class="actions"><a id="studio" href="/" data-en="Open Studio ↗">Apri Studio ↗</a><a href="https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip" data-en="Audio only (ZIP) ↓">Solo Audio (ZIP) ↓</a></div>
+      <div class="actions"><a id="studio" href="/" data-en="Open Studio ↗">Apri Studio ↗</a><a href="https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip" data-en="Audio only (ZIP) ↓">Solo Audio (ZIP) ↓</a><a href="https://github.com/TheRealGalli/RocciaAudio">GitHub ↗</a></div>
     </article>
     <article id="vision">
-      <div class="row"><h2>Roccia Vision</h2><span class="tag" data-en="Private · AI only">Privato · Solo via AI</span></div>
+      <div class="row"><h2>Roccia <span>Vision</span></h2><span class="tag" data-en="Separate · 0.8.0">Separato · 0.8.0</span></div>
       <svg class="signal" viewBox="0 0 440 124" aria-hidden="true" id="points" fill="currentColor"></svg>
-      <p data-en="With private access, ask Claude to design a 3D object or animate it in time with a track. Vision is separate from the public download.">Se hai accesso, chiedi a Claude di progettare un oggetto 3D o di animarlo a tempo con un brano. Vision è escluso dal download pubblico.</p>
-      <div class="actions"><a href="#assistant" id="visionHelp" data-en="How to use Vision with AI ↓">Come usare Vision con l’AI ↓</a></div>
+      <p data-en="Design a mechanism, draw a trail in particles or let a speaking mask raise its eyebrows as it asks a question.">Progetta un meccanismo, disegna una scia di particelle o fai alzare le sopracciglia a una maschera mentre fa una domanda.</p>
+      <div class="actions"><a href="https://github.com/TheRealGalli/RocciaVision/releases/download/v0.8.0/RocciaVision.zip" data-en="Vision only (ZIP) ↓">Solo Vision (ZIP) ↓</a><a href="https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md" data-en="Install ↗">Installa ↗</a><a href="https://github.com/TheRealGalli/RocciaVision">GitHub ↗</a></div>
     </article>
   </div>
   <section class="intro" id="assistant" aria-labelledby="heading">
     <div>
       <h2 id="heading" data-en="Open the folder in Claude">Apri la cartella in Claude</h2>
       <p data-en="Extract the ZIP and open Roccia MCP in Claude Code or another MCP client. For the Audio-only ZIP, open Roccia Audio. Paste the instructions into the chat. To use both modules, keep Roccia Audio and Roccia Vision side by side inside Roccia MCP.">Estrai lo ZIP e apri Roccia MCP in Claude Code o in un altro client MCP. Se hai scaricato solo Audio, apri Roccia Audio. Incolla le istruzioni nella chat. Per usare entrambi i moduli, tieni Roccia Audio e Roccia Vision affiancati dentro Roccia MCP.</p>
+      <p data-en="For Vision alone, open Roccia Vision. Install Node.js 20 or later, then run npm install inside Roccia Vision. Films also need FFmpeg.">Per usare solo Vision apri Roccia Vision. Installa Node.js 20 o successivo ed esegui npm install nella cartella Roccia Vision. Per i film serve anche FFmpeg.</p>
       <p data-en="If you already use Roccia MCP, keep your current folder. Never extract a new ZIP over it. Ask your assistant to check your setup first.">Se usi già Roccia MCP, conserva la cartella attuale. Evita di estrarci sopra un nuovo ZIP. Chiedi prima all’assistente di verificare la configurazione.</p>
     </div>
     <div class="form">
@@ -118,6 +132,8 @@ footer{border-top:1px solid var(--line);padding:22px 0 36px;color:var(--muted);f
 </main>
 <footer>
   <a href="https://github.com/TheRealGalli/RocciaAudio" data-en="Roccia Audio on GitHub ↗">Roccia Audio su GitHub ↗</a>
+  <a href="https://github.com/TheRealGalli/RocciaVision" data-en="Roccia Vision on GitHub ↗">Roccia Vision su GitHub ↗</a>
+  <a href="/SHA256SUMS.txt" data-en="Check the starter ZIP · SHA-256">Verifica lo ZIP di Roccia MCP · SHA-256</a>
   <a href="https://github.com/TheRealGalli/roccia-mcp" data-en="Roccia MCP on GitHub ↗">Roccia MCP su GitHub ↗</a>
 </footer>
 <script>
@@ -159,15 +175,15 @@ const instructions={
   it:{
     start:'Leggi AGENTS.md nella cartella che ho aperto. Conserva progetti, registrazioni e configurazioni. ',
     audio:'Controlla Roccia Audio e il collegamento MCP. Guidami nel primo ascolto della libreria iniziale.',
-    vision:'Verifica se ho già accesso a Roccia Vision e se il modulo locale è configurato. Se è disponibile, spiegami come progettare un oggetto 3D.',
-    both:'Verifica entrambi i moduli locali e il mio accesso a Vision. Se sono pronti, aiutami a collegare una versione del brano a una scena 3D. Chiedimi quale versione usare.',
+    vision:'Verifica Roccia Vision e il collegamento MCP. Se il modulo è pronto, mostrami come progettare un oggetto 3D. Se manca qualcosa, indicami come completare la configurazione.',
+    both:'Verifica Roccia Audio, Roccia Vision e i collegamenti MCP. Se sono pronti, aiutami a collegare una versione del brano a una scena 3D. Chiedimi quale versione usare.',
     end:' Chiedimi conferma prima di installare o spostare file.'
   },
   en:{
     start:'Read AGENTS.md in the folder I opened. Keep my projects, recordings and settings intact. ',
     audio:'Check Roccia Audio and its MCP connection. Help me audition the starter library.',
-    vision:'Check whether I already have access to Roccia Vision and whether the local module is set up. If it is available, show me how to design a 3D object.',
-    both:'Check both local modules and my access to Vision. If ready, help me link one version of my track to a 3D scene. Ask me which version to use.',
+    vision:'Check Roccia Vision and its MCP connection. If ready, show me how to design a 3D object. If something is missing, explain how to finish setup.',
+    both:'Check Roccia Audio, Roccia Vision and their MCP connections. If ready, help me link one version of my track to a 3D scene. Ask me which version to use.',
     end:' Ask me before installing or moving files.'
   }
 }[lang];

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile, ZipInfo
 
-from scripts.build import AUDIO, BASE, ENTRIES, ROOT, compose, verify
+from scripts.build import AUDIO, BASE, ENTRIES, ROOT, WEB, check_vision, compose, site, verify
 
 
 class BuildTests(unittest.TestCase):
@@ -48,10 +48,40 @@ class BuildTests(unittest.TestCase):
         with ZipFile(self.module) as source, self.assertRaisesRegex(ValueError, 'Inaccessible'):
             compose(source, self.root / 'out.zip', '1.0')
 
-    def test_private_module_excluded(self):
-        catalog = json.loads((ROOT / 'catalog.json').read_bytes())
-        self.assertNotIn('url', catalog['modules']['vision'])
+    def test_cover_and_downloads_are_site_only(self):
+        catalog = (ROOT / 'catalog.json').read_bytes()
+        version = json.loads(catalog)['modules']['audio']['version']
+        with ZipFile(self.module, 'a') as archive:
+            archive.writestr(WEB + 'index.html', f'<head><meta name="roccia-version" content="{version}">')
+            for name in ('NOTICE', 'LICENSE'):
+                archive.writestr(AUDIO + 'motore/' + name, b'')
+        with ZipFile(self.module) as source:
+            site(source, self.root, catalog)
+            compose(source, self.root / 'out.zip', '1.0')
+        self.assertEqual((self.root / 'catalog.json').read_bytes(), catalog)
+        cover = (self.root / 'roccia-mcp.jpg').read_bytes()
+        self.assertTrue(cover.startswith(b'\xff\xd8'))
+        self.assertEqual(cover, (ROOT / 'site/roccia-mcp.jpg').read_bytes())
+        with ZipFile(self.root / 'out.zip') as archive:
+            self.assertNotIn(BASE + 'roccia-mcp.jpg', archive.namelist())
+            self.assertNotIn(BASE + 'catalog.json', archive.namelist())
+
+    def test_vision_distributed_separately(self):
         with ZipFile(self.module, 'a') as archive:
             archive.writestr('Roccia Vision/private', b'')
         with ZipFile(self.module) as source, self.assertRaises(ValueError):
             compose(source, self.root / 'out.zip', '1.0')
+
+    def test_vision_release_links(self):
+        private = {'root': 'Roccia Vision', 'access': 'private', 'interface': 'mcp'}
+        repo = 'https://github.com/TheRealGalli/RocciaVision'
+        url = repo + '/releases/download/v1.2.3/RocciaVision.zip'
+        page = f'<a href="{url}">Vision</a>'
+        public = {**private, 'access': 'public', 'repository': repo, 'version': '1.2.3',
+                  'url': url, 'sha256': '0' * 64, 'commit': '1' * 40, 'bytes': 42}
+        check_vision(private, '')
+        check_vision(public, page)
+        for entry, html in ((private, page), ({**private, 'url': url}, ''), (public, ''),
+                            ({**public, 'sha256': ''}, page), ({**public, 'version': '1.2.4'}, page)):
+            with self.subTest(entry=entry, html=html), self.assertRaises(ValueError):
+                check_vision(entry, html)

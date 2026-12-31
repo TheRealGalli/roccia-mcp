@@ -12,6 +12,14 @@ BASE, AUDIO = 'Roccia MCP/', 'Roccia Audio/'
 WEB = AUDIO + 'motore/src/roccia_music/studio/web/'
 ENTRIES = ('AGENTS.md', 'CLAUDE.md', 'LEGGIMI.md', 'Roccia MCP.html')
 POLICY = """<head>
+<meta name="description" content="Roccia MCP · Produci musica con Roccia Audio, progetta e anima in 3D con Roccia Vision. Scegli i moduli per il tuo studio.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Roccia MCP · Audio + Vision">
+<meta property="og:description" content="One studio for music, 3D design and animation. Choose a module and open the workspace with your AI.">
+<meta property="og:image" content="https://rocciamcp.com/roccia-mcp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://rocciamcp.com/roccia-mcp.jpg">
+<meta property="og:url" content="https://rocciamcp.com/">
 <meta name="roccia-portal" content="local-folder">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline';
  img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:;
@@ -32,6 +40,27 @@ def verify(archive, lock):
 def metadata(version):
     doc = {'schema': 'roccia.workspace/1', 'modules': {'audio': {'root': AUDIO[:-1], 'version': version}}}
     return (json.dumps(doc, indent=2) + '\n').encode()
+
+
+def check_vision(entry, page):
+    """Vision has a separate distribution. Never read or bundle a local copy."""
+    if entry.get('root') != 'Roccia Vision' or entry.get('interface') != 'mcp':
+        raise ValueError('Unexpected Vision module')
+    if entry.get('access') == 'private':
+        if set(entry) != {'root', 'interface', 'access'} or 'RocciaVision.zip' in page:
+            raise ValueError('Private Vision must not advertise a download')
+        return
+    version = entry.get('version', '')
+    repo = 'https://github.com/TheRealGalli/RocciaVision'
+    if (entry.get('access') != 'public' or entry.get('repository') != repo
+            or not re.fullmatch(r'\d+\.\d+\.\d+', version)
+            or not re.fullmatch('[a-f0-9]{40}', entry.get('commit', ''))
+            or not re.fullmatch('[a-f0-9]{64}', entry.get('sha256', ''))
+            or type(entry.get('bytes')) is not int or entry['bytes'] <= 0):
+        raise ValueError('Missing or invalid public Vision release metadata')
+    url = f'{repo}/releases/download/v{version}/RocciaVision.zip'
+    if entry.get('url') != url or f'href="{url}"' not in page:
+        raise ValueError('Stale Vision download on the modules page or in the catalog')
 
 
 def compose(audio, output, version):
@@ -68,7 +97,9 @@ def compose(audio, output, version):
                 raise ValueError('Changed module file ' + f)
 
 
-def site(audio, dest, lock):
+def site(audio, dest, catalog):
+    releases = json.loads(catalog)['modules']
+    lock = releases['audio']
     page = audio.read(WEB + 'index.html').decode()
     if '<head>' not in page or f'name="roccia-version" content="{lock["version"]}"' not in page:
         raise ValueError('Studio page version mismatch')
@@ -82,17 +113,20 @@ def site(audio, dest, lock):
             (dest / name).write_bytes(audio.read(f))
     for f in ('NOTICE', 'LICENSE'):
         (dest / (f + '.txt')).write_bytes(audio.read(AUDIO + 'motore/' + f))
-    modules = (ROOT / 'site/modules.html').read_bytes()
-    if lock['url'].encode() not in modules:
+    modules = (ROOT / 'site/modules.html').read_text(encoding='utf-8')
+    if lock['url'] not in modules:
         raise ValueError('Stale Audio download on the modules page')
-    (dest / 'modules.html').write_bytes(modules)
+    check_vision(releases['vision'], modules)
+    (dest / 'modules.html').write_text(modules, encoding='utf-8')
+    (dest / 'roccia-mcp.jpg').write_bytes((ROOT / 'site/roccia-mcp.jpg').read_bytes())
     (dest / '.nojekyll').touch()
     (dest / 'CNAME').write_bytes(b'rocciamcp.com')
-    (dest / 'catalog.json').write_bytes((ROOT / 'catalog.json').read_bytes())
+    (dest / 'catalog.json').write_bytes(catalog)
 
 
 def build(archive, destination):
-    lock = json.loads((ROOT / 'catalog.json').read_bytes())['modules']['audio']
+    catalog = (ROOT / 'catalog.json').read_bytes()
+    lock = json.loads(catalog)['modules']['audio']
     verify(archive, lock)
     if destination.exists():
         raise FileExistsError('Use a new staging directory')
@@ -100,7 +134,7 @@ def build(archive, destination):
     with TemporaryDirectory(dir=destination.parent) as tmp, ZipFile(archive) as audio:
         folder = Path(tmp) / 'site'
         folder.mkdir()
-        site(audio, folder, lock)
+        site(audio, folder, catalog)
         package = folder / 'Roccia MCP.zip'
         compose(audio, package, lock['version'])
         digest = sha256(package.read_bytes()).hexdigest()
