@@ -10,7 +10,7 @@
 | `Roccia MCP/Roccia Audio/motore/` | Shared workspace. Choose the root or the Audio module in Studio. |
 | `Roccia Audio/motore/` alone | Standalone Audio. Select Roccia Audio directly. |
 | Two Audio locations | Check which one contains the intended songs. Select that module explicitly. Avoid merging libraries. |
-| Only an authorized Vision module | Use the module through its own AI instructions. To add Audio, first verify there is no previous Studio, then extract the [Audio-only ZIP](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.0/RocciaAudio.zip) inside the shared parent. |
+| Only an authorized Vision module | Use the module through its own AI instructions. To add Audio, first verify there is no previous Studio, then extract the [Audio-only ZIP](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip) inside the shared parent. |
 | Missing engine files or starter index | Inspect the incomplete folder first. Preserve any user material. Test a new starter separately in an empty location. |
 
 ## If you cloned the original music repository

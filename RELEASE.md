@@ -20,6 +20,8 @@ node tests/studio/browser/demo-tour.cjs
 node tests/studio/browser/showcase.cjs
 ```
 
-4. Review the entire staged file list and compare the generated site with a clean worktree of the current deployment. Resolve any stale files individually. Keep the two branches separate. Confirm the Audio release and its links first, then deploy the tested site and switch the portal source. Verify the live HTML, module page, scripts, hashes and download. If a rollback is needed, restore the portal and matching installer together, keeping the latest approved sound policy in force.
+4. Test manual extraction with the system archive tool in an empty temporary directory. Verify that every Audio folder is traversable, that the owner can write to the workspace folders and that each extracted file matches the archive. Open the root HTML offline and follow its Studio link.
+
+5. Review the entire staged file list and compare the generated site with a clean worktree of the current deployment. Resolve any stale files individually. Keep the two branches separate. Confirm the Audio release and its links first, then deploy the tested site and switch the portal source. Verify the live HTML, module page, scripts, hashes and download. If a rollback is needed, restore the portal and matching installer together, keeping the latest approved sound policy in force.
 
 The public builder always uses Audio alone. Vision is available to authorized users separately. Never publish credentials, local installations, creative projects, private source files or media from other workspaces.

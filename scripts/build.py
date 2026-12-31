@@ -52,6 +52,9 @@ def compose(audio, output, version):
             out.writestr(entry, data, compress_type=ZIP_DEFLATED)
         for item in audio.infolist():
             entry = ZipInfo(BASE + item.filename)
+            if item.is_dir() and (item.external_attr >> 16) & 0o700 != 0o700:
+                raise ValueError('Inaccessible module folder ' + item.filename)
+            entry.create_system = item.create_system
             entry.external_attr = item.external_attr
             out.writestr(entry, audio.read(item), compress_type=item.compress_type)
     with ZipFile(output) as out:

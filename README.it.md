@@ -6,7 +6,7 @@ Roccia MCP è il punto di partenza per lavorare con un’AI sulla musica e sulle
 
 | Modulo | Cosa puoi chiedere | Accesso |
 |---|---|---|
-| [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | «Controlla se il basso copre la voce nelle battute da 9 a 16. Fammi sentire la differenza prima di modificare il mix.» | [Scarica solo Audio](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.0/RocciaAudio.zip) |
+| [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | «Controlla se il basso copre la voce nelle battute da 9 a 16. Fammi sentire la differenza prima di modificare il mix.» | [Scarica solo Audio](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip) |
 | Roccia Vision | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | Privato, tramite un’AI con accesso autorizzato come Claude |
 | Entrambi | «Usa la terza versione del brano. Fai aprire il meccanismo sul primo colpo di cassa del ritornello.» | Richiede tutti e due i moduli |
 

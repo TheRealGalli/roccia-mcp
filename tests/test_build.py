@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from scripts.build import AUDIO, BASE, ENTRIES, ROOT, compose, verify
 
@@ -39,6 +39,14 @@ class BuildTests(unittest.TestCase):
         self.module.write_bytes(data[:-1] + b'x')
         with self.assertRaises(ValueError):
             verify(self.module, lock)
+
+    def test_inaccessible_directory(self):
+        with ZipFile(self.module, 'a') as archive:
+            folder = ZipInfo(AUDIO + 'motore/')
+            folder.external_attr = 0o600 << 16
+            archive.writestr(folder, b'')
+        with ZipFile(self.module) as source, self.assertRaisesRegex(ValueError, 'Inaccessible'):
+            compose(source, self.root / 'out.zip', '1.0')
 
     def test_private_module_excluded(self):
         catalog = json.loads((ROOT / 'catalog.json').read_bytes())
