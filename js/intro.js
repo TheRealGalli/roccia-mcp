@@ -1,6 +1,6 @@
 // The same local entrance works in the standalone file and in Studio.
 import { t, languageLink } from './lingua.js';
-import { instagram } from './portal.js?v=8c2e4d0146aca6';
+import { instagram } from './portal.js?v=6111b412263f8c';
 
 const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
@@ -76,7 +76,7 @@ const tau=Math.PI*2;
 export function intro(actions,folder,help='',{tour=false,recent=false,unified=false}={}) {
   return `<div class="king-stage">
     <div class="king-copy">
-      <div class="king-credit">${t('Il nuovo King del Rap presenta','The new King of Rap presents')}</div>
+      <div class="king-credit">${t('Il nuovo King presenta','The new King presents')}</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
       <p>${tour?t('Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.',
           'Describe your beat to your AI and watch the notes appear live. Swap instruments in Constellation, record your vocals and pick a version.')

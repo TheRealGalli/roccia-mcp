@@ -1,4 +1,4 @@
-import {overview} from './planet-story.js?v=8c2e4d0146aca6';
+import {overview} from './planet-story.js?v=6111b412263f8c';
 // The desktop entrance and the mobile showcase share the public installation flow.
 import { language, t } from './lingua.js';
 export const github='https://github.com/TheRealGalli/roccia-mcp';

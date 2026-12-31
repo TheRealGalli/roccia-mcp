@@ -1,5 +1,5 @@
-import {sheet} from './review-strokes.js?v=8c2e4d0146aca6'
-import {paintMatter} from './review-matter.js?v=8c2e4d0146aca6'
+import {sheet} from './review-strokes.js?v=6111b412263f8c'
+import {paintMatter} from './review-matter.js?v=6111b412263f8c'
 import {t} from './lingua.js'
 
 // Check the complete sidecar before touching an existing preview. The editor's

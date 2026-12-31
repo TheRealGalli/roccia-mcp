@@ -212,3 +212,25 @@
   .sc-stage:has(.sc-story) .sc-caption {align-items:flex-start}
   .sc-stage:has(.sc-story) .sc-hint {align-self:flex-end}
 }
+
+/* The closing illustration shares the heading row, leaving the link in flow. */
+.sc-signoff {display:flex;align-items:center;justify-content:space-between;margin-bottom:4svh}
+#presentazione .sc-signoff h2 {margin:0;min-width:0;overflow-wrap:anywhere}
+.sc-star {position:relative;width:min(51%,27svh);aspect-ratio:1;pointer-events:none;flex:none}
+.sc-star i {
+  position:absolute; width:10%; aspect-ratio:1; background:var(--crema);
+  clip-path:polygon(50% 0,58% 39%,100% 50%,58% 61%,50% 100%,42% 61%,0 50%,42% 39%);
+}
+.sc-star .nw {top:13%;left:17%}
+.sc-star .ne {top:21%;right:13%;width:7%;animation-delay:-1s}
+.sc-star .se {bottom:19%;right:9%;width:13%;animation-delay:-2s}
+#master .sc-cta span {font:normal 1.55em/1 var(--sans);margin-right:.72em}
+@media (prefers-reduced-motion:no-preference) {
+  .sc-star i {animation:sc-twinkle 3s ease-in-out infinite}
+  @keyframes sc-twinkle {0%,100% {opacity:.55;transform:scale(.6)} 50% {opacity:1;transform:scale(1)}}
+}
+@media (min-width:800px), (min-aspect-ratio:6/5) {
+  .sc-signoff {margin:0}
+  .sc-star {width:48%}
+  #presentazione .sc-signoff h2 {font-size:min(7.5vw,13svh,110px)}
+}

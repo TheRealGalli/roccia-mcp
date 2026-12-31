@@ -1,12 +1,12 @@
-import {liveLabel} from './live-review.js?v=8c2e4d0146aca6'
+import {liveLabel} from './live-review.js?v=6111b412263f8c'
 import {t,language} from './lingua.js'
-import {archiveIndex,context} from './review-context.js?v=8c2e4d0146aca6'
-import {watch} from './review-watch.js?v=8c2e4d0146aca6'
-import {cloud} from './review-cloud.js?v=8c2e4d0146aca6'
-import {clock,timing,coordinates,markPicture,technical} from './review-note.js?v=8c2e4d0146aca6'
-import {feedback,plain} from './review-diff.js?v=8c2e4d0146aca6'
-import {sceneInfo} from './review-scene.js?v=8c2e4d0146aca6'
-import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=8c2e4d0146aca6'
+import {archiveIndex,context} from './review-context.js?v=6111b412263f8c'
+import {watch} from './review-watch.js?v=6111b412263f8c'
+import {cloud} from './review-cloud.js?v=6111b412263f8c'
+import {clock,timing,coordinates,markPicture,technical} from './review-note.js?v=6111b412263f8c'
+import {feedback,plain} from './review-diff.js?v=6111b412263f8c'
+import {sceneInfo} from './review-scene.js?v=6111b412263f8c'
+import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=6111b412263f8c'
 const it=language==='it'
 const names={scene:t('Scena','Scene'),model:t('Modello','Model'),image:t('Immagine','Image'),video:'Video',other:t('Documento','Document')}
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
@@ -43,9 +43,9 @@ async function documentOf(p,f){
 async function modelOf(project,file){
  const blob=await read(project,file)
  const limit=innerWidth<700?5000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=8c2e4d0146aca6')).decode(blob,limit)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=8c2e4d0146aca6')).glb(blob,limit)
- return (await import('./review-geometry.js?v=8c2e4d0146aca6')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=6111b412263f8c')).decode(blob,limit)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=6111b412263f8c')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=6111b412263f8c')).geometry(blob,limit)
 }
 function readyMedia(file,video){
  const node=document.createElement(video?'video':'img'),url=URL.createObjectURL(file)
@@ -191,7 +191,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const folder=at('folder'),trash=at('trash')
  trash.hidden=!vision
  trash.onclick=async()=>{
-  const {openBin}=await import('./vision-bin.js?v=8c2e4d0146aca6')
+  const {openBin}=await import('./vision-bin.js?v=6111b412263f8c')
   if(!dead&&!blocked){
    const wasLive=live
    if(wasLive)follow(false)
@@ -279,7 +279,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     d.append(b)
    }
   }
-  tech.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js?v=8c2e4d0146aca6');d.archive(project.id)}))
+  tech.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js?v=6111b412263f8c');d.archive(project.id)}))
   if(focus?.dataset.path||focus?.parentNode?.dataset?.group){
    const target=[...files.querySelectorAll('[data-path],summary')].find(el=>
     focus.dataset.path?el.dataset.path===focus.dataset.path:el.parentNode.dataset.group===focus.parentNode.dataset.group)
@@ -394,7 +394,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     const side=f.path+'.matter.json';next.deps.add(side)
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
-     const {overlay}=await import('./review-overlay.js?v=8c2e4d0146aca6')
+     const {overlay}=await import('./review-overlay.js?v=6111b412263f8c')
      next.fx=overlay(next.media,next.ink,await documentOf(project,get(side)))
     }
    }
