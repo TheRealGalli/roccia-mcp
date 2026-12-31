@@ -8,6 +8,18 @@ Apri rocciamcp.com da desktop in Chrome o Edge, seleziona la cartella comune e c
 
 Un progetto misto compare una sola volta in **Tutti** e può comparire in più filtri. Da **Modelli** apri la geometria, da **Video** il film. Conserva le anteprime in `assets/`, i video in `film/`, i banner anche statici in `film/banner/` e le immagini indipendenti in `images/`. I file nelle sottocartelle di importazione `.source` sono originali e non diventano anteprime aggiuntive.
 
+## Seguire una produzione
+
+Per un film in lavorazione, l’agente può scrivere nel progetto `studio-live.json` con i dati reali dell’uscita.
+
+```json
+{"schema":"roccia.live/1","title":"Studio · Film 01","production":"film01","frames":900,"fps":30,"final":"film/Film 01 Master.mp4","stills":["images/Studio.jpg"]}
+```
+
+Scrivi nel progetto un fotogramma effettivo ridotto in `images/live.jpg` e sostituiscilo in modo atomico mentre lavori. Per il contatore aggiorna `film01/avanzamento.log` con righe come `119 | 9.5 fps` (indice da zero). Usa un nuovo percorso per ogni film finale. Sposta il file completo al percorso previsto solo a codifica terminata. In **Video** con **Segui modifiche** attivo il lettore segue i fotogrammi e passa al film. Se manca un flusso di fotogrammi, mostra una delle immagini disponibili. Il sito non cattura lo schermo dell’agente.
+
+## Pulizia
+
 **Sposta nel cestino** permette di scegliere le esportazioni del progetto e i modelli RVP derivati con ricevuta e sorgente presenti (fino a 64 MiB per modello). Controlla i percorsi prima di confermare. Un modello spostato può servire ad altre scene. Studio verifica la copia prima di rimuovere ciascun file dal progetto. Se l’operazione si interrompe, controlla entrambe le cartelle. Il comando **Cestino** nella libreria ripristina le voci selezionate nel progetto originale ancora esistente, senza sostituire file omonimi.
 
 Il cestino locale `Roccia Vision/.studio/cestino-vision/` occupa spazio sullo stesso disco. Per liberare spazio, verifica prima le sorgenti e le copie indipendenti. Puoi poi spostare i gruppi che hai deciso di scartare nel cestino del sistema operativo dal gestore file. Il sito non lo svuota.

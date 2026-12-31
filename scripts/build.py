@@ -175,6 +175,35 @@ def studio(dest):
     hook('privacy', '<p><b>Your music</b>',
          '<p><b>Vision trash</b>Files you select and confirm move to .studio/cestino-vision in your Vision folder. They use space until removed from disk.</p><p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text and code, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
 
+    # Keep one module identity per release, including imports from the demo frame.
+    # A query on the HTML alone does not invalidate cached ES module dependencies.
+    names = {'entry', 'app', 'demo-host', 'folder', 'privacy', 'portal', 'intro', 'showcase',
+             'archive-store', 'archive-view', 'vision-bin', 'live-review', 'previews', 'regia'}
+    names.update(path.stem for path in modules.glob('review*.js'))
+    digest = sha256(css.read_bytes())
+    for name in sorted(names):
+        digest.update((modules / (name + '.js')).read_bytes())
+    version = '?v=' + digest.hexdigest()[:14]
+    imports = re.compile(r"""(['"])(\./([a-z0-9-]+)\.js)\1""")
+
+    def mark(match):
+        if match[3] not in names:
+            return match[0]
+        return match[1] + match[2] + version + match[1]
+
+    for path in modules.glob('*.js'):
+        source = path.read_text(encoding='utf-8')
+        changed = imports.sub(mark, source)
+        if changed != source:
+            path.write_text(changed, encoding='utf-8')
+    index = dest / 'index.html'
+    html = index.read_text(encoding='utf-8')
+    for asset in ('js/entry.js', 'review.css'):
+        if html.count('"' + asset + '"') != 1:
+            raise ValueError('Check Studio asset ' + asset)
+        html = html.replace('"' + asset + '"', '"' + asset + version + '"')
+    index.write_text(html, encoding='utf-8')
+
 
 def site(audio, dest, catalog):
     releases = json.loads(catalog)['modules']
