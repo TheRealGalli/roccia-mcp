@@ -13,12 +13,34 @@ const chapters = t([
   ['Open', 'source', 'Roccia MCP is free and runs on your computer. Get the code on GitHub and make it yours.']
 ]);
 
+// Browser translators can replace text nodes with their own inline elements.
+// Keep every sentence mounted, change only the active chapter and measure the
+// natural text size after changes of language, fonts or viewport size.
+function fitTranslations(root) {
+  const elements = root.querySelectorAll('.sc-ink, .sc-sentence');
+  const observer = new ResizeObserver(() => {
+    const landscape = root.clientWidth >= root.clientHeight;
+    for (const el of elements) {
+      const title = el.classList.contains('sc-ink');
+      const width = el.parentElement.clientWidth * (title ? (landscape ? .85 : .92) : 1);
+      const height = root.clientHeight * (landscape ? .66 : title ? .19 : .18);
+      const scale = Math.min(1, width / Math.max(1,el.offsetWidth), height / Math.max(1,el.offsetHeight));
+      el.style.setProperty('--fit', scale < 1 ? 'scale(' + scale + ')' : 'none');
+    }
+  });
+  observer.observe(root);
+  elements.forEach(el => observer.observe(el));
+  return () => observer.disconnect();
+}
+
 export function planetStory(React, index) {
-  const [first, second, copy] = chapters[index];
   const h = React.createElement;
-  return h('div', {className:'sc-story', lang:t('it','en')},
-    h('h2', {className:'sc-verse'}, first, ' ', h('span', null, second, '.')),
-    h('p', {className:'sc-detail'}, copy));
+  return h('div', {className:'sc-story', translate:'yes', ref:fitTranslations},
+    chapters.map(([first,second,copy], i) =>
+      h('div', {className:'sc-chapter', key:i, 'aria-hidden':i!==index},
+        h('h2', {className:'sc-verse', dir:'auto'},
+          h('span',{className:'sc-ink'}, first+' ', h('span',{className:'sc-accent'},second+'.'))),
+        h('p', {className:'sc-detail',dir:'auto'}, h('span',{className:'sc-sentence'},copy)))));
 }
 
 // The player already measures the sticky section and handles orientation changes.
@@ -33,7 +55,7 @@ export function storyScroll(stage, progress) {
 export const repositoryURL = 'https://github.com/TheRealGalli/roccia-mcp';
 export function finale(React) {
   const h = React.createElement;
-  return h('div', {className:'sc-cover'},
+  return h('div', {className:'sc-cover',translate:'yes'},
     h('h2', null, t('TOCCA','YOUR'), h('br'), t('A TE','TURN'), h('em',null,'.')),
     h('div', {className:'sc-copy'},
       h('p',null,t('Trovi Roccia MCP e la guida su GitHub. Se ti piace il progetto, lasciaci una stella.',
