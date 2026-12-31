@@ -1,10 +1,11 @@
+import {liveLabel} from './live-review.js'
 import {t,language} from './lingua.js'
 import {archiveIndex,context} from './review-context.js'
 import {watch} from './review-watch.js'
 import {cloud} from './review-cloud.js'
 import {describe,feedback} from './review-diff.js'
 import {sceneInfo} from './review-scene.js'
-import {source,featured,report} from './previews.js'
+import {source,featured,report,previews,sections} from './previews.js'
 const it=language==='it'
 const names={scene:t('Scena','Scene'),model:t('Modello','Model'),image:t('Immagine','Image'),video:'Video',other:t('Documento','Document')}
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
@@ -59,7 +60,7 @@ function readyMedia(file,video){
  })
 }
 
-export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
+export function openReview(initial,workspace,onclose,{section,vision,audioDir,openAudio}={}){
  const modal=element('dialog',null,'rv-reader')
  modal.setAttribute('aria-label',t('Revisione Vision','Vision review'))
  modal.innerHTML=`
@@ -110,6 +111,7 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
  const viewable=f=>f&&!invalid.has(stamp(f))&&(source(f)||scenes.has(stamp(f)))
  let retryCount=0,project=initial,chosen,loaded=null,token=0,live=true,dead=false,failed=false,shot=0,part=null,pose='',archive,blocked=false
  const status=s=>{at('status').textContent=s}
+ const watching=()=>liveLabel(project.live,it)||t('In ascolto','Watching')
  const log=(msg)=>{
   const line=element('p',msg)
   line.prepend(element('time',new Date().toLocaleTimeString(it?'it-IT':'en-GB',{hour12:false})))
@@ -120,15 +122,30 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
  function index(){
   modal.querySelector('h2').textContent=project.title
   const files=at('files'),y=files.scrollTop
-  const rows=project.files.filter(viewable)
+  const rows=previews(project).filter(viewable)
+  rows.push(...project.files.filter(f=>f.kind==='scene'&&viewable(f)))
+  const kind=section||project.kind
   at('count').textContent=String(rows.length).padStart(2,'0')
-  const groups=[[t('Progetto','Project'),rows.filter(f=>!snapshot(f)&&(f.kind==='scene'||f.kind===project.kind))],
-   [t('Materiali','Assets'),rows.filter(f=>!snapshot(f)&&f.kind!=='scene'&&f.kind!==project.kind)],
+  const groups=[[t('In revisione','In review'),rows.filter(f=>f.path===project.live?.preview||f.path===project.live?.final)],
+   [kind==='model'?t('Modelli','Models'):t('Progetto','Project'),rows.filter(f=>!snapshot(f)&&f.kind===kind)],
+   [t('Scene','Scenes'),rows.filter(f=>!snapshot(f)&&f.kind==='scene')],
+   [t('Materiali','Assets'),rows.filter(f=>!snapshot(f)&&f.kind!=='scene'&&f.kind!==kind)],
    [t('Revisioni','Revisions'),rows.filter(snapshot)]]
   files.replaceChildren()
+  if(vision)files.append(button(t('Sposta nel cestino…','Move to trash…'),async()=>{
+   const {openBin}=await import('./vision-bin.js')
+   if(!dead&&!blocked){
+    const wasLive=live
+    if(wasLive)follow(false)
+    openBin(vision,project,changed=>{if(changed)close();else if(wasLive&&!dead)follow(true)})
+   }
+  }))
   files.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js');d.archive(project.id)}))
   context(files,project,workspace,openAudio,log,archive,audioDir)
-  for(const [name,list] of groups){
+  const listed=new Set()
+  for(const [name,group] of groups){
+   const list=group.filter(f=>!listed.has(f.path))
+   list.forEach(f=>listed.add(f.path))
    if(!list.length)continue
    files.append(element('h3',name))
    for(const f of list){
@@ -272,14 +289,14 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
    selection(next,prev)
    loaded=next;retryCount=0;dispose(prev)
    sceneStrip(next.info)
-   at('type').textContent=basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
-   status(live?t('In ascolto','Watching'):t('Vista fissata','Pinned view'))
+   at('type').textContent=(f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
+   status(live?watching():t('Vista fissata','Pinned view'))
   }catch(e){
    dispose(next)
    if(!still(n))return
    if(!loaded){
     invalid.add(stamp(f))
-    const fallback=featured({...project,files:project.files.filter(x=>x.kind===f.kind&&viewable(x))})
+    const fallback=featured({...project,files:project.files.filter(viewable)},section||f.kind)
     if(fallback&&invalid.size<8)return choose(fallback)
     close(true);return
    }
@@ -291,23 +308,26 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
  }
  async function refresh(p,changes){
   if(dead||!live)return
+  const progress=JSON.stringify(project.live)!==JSON.stringify(p.live)
   if(JSON.stringify(project.links)!==JSON.stringify(p.links)) {
    project=p;index();log(t('Collegamenti Audio aggiornati','Audio links updated'))
   }
   project=p
   if(blocked){blocked=false;failed=true}
-  if(!changes.length&&!failed)return
+  if(progress)status(watching())
+  if(!changes.length&&!failed&&!progress)return
   if(changes.length){retryCount=0;await inspectScenes();if(dead||!live)return}
   for(const {file,type} of changes.slice(0,5).reverse()){
    log(({changed:t('Aggiornato','Updated'),added:t('Aggiunto','Added'),removed:t('Rimosso','Removed')})[type]+' · '+basename(file.path))
   }
-  const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file))?.file
+  const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file)&&
+   (!section||c.file.kind==='scene'&&section==='model'||sections({files:[c.file]}).includes(section)))?.file
   const current=get(chosen?.path),held=viewable(current)?current:null
   const related=changes.some(c=>loaded?.deps.has(c.file.path))
-  const primary=featured({...p,files:p.files.filter(viewable)})
-  if(!primary||initial.kind==='video'&&primary.kind!=='video'){close();return}
+  const primary=featured({...p,files:p.files.filter(viewable)},section)
+  if(!primary){close();return}
   const keep=held&&(related||held.kind==='video'&&next?.kind!=='video')
-  const target=chosen&&snapshot(chosen)?primary:keep?held:next||held||primary
+  const target=section==='video'&&p.live||!held||snapshot(chosen)?primary:keep?held:next||held
   if(failed||stamp(chosen)!==stamp(target)||changes.some(c=>loaded?.deps.has(c.file.path)))
    await choose(target,target.path===chosen?.path)
   else index()
@@ -341,7 +361,7 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   try{await navigator.clipboard.writeText(msg);manual.hidden=true;log(t('Riferimento copiato','Reference copied'))}
   catch{manual.hidden=false;manual.value=msg;manual.select()}
  }
- const first=featured(project)
+ const first=featured(project,section)
  if(!first){modal.remove();watcher.stop();return null}
  index();inspectScenes()
  archiveIndex(project).then(value=>{if(!dead&&!blocked&&value){archive=value;index()}})

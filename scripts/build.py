@@ -116,7 +116,7 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('review-home', 'review', 'regia', 'previews', 'archive-store', 'archive-view'):
+    for name in ('review-home', 'review', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     css = dest / 'review.css'
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes())
@@ -154,6 +154,9 @@ def studio(dest):
          'Con Roccia Audio registri la voce e segui le note in diretta. Aggiungi Roccia Vision per animare un modello 3D a tempo con il tuo beat.')
     hook('showcase', 'Watch the notes appear as your AI writes. Swap instruments in Constellation, record your vocals and save the versions you like.',
          'Record vocals and watch the notes appear live with Roccia Audio. Add Roccia Vision to animate a 3D model in time with your beat.')
+    hook('review-index', "import { projectLinks }", "import {liveReview} from './live-review.js'\nimport { projectLinks }")
+    hook('review-index', 'return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }',
+         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })')
     hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
     hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
          "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")
@@ -168,9 +171,9 @@ def studio(dest):
     if(api()===backend&&backend.reviewDirectory===workspace)attach(workspace,paired);
   }""")
     hook('privacy', '<p><b>La tua musica</b>',
-         '<p><b>Archivio automatico</b>Con la cartella aperta Studio conserva revisioni locali dei dati di progetto, inclusi testo e codice, in .studio/archivio-live. Rimangono dopo la rimozione del progetto. Per rimuoverle chiudi Studio e gestisci questa cartella sul computer.</p><p><b>La tua musica</b>')
+         '<p><b>Cestino Vision</b>I file che selezioni e confermi vengono spostati in .studio/cestino-vision nella cartella Vision. Occupano spazio fino alla rimozione dal disco.</p><p><b>Archivio automatico</b>Con la cartella aperta Studio conserva revisioni locali dei dati di progetto, inclusi testo e codice, in .studio/archivio-live. Rimangono dopo la rimozione del progetto. Per rimuoverle chiudi Studio e gestisci questa cartella sul computer.</p><p><b>La tua musica</b>')
     hook('privacy', '<p><b>Your music</b>',
-         '<p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text and code, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
+         '<p><b>Vision trash</b>Files you select and confirm move to .studio/cestino-vision in your Vision folder. They use space until removed from disk.</p><p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text and code, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
 
 
 def site(audio, dest, catalog):

@@ -25,3 +25,23 @@ test('archive-only preferences stay local to the selected folder',async()=>{
  assert.deepEqual([...await archiveOnly(folder)],['draft'])
  assert.equal((await archiveOnly(empty)).size,0)
 })
+
+import {sections,previews} from '../site/studio/previews.js'
+test('a film can also open its models without indexing imported originals',()=>{
+ const film=file('video','film/final.mp4')
+ const model=file('model','assets/part.rvp')
+ const mixed={files:[film,file('model','assets/part.source/part.ply'),model,file('image','out/contact.jpg')]}
+ assert.deepEqual(sections(mixed),['video','model'])
+ assert.equal(featured(mixed,'model'),model)
+ assert.equal(featured(mixed,'video'),film)
+ assert.equal(previews(mixed).length,3)
+ assert.deepEqual(sections({files:[mixed.files[1]]}),[])
+})
+test('a static banner goes to Video and independent artwork to Images',()=>{
+ const banner=file('image','film/banner/card.jpg')
+ const photo=file('image','images/photo.jpg')
+ assert.deepEqual(sections({files:[banner]}),['video'])
+ assert.deepEqual(sections({files:[banner,photo]}),['video','image'])
+ assert.equal(featured({files:[banner,photo]},'video'),banner)
+ assert.equal(featured({files:[banner,photo]},'image'),photo)
+})

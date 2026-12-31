@@ -6,6 +6,12 @@ Apri rocciamcp.com da desktop in Chrome o Edge, seleziona la cartella comune e c
 
 **I tuoi progetti** mostra anteprime di video, modelli e immagini. Il lettore si apre dopo la decodifica. Una ripresa in `assets/` non diventa un film in elenco. Scene e revisioni che richiamano modelli presenti restano disponibili nel lettore. Le sole mappe AV rimandano all’archivio.
 
+Un progetto misto compare una sola volta in **Tutti** e può comparire in più filtri. Da **Modelli** apri la geometria, da **Video** il film. Conserva le anteprime in `assets/`, i video in `film/`, i banner anche statici in `film/banner/` e le immagini indipendenti in `images/`. I file nelle sottocartelle di importazione `.source` sono originali e non diventano anteprime aggiuntive.
+
+**Sposta nel cestino** permette di scegliere le esportazioni del progetto e i modelli RVP derivati con ricevuta e sorgente presenti (fino a 64 MiB per modello). Controlla i percorsi prima di confermare. Un modello spostato può servire ad altre scene. Studio verifica la copia prima di rimuovere ciascun file dal progetto. Se l’operazione si interrompe, controlla entrambe le cartelle. Il comando **Cestino** nella libreria ripristina le voci selezionate nel progetto originale ancora esistente, senza sostituire file omonimi.
+
+Il cestino locale `Roccia Vision/.studio/cestino-vision/` occupa spazio sullo stesso disco. Per liberare spazio, verifica prima le sorgenti e le copie indipendenti. Puoi poi spostare i gruppi che hai deciso di scartare nel cestino del sistema operativo dal gestore file. Il sito non lo svuota.
+
 In **Archivio** ogni progetto ha una sola voce per gruppo. Usa il selettore per le revisioni precedenti e il filtro **Istruzioni** per le note. Il salvataggio automatico di Vision esclude i rapporti tecnici numerati di verifica e consegna. Per mettere un lavoro da parte senza spostarne le sorgenti, puoi chiedere alla tua AI di aggiungere il nome esatto della cartella progetto all’elenco JSON locale `Roccia Vision/.studio/archive-only.json`, per esempio `["studio-preliminare"]`. Rimuovilo dall’elenco per rivederne le anteprime. Questa preferenza riguarda solo quella cartella Vision.
 
 La scheda visibile controlla Audio e Vision all’apertura, quando torna attiva e circa ogni 20 secondi dopo il controllo precedente. Aspetta il completamento prima di spostare un lavoro. La pagina chiusa non aggiorna l’archivio. I cambiamenti intermedi tra due controlli possono sfuggire.

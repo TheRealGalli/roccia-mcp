@@ -20,3 +20,17 @@
 #avvio [data-depot]{color:var(--crema)}
 .king-recent .pieno[data-az=review] span{margin-left:12px;padding-left:12px;max-width:23ch;border-left:1px solid #b9a97d;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis}
 @media(min-width:1024px) and (max-width:1340px){.rv-filter{gap:4px 14px}}
+
+.rv-bin{color-scheme:dark;background:#0a0908;color:var(--testo);border:1px solid var(--grigio3);padding:26px;width:min(620px,84vw);font:14px/1.5 var(--sans)}
+.rv-bin::backdrop{background:#000c}
+.rv-bin h2{margin:0;font:32px var(--title);text-transform:uppercase;overflow-wrap:anywhere}
+.rv-bin p{color:var(--testo2);overflow-wrap:anywhere}
+.rv-bin section{max-height:42vh;overflow:auto}
+.rv-bin label:not([hidden]),.rv-bin footer{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--grigio3);cursor:pointer}
+.rv-bin span{overflow-wrap:anywhere}
+.rv-bin input{accent-color:var(--arancio)}
+.rv-bin small,.rv-bin button{font:12px var(--mono);text-transform:uppercase;white-space:nowrap;margin-left:auto}
+.rv-bin button{background:none;color:var(--crema);border:1px solid var(--grigio3);padding:12px;cursor:pointer}
+.rv-bin button:first-child{margin:0}
+.rv-bin button:disabled{opacity:.42}
+.rv-bin button:hover{border-color:var(--arancio)}
