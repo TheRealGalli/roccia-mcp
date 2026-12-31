@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
   <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.3-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.3"></a>
-  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.9.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
 </p>
 
@@ -18,14 +18,14 @@ Roccia MCP è il punto di partenza per lavorare con un’AI sulla musica e sulle
 | Modulo | Cosa puoi chiedere | Accesso |
 |---|---|---|
 | [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | «Controlla se il basso copre la voce nelle battute da 9 a 16. Fammi sentire la differenza prima di modificare il mix.» | [Scarica solo Audio](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.3/RocciaAudio.zip) |
-| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.9.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
+| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.10.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Entrambi | «Usa la terza versione del brano. Fai aprire il meccanismo sul primo colpo di cassa del ritornello.» | Richiede tutti e due i moduli |
 
 **Vuoi anche Vision?** Scarica il suo ZIP e affianca `Roccia Vision/` a `Roccia Audio/` dentro `Roccia MCP/`. Per usare Vision da solo basta il suo ZIP. Servono Node.js 20 o successivo e `npm install` nella cartella Vision. Per i film installa anche FFmpeg. [Prova la scia 3D](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/pose-path.md).
 
 ## Dai gesti alla musica
 
-Apri le [zone interattive](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/realtime.md) con il puntatore, la videocamera o un video locale. Assegna un campione a ogni forma, esporta i contatti e [trasformali in tracce modificabili](https://github.com/TheRealGalli/RocciaAudio/blob/main/docs/contacts.md). Il microfono resta spento.
+Apri le [zone interattive](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/realtime.md) con il puntatore, la videocamera o un video locale. Muovi le mani per trasformare una proiezione di particelle. Assegna un campione a ogni forma, esporta i contatti e [trasformali in tracce modificabili](https://github.com/TheRealGalli/RocciaAudio/blob/main/docs/contacts.md). Il microfono resta spento.
 
 ## Primo avvio
 
