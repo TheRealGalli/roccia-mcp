@@ -1,3 +1,4 @@
+import {report} from './previews.js'
 // Only the granted workspace is writable. Source handles, including a paired
 // Vision folder, are read-only here. Project text is inert, never imported.
 import {roots} from './review-roots.js'
@@ -70,7 +71,7 @@ async function load(f){
     !Array.isArray(r.files)||!r.files.every(v=>v&&typeof v.path==='string'&&hex.test(v.hash)&&Number.isSafeInteger(v.size)))throw Error('Index')
  return {...r,id}
 }
-async function inventory(root){
+async function inventory(root,group){
  const rows=[],stack=[[root,'']]
  let count=0,heavy=0
  while(stack.length){
@@ -84,7 +85,7 @@ async function inventory(root){
      if(path.split('/').length>24)throw Error('Depth')
      stack.push([h,path+'/'])
     }
-   }else if(doc.test(name)){
+   }else if(doc.test(name)&&!(group==='Vision'&&report(path))){
     const file=await h.getFile()
     rows.push({path,file,h,size:file.size,time:file.lastModified})
    }else if(media.test(name))heavy++
@@ -107,7 +108,7 @@ function valid(path,bytes){
  return true
 }
 async function capture(job,group,dir){
- const {rows,signature,heavy}=await inventory(dir)
+ const {rows,signature,heavy}=await inventory(dir,group)
  const name=dir.name,id=group+'/'+name
  const last=job.latest.get(id)
  if(!rows.length||job.signatures.get(id)===signature)return

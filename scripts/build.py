@@ -13,10 +13,10 @@ VISION = 'Roccia Vision/'
 WEB = AUDIO + 'motore/src/roccia_music/studio/web/'
 ENTRIES = ('AGENTS.md', 'CLAUDE.md', 'LEGGIMI.md', 'Roccia MCP.html')
 POLICY = """<head>
-<meta name="description" content="Roccia MCP · Produci musica con Roccia Audio, progetta e anima in 3D con Roccia Vision. Scegli i moduli per il tuo studio.">
+<meta name="description" content="Roccia MCP · Crea beat con Roccia Audio e video e modelli 3D con Roccia Vision. Due moduli gratuiti per la tua AI, in locale sul tuo computer.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Roccia MCP · Audio + Vision">
-<meta property="og:description" content="One studio for music, 3D design and animation. Choose a module and open the workspace with your AI.">
+<meta property="og:description" content="Make beats with Roccia Audio and create videos and 3D models with Roccia Vision. Two free modules that run locally on your computer.">
 <meta property="og:image" content="https://rocciamcp.com/roccia-mcp.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://rocciamcp.com/roccia-mcp.jpg">
@@ -116,7 +116,7 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('review-home', 'review', 'regia', 'archive-store', 'archive-view'):
+    for name in ('review-home', 'review', 'regia', 'previews', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     css = dest / 'review.css'
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes())
@@ -134,6 +134,26 @@ def studio(dest):
          'unified?[...music,...visual.projects].sort((a,b)=>(b.visual?.updated/1000||b.modificato||0)-(a.visual?.updated/1000||a.modificato||0)):music')
     hook('intro', 'Riprendi un brano o segui la tua AI mentre lavora.', 'Riprendi un progetto o segui la tua AI mentre lavora.')
     hook('intro', 'Resume a track or watch your AI work live.', 'Resume a project or watch your AI work live.')
+    # Both versions come from the pinned Audio package. Keep the listening demo intact.
+    for module in ('portal', 'showcase'):
+        hook(module, 'DAL BEAT AL MASTER', 'AUDIO + VISION')
+        hook(module, 'FROM BEAT TO MASTER', 'AUDIO + VISION')
+        hook(module, 'Per il 3D e le interazioni in tempo reale', 'Per creare video, modelli 3D ed effetti particellari')
+        hook(module, 'For 3D and real-time interaction', 'To create videos, 3D models and particle effects')
+    hook('intro', 'L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',
+         'Crea beat con Roccia Audio, video e modelli 3D con Roccia Vision. Due moduli gratuiti. La tua AI scrive il codice, il tuo computer lo esegue in locale.')
+    hook('intro', 'AI writes music in code on your computer. Watch the notes appear live, swap instruments and record your vocals.',
+         'Make beats with Roccia Audio and create videos and 3D models with Roccia Vision. Both modules are free. Your AI writes the code and your computer runs it locally.')
+    hook('showcase', 'Un beat, quattro costellazioni.', 'Roccia Audio + Roccia Vision.')
+    hook('showcase', 'One beat, four constellations.', 'Roccia Audio + Roccia Vision.')
+    hook('showcase', 'Con Roccia MCP componi insieme alla tua AI. Scorri per passare dalla techno al metal senza perdere il tempo. Tocca il pianeta per mettere in pausa.',
+         'Crea beat, video e modelli 3D con la tua AI. I due moduli gratuiti di Roccia MCP eseguono il codice in locale sul tuo computer.')
+    hook('showcase', 'Make music with your AI in Roccia MCP. Scroll from techno to metal without missing a beat. Tap the planet to pause.',
+         'Create beats, videos and 3D models with your AI. Both Roccia MCP modules are free and run code locally on your computer.')
+    hook('showcase', 'In Roccia MCP vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.',
+         'Con Roccia Audio registri la voce e segui le note in diretta. Aggiungi Roccia Vision per animare un modello 3D a tempo con il tuo beat.')
+    hook('showcase', 'Watch the notes appear as your AI writes. Swap instruments in Constellation, record your vocals and save the versions you like.',
+         'Record vocals and watch the notes appear live with Roccia Audio. Add Roccia Vision to animate a 3D model in time with your beat.')
     hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
     hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
          "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")

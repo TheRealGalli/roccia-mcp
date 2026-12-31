@@ -4,6 +4,10 @@
 
 Apri rocciamcp.com da desktop in Chrome o Edge, seleziona la cartella comune e consenti lettura e scrittura. Studio rileva Vision nella cartella. Per un’installazione separata usa **Collega Vision**. Apri **Archivio** per controllare lo stato, cercare progetti e revisioni, leggere documenti, vedere le curve camera supportate e copiare il riferimento di un componente.
 
+**I tuoi progetti** mostra anteprime di video, modelli e immagini. Il lettore si apre dopo la decodifica. Una ripresa in `assets/` non diventa un film in elenco. Scene e revisioni che richiamano modelli presenti restano disponibili nel lettore. Le sole mappe AV rimandano all’archivio.
+
+In **Archivio** ogni progetto ha una sola voce per gruppo. Usa il selettore per le revisioni precedenti e il filtro **Istruzioni** per le note. Il salvataggio automatico di Vision esclude i rapporti tecnici numerati di verifica e consegna. Per mettere un lavoro da parte senza spostarne le sorgenti, puoi chiedere alla tua AI di aggiungere il nome esatto della cartella progetto all’elenco JSON locale `Roccia Vision/.studio/archive-only.json`, per esempio `["studio-preliminare"]`. Rimuovilo dall’elenco per rivederne le anteprime. Questa preferenza riguarda solo quella cartella Vision.
+
 La scheda visibile controlla Audio e Vision all’apertura, quando torna attiva e circa ogni 20 secondi dopo il controllo precedente. Aspetta il completamento prima di spostare un lavoro. La pagina chiusa non aggiorna l’archivio. I cambiamenti intermedi tra due controlli possono sfuggire.
 
 Le copie locali in `.studio/archivio-live` sono indipendenti dalle cartelle progetto. Ogni indice in `revisions` è identificato dal suo SHA-256 e rinvia ai dati gzip in `objects/xx/<sha256>.gz`. La verifica riguarda i byte decompressi. I file restano sul computer anche se si cancella un progetto. Per rimuovere l’archivio chiudi prima Studio e gestisci la cartella dedicata con il sistema operativo.

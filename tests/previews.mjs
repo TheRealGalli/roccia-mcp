@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {archiveOnly,featured,source,report} from '../site/studio/previews.js'
+
+const file=(kind,path,size=100)=>({kind,path,size})
+test('metadata, empty media and camera inputs do not open a reader',()=>{
+ const files=[file('scene','24-check.json'),file('other','manifest.json'),
+  file('video','film/test.mp4',0),file('video','assets/take.mp4'),file('image','logo.svg')]
+ assert.equal(featured({files}),undefined)
+ assert.equal(files.some(source),false)
+ assert.equal(report('studio/24-check.json'),true)
+ assert.equal(report('shot-check.json'),false)
+})
+test('prefer the final film and fall back to a real preview',()=>{
+ const model=file('model','assets/part.rvp'),film=file('video','film/film-finito.mp4')
+ const files=[file('scene','camera.json'),file('image','test.png'),model]
+ assert.equal(featured({files}),model)
+ assert.equal(featured({files:[...files,file('video','rough.mov'),film]}),film)
+})
+test('archive-only preferences stay local to the selected folder',async()=>{
+ const folder={getDirectoryHandle:async()=>({getFileHandle:async()=>({
+  getFile:async()=>({size:10,text:async()=>'["draft"]'})
+ })})}
+ const empty={getDirectoryHandle:async()=>{throw new DOMException('Missing','NotFoundError')}}
+ assert.deepEqual([...await archiveOnly(folder)],['draft'])
+ assert.equal((await archiveOnly(empty)).size,0)
+})
