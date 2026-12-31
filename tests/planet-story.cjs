@@ -45,7 +45,7 @@ async function test(browser, lang, mobile) {
       for(const i of [0,1,2,3]) {
         await move(i+.5);
         await page.locator('.sc-stage[data-index="'+i+'"][data-inside]').waitFor({timeout:3000});
-        const copy=page.locator('.sc-story');
+        const copy=page.locator('.sc-chapter[aria-hidden="false"]');
         assert((await copy.innerText()).includes(['Roccia Audio','Roccia Vision','video','GitHub'][i]));
         assert(await copy.evaluate(el => [...el.children].every(c => {
           const box=c.getBoundingClientRect();
@@ -56,10 +56,35 @@ async function test(browser, lang, mobile) {
     }
     await move(3.1);
     await page.waitForTimeout(120);
-    const opacity=()=>scope.locator('.sc-verse').evaluate(el=>Number(getComputedStyle(el).opacity));
+    const opacity=()=>scope.locator('.sc-chapter[aria-hidden=false] .sc-verse').evaluate(el=>Number(getComputedStyle(el).opacity));
     assert(await opacity()<1);
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await opacity(),1);
+
+    // Reproduce inline wrappers inserted by a translator before any further scroll.
+    assert.equal(await page.locator('.sc-story[translate=yes] .sc-chapter').count(),4);
+    await page.setViewportSize({width:320,height:568});
+    await page.waitForTimeout(140);
+    await page.evaluate(()=>{
+      document.documentElement.lang='de';
+      document.querySelectorAll('.sc-chapter').forEach((el,i)=>{
+        const title=el.querySelector('.sc-accent'), copy=el.querySelector('.sc-sentence');
+        const wrap=(text)=>{const font=document.createElement('font');font.textContent=text;return font;};
+        title.replaceChildren(wrap('deiner eigenen Stimme.'));
+        copy.replaceChildren(wrap('Kapitel '+i+' – Nimm mit deiner Stimme einen Rhythmus auf. Bitte deine KI, daraus mit Roccia Audio einen Beat zu machen.'));
+      });
+    });
+    for(const i of [0,2,1,3,0]) {
+      await move(i+.5);
+      const active=page.locator('.sc-stage[data-index="'+i+'"] .sc-chapter[aria-hidden=false]');
+      await active.waitFor({timeout:3000});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert((await active.innerText()).includes('Kapitel '+i));
+      assert(await active.evaluate(el=>[...el.querySelectorAll('.sc-ink,.sc-sentence')].every(node=>{
+        const r=node.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.top>=innerHeight*.09 && r.bottom<=innerHeight*.9;
+      })));
+    }
   }
   assert.deepEqual(errors,[]);
   await page.close();
