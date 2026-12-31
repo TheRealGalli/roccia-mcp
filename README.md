@@ -1,19 +1,28 @@
 <p align="center">
-  <a href="https://rocciamcp.com/modules.html"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
-</p>
-
-<p align="center">
-  <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
-  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
-  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+  <a href="#modules"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
 </p>
 
 # Roccia MCP · A studio for music and visuals
 
-[Try Studio](https://rocciamcp.com/) · [All downloads](https://rocciamcp.com/modules.html) · [Download Roccia MCP with Audio](https://rocciamcp.com/Roccia%20MCP.zip) · [Italiano](README.it.md)
+**[Download Roccia MCP.zip ↓](https://rocciamcp.com/Roccia%20MCP.zip)** · [Italiano](README.it.md) · [Open Studio](https://rocciamcp.com/)
 
-Start with a sound, a line of dialogue or a movement. Ask Claude or another MCP client to work in one folder. Each engine has its own files and version. You choose which modules to use.
+1. Download the ZIP above and extract **Roccia MCP** to your Desktop.
+2. Open that folder in Claude Code or another MCP client with access to local files.
+3. Paste this into your AI chat.
+
+> Read AGENTS.md and check which modules I have. Verify each active MCP server with a read-only call. If a connection is missing, guide me through setup. Ask before downloading libraries or changing settings. Then show me what you can do with the available tools and suggest a first project.
+
+The ZIP includes **Roccia Audio**. For video and 3D, add [Roccia Vision](#modules) in the reserved folder. GitHub’s **Code → Download ZIP** contains the portal source.
+
+If you enjoy Roccia MCP, give it a **★ Star** at the top of this page.
+
+## Modules
+
+<p align="center">
+  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+</p>
 
 | Module | What you can do | Availability |
 |---|---|---|
@@ -31,13 +40,9 @@ On desktop, **Your projects** brings together songs, videos, models and images. 
 
 Open [interactive zones](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/realtime.md) with a pointer, a camera or a local video. Move your hands to reshape a particle projection or map a sound to a shape. Export the contacts and [turn them into editable tracks](https://github.com/TheRealGalli/RocciaAudio/blob/main/docs/contacts.md). The camera and microphone are off by default.
 
-## Start with the public download
+## Listen and review
 
-1. Extract [Roccia MCP.zip](https://rocciamcp.com/Roccia%20MCP.zip) into an empty location. GitHub’s **Download ZIP** provides the portal source. [Already have a studio?](MIGRATION.md)
-2. Open **Roccia MCP.html** and choose Audio. In Chrome or Edge, select the main folder or Roccia Audio. Try the 46 indexed starter sounds. The complete Audio install requires additional downloads.
-3. Open the **Roccia MCP** folder in an AI client with local file access. Ask it to follow the instructions below.
-
-> Read AGENTS.md. Tell me what you found, check the selected folder and verify the MCP connection. Ask before downloading large libraries or changing my settings.
+Open **Roccia MCP.html** and choose Audio. In Chrome or Edge, use **Open folder** to select the main folder or Roccia Audio. Try the 46 starter sounds before connecting your AI. The complete Audio install requires additional downloads. [Already have a studio?](MIGRATION.md)
 
 Opening a folder alone does not connect a server. Follow the [Audio installation guide](https://github.com/TheRealGalli/RocciaAudio/blob/main/docs/install.md) for client and platform details.
 

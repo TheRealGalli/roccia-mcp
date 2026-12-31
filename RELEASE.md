@@ -15,10 +15,12 @@ python3 scripts/build.py ../RocciaAudio/build/RocciaAudio.zip build/site
 ```sh
 export SHOWCASE_ROOT="$(cd ../roccia-mcp/build/site && pwd)"
 python3 scripts/check_release.py build/RocciaAudio.zip "$SHOWCASE_ROOT/Roccia MCP.zip"
-node tests/studio/browser/download.cjs
+node ../roccia-mcp/tests/planet-story.cjs
 node tests/studio/browser/demo-tour.cjs
 node tests/studio/browser/showcase.cjs
 ```
+
+The public site links to the repository. Verify the starter link at the top of each README. The Audio-only automatic folder download test belongs to the standalone Audio release.
 
 4. Test manual extraction with the system archive tool in an empty temporary directory. Verify that every Audio folder is traversable, that the owner can write to the workspace folders and that each extracted file matches the archive. Open the root HTML offline and follow its Studio link.
 

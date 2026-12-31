@@ -1,19 +1,28 @@
 <p align="center">
-  <a href="https://rocciamcp.com/modules.html"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
-</p>
-
-<p align="center">
-  <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
-  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
-  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+  <a href="#moduli"><img src="site/roccia-mcp.jpg" width="100%" alt="Roccia MCP · Audio + Vision"></a>
 </p>
 
 # Roccia MCP · Lo studio per musica e immagini
 
-[Prova lo Studio](https://rocciamcp.com/) · [Tutti i download](https://rocciamcp.com/modules.html) · [English](README.md) · [Scarica Roccia MCP con Audio](https://rocciamcp.com/Roccia%20MCP.zip)
+**[Scarica Roccia MCP.zip ↓](https://rocciamcp.com/Roccia%20MCP.zip)** · [English](README.md) · [Apri Studio](https://rocciamcp.com/)
 
-Roccia MCP è il punto di partenza per lavorare con un’AI sulla musica e sulle immagini. Puoi usare un motore da solo oppure aprire la cartella comune e lasciare che la stessa chat coordini i due progetti.
+1. Scarica lo ZIP qui sopra ed estrai **Roccia MCP** sulla Scrivania.
+2. Apri la cartella in Claude Code o in un’altra AI compatibile con MCP che possa leggere i file locali.
+3. Incolla questa richiesta nella chat.
+
+> Leggi AGENTS.md e controlla quali moduli ho. Verifica quali server MCP sono attivi con una chiamata di sola lettura. Se manca un collegamento, guidami nella configurazione. Prima di scaricare librerie o cambiare impostazioni, chiedimi conferma. Poi mostrami cosa puoi fare con i comandi disponibili e proponimi un primo progetto.
+
+Lo ZIP include **Roccia Audio**. Per video e 3D puoi aggiungere [Roccia Vision](#moduli) nella cartella predisposta. Il menu GitHub **Code → Download ZIP** contiene i sorgenti del portale.
+
+Se Roccia MCP ti piace, lascia una **★ Star** in alto su GitHub.
+
+## Moduli
+
+<p align="center">
+  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
+</p>
 
 | Modulo | Cosa puoi chiedere | Accesso |
 |---|---|---|
@@ -31,11 +40,9 @@ Su desktop, **I tuoi progetti** raccoglie Audio, video, modelli e immagini. Apri
 
 Apri le [zone interattive](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/realtime.md) con il puntatore, la videocamera o un video locale. Muovi le mani per trasformare una proiezione di particelle. Assegna un campione a ogni forma, esporta i contatti e [trasformali in tracce modificabili](https://github.com/TheRealGalli/RocciaAudio/blob/main/docs/contacts.md). Il microfono resta spento.
 
-## Primo avvio
+## Ascolta e guarda
 
-1. Estrai lo ZIP del sito in una nuova posizione. Il pacchetto pubblico contiene la cartella Roccia MCP con Roccia Audio al suo interno. Il pulsante **Download ZIP** di GitHub scarica i sorgenti del portale.
-2. Apri **Roccia MCP.html**, entra in Audio e scegli la cartella principale o la sottocartella Audio in Chrome o Edge. La libreria iniziale comprende 46 suoni. L’installazione completa richiede altri download.
-3. Apri la cartella principale in Claude Code o in un altro client MCP con accesso ai file. Chiedi «Leggi AGENTS.md, dimmi quali moduli trovi e verifica il collegamento. Avvisami prima di installare le librerie o modificare le impostazioni».
+Apri **Roccia MCP.html** e scegli Audio. In Chrome o Edge usa **Apri cartella** per selezionare la cartella principale o Roccia Audio. Puoi provare i 46 suoni iniziali prima di collegare la tua AI. L’installazione completa richiede altri download.
 
 Se hai già uno Studio con `motore/` nella cartella principale, lascialo dov’è. Selezionalo con **Apri cartella**. Prima di aggiornare un vecchio clone Git, controlla il suo remoto. Il codice musicale ora ha un repository separato. Non estrarre lo ZIP sopra i tuoi progetti.
 

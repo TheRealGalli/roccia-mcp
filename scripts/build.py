@@ -111,15 +111,16 @@ def compose(audio, output, version):
 
 
 def studio(dest):
-    """Apply the workspace layer only to the hosted desktop app, never to the Audio ZIP."""
+    """Apply the workspace layer only to the hosted site, never to the Audio ZIP."""
     base = ROOT / 'site/studio'
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
+    for name in ('planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     css = dest / 'review.css'
-    css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes())
+    css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes()
+                    + b'\n' + (base / 'planet-story.css').read_bytes())
 
     def hook(name, old, new):
         path = modules / (name + '.js')
@@ -138,8 +139,6 @@ def studio(dest):
     for module in ('portal', 'showcase'):
         hook(module, 'DAL BEAT AL MASTER', 'AUDIO + VISION')
         hook(module, 'FROM BEAT TO MASTER', 'AUDIO + VISION')
-        hook(module, 'Per il 3D e le interazioni in tempo reale', 'Per creare video, modelli 3D ed effetti particellari')
-        hook(module, 'For 3D and real-time interaction', 'To create videos, 3D models and particle effects')
     hook('intro', 'L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',
          'Crea beat con Roccia Audio, video e modelli 3D con Roccia Vision. Due moduli gratuiti. La tua AI scrive il codice, il tuo computer lo esegue in locale.')
     hook('intro', 'AI writes music in code on your computer. Watch the notes appear live, swap instruments and record your vocals.',
@@ -150,10 +149,41 @@ def studio(dest):
          'Crea beat, video e modelli 3D con la tua AI. I due moduli gratuiti di Roccia MCP eseguono il codice in locale sul tuo computer.')
     hook('showcase', 'Make music with your AI in Roccia MCP. Scroll from techno to metal without missing a beat. Tap the planet to pause.',
          'Create beats, videos and 3D models with your AI. Both Roccia MCP modules are free and run code locally on your computer.')
-    hook('showcase', 'In Roccia MCP vedi le note apparire in diretta mentre la tua AI compone. Prova gli strumenti in Costellazione, registra la voce e salva le versioni che ti piacciono.',
-         'Con Roccia Audio registri la voce e segui le note in diretta. Aggiungi Roccia Vision per animare un modello 3D a tempo con il tuo beat.')
-    hook('showcase', 'Watch the notes appear as your AI writes. Swap instruments in Constellation, record your vocals and save the versions you like.',
-         'Record vocals and watch the notes appear live with Roccia Audio. Add Roccia Vision to animate a 3D model in time with your beat.')
+    # The pinned release bundles its React player. Match each boundary once,
+    # failing closed on an upstream rebuild. Share its index, clock and React.
+    def block(name, start, stop, replacement):
+        source = (modules / (name + '.js')).read_text(encoding='utf-8')
+        if source.count(start) != 1 or source.count(stop) != 1:
+            raise ValueError(f'Check Studio block in {name}: {start}')
+        hook(name, source[source.index(start):source.index(stop, source.index(start))], replacement)
+
+    for name in ('showcase', 'portal'):
+        path = modules / (name + '.js')
+        imports = 'overview, planetStory, storyScroll, finale, repositoryURL' if name == 'showcase' else 'overview'
+        path.write_text("import {" + imports + "} from './planet-story.js';\n" + path.read_text())
+        block(name, '    <p><b>01 ', '    <button class="pieno">', '    ${overview}\n')
+    hook('portal', "  if(copySetup) panel.querySelector('.king-install').onclick=()=>{panel.close();copySetup();};", '')
+    hook('showcase', 'a&&(e.querySelector(".king-install").onclick=()=>{e.close(),a()}),', '')
+    hook('showcase', 'ca=N/sl,f.current=Math.min(1,Math.max(0,ca));',
+         'ca=N/sl,f.current=Math.min(1,Math.max(0,ca));if(!l)storyScroll(ht,f.current);')
+    stage = 'className:"sc-stage",ref:m,"data-state":a,"data-index":n},'
+    hook('showcase', stage, stage + 'l?null:planetStory(A.default,n),')
+    block('showcase', 'A.default.createElement("div",{className:"sc-cover"},A.default.createElement("h2"',
+          'A.default.createElement("div",{className:"sc-line sc-rule"},A.default.createElement("span",null,"Open source")',
+          'finale(A.default),')
+    hook('showcase', 'href:Qh}', 'href:repositoryURL}')
+    hook('showcase', 'Vai all\\u2019installazione', 'Vai a GitHub')
+    hook('showcase', 'Go to setup', 'Go to GitHub')
+
+    # A single public entry point. Keep the existing workspace picker.
+    hook('folder', "import { canCreate, downloadFolder } from './download.js';", '')
+    block('folder', 'const download=', 'const repository=',
+          """const download=`<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">${t('Apri su GitHub ↗','Open on GitHub ↗')}</a>`;
+""")
+    block('folder', '    const help=`${connected?', '    <div class="king-next">', '    const help=`')
+    block('folder', '      ${canCreate() && !connected', '      <span role="alert" class="arancio">', '')
+    block('folder', "      case 'scarica': {", "      case 'close':", '')
+    hook('portal', 'https://github.com/TheRealGalli/roccia-mcp/tree/main', 'https://github.com/TheRealGalli/roccia-mcp')
     hook('review-diff', 'function plain(value, length, basename = false)', 'export function plain(value, length, basename = false)')
     # Report the coordinates of the very same visible sample used for part picking.
     hook('review-cloud', "if (hit?.part != null) canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));",
@@ -184,7 +214,7 @@ def studio(dest):
 
     # Keep one module identity per release, including imports from the demo frame.
     # A query on the HTML alone does not invalidate cached ES module dependencies.
-    names = {'entry', 'app', 'demo-host', 'folder', 'privacy', 'portal', 'intro', 'showcase',
+    names = {'entry', 'app', 'demo-host', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
              'archive-store', 'archive-view', 'vision-bin', 'live-review', 'previews', 'regia'}
     names.update(path.stem for path in modules.glob('review*.js'))
     digest = sha256(css.read_bytes())
