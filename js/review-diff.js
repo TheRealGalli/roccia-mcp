@@ -105,7 +105,7 @@ export function describe(before, after, italian = true) {
 }
 
 // Il testo di revisione è destinato alla lettura e alla copia manuale.
-function plain(value, length, basename = false) {
+export function plain(value, length, basename = false) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string' || value.length > 4096) return '';
   if (/[:][\\/]{2}|[?&][^ ]+=/.test(value)) return '';

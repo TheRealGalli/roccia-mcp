@@ -1,6 +1,6 @@
 import { language, t } from './lingua.js';
-import { showPrivacy } from './privacy.js?v=318e87d9ee309f';
-import {rememberShell,bootDemo} from './demo-host.js?v=318e87d9ee309f';
+import { showPrivacy } from './privacy.js?v=71e3cc9cf9d3a3';
+import {rememberShell,bootDemo} from './demo-host.js?v=71e3cc9cf9d3a3';
 
 // iPadOS often reports a desktop Mac even in landscape with a keyboard.
 function mobileDevice(nav) {
@@ -54,12 +54,12 @@ export function startSite() {
     document.body.classList.toggle('showcase',mobile);
     root.hidden=!mobile;
     if (mobile) {
-      const {mount}=await import('./showcase.js?v=318e87d9ee309f');
+      const {mount}=await import('./showcase.js?v=71e3cc9cf9d3a3');
       if (presenting && !cleanup) cleanup=mount(root,{desktop:!device && !size.matches && !root.hasAttribute("data-demo")});
     } else {
       cleanup?.();
       cleanup=null;
-      session ??= import('./app.js?v=318e87d9ee309f');
+      session ??= import('./app.js?v=71e3cc9cf9d3a3');
     }
   }
   if (!local && !device && !preview) size.addEventListener('change',change);

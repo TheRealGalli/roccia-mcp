@@ -1,5 +1,5 @@
-import {liveReview} from './live-review.js?v=318e87d9ee309f'
-import { projectLinks } from './review-links.js?v=318e87d9ee309f'
+import {liveReview} from './live-review.js?v=71e3cc9cf9d3a3'
+import { projectLinks } from './review-links.js?v=71e3cc9cf9d3a3'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
 // so a refresh cannot silently replace a good index with a truncated one.

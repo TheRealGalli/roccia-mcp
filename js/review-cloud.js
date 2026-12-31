@@ -129,7 +129,10 @@ export function cloud(canvas, data) {
         best = d;
       }
     }
-    if (hit?.part != null) canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));
+    if (hit?.part != null) {
+      canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));
+      canvas.dispatchEvent(new CustomEvent('sample', { detail: [hit.x, hit.y, hit.z] }));
+    }
   }
 
   function orbit(dx, dy) {

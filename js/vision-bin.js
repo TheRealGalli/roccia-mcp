@@ -105,7 +105,7 @@ async function compiled(home,f,verify=false){
  }catch{return false}
 }
 const mb=n=>(n/1e6).toFixed(2)+' MB'
-export async function openBin(vision,project,done){
+export async function openBin(vision,project,done,current){
  const restore=!project,modal=node('dialog'),head=node('h2',restore?t('Cestino Vision','Vision trash'):project.title)
  const note=node('p',restore?t('Locale in Roccia Vision/.studio/cestino-vision. I file occupano spazio fino alla rimozione dal disco. Il ripristino non sovrascrive i file esistenti.',
  'Local to Roccia Vision/.studio/cestino-vision. Files use space until removed from disk. Restore never overwrites existing files.'):
@@ -141,13 +141,15 @@ export async function openBin(vision,project,done){
   const files=restore?await list(vision):project.files.filter(f=>f.size&&output(f.path))
   if(!restore){
    for(const f of project.files)if(await compiled(project.directory,f))files.push(f)
+   // Make the reviewed output easy to identify. Never select files on the user's behalf.
+   if(current)files.sort((a,b)=>Number(b.path===current)-Number(a.path===current))
   }
   if(!modal.isConnected)return
   if(!files.length){info.textContent=restore?t('Cestino vuoto','Trash is empty'):t('Nessuna esportazione separata. Il progetto contiene solo materiali protetti.','No separate exports. The project only contains protected files.');return}
   for(const f of files){
    const line=node('label'),box=node('input')
    box.type='checkbox';box.onchange=sync
-   line.append(box,node('span',(restore?f.id+' / ':'')+f.path+(model(f.path)?t(' · Modello',' · Model'):'')),node('small',mb(f.size)))
+   line.append(box,node('span',(current&&current===f.path?t('In revisione · ','In review · '):'')+(restore?f.id+' / ':'')+f.path+(model(f.path)?t(' · Modello',' · Model'):'')),node('small',mb(f.size)))
    rows.append(line);options.push({box,f})
   }
   label.hidden=false;sync()

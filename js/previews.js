@@ -43,3 +43,17 @@ export async function archiveOnly(vision){
   return new Set(ids)
  }catch(e){if(e.name==='NotFoundError')return new Set();throw e}
 }
+
+// Sidebar presentation only. Never filter the project, watcher or archive inputs.
+export function reviewGroups(rows,selected,live){
+ const groups=new Map()
+ for(const f of rows){
+  if(f.path===selected)continue
+  const key=/^(versions|revisions|\.monitor)\//.test(f.path)?'history':
+   f.path==='images/live.jpg'&&live?.final?'technical':
+   banner(f)?'banner':f.kind
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(f)
+ }
+ return groups
+}

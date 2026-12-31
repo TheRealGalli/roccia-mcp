@@ -1,11 +1,11 @@
-import {liveLabel} from './live-review.js?v=318e87d9ee309f'
-import {archiveOnly,previews,sections} from './previews.js?v=318e87d9ee309f'
-import {attach} from './archive-store.js?v=318e87d9ee309f'
+import {liveLabel} from './live-review.js?v=71e3cc9cf9d3a3'
+import {archiveOnly,previews,sections} from './previews.js?v=71e3cc9cf9d3a3'
+import {attach} from './archive-store.js?v=71e3cc9cf9d3a3'
 import {t,language} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
-import {roots} from './review-roots.js?v=318e87d9ee309f'
-import {scan} from './review-index.js?v=318e87d9ee309f'
-import {openReview} from './review.js?v=318e87d9ee309f'
+import {roots} from './review-roots.js?v=71e3cc9cf9d3a3'
+import {scan} from './review-index.js?v=71e3cc9cf9d3a3'
+import {openReview} from './review.js?v=71e3cc9cf9d3a3'
 const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
 const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.live,p.links,p.files.map(f=>[f.path,f.modified,f.size])])
@@ -97,11 +97,11 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   bind(){
    const bin=el.querySelector('[data-vision-bin]')
    if(bin)bin.onclick=async()=>{
-    const run=epoch,{openBin}=await import('./vision-bin.js?v=318e87d9ee309f')
+    const run=epoch,{openBin}=await import('./vision-bin.js?v=71e3cc9cf9d3a3')
     if(run===epoch&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
    }
    const depot=el.querySelector('[data-depot]')
-   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js?v=318e87d9ee309f');archive()}
+   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js?v=71e3cc9cf9d3a3');archive()}
    const pair=el.querySelector('[data-vision-folder]')
    if(pair)pair.onclick=async()=>{
     const run=epoch
@@ -139,7 +139,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(!item){
     const archived=directoryRows.find(p=>p.p===key)
     if(archived){
-     const {archive}=await import('./archive-view.js?v=318e87d9ee309f')
+     const {archive}=await import('./archive-view.js?v=71e3cc9cf9d3a3')
      if(run===epoch)archive(archived.visual.id)
     }
     return

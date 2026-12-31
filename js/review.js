@@ -1,11 +1,12 @@
-import {liveLabel} from './live-review.js?v=318e87d9ee309f'
+import {liveLabel} from './live-review.js?v=71e3cc9cf9d3a3'
 import {t,language} from './lingua.js'
-import {archiveIndex,context} from './review-context.js?v=318e87d9ee309f'
-import {watch} from './review-watch.js?v=318e87d9ee309f'
-import {cloud} from './review-cloud.js?v=318e87d9ee309f'
-import {describe,feedback} from './review-diff.js?v=318e87d9ee309f'
-import {sceneInfo} from './review-scene.js?v=318e87d9ee309f'
-import {source,featured,report,previews,sections} from './previews.js?v=318e87d9ee309f'
+import {archiveIndex,context} from './review-context.js?v=71e3cc9cf9d3a3'
+import {watch} from './review-watch.js?v=71e3cc9cf9d3a3'
+import {cloud} from './review-cloud.js?v=71e3cc9cf9d3a3'
+import {clock,timing,coordinates,markPicture,technical} from './review-note.js?v=71e3cc9cf9d3a3'
+import {feedback,plain} from './review-diff.js?v=71e3cc9cf9d3a3'
+import {sceneInfo} from './review-scene.js?v=71e3cc9cf9d3a3'
+import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=71e3cc9cf9d3a3'
 const it=language==='it'
 const names={scene:t('Scena','Scene'),model:t('Modello','Model'),image:t('Immagine','Image'),video:'Video',other:t('Documento','Document')}
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
@@ -20,11 +21,15 @@ const basename=p=>p.split('/').pop()
 const press=(b,v)=>b.setAttribute('aria-pressed',String(!!v))
 const stamp=f=>f&&[f.path,f.size,f.modified].join('|')
 const snapshot=f=>f.path.startsWith('versions/')||f.path.startsWith('revisions/')||f.path.startsWith('.monitor/')
-async function read(p,f){
+async function locationOf(p,f){
  const parts=f.path.split('/'),name=parts.pop()
  if([...parts,name].some(x=>!x||x==='.'||x==='..'||/[\\:]/.test(x)))throw Error()
  let dir=p.directory
  for(const part of parts)dir=await dir.getDirectoryHandle(part)
+ return {dir,name}
+}
+async function read(p,f){
+ const {dir,name}=await locationOf(p,f)
  const file=await (await dir.getFileHandle(name)).getFile()
  if(!file.size||file.size!==f.size||file.lastModified!==f.modified)throw Error('writing')
  return file
@@ -38,9 +43,9 @@ async function documentOf(p,f){
 async function modelOf(project,file){
  const blob=await read(project,file)
  const limit=innerWidth<700?5000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=318e87d9ee309f')).decode(blob,limit)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=318e87d9ee309f')).glb(blob,limit)
- return (await import('./review-geometry.js?v=318e87d9ee309f')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=71e3cc9cf9d3a3')).decode(blob,limit)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=71e3cc9cf9d3a3')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=71e3cc9cf9d3a3')).geometry(blob,limit)
 }
 function readyMedia(file,video){
  const node=document.createElement(video?'video':'img'),url=URL.createObjectURL(file)
@@ -74,13 +79,30 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    <div data-r="shots"></div>
   </div>
   <aside>
-   <div class="rv-line"><strong>${t('Archivio','Archive')}</strong><span data-r="count"></span></div>
+   <div class="rv-line rv-archive">
+    <strong>${t('Archivio','Archive')}</strong>
+    <button data-r="folder" disabled>
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11zM3 11h18"/></svg>
+     ${t('Mostra in cartella','Show in folder')}
+    </button>
+    <button data-r="trash" aria-label="${t('Sposta nel cestino…','Move to trash…')}" title="${t('Sposta nel cestino…','Move to trash…')}">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+    </button>
+   </div>
    <div data-r="files"></div>
-   <div class="rv-line"><strong>${t('Modifiche','Changes')}</strong><span>${t('Sola lettura','Read only')}</span></div>
-   <div data-r="log" aria-live="polite"></div>
    <div class="rv-copy">
-    <input data-r="note" maxlength="400" placeholder="${t('Nota per la tua AI','Note for your AI')}" aria-label="${t('Nota per la tua AI','Note for your AI')}">
-    <button data-r="copy">${t('Copia per AI','Copy for AI')} ↗</button>
+    <div class="rv-line"><strong>${t('Nota per la tua AI','Note for your AI')}</strong><span data-r="time"></span></div>
+    <textarea data-r="note" rows="2" maxlength="400" placeholder="${t('Cosa vuoi cambiare?','What would you change?')}" aria-label="${t('Nota per la tua AI','Note for your AI')}"></textarea>
+    <div data-r="ref"></div>
+    <details data-r="details"><summary>${t('Riferimento','Reference')}</summary><pre data-r="preview"></pre></details>
+    <div class="rv-line">
+     <button data-r="mark" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg>
+      <span></span>
+     </button>
+     <button data-r="copy">${t('Copia per AI','Copy for AI')} ↗</button>
+    </div>
+    <div data-r="notice" role="status"></div>
     <textarea data-r="manual" readonly hidden></textarea>
    </div>
   </aside>
@@ -112,48 +134,156 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  let retryCount=0,project=initial,chosen,loaded=null,token=0,live=true,dead=false,failed=false,shot=0,part=null,pose='',archive,blocked=false
  const status=s=>{at('status').textContent=s}
  const watching=()=>liveLabel(project.live,it)||t('In ascolto','Watching')
- const log=(msg)=>{
-  const line=element('p',msg)
-  line.prepend(element('time',new Date().toLocaleTimeString(it?'it-IT':'en-GB',{hour12:false})))
-  const list=at('log');list.prepend(line);while(list.childElementCount>15)list.lastChild.remove()
+ const log=msg=>{at('notice').textContent=msg}
+ let area=null,unmark
+ const mark=at('mark'),note=at('note'),drafts=new Map()
+ const draftKey=()=>loaded?.file.path+'#'+(loaded?.shot||0)
+ function message(){
+  if(!loaded||blocked)return ''
+  const {file,info}=loaded
+  const request=feedback({project:project.id,file:file.path,version:file.version,
+   scene:info?.shots[shot]?.label,pose:loaded.data?.expressions?.[pose],
+   part:loaded.data?(loaded.data.parts?.[part]||part):null,note:note.value},it)
+  if(note.value.trim()&&!request.includes('«'+note.value.trim().replace(/\s+/gu,' ')+'»'))return ''
+  const paths=[]
+  for(const path of new Set([file.path,loaded.modelPath].filter(Boolean))){
+   if(path.split('/').every(s=>plain(s,255)===s))paths.push('projects/'+project.id+'/'+path)
+  }
+  return [request,...paths,...technical(loaded,project,shot,area,it)].join('\n')
  }
+ const invalidNote=t('Usa testo semplice senza link o percorsi.','Use plain text without links or paths.')
+ function preview(){
+  at('preview').textContent=loaded?message()||invalidNote:''
+ }
+ function reference(){
+  if(at('details').open)preview()
+  const {seconds,frame}=timing(loaded,project.live,shot)
+  at('time').textContent=[Number.isFinite(seconds)?clock(seconds):'',frame!=null?'#'+frame:''].filter(Boolean).join(' · ')
+  const spatial=coordinates(area,it)
+  at('ref').textContent=spatial||(unmark?t('Clic per un punto, trascina per un’area.','Click for a point, drag for an area.'):
+    loaded?.data?(part==null?t('Tocca il modello per indicare un punto.','Pick a point on the model.'):loaded.data.parts?.[part]||t('Parte ','Part ')+part):'')
+  mark.hidden=!loaded?.media&&part==null
+  press(mark,!!unmark||part!=null)
+  mark.querySelector('span').textContent=unmark||part!=null?t('Rimuovi','Clear'):t('Indica','Mark')
+ }
+ function clearArea(){
+  unmark?.();unmark=null;area=null
+  at('manual').hidden=true;log('')
+ }
+ mark.onclick=()=>{
+  if(!loaded||blocked)return
+  if(unmark||loaded.data){clearArea();if(loaded.data)pickPart(null);reference();return}
+  if(live)follow(false)
+  loaded.media.pause?.();loaded.fx?.pause()
+  unmark=markPicture(loaded,v=>{area=v;reference()})
+  reference()
+ }
+ function pin(){
+  if(!loaded||blocked)return
+  if(live)follow(false)
+  loaded.media?.pause?.();loaded.fx?.pause();reference()
+ }
+ note.onfocus=pin
+ note.oninput=()=>{log('');at('manual').hidden=true;if(at('details').open)preview()}
+ at('details').ontoggle=()=>{if(at('details').open)pin();else at('preview').textContent=''}
  const still=n=>!dead&&n===token
  const get=path=>project.files.find(f=>f.path===path)
+ const folder=at('folder'),trash=at('trash')
+ trash.hidden=!vision
+ trash.onclick=async()=>{
+  const {openBin}=await import('./vision-bin.js?v=71e3cc9cf9d3a3')
+  if(!dead&&!blocked){
+   const wasLive=live
+   if(wasLive)follow(false)
+   openBin(vision,project,changed=>{if(changed)close();else if(wasLive&&!dead)follow(true)},loaded?.file.path)
+  }
+ }
+ const relative=file=>[vision?.name||'Roccia Vision','projects',project.id,file.path].join('/')
+ folder.onclick=async()=>{
+  if(!loaded||blocked)return
+  const file=loaded.file
+  try{
+   const {dir,name}=await locationOf(project,file)
+   await dir.getFileHandle(name)
+   if(dead||blocked||loaded?.file.path!==file.path)return
+   if(window.showOpenFilePicker){
+    // Use the OS file browser for inspection only. Never read or import its selection.
+    await window.showOpenFilePicker({startIn:dir,multiple:false})
+    return
+   }
+  }catch(e){if(e.name==='AbortError')return}
+  if(dead||blocked||loaded?.file.path!==file.path)return
+  const path=relative(file)
+  const box=element('dialog',null,'rv-location')
+  const field=element('textarea')
+  field.readOnly=true;field.value=path
+  const close=button(t('Chiudi','Close'),()=>box.close())
+  box.append(element('h2',t('Posizione del file','File location')),
+   element('p',t('Controlla questo percorso nella cartella Vision collegata.','Check this path in the linked Vision folder.')),field,close)
+  box.onclose=()=>box.remove()
+  modal.append(box);box.showModal();field.select()
+ }
+ const labels={video:t('Altri video','More videos'),model:t('Modelli','Models'),image:t('Immagini','Images'),
+  banner:'Banner',scene:t('Scene','Scenes'),history:t('Revisioni','Revisions'),technical:t('Dati tecnici','Technical data')}
  function index(){
   modal.querySelector('h2').textContent=project.title
   const files=at('files'),y=files.scrollTop
+  const opened=new Set([...files.querySelectorAll('details[open][data-group]')].map(d=>d.dataset.group))
+  const focus=document.activeElement
   const rows=previews(project).filter(viewable)
   rows.push(...project.files.filter(f=>f.kind==='scene'&&viewable(f)))
-  const kind=section||project.kind
-  at('count').textContent=String(rows.length).padStart(2,'0')
-  const groups=[[t('In revisione','In review'),rows.filter(f=>f.path===project.live?.preview||f.path===project.live?.final)],
-   [kind==='model'?t('Modelli','Models'):t('Progetto','Project'),rows.filter(f=>!snapshot(f)&&f.kind===kind)],
-   [t('Scene','Scenes'),rows.filter(f=>!snapshot(f)&&f.kind==='scene')],
-   [t('Materiali','Assets'),rows.filter(f=>!snapshot(f)&&f.kind!=='scene'&&f.kind!==kind)],
-   [t('Revisioni','Revisions'),rows.filter(snapshot)]]
+  const selected=chosen?.path,groups=reviewGroups(rows,selected,project.live)
   files.replaceChildren()
-  if(vision)files.append(button(t('Sposta nel cestino…','Move to trash…'),async()=>{
-   const {openBin}=await import('./vision-bin.js?v=318e87d9ee309f')
-   if(!dead&&!blocked){
-    const wasLive=live
-    if(wasLive)follow(false)
-    openBin(vision,project,changed=>{if(changed)close();else if(wasLive&&!dead)follow(true)})
+  function row(f){
+   const b=button('',()=>{follow(false);choose(f)})
+   b.dataset.path=f.path;b.title=f.path
+   b.append(element('span',basename(f.path)),element('small',f.version||(/\.rvp$/i.test(f.path)?t('Particelle','Particles'):names[f.kind])))
+   press(b,f.path===selected)
+   return b
+  }
+  if(chosen)files.append(row(chosen))
+  const tech=element('details'),audio=element('div',null,'rv-linked')
+  const links=project.links||[]
+  context(audio,{...project,links:links.filter(l=>!l.historical)},workspace,openAudio,log,archive,audioDir)
+  const prior=links.filter(l=>l.historical)
+  if(prior.length){
+   const history=element('details')
+   history.append(element('summary',t('Versioni audio precedenti','Previous audio versions')+' · '+prior.length))
+   context(history,{...project,links:prior},workspace,openAudio,log,null,audioDir)
+   tech.append(history)
+  }
+  const components=audio.querySelector('details')
+  if(components)tech.append(components)
+  if(audio.childElementCount)files.append(audio)
+  function fold(key,count){
+   const d=key==='technical'?tech:element('details')
+   const summary=element('summary',key==='video'&&chosen?.kind!=='video'?'Video':labels[key])
+   if(count)summary.append(element('small',String(count)))
+   d.dataset.group=key;d.open=opened.has(key)
+   d.prepend(summary);files.append(d)
+   return d
+  }
+  for(const key of ['video','banner','model','image','scene','history','technical']){
+   const group=groups.get(key)||[]
+   if(!group.length&&key!=='technical')continue
+   const d=fold(key,key==='technical'?0:group.length)
+   const duplicates=new Set(),seen=new Set()
+   for(const f of group){
+    const name=basename(f.path)
+    if(seen.has(name))duplicates.add(name)
+    seen.add(name)
    }
-  }))
-  files.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js?v=318e87d9ee309f');d.archive(project.id)}))
-  context(files,project,workspace,openAudio,log,archive,audioDir)
-  const listed=new Set()
-  for(const [name,group] of groups){
-   const list=group.filter(f=>!listed.has(f.path))
-   list.forEach(f=>listed.add(f.path))
-   if(!list.length)continue
-   files.append(element('h3',name))
-   for(const f of list){
-    const b=button('',()=>{follow(false);choose(f)})
-    b.dataset.path=f.path;b.title=f.path
-    b.append(element('span',basename(f.path)),element('small',f.version||(/\.rvp$/i.test(f.path)?t('Particelle','Particles'):names[f.kind])))
-    press(b,f.path===chosen?.path);files.append(b)
+   for(const f of group){
+    const b=row(f)
+    if(duplicates.has(b.firstChild.textContent))b.firstChild.textContent=f.path
+    d.append(b)
    }
+  }
+  tech.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js?v=71e3cc9cf9d3a3');d.archive(project.id)}))
+  if(focus?.dataset.path||focus?.parentNode?.dataset?.group){
+   const target=[...files.querySelectorAll('[data-path],summary')].find(el=>
+    focus.dataset.path?el.dataset.path===focus.dataset.path:el.parentNode.dataset.group===focus.parentNode.dataset.group)
+   if(target)target.focus({preventScroll:true})
   }
   files.scrollTop=y
  }
@@ -165,7 +295,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   watcher.pause(!value)
  }
  function pickPart(v){
-  part=v;loaded?.viewer?.focus(v)
+  clearArea();part=v;loaded?.viewer?.focus(v);reference()
   const list=at('controls').querySelector('[data-parts]')
   if(list)list.value=v==null?'':String(v)
  }
@@ -200,6 +330,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }else{
     next.viewer=cloud(canvas,data)
     canvas.addEventListener('part',e=>pickPart(part===e.detail?null:e.detail))
+    canvas.addEventListener('sample',e=>{if(part!=null){area={xyz:e.detail};pin()}})
     part=null;pose=''
    }
    const angle=next.info?.shots[shot]?.angle
@@ -210,28 +341,28 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    list.dataset.parts='';pickPart(ids.includes(part)?part:null)
    if(data.expressions?.length){
     const sel=choice(t('Espressioni','Expressions'),[['',t('Posa base','Base pose')],...data.expressions.map((e,i)=>[i,e])],id=>{
-     pose=id;next.viewer.setData(id===''?data:data.pose(Number(id)))
+     pose=id;clearArea();next.viewer.setData(id===''?data:data.pose(Number(id)));reference()
     })
     if(pose!==''&&data.expressions[pose]){sel.value=pose;sel.onchange()}else pose=''
    }
   }
   if(next.fx){
-   const btn=button(t('Originale','Original'),()=>{next.ink.hidden=!next.ink.hidden;press(btn,next.ink.hidden)})
+   const btn=button(t('Originale','Original'),()=>{next.ink.hidden=!next.ink.hidden;press(btn,next.ink.hidden);reference()})
    press(btn,next.ink.hidden)
    controls.append(element('span',next.fx.layers+t(' livelli',' layers')),btn)
    if(!next.media.controls){
-    const b=button('▶ / Ⅱ',()=>next.fx.playing?next.fx.pause():next.fx.play());b.title=t('Riproduci o metti in pausa','Play or pause');controls.append(b)
+    const b=button('▶ / Ⅱ',()=>{clearArea();reference();next.fx.playing?next.fx.pause():next.fx.play()});b.title=t('Riproduci o metti in pausa','Play or pause');controls.append(b)
    }
   }
  }
  function dispose(item){
-  item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
+  item?.listeners?.abort();item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
  }
  async function choose(f,retain=false){
   if(!viewable(f))return
   const n=++token
   if(!retain){shot=0;retryCount=0}
-  chosen=f;failed=false
+  chosen=f;failed=false;folder.disabled=true;folder.title='';mark.disabled=at('copy').disabled=true
   index()
   status(t('Lettura…','Reading…'))
   const next={file:f,deps:new Set([f.path])}
@@ -263,7 +394,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     const side=f.path+'.matter.json';next.deps.add(side)
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
-     const {overlay}=await import('./review-overlay.js?v=318e87d9ee309f')
+     const {overlay}=await import('./review-overlay.js?v=71e3cc9cf9d3a3')
      next.fx=overlay(next.media,next.ink,await documentOf(project,get(side)))
     }
    }
@@ -271,11 +402,6 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(!still(n)){dispose(next);return}
    if(!modal.open)modal.showModal()
    const prev=loaded
-   if(next.json&&prev?.json){
-    for(const d of describe(prev.json,next.json,it).slice(0,5))log(d)
-    const a=prev.info?.shots[shot]?.angle,b=next.info.shots[shot]?.angle
-    if(a&&b&&a.join()!==b.join())log(t('Camera','Camera')+' · '+a.join('° / ')+'° → '+b.join('° / ')+'°')
-   }
    if(next.media&&prev?.media&&f.path===prev.file.path){
     if(next.media.controls)next.media.currentTime=Math.min(prev.media.currentTime,next.media.duration||0)
     if(next.fx&&prev.fx){
@@ -286,8 +412,38 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(next.media.controls&&!prev.media.paused)next.media.play().catch(()=>{})
    }
    if(!prev?.viewer||!next.data||prev.modelPath!==next.modelPath)at('view').replaceChildren(next.node)
+   if(prev){
+    if(note.value)drafts.set(draftKey(),note.value)
+    else drafts.delete(draftKey())
+   }
+   next.shot=shot
+   clearArea()
    selection(next,prev)
    loaded=next;retryCount=0;dispose(prev)
+   note.value=drafts.get(draftKey())||''
+   folder.disabled=mark.disabled=at('copy').disabled=false;folder.title=relative(f)
+   if(next.media?.controls){
+    next.listeners=new AbortController()
+    // Keep the presentation timestamp distinct from the playhead after a seek.
+    if(next.media.requestVideoFrameCallback){
+     const track=(_,metadata)=>{
+      if(next.listeners.signal.aborted)return
+      next.pts=metadata.mediaTime
+      if(next.media.paused)reference()
+      next.callback=next.media.requestVideoFrameCallback(track)
+     }
+     next.callback=next.media.requestVideoFrameCallback(track)
+     next.listeners.signal.onabort=()=>next.media.cancelVideoFrameCallback(next.callback)
+    }
+    for(const event of ['timeupdate','seeked','pause','play','seeking']){
+     next.media.addEventListener(event,()=>{
+      if(event==='seeking')next.pts=undefined
+      if(event==='play'||event==='seeking')clearArea()
+      reference()
+     },{signal:next.listeners.signal})
+    }
+   }
+   reference()
    sceneStrip(next.info)
    at('type').textContent=(f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(live?watching():t('Vista fissata','Pinned view'))
@@ -300,6 +456,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(fallback&&invalid.size<8)return choose(fallback)
     close(true);return
    }
+   shot=loaded.shot;chosen=loaded.file;folder.disabled=mark.disabled=at('copy').disabled=false;folder.title=relative(chosen);index()
    const limit=e instanceof RangeError||e.code==='LIMIT'||e.code==='RVP_LIMIT'||e.message==='size'
    const unavailable=limit||e.message==='format'||e.code==='RVP_UNSUPPORTED'
    failed=!unavailable&&++retryCount<=2
@@ -310,16 +467,13 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(dead||!live)return
   const progress=JSON.stringify(project.live)!==JSON.stringify(p.live)
   if(JSON.stringify(project.links)!==JSON.stringify(p.links)) {
-   project=p;index();log(t('Collegamenti Audio aggiornati','Audio links updated'))
+   project=p;index()
   }
   project=p
   if(blocked){blocked=false;failed=true}
   if(progress)status(watching())
   if(!changes.length&&!failed&&!progress)return
   if(changes.length){retryCount=0;await inspectScenes();if(dead||!live)return}
-  for(const {file,type} of changes.slice(0,5).reverse()){
-   log(({changed:t('Aggiornato','Updated'),added:t('Aggiunto','Added'),removed:t('Rimosso','Removed')})[type]+' · '+basename(file.path))
-  }
   const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file)&&
    (!section||c.file.kind==='scene'&&section==='model'||sections({files:[c.file]}).includes(section)))?.file
   const current=get(chosen?.path),held=viewable(current)?current:null
@@ -335,14 +489,14 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const watcher=watch(project,workspace,refresh,state=>{
   blocked=true
   if(state==='permission'){
-   ++token;dispose(loaded);loaded=null
-   for(const k of ['view','files','log','shots','controls','type'])at(k).replaceChildren()
+   ++token;dispose(loaded);loaded=null;folder.disabled=true;folder.title='';clearArea();part=null;reference();drafts.clear();note.value='';at('manual').value='';at('preview').textContent=''
+   for(const k of ['view','files','shots','controls','type'])at(k).replaceChildren()
    status(t('Accesso revocato · Riapri la cartella','Access revoked · Reopen folder'))
   }else status(t('In attesa della cartella','Waiting for folder'))
  })
  const close=(unavailable=false)=>{
   if(dead)return
-  dead=true;token++;watcher.stop();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
+  dead=true;token++;watcher.stop();clearArea();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
  }
  at('exit').onclick=()=>close()
  modal.oncancel=e=>{e.preventDefault();close()}
@@ -350,13 +504,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  at('follow').onclick=()=>follow(!live)
  at('copy').onclick=async()=>{
   if(!loaded||blocked)return
-  const file=loaded.file,info=loaded.info
-  const frame=loaded.fx?.frame??(info?.shots[shot]?Math.round(info.shots[shot].start*info.fps):undefined)
-  const msg=feedback({project:project.id,file:file.path,version:file.version,frame,scene:info?.shots[shot]?.label,pose:loaded.data?.expressions?.[pose],part:loaded.data?(loaded.data.parts?.[part]||part):null,note:at('note').value},it)
-  if(at('note').value.trim()&&!msg.includes('«'+at('note').value.trim().replace(/\s+/gu,' ')+'»')){
-   log(t('Nota non copiata. Usa testo semplice senza link o percorsi.','Note not copied. Use plain text without links or paths.'))
-   return
-  }
+  if(loaded.media?.seeking){log(t('Attendi il fotogramma.','Wait for the frame.'));return}
+  pin()
+  const msg=message()
+  if(!msg){log(invalidNote);return}
   const manual=at('manual')
   try{await navigator.clipboard.writeText(msg);manual.hidden=true;log(t('Riferimento copiato','Reference copied'))}
   catch{manual.hidden=false;manual.value=msg;manual.select()}
@@ -365,7 +516,6 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  if(!first){modal.remove();watcher.stop();return null}
  index();inspectScenes()
  archiveIndex(project).then(value=>{if(!dead&&!blocked&&value){archive=value;index()}})
- log(t('Seguo i file locali','Watching local files'))
  choose(first)
  return {close}
 }
