@@ -163,8 +163,8 @@ export function initFolder({ store, actions, el }) {
     const info=unsupported?t('Apri Roccia MCP in Chrome o Edge per collegare la cartella.','Open Roccia MCP in Chrome or Edge to connect your folder.')
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">${t('Cartella collegata','Folder connected')}</span>`:'';
     const help=`${connected?'':`<div class="king-modules">
-      <a href="${modules}" target="_blank" rel="noopener noreferrer">${t('Moduli','Modules')} ↗</a>
-      <span>${t('Roccia Audio incluso · Roccia Vision riservato via AI (Claude)','Roccia Audio included · Roccia Vision private via AI (Claude)')}</span>
+      <a href="${modules}" target="_blank" rel="noopener noreferrer">Audio + Vision ↗</a>
+      <span>${t('Roccia Audio incluso · Roccia Vision scaricabile a parte','Roccia Audio included · Download Roccia Vision separately')}</span>
     </div>`}
     <div class="king-next">
       ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}

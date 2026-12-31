@@ -55,9 +55,9 @@ export function showGuide(root,goInstall,copySetup) {
     <p><b>01 · ${t('Scarica Roccia MCP','Download Roccia MCP')}</b>${t(
       'Su computer scegli Scarica MCP ed estrai lo ZIP o autorizza la Scrivania. In Roccia MCP trovi Roccia Audio con Studio e i primi suoni. Con Apri cartella puoi scegliere Roccia MCP, Roccia Audio o la tua installazione precedente.',
       'On your computer, choose Download MCP. Unzip the file or grant access to your Desktop. Roccia MCP includes Roccia Audio with Studio and starter sounds. Choose Open folder for Roccia MCP, Roccia Audio or an older installation.')}</p>
-    <p><b>Roccia Vision · ${t('Accesso riservato','Private access')}</b>${t(
-      'Chi ha accesso può usare il modulo 3D separato tramite un’AI come Claude. Lo ZIP contiene solo Audio.',
-      'With access, you can use the separate 3D module through an AI such as Claude. The ZIP only includes Audio.')} <a href="${modules}" target="_blank" rel="noopener noreferrer">${t('Vedi i moduli','View modules')} ↗</a></p>
+    <p><b>Roccia Vision · ${t('Download separato','Separate download')}</b>${t(
+      'Per il 3D e le interazioni in tempo reale scarica Vision e affiancalo a Roccia Audio nella cartella Roccia MCP.',
+      'For 3D and real-time interaction, download Vision and place it next to Roccia Audio inside Roccia MCP.')} <a href="${modules}" target="_blank" rel="noopener noreferrer">${t('Vedi i moduli','View modules')} ↗</a></p>
     <p><b>02 · ${t('Collega la tua AI','Connect your AI')}</b>${t(
       'Copia le istruzioni e incollale nella chat di un’AI con accesso ai file, al terminale e a MCP. Completerà l’installazione (circa 8 GB) nella stessa cartella. Trovi il codice di Audio su',
       'Copy the instructions into a chat with an AI that can access your files, terminal and MCP. It will finish the installation (about 8 GB) in the same folder. See the Audio code on')} <a href="${audioSource}" target="_blank" rel="noopener noreferrer">GitHub</a>.

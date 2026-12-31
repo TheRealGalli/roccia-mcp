@@ -2,13 +2,13 @@
   "schema": "roccia.catalog/1",
   "modules": {
     "audio": {
-      "version": "0.15.2",
+      "version": "0.15.3",
       "root": "Roccia Audio",
       "repository": "https://github.com/TheRealGalli/RocciaAudio",
-      "commit": "6bbd312ad564d14389e7a0a3e70d653f14508880",
-      "url": "https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.2/RocciaAudio.zip",
-      "bytes": 76371407,
-      "sha256": "d553cdb7f16bac927d65d3f5680e0d97c7ea67e5fe9f860670f79e59754c9a10"
+      "commit": "228aa116b90270c1b7daed6da01310c2775b2900",
+      "url": "https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.3/RocciaAudio.zip",
+      "bytes": 76371692,
+      "sha256": "7a98fc577741e3f66cd392fe72e2c651917449852fa3cb7578cf27ac5b2c45a6"
     },
     "vision": {
       "root": "Roccia Vision",
