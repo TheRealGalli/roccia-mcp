@@ -2,19 +2,20 @@ import { t as txt } from './lingua.js';
 export const MAX_SECONDS = 300;
 
 export function ideaTitle(projects = []) {
+  const prefix = txt('Voce', 'Voice');
   const used = new Set(projects.map((row) => row.titolo?.trim().toLowerCase()));
-  if (!used.has('idea')) return 'Idea';
+  if (!used.has(prefix.toLowerCase())) return prefix;
   let n = 2;
-  while (used.has('idea ' + n)) n++;
-  return 'Idea ' + n;
+  while (used.has(prefix.toLowerCase() + ' ' + n)) n++;
+  return prefix + ' ' + n;
 }
 
 export function chatRequest({ p, title, n, existing = false }) {
-  const rename = /^Idea(?: [0-9]+)?$/.test(title) ? txt('rinomina il progetto e ', 'rename the project and ') : '';
+  const file = p + '/references/idea-' + n + '.wav';
   const next = existing ? txt('proponi come integrarla nella base', 'suggest how to fit it into the beat') :
-    rename + txt('crea la prima base modificabile', 'create the first editable beat in this project');
-  return txt(`Chiedi a Claude «Apri “${title}” (${p}) con Roccia MCP, ascolta l’idea ${n}, ${next}.»`,
-    `Ask Claude “Open ‘${title}’ (${p}) with Roccia MCP. Listen to idea ${n}, then ${next}.”`);
+    txt('proponi un beat con i suoni che ti indicherò', 'suggest a beat with the sounds I specify');
+  return txt(`In chat puoi chiedere «Ho registrato la voce per “${title}” in ${file}. Analizzala e ${next}.»`,
+    `Try asking in chat “I recorded vocals for ‘${title}’ in ${file}. Analyze the recording and ${next}.”`);
 }
 
 export function clock(seconds) {

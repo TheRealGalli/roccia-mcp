@@ -1,0 +1,68 @@
+.rv-filter,.rv-reader :is(button,input,select,.rv-line,h3,small,time){font:500 11px/1.45 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.rv-filter{display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap;border-bottom:1px solid var(--grigio3);padding-block:3px}
+.rv-filter>span{margin-left:auto;color:var(--grigio2);font-size:10px}
+#avvio .rv-filter button,.rv-reader button,.rv-reader select{color:var(--testo2);background:transparent;border:0;padding:0;min-height:40px;font:inherit;letter-spacing:inherit;text-transform:inherit;border-radius:0;cursor:pointer}
+#avvio .rv-filter button{border-bottom:1px solid transparent}
+#avvio .rv-filter button[aria-pressed=true]{border-bottom-color:var(--arancio);color:var(--crema)}
+.rv-filter button small{color:var(--arancio);font-size:10px}
+#avvio .rv-filter button:hover,.rv-reader button:is(:hover,[aria-pressed=true]){color:var(--crema)}
+.rv-visual .b-bpm{color:var(--crema)}
+.rv-reader{width:100%;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;padding:0 clamp(16px,3vw,60px);margin:0;border:0;color:var(--testo);background:#000;font:14px/1.5 var(--sans);color-scheme:dark;overscroll-behavior:contain}
+.rv-reader *, .rv-filter *{box-sizing:border-box}
+.rv-reader[open]{display:flex;flex-direction:column}
+.rv-reader::backdrop{background:#000}
+.rv-reader :focus-visible{outline:2px solid var(--crema);outline-offset:-2px}
+.rv-reader :is(button,select){font:500 11px/1.45 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.rv-reader header{display:grid;grid-template-columns:1fr minmax(0,2fr) 1fr;gap:12px;min-height:68px;align-items:center;border-bottom:1px solid var(--grigio3)}
+.rv-reader header button{justify-self:start}
+.rv-reader header h2{font:400 27px/1.2 var(--title);text-align:center;text-transform:uppercase;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-reader [data-r=follow]{justify-self:end}
+.rv-reader [data-r=follow]::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--grigio2);margin-right:9px}
+.rv-reader [data-r=follow][aria-pressed=true]::before{background:var(--arancio)}
+.rv-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,25vw,420px);gap:clamp(18px,3vw,60px);min-height:0;flex:1;padding:16px 0 24px}
+.rv-work,.rv-reader aside{display:grid;min-width:0;min-height:0;grid-template-rows:auto minmax(0,1fr) auto auto}
+.rv-reader aside{grid-template-rows:auto minmax(135px,1fr) auto minmax(100px,.5fr) auto}
+.rv-line{min-height:35px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--grigio2)}
+.rv-line strong,.rv-reader [data-r=type]{color:var(--crema)}
+.rv-reader [data-r=type]{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.rv-reader [data-r=status]{text-align:right;color:var(--arancio)}
+.rv-reader [data-r=view],.rv-media{display:grid;place-items:center;min-height:0;min-width:0;position:relative;overflow:hidden;width:100%;height:100%}
+.rv-reader :is(canvas,video,img){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.rv-reader [hidden]{display:none!important}
+.rv-reader .rv-title{text-align:center;max-width:90%;overflow-wrap:anywhere;color:var(--grigio2)}
+.rv-reader .rv-title h3{margin:0;font:400 clamp(36px,6vw,88px)/1.2 var(--title);color:var(--testo);letter-spacing:0}
+.rv-options{justify-content:flex-start;flex-wrap:wrap;gap:4px 20px;margin-block:8px}
+.rv-options select{color:var(--crema);max-width:180px;background:#000}
+.rv-reader [data-r=shots]{display:flex;gap:9px;overflow:auto;scrollbar-width:thin}
+.rv-reader [data-r=shots] button{display:grid;gap:3px;flex:1;min-width:162px;padding:12px 0 4px;text-align:left;border-top:1px solid var(--grigio3)}
+.rv-reader [data-r=shots] button[aria-pressed=true]{border-color:var(--arancio)}
+.rv-reader [data-r=shots] span{font:400 21px/1.2 var(--title);letter-spacing:.01em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.rv-reader [data-r=shots] small{font-size:10px;color:var(--grigio2)}
+.rv-reader [data-r=files],.rv-reader [data-r=log]{border-top:1px solid var(--grigio3);overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3631 #000}
+.rv-reader [data-r=files] h3{margin:14px 0 2px;color:var(--grigio2);font-size:10px}
+.rv-reader [data-r=files] button{display:flex;align-items:center;width:100%;text-align:left;gap:10px;border-bottom:1px solid var(--grigio4)}
+.rv-reader [data-r=files] button[aria-pressed=true]{border-bottom-color:var(--arancio)}
+.rv-reader [data-r=files] button span{font:500 14px/1.5 var(--sans);letter-spacing:0;text-transform:none;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.rv-reader [data-r=files] small{margin-left:auto;font-size:10px}
+.rv-reader [data-r=log] p{overflow-wrap:anywhere;margin:10px 0;font-size:13px;color:var(--testo2)}
+.rv-reader time{font-size:10px;margin-right:10px;color:var(--arancio)}
+.rv-copy{border-top:1px solid var(--grigio3);padding-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.rv-copy input,.rv-copy textarea{width:100%;min-width:0;border:0;color:var(--testo);background:transparent;font:14px/1.45 var(--sans);text-transform:none;letter-spacing:0}
+.rv-copy input{flex:1}
+.rv-reader .rv-copy button{color:var(--crema)}
+@media(max-width:800px){
+ .rv-filter{gap:4px 16px}.rv-filter>span{margin-left:0}
+ .rv-reader header{grid-template-columns:1fr auto;gap:0 6px;padding:6px 0}
+ .rv-reader header h2{grid-area:2/1/3/3;text-align:left;font-size:24px;padding-bottom:8px}
+ .rv-body{display:block;padding-block:6px;min-height:auto}
+ .rv-reader .rv-work{grid-template-rows:auto clamp(235px,46dvh,520px) auto auto}
+ .rv-reader aside{margin:22px 0;grid-template-rows:auto minmax(90px,auto) auto auto auto}
+ .rv-reader [data-r=log]{max-height:160px}.rv-reader .rv-line{font-size:10px}
+ .rv-reader [data-r=shots] button{min-width:125px}
+ .rv-reader .rv-copy{margin-bottom:18px}
+}
+.rv-reader [data-r=files] summary{font:500 11px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:12px 0;color:var(--crema)}
+.rv-reader [data-r=files] details details{padding-left:12px}
+#avvio .rv-filter [data-vision-folder]{color:var(--crema)}
+#avvio .rv-links{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+#avvio .rv-links button{color:var(--crema);border:1px solid var(--grigio3);padding:10px;font:500 11px var(--mono);text-transform:uppercase;background:none}

@@ -47,7 +47,7 @@ function firstChoices(model,selection,scope,choices,tools) {
   const single = selection?.scope === 'colpo';
   // Nothing to diagnose or master before the first note.
   const blank = !model.tracks.some(t=>t.parts?.length);
-  const order = !tracks.length ? (blank ? ['idea','midi'] : ['diagnosis','masters','midi']) : [
+  const order = !tracks.length ? (blank ? ['midi'] : ['diagnosis','masters','midi']) : [
     'tune','space',
     ...(single ? ['velocity','pitch'] : []),
     ...(row ? ['alt'] : []),
@@ -292,8 +292,6 @@ export function openActions(store,{edit}={}) {
     if (actions.masterTrials) tools.push({key:'masters',song:true,label:txt('Confronta master', 'Compare masters'),
       hint:txt('Ascolta tre prove allo stesso volume', 'Hear three previews at matched loudness'),run:()=>{close(); actions.masterTrials();}});
   }
-  if (actions.recordIdea && api?.saveIdea && !api.demo && !store.state.demo) tools.push({key:'idea',song:true,label:txt('Idea a voce', 'Voice idea'),
-    hint:txt('Racconta o canticchia una nuova base per questo progetto', 'Describe or hum a new backing track for this project'),run:()=>{close(); actions.recordIdea();}});
   const picks = firstChoices(model,selection,scope,choices,tools);
   const items = [...choices.map(c=>({key:c.key,label:c.label,hint:hints[c.key],
     run:e=>showEdit(c.key,e?.currentTarget)})),...tools];
@@ -325,7 +323,7 @@ export function openActions(store,{edit}={}) {
   }
   handoff(panel,store,close);
   if(trashable(api,project) && actions.trashProject) {
-    button(panel,txt('Elimina progetto', 'Delete project'),()=>{close();actions.trashProject(project.p);},'az-elimina')
+    button(panel,txt('Archivia progetto', 'Archive project'),()=>{close();actions.trashProject(project.p);},'az-elimina')
       .setAttribute('data-trash-project',project.p);
   }
   dialog.showModal();

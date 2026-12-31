@@ -1,3 +1,4 @@
+import {reviewHome} from './review-home.js';
 import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
@@ -49,7 +50,7 @@ function folderLabel(c) {
     const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     return cut > 0 ? `${path.slice(cut + 1)} · ${path.slice(0, cut)}` : path;
   }
-  return c.nome ? String(c.nome) : 'Roccia MCP · ~/Desktop';
+  return c.workspaceName || c.nome ? String(c.workspaceName || c.nome) : 'Roccia MCP · ~/Desktop';
 }
 
 // Old clients also return arbitrary unversioned directories. Only a genuine
@@ -101,6 +102,17 @@ export function initFolder({ store, actions, el }) {
   const isShown = () => !el.hidden;
   const api = () => store.services.api;
 
+  const review=reviewHome({el,api,openAudio:async (link,close)=>{
+    const path='progetti/'+link.project;
+    if(!store.state.projects.some(p=>p.p===path))throw Error('Missing');
+    const project=await api().getProject(path);
+    if(!project.versioni.some(v=>v.nome===link.version))throw Error('Missing');
+    close();
+    if(store.state.project?.p===path){
+      if(store.state.version!==link.version)await actions.openVersion(link.version);
+      if(store.state.version===link.version)resume();
+    }else await actions.openProject(path,link.version);
+  },redraw:()=>renderProjects(),active:()=>screen==='brani'&&!el.hidden});
   function stopPoll() {
     clearInterval(poll);
     poll = null;
@@ -115,6 +127,7 @@ export function initFolder({ store, actions, el }) {
   }
 
   function hide() {
+    review.stop();
     request++;
     el.hidden = true;
     stopArt?.();
@@ -123,6 +136,7 @@ export function initFolder({ store, actions, el }) {
   }
 
   function show(name) {
+    if(name!=='brani'&&name!=='versioni') review.stop();
     request++;
     stopArt?.();
     el.scrollTop=0;
@@ -148,8 +162,8 @@ export function initFolder({ store, actions, el }) {
   // The same picker stays available before connection and in an empty workspace.
   // Leave the project watcher active on the latter screen.
   function voiceButton() {
-    return !api()?.demo && actions.recordIdea
-      ? `<button class="punto-rec" data-az="voce">${t('Idea a voce','Voice idea')}</button>` : '';
+    return !api()?.demo && !api()?.visionOnly && actions.recordIdea
+      ? `<button class="punto-rec" data-az="voce">${t('Registra','Record')}</button>` : '';
   }
 
   function renderEntry() {
@@ -158,7 +172,7 @@ export function initFolder({ store, actions, el }) {
     const unsupported=a?.mode==='cartella' && a.supported===false;
     const access=`<button class="pieno" data-az="usa" ${unsupported?'disabled':''}>${t('Apri cartella ↗','Open folder ↗')}</button>`;
     // A remembered name without access is still the same first visit.
-    const cta=access+(connected?voiceButton()+repository:download);
+    const cta=access+(connected?repository:download);
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
     const info=unsupported?t('Apri Roccia MCP in Chrome o Edge per collegare la cartella.','Open Roccia MCP in Chrome or Edge to connect your folder.')
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">${t('Cartella collegata','Folder connected')}</span>`:'';
@@ -168,6 +182,7 @@ export function initFolder({ store, actions, el }) {
     </div>`}
     <div class="king-next">
       ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}
+      ${connected&&!canReturn&&screen==='brani'?voiceButton():''}
       <span role="status">${info}</span>
       ${canCreate() && !connected ? `<a class="king-zip" href="${archive}" download="Roccia MCP.zip" hidden>${t('Scarica ZIP','Download ZIP')}</a>` : ''}
       <span role="alert" class="arancio">${esc(a?.note || '')}</span>
@@ -229,7 +244,8 @@ export function initFolder({ store, actions, el }) {
     const count=el.querySelector('.king-location h2 small');
     const note=el.querySelector('.king-results');
     const rows=el.querySelectorAll('.av-brano');
-    const names=list.map(p=>searchText((p.titolo || p.p)+' '+(p.genere || '')));
+    const names=list.map(p=>searchText((p.titolo || p.p)+' '+(p.genere || '')+' '+(p.search||'')));
+    review.onfilter=filter;
     let first;
     function filter() {
       query=field.value;
@@ -238,14 +254,14 @@ export function initFolder({ store, actions, el }) {
       first=null;
       rows.forEach((row,i)=>{
         const wrapper=row.closest('.av-progetto') || row;
-        wrapper.hidden=!terms.every(t=>names[i].includes(t));
+        wrapper.hidden=!review.accepts(list[i])||!terms.every(t=>names[i].includes(t));
         if(wrapper.hidden) return;
         first??=list[i];
         total++;
       });
       clear.hidden=!query;
-      count.textContent=terms.length ? total+'/'+list.length : String(list.length).padStart(2,'0');
-      note.hidden=!terms.length;
+      count.textContent=terms.length||review.filtered() ? total+'/'+list.length : String(list.length).padStart(2,'0');
+      note.hidden=!terms.length && (total>0||!list.length);
       note.textContent=!first?t('Nessun risultato. Prova un altro titolo o genere.','No matches. Try another title or genre.')
         :t('Invio per riprendere «','Press Enter to resume “')+(first.titolo || first.p)+t('»','”');
     }
@@ -274,7 +290,7 @@ export function initFolder({ store, actions, el }) {
         reset();
       } else if(event.key==='Enter' && first && query.trim()) {
         event.preventDefault();
-        await reopen(first.p);
+        if(first.visual) review.open(first.p);else await reopen(first.p);
       }
     });
     if(previous) {
@@ -292,8 +308,12 @@ export function initFolder({ store, actions, el }) {
       return;
     }
     const c = store.state.folder;
-    const list = linked(c) ? (store.state.projects || []).filter(isProject) : [];
-    if (!list.length) {
+    const music = linked(c) && !api()?.visionOnly ? (store.state.projects || []).filter(isProject) : [];
+    const archived=linked(c)&&api()?.restoreProject&&!api().visionOnly&&!api().demo ? store.state.archivedProjects || [] : [];
+    const visual=review.start();
+    const unified=!!(visual.workspace||api()?.visionOnly);
+    const list=unified?[...music,...visual.projects]:music;
+    if (!list.length && !unified) {
       query='';
       el.scrollTop=0;
       renderEntry();
@@ -302,19 +322,21 @@ export function initFolder({ store, actions, el }) {
     const open = store.state.project;
     const recent=list.find(p=>p.p===(open?.p ?? lastProject)) || list[0];
     const tour=!!api()?.demo;
-    const name=!tour ? esc(recent.titolo || recent.p) : '';
-    const resumeButton=`<button class="pieno" data-az="apri" data-p="${esc(recent.p)}">▶ &nbsp; ${t('Riprendi','Resume')}${name?'<span title="'+name+'">'+name+'</span>':''}</button>`;
-    const searchable=!tour && (list.length>=4 || !!query);
+    const name=!tour && recent ? esc(recent.titolo || recent.p) : '';
+    const resumeButton=!recent?`<button class="pieno" data-az="cartella">${t('Cambia cartella','Switch folder')} ↗</button>`:`<button class="pieno" data-az="${recent.visual?'review':'apri'}" data-p="${esc(recent.p)}">▶ &nbsp; ${t('Riprendi','Resume')}${name?'<span title="'+name+'">'+name+'</span>':''}</button>`;
+    const searchable=!tour && (unified || list.length>=4 || !!query);
     const previous=searchable && el.querySelector('.king-find input');
     const selection=previous?.matches?.(':focus') ? [previous.selectionStart,previous.selectionEnd] : null;
     const scroll=el.scrollTop;
-    const cta=resumeButton+voiceButton()+repository;
+    const cta=resumeButton+repository;
     const heading=`<h2>${t('I tuoi progetti','Your projects')} <small>${String(list.length).padStart(2,'0')}</small></h2>
       ${searchable ? searchBox : ''}
       <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">${t('Cambia cartella ↗','Switch folder ↗')}</button>
       ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
-    el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent})}
+    el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent,unified})}
+      ${unified ? review.bar(list,voiceButton()) : voiceButton()}
       <div class="av-lista">${list.map((p) => {
+        if(p.visual) return review.row(p,when);
         const button=`<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">
           <span class="b-titolo">${esc(String(p.titolo || p.p).toUpperCase())}</span>
           <span class="b-genere">${esc(p.genere || '')}</span>
@@ -325,8 +347,13 @@ export function initFolder({ store, actions, el }) {
         </button>`;
         return trashable(api(),p) ? projectRow(button,esc(p.titolo||p.p),esc(p.p)) : button;
       }).join('')}</div>
+      ${archived.length?`<details class="av-bin" data-audio-archive>
+        <summary>${t('Audio archiviati','Archived audio')} · ${archived.length}</summary>
+        ${archived.map(p=>`<button type="button" data-az="ripristina-progetto" data-p="${esc(p.p)}" title="${esc(p.p)}">↶ ${t('Ripristina ', 'Restore ')}${esc(p.titolo||p.p)} · ${p.versioni} ${t(p.versioni===1?'versione':'versioni',p.versioni===1?'version':'versions')}</button>`).join('')}
+      </details>`:''}
     </div>`;
     bindProjectRows(el.querySelector('.av-lista'));
+    if(unified) review.bind(list);
     if(searchable) bindSearch(list,selection);
     mountArt();
     el.scrollTop=scroll;
@@ -402,6 +429,7 @@ export function initFolder({ store, actions, el }) {
       await Promise.all(Array.from({length:Math.min(4,versions.length)},fill));
       if (token!==request || backend!==api()) return;
       const current=store.state.project?.p===path ? store.state.version : null;
+      const linked=review.related(path);
       const groups=groupsFor(versions.map((v,i)=>({...v,titolo:titles[i]})),current);
       const deleted=binRows(project);
       const canRename=!backend.demo && backend.renameProject && project.progetto?.schema==='roccia.project/1';
@@ -415,8 +443,10 @@ export function initFolder({ store, actions, el }) {
         <header class="av-testa"><button data-az="indietro">← ${t('I tuoi progetti','Your projects')}</button>
         ${store.state.model?`<button data-az="chiudi">${t('Torna alla sessione ↗','Back to session ↗')}</button>`:''}</header>
         <div class="av-nome-progetto"><div><small>${t('VARIANTI ·','VARIANTS ·')} ${groups.length}</small><h2>${heading}</h2></div>
-          ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}${t('Elimina progetto','Delete project')}</button>`:''}
+          ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}${t('Archivia progetto','Archive project')}</button>`:''}
         </div>
+        ${linked.length?`<div class="rv-links">${linked.map(({title,link},index)=>
+          `<button data-visual-link="${index}">${esc(title)} · ${esc(link.version)} · ${link.revision?esc(link.name)+' R'+link.revision:t('Mappa','Timing map')} ↗</button>`).join('')}</div>`:''}
         <div class="av-lista">
           ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
             <span>LIVE</span><strong>${t('Segui il lavoro dell’AI','Follow the AI live')}</strong><span>${t('Bozza','Draft')}</span><span>${t('Ascolto','Listen')}</span><time>${esc(when(project.live.modificato))}</time>
@@ -435,6 +465,7 @@ export function initFolder({ store, actions, el }) {
         ${deleted.length?`<details class="av-bin"><summary>${t('Cestino ·','Trash ·')} ${deleted.length}</summary>
           ${deleted.map((row,i)=>`<button type="button" data-restore="${i}">↶ ${t('Ripristina ','Restore ')}${esc(row.variant?revisionLabel(row)+' · '+(row.titolo || ''):row.nome.toUpperCase())}</button>`).join('')}
         </details>`:''}</section>`;
+      for(const b of el.querySelectorAll('[data-visual-link]'))b.onclick=()=>review.open(linked[Number(b.dataset.visualLink)].key);
       const nameButton=el.querySelector('.av-project-name');
       if (nameButton) nameButton.onclick=()=>editProjectTitle(nameButton,path,project.progetto?.title,backend);
       const valid=()=>screen==='versioni' && browsing===path && backend===api();
@@ -579,6 +610,8 @@ export function initFolder({ store, actions, el }) {
         stopPoll();
         await actions.afterFolder();
         break;
+      case 'ripristina-progetto': if(!busy) await actions.restoreProject(b.dataset.p);break;
+      case 'review': review.open(b.dataset.p);break;
       case 'versioni':
         await showVersions(b.dataset.p);
         break;
@@ -622,7 +655,7 @@ export function initFolder({ store, actions, el }) {
   });
 
   function idleHome() {
-    return screen==='brani' && !busy && !openingTour && !query && !el.hidden && !el.inert &&
+    return screen==='brani' && !busy && !openingTour && !review.filtered() && !review.viewing() && !query && !el.hidden && !el.inert &&
       !el.querySelector('input:focus, dialog[open]') && !api()?.demo;
   }
   return { showFolder, showProjects, showVersions, hide, isShown, idleHome };

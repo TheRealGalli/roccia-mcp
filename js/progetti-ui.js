@@ -3,7 +3,7 @@ import { t as ui } from './lingua.js';
 // only expose an action. Moving files always requires a second, explicit choice.
 export const binIcon=`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M3 6h18M9 6V3h6v3m-10 0 1.4 15h11.2L19 6M10 10v7m4-7v7"/>
+  <path d="M3 6h18M3 6V3h18v3M5 6v14h14V6M9 10h6"/>
 </svg>`;
 
 export function trashable(api,project) {
@@ -15,7 +15,7 @@ export function trashable(api,project) {
 export function projectRow(button,title,path) {
   return `<div class="av-progetto">${button}
     <button class="av-opzioni" type="button" aria-expanded="false" aria-label="${ui('Opzioni di', 'Options for')} ${title}" title="${ui('Opzioni progetto', 'Project options')}">•••</button>
-    <button class="av-elimina" type="button" data-trash-project="${path}" aria-label="${ui('Elimina progetto', 'Delete project')} ${title}" tabindex="-1">${binIcon}${ui('Elimina', 'Delete')}</button>
+    <button class="av-elimina" type="button" data-trash-project="${path}" aria-label="${ui('Archivia progetto', 'Archive project')} ${title}" tabindex="-1">${binIcon}${ui('Archivia', 'Archive')}</button>
   </div>`;
 }
 
@@ -105,19 +105,25 @@ export function bindProjectRows(list) {
   });
 }
 
-export function confirmTrash(project,move) {
+export function confirmTrash(project,move,inPlace=false) {
   const dialog=document.createElement('dialog');
   dialog.className='av-conferma';
   dialog.setAttribute('aria-labelledby','av-domanda');
   dialog.setAttribute('aria-describedby','av-contenuto');
-  dialog.innerHTML=`<small>${ui('Elimina progetto', 'Delete project')}</small><h2 id="av-domanda"></h2>
-    <p id="av-contenuto">${ui('Tutte le versioni, le idee vocali, le registrazioni e i master verranno spostati nel cestino di Roccia MCP.', 'All versions, voice ideas, recordings and masters will move to the Roccia MCP trash.')}</p>
+  dialog.innerHTML=`<small>${ui('Archivia progetto', 'Archive project')}</small><h2 id="av-domanda"></h2>
+    <p id="av-contenuto"></p>
     <p class="av-percorso-bin"></p>
     <p role="status" hidden></p>
     <footer><button type="button" data-cancel-trash autofocus>${ui('Annulla', 'Cancel')}</button>
-    <button type="button" data-confirm-trash>${binIcon}${ui('Sposta nel cestino', 'Move to trash')}</button></footer>`;
-  dialog.querySelector('h2').textContent=ui('Eliminare «', 'Delete «')+project.titolo+'»?';
-  dialog.querySelector('.av-percorso-bin').textContent=project.p+' → .studio/cestino-progetti/';
+    <button type="button" data-confirm-trash>${binIcon}${ui('Archivia', 'Archive')}</button></footer>`;
+  dialog.querySelector('h2').textContent=ui('Archiviare «', 'Archive «')+project.titolo+'»?';
+  dialog.querySelector('.av-percorso-bin').textContent=inPlace ? project.p : project.p+' → .studio/cestino-progetti/';
+  if (inPlace) dialog.querySelector('#av-contenuto').textContent=ui(
+    'Tutti i file restano al loro posto, compresi versioni, arrangiamenti, suoni e render. Puoi riaprire il progetto da Audio archiviati. Questa operazione non libera spazio.',
+    'All files stay in place, including versions, arrangements, sounds and renders. Restore the project from Archived audio. Archiving does not free up disk space.');
+  else dialog.querySelector('#av-contenuto').textContent=ui(
+    'Il server sposta la cartella completa nel cestino locale. Per ripristinarla riportala in progetti con il nome originale.',
+    'The server moves the complete folder to local trash. Restore it by moving it back to progetti under its original name.');
   const cancel=dialog.querySelector('[data-cancel-trash]');
   const confirm=dialog.querySelector('[data-confirm-trash]');
   const status=dialog.querySelector('[role=status]');
@@ -137,7 +143,7 @@ export function confirmTrash(project,move) {
       dialog.setAttribute('aria-busy','true');
       cancel.disabled=confirm.disabled=true;
       status.hidden=false;
-      status.textContent=ui('Spostamento in corso. Tieni aperta questa pagina.', 'Moving project. Keep this page open.');
+      status.textContent=ui('Archiviazione in corso. Tieni aperta questa pagina.', 'Archiving project. Keep this page open.');
       try { finish(await move()); }
       catch(error) {
         busy=false;

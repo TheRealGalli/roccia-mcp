@@ -170,3 +170,73 @@ export async function trashProject(root, summary) {
   const run = () => move(root, summary, slug);
   return locks ? locks.request('roccia:trash:'+summary.p, run) : run();
 }
+
+// In the folder UI archive in place. A tiny Studio record is the only write,
+// so links from Vision, original takes and every revision keep their paths.
+const archiveSchema = 'roccia.studio.archive/1';
+const archivePath = '.studio/archivio-progetti';
+function matches(doc, row) {
+  return doc?.schema === archiveSchema && doc.project === row.p && doc.created === row.creato &&
+    typeof doc.archived === 'boolean' && (row.creato != null || doc.title === row.titolo);
+}
+
+export async function archiveIndex(root) {
+  const index = new Map();
+  let dir;
+  try { dir = await (await root.getDirectoryHandle('.studio')).getDirectoryHandle('archivio-progetti'); }
+  catch (e) { if (!['NotFoundError','TypeMismatchError'].includes(e.name)) throw e; }
+  if (dir) {
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind !== 'file' || !name.endsWith('.json')) continue;
+      try {
+        const file = await handle.getFile();
+        if (file.size > 4096) continue;
+        const doc = JSON.parse(await file.text());
+        if (doc?.archived === true) index.set('progetti/' + name.slice(0,-5),doc);
+      } catch (e) { if (!(e instanceof SyntaxError) && e.name !== 'NotFoundError') throw e; }
+    }
+  }
+  return row => row.schema === 'roccia.project/1' && matches(index.get(row.p),row);
+}
+
+// Call under editHistory's project lock. Never overwrite unrelated metadata.
+export async function markArchived(root, row, archived) {
+  const slug = /^progetti\/([^ .\\/\x00-\x1f][^\\/\x00-\x1f]*)$/u.exec(row?.p)?.[1];
+  check(slug && !/[:]|[ .]$/.test(slug) && row.schema === 'roccia.project/1', unsafe);
+  check(typeof archived === 'boolean' && (!archived || !row.live), busy);
+  const projects = await root.getDirectoryHandle('progetti');
+  const project = await projects.getDirectoryHandle(slug);
+  await inside(root,project,row.p);
+  const manifest = await project.getFileHandle('project.json');
+  const doc = JSON.parse(await (await manifest.getFile()).text());
+  check(doc?.schema === row.schema && (doc.created ?? null) === row.creato && doc.title === row.titolo);
+  const studio = await root.getDirectoryHandle('.studio',{create:true});
+  await inside(root,studio,'.studio');
+  const dir = await studio.getDirectoryHandle('archivio-progetti',{create:true});
+  await inside(root,dir,archivePath);
+  const record = JSON.stringify({schema:archiveSchema,project:row.p,created:row.creato,title:row.titolo,archived});
+  check(new Blob([record]).size <= 4096);
+  let file, fresh = false;
+  try { file = await dir.getFileHandle(slug+'.json'); }
+  catch (error) {
+    if (!archived || error.name !== 'NotFoundError') throw error;
+    file = await dir.getFileHandle(slug+'.json',{create:true});
+    fresh = true;
+  }
+  await inside(root,file,archivePath+'/'+slug+'.json');
+  const writer = await file.createWritable({mode:'exclusive'});
+  try {
+    const current = await file.getFile();
+    check(current.size <= 4096);
+    if (current.size) {
+      const prior = JSON.parse(await current.text());
+      check(matches(prior,row) && prior.archived !== archived);
+    } else check(fresh);
+    await writer.write(record);
+    await writer.close();
+  } catch (e) {
+    try { await writer.abort(); } catch { /* closed */ }
+    throw e;
+  }
+  return {archived};
+}

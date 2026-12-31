@@ -1,5 +1,6 @@
+import {roots as reviewRoots} from './review-roots.js';
 import { language, t } from './lingua.js';
-import { trashProject } from './cestino-progetti.js';
+import { archiveIndex, markArchived } from './cestino-progetti.js';
 // Roccia MCP: one interface, two backends (contract §7.4).
 //
 // connect() → api. api.mode is 'server' when the page was opened by the studio server with its key (?k=…), else
@@ -617,7 +618,26 @@ async function requireStudio(dir) {
 
 export function folderApi(attached = null, catalog = null, portal = false) {
   const supported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
-  let root = attached;
+  let root = attached, workspace = attached, visionOnly = false;
+  async function resolveSelection(dir) {
+    const found = await reviewRoots(dir);
+    if (!found.audio && found.vision && !found.placeholder) {
+      // A dual installation has no unambiguous Audio root. Let the normal validator explain it.
+      try { await dir.getDirectoryHandle('Roccia Audio'); }
+      catch (err) {
+        if (err.name==='NotFoundError') return null;
+        throw err;
+      }
+    }
+    return audioDirectory(dir, portal);
+  }
+  function select(dir,audio) {
+    workspace = dir;
+    root = audio;
+    visionOnly = !audio;
+    watched=null;
+    openedMixes.clear();
+  }
   let permission = root ? 'granted' : 'none';
   let watched = null;
   let openedMixes = new Map();
@@ -911,6 +931,18 @@ export function folderApi(attached = null, catalog = null, portal = false) {
   const api = {
     mode: 'cartella',
     portal,
+    get reviewDirectory() { return permission==='granted' ? workspace : null; },
+    async pairedVision(dir,handle) {
+      if(dir!==workspace||permission!=='granted'||visionOnly)return null;
+      if(handle!==undefined){
+        await idb('readwrite',s=>handle?s.put({dir,handle},'pairedVision'):s.delete('pairedVision'));
+        return handle;
+      }
+      const pair=await idb('readonly',s=>s.get('pairedVision'));
+      if(pair&&await dir.isSameEntry?.(pair.dir)&&await pair.handle.queryPermission({mode:'read'})==='granted')return pair.handle;
+      return null;
+    },
+    get visionOnly() { return visionOnly; },
     supported,
     caps: { libreria: false, render: false, valida: false, scolpisci: false, registra: true, interfaccia: false },
     first: null,
@@ -920,16 +952,17 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       if (typeof indexedDB === 'undefined') return;
       try {
         root = (await idb('readonly', (s) => s.get('cartella'))) || null;
+        workspace = root;
         if (root && root.queryPermission) permission = await root.queryPermission({ mode: 'readwrite' });
       } catch {
         root = null;
       }
       if (root && permission === 'granted') {
         try {
-          root = await audioDirectory(root, portal);
-          await loadLibrary();
+          select(root,await resolveSelection(root));
+          if(root) await loadLibrary();
         } catch (err) {
-          root = null;
+          root = workspace = null;
           permission = 'none';
           api.note = err.message;
         }
@@ -944,7 +977,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
 
     async status() {
       return {
-        cartella: { path: null, nome: root ? root.name : null, esiste: !!root && permission === 'granted', configurata: !!root, permesso: permission },
+        cartella: { path: null, nome: root?.name ?? workspace?.name ?? null, workspaceName: workspace?.name ?? null, esiste: !!workspace && permission === 'granted', configurata: !!workspace, permesso: permission },
         mcp: null,
         capacita: api.caps,
         interfaccia: { personalizzata: false },
@@ -956,11 +989,11 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     /** {azione: 'crea'} picks the parent (Desktop) and makes "Roccia MCP" in it; 'usa' picks the folder itself;
      *  'permesso' asks the browser again for the folder remembered last time. Needs a user gesture. */
     async setupFolder(o = {}) {
-      if (o.azione === 'permesso' && root) {
-        const granted = await root.requestPermission({ mode: 'readwrite' });
-        if (granted === 'granted') root = await audioDirectory(root, portal);
+      if (o.azione === 'permesso' && workspace) {
+        const granted = await workspace.requestPermission({ mode: 'readwrite' });
+        if (granted === 'granted') select(workspace,await resolveSelection(workspace));
         permission = granted;
-        if (permission === 'granted') { await makeLayout(root); await loadLibrary(); }
+        if (root && permission === 'granted') { await makeLayout(root); await loadLibrary(); }
         return api.status();
       }
       if (!supported) throw new ApiError(t('questo browser non apre cartelle: usa Chrome o Edge','Use Chrome or Edge to open folders.'), 501, null, 'browser');
@@ -973,33 +1006,32 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       }
       if (!portal && o.azione === 'crea' && !['Roccia MCP','Roccia Audio','Roccia Vision','motore'].includes(picked.name))
         picked = await picked.getDirectoryHandle('Roccia MCP', { create: true });
-      const dir = await audioDirectory(picked, portal);
-      root = dir;
-      openedMixes.clear();
+      const dir = await resolveSelection(picked);
+      if(dir) await makeLayout(dir);
+      select(picked,dir);
       permission = 'granted';
-      await makeLayout(dir);
-      await loadLibrary();
+      if (dir) await loadLibrary();
       try {
-        await idb('readwrite', (s) => s.put(dir, 'cartella'));
+        await idb('readwrite', (s) => s.put(picked, 'cartella'));
       } catch { /* not remembered: asked again next time */ }
       return api.status();
     },
 
-    get canTrashProject() { return !!root && permission === 'granted' && typeof root.removeEntry === 'function'; },
-    trashProject: summary => wrap(async () => {
-      try { return await trashProject(need(),summary); }
-      catch (err) {
-        if (err.name==='QuotaExceededError')
-          throw new ApiError(t('Spazio insufficiente per copiare il progetto nel cestino. Il progetto è ancora al suo posto.','Not enough space to move the project to the trash. The project is still in place.'), 409);
-        if (['SecurityError','AbortError','NotSupportedError'].includes(err.name) || /Safe Browsing/i.test(err.message))
-          throw new ApiError(t('Il browser ha bloccato la copia. Il progetto è ancora al suo posto. Puoi chiedere a Claude di spostarlo nel cestino.','The browser blocked the copy. The project is still in place. You can ask Claude to move it to the trash.'), 409);
-        throw err;
-      }
+    get canTrashProject() { return !!root && permission === 'granted' && typeof root.resolve === 'function'; },
+    trashProject: summary => editHistory(summary.p, async () => {
+      const folder=need();
+      const versions=await versionFiles(summary.p);
+      if (await liveInfo(summary.p) || folder!==need() || versions.length!==summary.versioni ||
+          (versions.length && Math.max(...versions.map(v=>v.modificato))!==summary.modificato))
+        throw new ApiError(t('Il progetto è cambiato. Aggiorna la pagina.', 'Project changed. Refresh the page.'),409);
+      return markArchived(folder,summary,true);
     }),
+    restoreProject: summary => editHistory(summary.p, () => markArchived(need(),summary,false)),
     listProjects: () => wrap(async () => {
+      if(visionOnly) return {progetti:[]};
       const paths = [];
       await scan(need(), '', 0, paths);
-      const progetti = [];
+      const progetti = [], archiviati = [], archived = await archiveIndex(need());
       for (const p of paths) {
         const pj = await readJSONMaybe(`${p}/project.json`, {});
         const [live, vs] = await Promise.all([liveInfo(p), versionFiles(p)]);
@@ -1007,13 +1039,14 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         let modificato = live?.modificato || 0;
         for (const v of vs) modificato = Math.max(modificato, v.modificato);
         if (!modificato) modificato = (await getFile(`${p}/project.json`)).lastModified / 1000;
-        progetti.push({
+        const row = {
           p, live, schema:pj.schema ?? null, titolo: pj.title || p.split('/').pop(), bpm: pj.bpm ?? null, tonalita: pj.key ?? null, genere: pj.genre ?? null,
           creato: pj.created ?? null, versioni: vs.length, ultima: names[names.length - 1] || null, modificato,
-        });
+        };
+        (archived(row) ? archiviati : progetti).push(row);
       }
       progetti.sort((a, b) => b.modificato - a.modificato);
-      return { progetti };
+      return { progetti, archiviati };
     }),
 
     getProject: (p) => wrap(async () => {

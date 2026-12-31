@@ -73,13 +73,15 @@ export const ideas = [
     'Go from solo cello to full orchestra in sixteen bars. End with one sharp hit and silence.') },
 ];
 const tau=Math.PI*2;
-export function intro(actions,folder,help='',{tour=false,recent=false}={}) {
+export function intro(actions,folder,help='',{tour=false,recent=false,unified=false}={}) {
   return `<div class="king-stage">
     <div class="king-copy">
       <div class="king-credit">${t('Il nuovo King del Rap presenta','The new King of Rap presents')}</div>
       <h1>VIBE<br>PRODUCER<span>.</span></h1>
       <p>${tour?t('Descrivi il beat alla tua AI e guarda le note apparire in diretta. Cambia tutti gli strumenti con Costellazione, registra la voce e scegli la tua versione.',
           'Describe your beat to your AI and watch the notes appear live. Swap instruments in Constellation, record your vocals and pick a version.')
+        : unified?t('Riprendi un brano o segui la tua AI mentre lavora.',
+          'Resume a track or watch your AI work live.')
         : recent?t('Riprendi un brano o scegli una versione da modificare.',
           'Resume a track or pick a version to edit.')
         :t('L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',

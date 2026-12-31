@@ -56,17 +56,17 @@ export function createStart(store) {
     el.innerHTML = '<strong></strong><p></p>';
     const [title, text] = el.children;
     if (last) {
-      title.textContent = txt('Idea salvata', 'Idea saved');
+      title.textContent = txt('Registrazione salvata', 'Recording saved');
       text.textContent = chatRequest({ p: project.p, title: name, n: last.n });
       return;
     }
     title.textContent = txt('Da dove vuoi iniziare?', 'How would you like to start?');
     text.textContent = waiting ? txt('La tua AI ha una richiesta aperta. Le prime note compariranno qui. Intanto puoi cominciare tu.', 'Your AI has a pending request. The first notes will appear here. You can start playing in the meantime.') :
-      txt('Racconta la base con la voce, oppure chiedila nella chat della tua AI.', 'Describe your beat out loud or ask your AI in the chat.');
+      txt('Registra un ritmo o una melodia, oppure descrivi il beat in chat.', 'Record a rhythm or melody, or describe the beat in chat.');
     text.classList.toggle('ii-attesa', waiting);
     const row = document.createElement('div');
     el.append(row);
-    row.append(button(txt('Registra l’idea', 'Record your idea'), () => actions.recordIdea(), 'pieno punto-rec'), button(txt('Chiedi in chat', 'Ask in chat'), chat));
+    row.append(button(txt('Registra', 'Record'), () => actions.recordIdea(), 'pieno punto-rec'), button(txt('Chiedi in chat', 'Ask in chat'), chat));
     row.append(button(txt('Inizia vuoto', 'Start from scratch'), () => actions.startEmpty()));
     if (focused) row.firstChild.focus();
   }

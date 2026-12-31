@@ -540,7 +540,10 @@ async function refreshProjects(detect=false) {
     if (request!==projectsLoad || service!==api()) return;
     const projects=(r?.progetti || []).filter(isProject);
     const old=S.state.projects || [];
-    if (JSON.stringify(projects)!==JSON.stringify(old)) S.set({projects});
+    const archivedProjects=r?.archiviati || [];
+    if (JSON.stringify(projects)!==JSON.stringify(old) ||
+        JSON.stringify(archivedProjects)!==JSON.stringify(S.state.archivedProjects || []))
+      S.set({projects,archivedProjects});
     // Only a new project created after the initial snapshot can take over
     // an idle home page. Never reopen an old draft or interrupt an editor.
     if (!detect || !folder?.idleHome?.() || updateBlocked() || S.state.playing) {
@@ -1207,6 +1210,19 @@ export const actions = {
     }
   },
 
+  async restoreProject(path) {
+    const backend=api(), row=S.state.archivedProjects?.find(r=>r.p===path);
+    if (!backend?.restoreProject || !row || session.removing || backend.demo) return;
+    session.removing=true;
+    try {
+      await backend.restoreProject(row);
+      if (backend!==api()) return;
+      await refreshProjects();
+      toast(ui('Progetto ripristinato · ', 'Project restored · ')+row.titolo,'ok');
+    } catch (e) { toast(e.message,'errore'); }
+    finally { session.removing=false; }
+  },
+
   async trashProject(path=S.state.project?.p) {
     const backend=api();
     if (!path || !backend?.trashProject || backend.demo || session.removing) return;
@@ -1215,7 +1231,7 @@ export const actions = {
       S.state.jobs?.some(j=>j.p===path && ACTIVE_JOB.has(j.stato)) ||
       (active() && (S.state.dirty || session.autoRender || telaTrial() || current?.mod.editing ||
         hud?.editingTitle || S.services.hasAudioDraft?.() || S.services.midi?.pending?.length));
-    if (blocked()) return toast(ui('Termina le operazioni in corso e salva le modifiche prima di eliminare il progetto.', 'Finish current operations and save changes before deleting the project.'));
+    if (blocked()) return toast(ui('Termina le operazioni in corso e salva le modifiche prima di archiviare il progetto.', 'Finish current operations and save changes before archiving the project.'));
     session.removing=true;
     try {
       const summary=()=>S.state.projects?.find(row=>row.p===path);
@@ -1231,7 +1247,7 @@ export const actions = {
           await draft?.flush();
         }
         return backend.trashProject(project);
-      });
+      },!!backend.restoreProject);
       if (!result) return;
       ++projectsLoad;
       if (active()) {
@@ -1239,13 +1255,17 @@ export const actions = {
         resetProject(null);
         if (window.history?.state?.studioView) window.history.replaceState(null,'');
       }
-      delete session.tenute[path];
-      delete session.rifiutate[path];
+      if (!result.archived) {
+        delete session.tenute[path];
+        delete session.rifiutate[path];
+      }
       folder?.showProjects(S.state.project?.p ?? null);
-      S.set({projects:S.state.projects.filter(row=>row.p!==path)});
+      S.set({projects:S.state.projects.filter(row=>row.p!==path),
+        ...(result.archived ? {archivedProjects:[...(S.state.archivedProjects||[]).filter(r=>r.p!==path),project]} : {})});
       clearTimeout(persistTimer);
       persistNow();
-      toast(ui('Progetto spostato in ', 'Project moved to ')+result.cestino,'ok');
+      toast(result.archived ? ui('Progetto conservato in Audio archiviati.', 'Saved in Archived audio.') :
+        ui('Progetto spostato in ', 'Project moved to ')+result.cestino,'ok');
     } finally {
       if (session.trashing) refreshProjects();
       session.removing=false;
@@ -1391,7 +1411,7 @@ export const actions = {
     }
     if (current && current.id === id && (!opts || !Object.keys(opts).length)) return true;
     if (id !== 'tela' && noNotes()) {
-      toast(ui('Qui non c’è ancora nessuna nota. Registra l’idea o inizia vuoto.', 'No notes here yet. Record your idea or start from scratch.'));
+      toast(ui('Qui non c’è ancora nessuna nota. Registra la voce o inizia vuoto.', 'No notes here yet. Record vocals or start from scratch.'));
       return false;
     }
     if (current?.id==='scolpisci' && current.id!==id && current.mod.editing) {
@@ -1571,12 +1591,12 @@ export const actions = {
 
   /** "Idea a voce": in the open project, or in a new one created when the first recording is kept. */
   async recordIdea({ fresh = false } = {}) {
-    if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast(ui('Ferma la registrazione prima di cominciare un’idea.', 'Stop recording before starting an idea.'));
+    if (S.state.voiceRec || session.startingVoice || voiceWrite) return toast(ui('È già in corso una registrazione.', 'A recording is already in progress.'));
     const proj = fresh ? null : S.state.project;
     try {
       const { openIdea } = await import('./idea-voce.js');
       openIdea(S, proj ? { p: proj.p, title: proj.progetto?.title || proj.p.split('/').pop() } : {});
-    } catch (err) { toast(ui(`Idea a voce non disponibile · ${err.message}`, `Voice idea unavailable · ${err.message}`), 'errore'); }
+    } catch (err) { toast(ui(`Registrazione non disponibile · ${err.message}`, `Recording unavailable · ${err.message}`), 'errore'); }
   },
 
   /** A project created only in the folder has no version to edit. Write the empty first one and open it. */
@@ -1980,7 +2000,7 @@ function buildHud() {
       <span class="hud-vnome">Roccia MCP</span>
     </button>
     <div class="hud-versione">
-      <button type="button" class="hud-trash-project" aria-label="${ui('Elimina progetto', 'Delete project')}" title="${ui('Elimina progetto', 'Delete project')}" data-trash-project hidden>${binIcon}</button>
+      <button type="button" class="hud-trash-project" aria-label="${ui('Archivia progetto', 'Archive project')}" title="${ui('Archivia progetto', 'Archive project')}" data-trash-project hidden>${binIcon}</button>
       <button type="button" class="hud-salva" aria-label="${ui('Salva nuova revisione', 'Save a new revision')}" title="${ui('Salva nuova revisione', 'Save a new revision')} · ⌘S"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12l4 4v12H2zM6 2v6h7V2M6 18v-6h8v6"/></svg></button>
       <button type="button" class="hud-titolo"></button><button type="button" class="hud-numero" title="${ui('Varianti del progetto', 'Project variants')}"></button>
       <button type="button" class="hud-revision" aria-haspopup="dialog" aria-expanded="false" hidden></button>
@@ -2674,6 +2694,10 @@ async function afterFolder() {
   if (!folderReady()) {
     if (folder) folder.showFolder();
     return;
+  }
+  if (api().visionOnly) {
+    stopWatch?.();stopWatch=null;session.ready=true;session.idea=null;
+    S.set({projects:[],archivedProjects:[]});folder?.showProjects(null);return;
   }
   let st = {};
   try {

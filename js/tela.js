@@ -1062,8 +1062,7 @@ function mountGuide() {
     </div>
     <div class="t9-empty">
       <strong>${ui('Da dove vuoi iniziare?', 'Where do you want to start?')}</strong>
-      <div><button type="button" class="t9-idea punto-rec">${ui('Idea a voce', 'Voice idea')}</button>
-        <button type="button" class="t9-library">${ui('Libreria suoni', 'Sound library')}</button>
+      <div><button type="button" class="t9-library">${ui('Libreria suoni', 'Sound library')}</button>
         <button type="button" class="t9-voice">${ui('+ Voce', '+ Voice')}</button></div>
     </div>`;
   const overview = createOverview(guide,S.store,setTarget);
@@ -1079,8 +1078,6 @@ function mountGuide() {
   tip.querySelector('button').onclick = dismiss;
   guide.querySelector('.t9-library').onclick = () => services().actions?.openView('costellazione');
   voice.onclick = () => services().actions?.addVoice();
-  const idea = guide.querySelector('.t9-idea');
-  idea.onclick = () => services().actions?.recordIdea();
   let hasRows = false;
   let prevTip = '';
   S.guide = {
@@ -1103,8 +1100,6 @@ function mountGuide() {
       if (showEmpty) {
         const hideVoice = !!services().api?.demo || !services().actions?.addVoice;
         if (voice.hidden !== hideVoice) voice.hidden = hideVoice;
-        const hideIdea = hideVoice || !services().actions?.recordIdea;
-        if (idea.hidden !== hideIdea) idea.hidden = hideIdea;
       }
       if (!done && st.selection?.scope && !services().api?.demo) dismiss();
       const showTip = !done && !blank && !st.playing && !services().api?.demo &&

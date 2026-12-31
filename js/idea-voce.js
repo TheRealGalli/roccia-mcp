@@ -11,14 +11,14 @@ export function openIdea(store, { p = null, title = '' } = {}) {
   const { api, audio, actions } = store.services;
   if (api?.demo) { actions.toast(txt('Nella demo il microfono resta spento.', 'The microphone is off in the demo.')); return null; }
   if (!api?.saveIdea) { actions.toast(txt('Apri prima la cartella Roccia MCP.', 'Open the Roccia MCP folder first.')); return null; }
-  if (store.state.voiceRec) { actions.toast(txt('Ferma la registrazione prima di cominciare un’idea.', 'Stop recording before starting a new idea.')); return null; }
+  if (store.state.voiceRec) { actions.toast(txt('È già in corso una registrazione.', 'A recording is already in progress.')); return null; }
   audio?.stop?.();
   const recorder = createIdeaRecorder(audio);
   const dialog = page = document.createElement('dialog');
   dialog.className = 'idea-voce';
   dialog.setAttribute('aria-labelledby', 'iv-titolo');
   dialog.innerHTML = `
-    <header><div><small>${txt('Idea a voce', 'Voice idea')}</small><h2 id="iv-titolo"></h2></div>
+    <header><div><small>${txt('Microfono', 'Microphone')}</small><h2 id="iv-titolo"></h2></div>
       <button type="button" class="iv-chiudi" aria-label="${txt('Chiudi', 'Close')}">×</button></header>
     <main>
       <div class="iv-invito"><strong></strong><p></p></div>
@@ -57,9 +57,9 @@ export function openIdea(store, { p = null, title = '' } = {}) {
     ui.choices.hidden = !review;
     ui.choices.inert = phase === 'salvo';
     ui.rec.parentElement.hidden = review;
-    ui.rec.setAttribute('aria-label', phase === 'pronto' ? txt('Registra l’idea', 'Record your idea') : txt('Ferma la registrazione', 'Stop recording'));
+    ui.rec.setAttribute('aria-label', phase === 'pronto' ? txt('Registra', 'Record') : txt('Ferma la registrazione', 'Stop recording'));
     ui.time.textContent = clock(review ? take.seconds : 0);
-    ui.question.textContent = review ? txt('Vuoi salvare l’idea?', 'Save this idea?') : phase === 'registro' ? txt('Sto registrando', 'Recording') : txt('Registra l’idea', 'Record your idea');
+    ui.question.textContent = review ? txt('Vuoi salvare la registrazione?', 'Save this recording?') : phase === 'registro' ? txt('Sto registrando', 'Recording') : txt('Registra', 'Record');
     ui.hint.textContent = review ? '' : phase === 'registro' ? txt('Premi ancora per fermare.', 'Press again to stop.') : txt('Parla, canticchia o fai il ritmo con la voce.', 'Talk, hum a melody or beatbox.');
     say(message, wrong);
     if (!review) ui.rec.focus({ preventScroll: true });
@@ -134,7 +134,7 @@ export function openIdea(store, { p = null, title = '' } = {}) {
     }
     phase = dialog.dataset.fase = 'salvata';
     ui.close.disabled = false;
-    ui.question.textContent = txt('Idea salvata', 'Idea saved');
+    ui.question.textContent = txt('Registrazione salvata', 'Recording saved');
     ui.hint.textContent = chatRequest({ p, title, n: saved.n, existing: project?.p === p });
     ui.wave.hidden = find('.iv-registra').hidden = true;
     say();

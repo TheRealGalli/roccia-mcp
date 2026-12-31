@@ -98,9 +98,6 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     }
     extras.push({ label: ui('I TASTI', 'KEYBOARD SHORTCUTS'), hint: '?', keys: 'tasti aiuto scorciatoie keys help shortcuts', run: run(() => actions.toggleKeys(true)) });
     if (editable && st.view==='tela') focus.unshift({label:ui('AZIONI SULLA SELEZIONE', 'SELECTION ACTIONS'),keys:'azioni forma taglia alternative spazio voce intensità',hint:'⇧A',run:run(()=>views.tela?.openActions?.())});
-    if (actions.recordIdea && store.services.api?.saveIdea && !store.services.api.demo && !st.voiceRec) {
-      voice.push({ label: ui('IDEA A VOCE', 'VOICE IDEA'), keys: 'registra microfono parla canticchia beatbox base nuova progetto record microphone hum sing new project', run: run(() => actions.recordIdea()) });
-    }
     if (editable) {
       const voices = st.model?.tracks?.filter(isVoice) || [];
       if (voices.length && st.view === 'tela') {
@@ -165,7 +162,7 @@ export function initPalette({ store, actions, el, views = {}, viewInfo = {} }) {
     if (store.services.api?.mode !== 'cartella') extras.push({ label: ui('COPIA L’INTERFACCIA NELLA CARTELLA', 'COPY INTERFACE TO FOLDER'), keys: 'copia interfaccia pagina modifica', run: run(() => actions.copyInterface()) });
     extras.push({ label: ui('CAMBIA CARTELLA', 'CHANGE FOLDER'), keys: 'cambia cartella folder', run: run(() => actions.changeFolder()) });
     if(trashable(store.services.api,proj) && actions.trashProject)
-      extras.push({label:ui('ELIMINA PROGETTO…', 'DELETE PROJECT…'), keys:'cestino rimuovi', run:run(()=>actions.trashProject(proj.p))});
+      extras.push({label:ui('ARCHIVIA PROGETTO…', 'ARCHIVE PROJECT…'), keys:'cestino rimuovi', run:run(()=>actions.trashProject(proj.p))});
     const groups=[
       [track ? ui('Sulla selezione', 'Selection') : ui('In questa vista', 'Current view'),focus], [ui('Brano e versioni', 'Song and versions'),project],
       [ui('Mix e master', 'Mix and master'),mix], [ui('Viste', 'Views'),navigation], [ui('Voce', 'Voice'),voice], [ui('Ascolto', 'Playback'),play], ['Studio',extras]

@@ -30,7 +30,7 @@ function inspect(files) {
     if(seen.has(id)) throw invalid();
     seen.add(id);
     if(directory) {
-      if(data.length || (path && !(modular && path===audio) &&
+      if(data.length || (path && !(modular && (path===audio || path==='Roccia Vision')) &&
           !areas.some(area=>path===prefix+area) && !path.startsWith(prefix+'motore/'))) throw invalid();
       continue;
     }
@@ -81,6 +81,7 @@ export async function writePackage(parent,files,status) {
     }
     return dirs.get(path);
   }
+  if(prefix) await folder('Roccia Vision');
   await Promise.all(areas.map(area=>folder(prefix+area)));
   // Publish the index last so an interrupted download cannot look ready.
   paths.sort((a,b)=>Number(a.parts.join('/')===prefix+'motore/libreria.json')-Number(b.parts.join('/')===prefix+'motore/libreria.json'));
