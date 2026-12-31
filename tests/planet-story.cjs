@@ -23,6 +23,8 @@ async function test(browser, lang, mobile) {
   });
   await page.goto(site + '/?lang=' + lang);
   const scope = page.locator(mobile ? '#presentazione' : '#avvio');
+  const credit = scope.locator(mobile ? '.sc-heading .sc-label' : '.king-credit').first();
+  assert.equal(await credit.textContent({timeout:6000}),lang==='it' ? 'Il nuovo King presenta' : 'The new King presents');
   await scope.locator('[data-az=come]').first().click({timeout:6000});
   assert.equal(await scope.locator('dialog.king-guide a.king-listen').first().getAttribute('href'),repo);
   assert.equal(await scope.locator('a[download],a[href*="modules.html"]').count(),0);
@@ -42,6 +44,12 @@ async function test(browser, lang, mobile) {
     for(const [width,height] of [[320,568],[390,844],[768,1024],[844,390]]) {
       await page.setViewportSize({width,height});
       await page.waitForTimeout(100);
+      assert(await scope.locator('#master .sc-star').evaluate(el=>{
+        const art=el.getBoundingClientRect(), title=el.previousElementSibling.getBoundingClientRect();
+        const cta=document.querySelector('#master .sc-cta').getBoundingClientRect();
+        return art.width>80 && art.right<=innerWidth && title.right<=art.left+1 &&
+          (art.bottom<=cta.top || art.right<=cta.left) && el.getAttribute('aria-hidden')==='true';
+      }),[lang,width,height].join(' '));
       for(const i of [0,1,2,3]) {
         await move(i+.5);
         await page.locator('.sc-stage[data-index="'+i+'"][data-inside]').waitFor({timeout:3000});

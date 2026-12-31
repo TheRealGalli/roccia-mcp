@@ -139,6 +139,10 @@ def studio(dest):
     for module in ('portal', 'showcase'):
         hook(module, 'DAL BEAT AL MASTER', 'AUDIO + VISION')
         hook(module, 'FROM BEAT TO MASTER', 'AUDIO + VISION')
+    # Audio 0.15.4 includes the previous byline in both landing pages.
+    for module in ('intro', 'showcase'):
+        hook(module, 'Il nuovo King del Rap presenta', 'Il nuovo King presenta')
+        hook(module, 'The new King of Rap presents', 'The new King presents')
     hook('intro', 'L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',
          'Crea beat con Roccia Audio, video e modelli 3D con Roccia Vision. Due moduli gratuiti. La tua AI scrive il codice, il tuo computer lo esegue in locale.')
     hook('intro', 'AI writes music in code on your computer. Watch the notes appear live, swap instruments and record your vocals.',

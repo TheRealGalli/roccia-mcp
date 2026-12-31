@@ -53,15 +53,79 @@ export function storyScroll(stage, progress) {
 }
 
 export const repositoryURL = 'https://github.com/TheRealGalli/roccia-mcp';
+// A still made from ten triangular facets. Paint once, independently of the player.
+function drawStar(canvas) {
+  if (!canvas) return;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const tau = 2 * Math.PI;
+  let seed = 127;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  g.setTransform(3,0,0,3,300,300);
+  g.clearRect(-100,-100,200,200);
+  const gold = ['#d96110','#ff922b','#ffbd4b','#ffdd75','#fff3bd','#fffdf0'];
+  function dot(x,y,r,c,alpha=1) {
+    g.globalAlpha=alpha;
+    g.fillStyle=gold[c];
+    g.beginPath();
+    g.arc(x,y,r,0,tau);
+    g.fill();
+  }
+  const glow=g.createRadialGradient(0,0,0,0,0,88);
+  glow.addColorStop(0,'#ff991844');
+  glow.addColorStop(1,'#ff730000');
+  g.fillStyle=glow;
+  g.fillRect(-90,-90,180,180);
+  for(let i=0;i<165;i++) {
+    const a=random()*tau, r=42+random()*54;
+    dot(r*Math.cos(a),r*Math.sin(a),.16+random()**3*.65,i%5,.25+.75*random());
+  }
+  function orbit(side) {
+    for(let i=0;i<240;i++) {
+      const a=i*tau/480 + side*Math.PI, x=92*Math.cos(a), y=22*Math.sin(a);
+      dot(.92*x+.39*y,.92*y-.39*x,.28+random()*.54,side?2:4,side ? .4 : .9);
+    }
+  }
+  orbit(1);
+  const tips=Array.from({length:10},(_,i)=>{
+    const a=i*tau/10-Math.PI/2+.18, r=i%2 ? 35 : 74;
+    return [r*Math.cos(a),r*Math.sin(a)];
+  });
+  const facets=[2,4,1,3,0,2,4,1,3,5];
+  for(let i=0;i<10;i++) {
+    const [x,y]=tips[i], [u,v]=tips[(i+1)%10];
+    for(let j=1;j<=28;j++) {
+      const depth=j/28;
+      for(let k=0;k<=j;k++) {
+        const a=k/28,b=depth-a;
+        const edge=k===0||j===28;
+        const c=edge ? 4 : Math.min(5,facets[i]+(random()>.83?1:0));
+        dot(x*a+u*b-5*(1-depth),y*a+v*b-8*(1-depth),
+            edge ? 1.03 : .48+.37*random(),c,edge ? 1 : .68+.32*random());
+      }
+    }
+  }
+  orbit(0);
+}
+
+function starMark(React) {
+  const h=React.createElement;
+  return h('div',{className:'sc-star', 'aria-hidden':true,translate:'no'},
+    h('canvas',{width:600,height:600,ref:drawStar}),
+    ...['nw','ne','se'].map(side=>h('i',{key:side,className:side})));
+}
+
 export function finale(React) {
   const h = React.createElement;
   return h('div', {className:'sc-cover',translate:'yes'},
-    h('h2', null, t('TOCCA','YOUR'), h('br'), t('A TE','TURN'), h('em',null,'.')),
+    h('div',{className:'sc-signoff'},
+      h('h2', null, t('TOCCA','YOUR'), h('br'), t('A TE','TURN'), h('em',null,'.')),
+      starMark(React)),
     h('div', {className:'sc-copy'},
       h('p',null,t('Trovi Roccia MCP e la guida su GitHub. Se ti piace il progetto, lasciaci una stella.',
                     'Find Roccia MCP and the guide on GitHub. If you like the project, give it a star.')),
       h('a',{className:'sc-cta',href:repositoryURL,target:'_blank',rel:'noopener noreferrer'},
-        '☆　', t('Apri su GitHub','Open on GitHub'), ' ↗')));
+        h('span',{'aria-hidden':true,translate:'no'},'★'), t('Apri su GitHub','Open on GitHub'), ' ↗')));
 }
 
 // Keep the existing help dialog, with setup and module downloads on GitHub.
