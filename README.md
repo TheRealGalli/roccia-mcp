@@ -2,7 +2,7 @@
 
 **One workspace for making music and directing visual work with AI.**
 
-[Try Studio](https://rocciamcp.com/) · [Choose a module](https://rocciamcp.com/modules.html) · [Download Roccia MCP with Audio](https://rocciamcp.com/Roccia%20MCP.zip) · [Italiano](workspace/LEGGIMI.md)
+[Try Studio](https://rocciamcp.com/) · [Choose a module](https://rocciamcp.com/modules.html) · [Download Roccia MCP with Audio](https://rocciamcp.com/Roccia%20MCP.zip) · [Italiano](README.it.md)
 
 Start with a sound, a line of dialogue or a movement. Ask Claude or another MCP client to work in one folder. Each engine has its own files and version. You choose which modules to use.
 
@@ -51,6 +51,8 @@ With Python 3.10+ and this repository, inspect a trusted folder without installi
 python3 roccia.py doctor "/path/to/Roccia MCP"
 python3 roccia.py claude "/path/to/Roccia MCP"
 ```
+
+For an authorized Vision installation, append `--vision-profile ai` to the second command for compact tool discovery or `--vision-profile full` to expose all tools directly, including live speech and drawing.
 
 The second command prints Claude Desktop entries for modules with the expected runtime files. It leaves settings untouched. Check the paths, preserve any custom entries and verify the tools in your client. [Migration and compatibility](MIGRATION.md) · [Build and verification](RELEASE.md) · [SHA-256 of the public download](https://rocciamcp.com/SHA256SUMS.txt)
 

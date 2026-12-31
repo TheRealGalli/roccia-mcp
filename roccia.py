@@ -168,7 +168,7 @@ def environment(modules: dict) -> dict:
     return env
 
 
-def claude(report: dict) -> dict:
+def claude(report: dict, profile=None) -> dict:
     if report["errors"]:
         raise ValueError(" ".join(report["errors"]))
     servers = {}
@@ -182,6 +182,12 @@ def claude(report: dict) -> dict:
             env["PYTHONPATH"] = str(folder / "motore/src")
             args = ["-m", "roccia_music"]
         else:
+            if profile:
+                if profile not in ("ai", "full"):
+                    raise ValueError("Invalid Vision profile")
+                if os.environ.get("ROCCIA_VISION_TOOLS", profile) != profile:
+                    raise ValueError("The chosen profile differs from ROCCIA_VISION_TOOLS.")
+                env["ROCCIA_VISION_TOOLS"] = profile
             args = [str(folder / "mcp/server.js")]
             env.pop("ROCCIA_STUDIO_DIR", None)
         servers[SERVERS[key]] = {"command": info["command"], "args": args, "env": env}
@@ -196,13 +202,15 @@ def main(argv=None) -> int:
     parser.add_argument("workspace", type=Path, default=Path.cwd(), nargs="?")
     parser.add_argument("--layout", choices=["auto", "legacy", "modules"], default="auto",
                         help="Resolve a conflict by choosing root motore or nested modules.")
+    parser.add_argument("--vision-profile", choices=["ai", "full"],
+                        help="Preview the compact or complete tool list for an authorized Vision module.")
     args = parser.parse_args(argv)
     try:
         report = inspect(args.workspace, args.layout)
         if args.command == "claude":
             for message in report["warnings"]:
                 print(message, file=sys.stderr)
-            print(json.dumps(claude(report), indent=2))
+            print(json.dumps(claude(report, args.vision_profile), indent=2))
         else:
             print(json.dumps(report, indent=2))
             if report["errors"] or any(m["status"] == "incomplete" for m in report["modules"].values()):

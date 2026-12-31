@@ -79,6 +79,17 @@ class WorkspaceTest(unittest.TestCase):
         module.update(kwargs)
         put(self.root / "roccia.json", json.dumps({"schema": "roccia.workspace/1", "modules": {"audio": module}}))
 
+    def test_vision_profiles(self):
+        make_audio(self.audio)
+        make_vision(self.vision)
+        self.assertNotIn("ROCCIA_VISION_TOOLS", self.servers()["roccia-visions"]["env"])
+        for profile in ("ai", "full"):
+            servers = self.servers("--vision-profile", profile)
+            self.assertEqual(servers["roccia-visions"]["env"]["ROCCIA_VISION_TOOLS"], profile)
+            self.assertNotIn("ROCCIA_VISION_TOOLS", servers["roccia-mcp"]["env"])
+        with patch.dict(os.environ, {"ROCCIA_VISION_TOOLS": "director"}):
+            self.assertEqual(run("claude", self.root, "--vision-profile", "full")[0], 1)
+
     def test_empty_and_missing(self):
         self.rejected()
         self.assertEqual(run("doctor", self.root)[0], 1)
