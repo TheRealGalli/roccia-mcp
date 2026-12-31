@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 # Existing uvx clients still point at the Git URL of the portal. Keep their command.
 [project]
 name = "roccia-portal"
-version = "1.0.1"
+version = "1.0.2"
 description = "Roccia MCP workspace tools and compatibility entry point for Roccia Audio"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = [
-  "roccia-mcp @ https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/roccia_mcp-0.15.1-py3-none-any.whl#sha256=24fed84faa8566c16aad542967cf01f9239de1a0c28be0a0407481fc0fde3069"
+  "roccia-mcp @ https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.2/roccia_mcp-0.15.2-py3-none-any.whl#sha256=91c322930a79f560a65d110ce92a943145eba4d3bfa59cddf2f149e3a7be4e80"
 ]
 
 [project.scripts]
