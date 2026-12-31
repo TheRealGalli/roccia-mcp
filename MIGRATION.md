@@ -11,7 +11,7 @@
 | `Roccia Audio/motore/` alone | Standalone Audio. Select Roccia Audio directly. |
 | Two Audio locations | Check which one contains the intended songs. Select that module explicitly. Avoid merging libraries. |
 | Shared workspace with Audio only | To add [Vision](https://rocciamcp.com/modules.html#vision), check for an existing copy first. For a fresh installation put `Roccia Vision/` next to `Roccia Audio/` and follow its own instructions. Run `npm install` inside Vision with Node.js 20 or later. |
-| Only a Vision module | Use the module through its own AI instructions. To add Audio, first verify there is no previous Studio, then extract the [Audio-only ZIP](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.2/RocciaAudio.zip) inside the shared parent. |
+| Only a Vision module | Use the module through its own AI instructions. To add Audio, first verify there is no previous Studio, then extract the [Audio-only ZIP](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.3/RocciaAudio.zip) inside the shared parent. |
 | Missing engine files or starter index | Inspect the incomplete folder first. Preserve any user material. Test a new starter separately in an empty location. |
 
 ## If you cloned the original music repository
