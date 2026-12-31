@@ -2,24 +2,24 @@
   "schema": "roccia.catalog/1",
   "modules": {
     "audio": {
-      "version": "0.15.1",
+      "version": "0.15.2",
       "root": "Roccia Audio",
       "repository": "https://github.com/TheRealGalli/RocciaAudio",
-      "commit": "8b21c67e2b6dc79cd30f463fbc022c757a73ab16",
-      "url": "https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.1/RocciaAudio.zip",
-      "bytes": 75971269,
-      "sha256": "7f0f1aec4ea524934d570d282071131de78ef8807f61a656912aa6b1f3cba6ef"
+      "commit": "6bbd312ad564d14389e7a0a3e70d653f14508880",
+      "url": "https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.2/RocciaAudio.zip",
+      "bytes": 76371407,
+      "sha256": "d553cdb7f16bac927d65d3f5680e0d97c7ea67e5fe9f860670f79e59754c9a10"
     },
     "vision": {
       "root": "Roccia Vision",
       "access": "public",
       "interface": "mcp",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "repository": "https://github.com/TheRealGalli/RocciaVision",
-      "commit": "37a593f78008731dcc9ee58705c0b740de68640d",
-      "url": "https://github.com/TheRealGalli/RocciaVision/releases/download/v0.8.0/RocciaVision.zip",
-      "bytes": 6140780,
-      "sha256": "ac6d13e633a774d6ffa9770d2515c3b5669c5d2cfc9ec1c5e4ecac5b02ad65c1"
+      "commit": "9a1620488c47998d1849ad35423eb5e18fd5814d",
+      "url": "https://github.com/TheRealGalli/RocciaVision/releases/download/v0.9.0/RocciaVision.zip",
+      "bytes": 6178971,
+      "sha256": "ae2c43d5c27364998ce63100b366ec654bbf27c78c3d344370b086d0ee7ec001"
     }
   }
 }
