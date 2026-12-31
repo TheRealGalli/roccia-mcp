@@ -1,5 +1,17 @@
 # Conservare la regia e riutilizzare i movimenti
 
+## Archivio automatico sul sito
+
+Apri rocciamcp.com da desktop in Chrome o Edge, seleziona la cartella comune e consenti lettura e scrittura. Studio rileva Vision nella cartella. Per un’installazione separata usa **Collega Vision**. Apri **Archivio** per controllare lo stato, cercare progetti e revisioni, leggere documenti, vedere le curve camera supportate e copiare il riferimento di un componente.
+
+La scheda visibile controlla Audio e Vision all’apertura, quando torna attiva e circa ogni 20 secondi dopo il controllo precedente. Aspetta il completamento prima di spostare un lavoro. La pagina chiusa non aggiorna l’archivio. I cambiamenti intermedi tra due controlli possono sfuggire.
+
+Le copie locali in `.studio/archivio-live` sono indipendenti dalle cartelle progetto. Ogni indice in `revisions` è identificato dal suo SHA-256 e rinvia ai dati gzip in `objects/xx/<sha256>.gz`. La verifica riguarda i byte decompressi. I file restano sul computer anche se si cancella un progetto. Per rimuovere l’archivio chiudi prima Studio e gestisci la cartella dedicata con il sistema operativo.
+
+Il salvataggio riguarda dati di controllo, testi e codice nei formati riconosciuti, con un limite di 32 MiB per documento. Sono esclusi media, simulazioni binarie, modelli e file non idonei. Prima di eliminare una sorgente controlla le dipendenze e conserva una copia esterna. Il comando di archiviazione di un brano resta separato.
+
+## Toolkit facoltativo per singolo progetto
+
 Il toolkit del portale include `roccia_archive.py`. Eseguilo con Python 3.10 o successivo dalla cartella del toolkit sul computer che contiene il progetto. I comandi lavorano localmente, anche senza un client AI. Scegli un solo progetto e interrompi le modifiche a quel progetto durante la pulizia. Gli esempi usano la sintassi di Terminale su macOS.
 
 ## Salvare il progetto

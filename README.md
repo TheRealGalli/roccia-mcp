@@ -21,9 +21,9 @@ Start with a sound, a line of dialogue or a movement. Ask Claude or another MCP 
 | [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | Design objects, animate particles and direct a visual agent that changes expression as it speaks | [Vision only · 0.10.0](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.10.0/RocciaVision.zip) · [Install](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Both | Connect a saved song version to a visual project. Let a camera move follow a drum hit or a mask blink between words | Requires both modules |
 
-On desktop, **Your projects** brings together songs, videos, models and images. Choose **Audio → Record** to capture a voice take for your AI. Review Vision files as they change and check the exact linked song version. Choose **Link Vision** if the engines live in separate folders. Phones show the public showcase.
+On desktop, **Your projects** brings together songs, videos, models and images. Open a song and choose **+ Voice** to record. Review Vision files as they change and check the exact linked song version. Choose **Link Vision** if the engines live in separate folders. Phones show the public showcase.
 
-**[Archive and reuse](ARCHIVE.md)** · Studio in browser folder mode keeps archived songs in place. The portal toolkit can preserve reusable shot, camera and motion data in snapshots. Removing selected large files is a separate operation.
+**[Archive and reuse](ARCHIVE.md)** · While the workspace is open, **Archive** automatically keeps local revisions of project data, including direction, parameters and scores. Review them even after removing a project. Keep source media and models separately.
 
 **Want Vision too?** Extract its separate ZIP beside `Roccia Audio/` inside `Roccia MCP/`. To use Vision alone, start with just the Vision ZIP. Use Node.js 20+ and run `npm install` in the Vision folder. Films also need FFmpeg. [Try a speaking mask](https://github.com/TheRealGalli/RocciaVision#a-face-for-a-visual-agent) · [Follow a 3D path](https://github.com/TheRealGalli/RocciaVision#leave-a-trail)
 

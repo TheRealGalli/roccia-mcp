@@ -110,6 +110,49 @@ def compose(audio, output, version):
                 raise ValueError('Changed module file ' + f)
 
 
+def studio(dest):
+    """Apply the workspace layer only to the hosted desktop app, never to the Audio ZIP."""
+    base = ROOT / 'site/studio'
+    modules = dest / 'js'
+    if not base.exists() and not modules.exists():  # Minimal packaging fixture.
+        return
+    for name in ('review-home', 'review', 'regia', 'archive-store', 'archive-view'):
+        (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
+    css = dest / 'review.css'
+    css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes())
+
+    def hook(name, old, new):
+        path = modules / (name + '.js')
+        source = path.read_text(encoding='utf-8')
+        if source.count(old) != 1:
+            raise ValueError(f'Check Studio integration in {name}')
+        path.write_text(source.replace(old, new), encoding='utf-8')
+
+    hook('folder', 'review.bar(list,voiceButton()) : voiceButton()', "review.bar(list) : ''")
+    hook('folder', "connected&&!canReturn&&screen==='brani'?voiceButton():''", "''")
+    hook('folder', 'unified?[...music,...visual.projects]:music',
+         'unified?[...music,...visual.projects].sort((a,b)=>(b.visual?.updated/1000||b.modificato||0)-(a.visual?.updated/1000||a.modificato||0)):music')
+    hook('intro', 'Riprendi un brano o segui la tua AI mentre lavora.', 'Riprendi un progetto o segui la tua AI mentre lavora.')
+    hook('intro', 'Resume a track or watch your AI work live.', 'Resume a project or watch your AI work live.')
+    hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
+    hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
+         "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")
+    hook('app', 'async function afterFolder() {', """async function afterFolder() {
+  const {attach}=await import('./archive-store.js');
+  const backend=api(), workspace=backend?.reviewDirectory;
+  if(!workspace||backend.demo)attach(null);
+  else {
+    const {roots}=await import('./review-roots.js');
+    const nested=await roots(workspace).catch(()=>null);
+    const paired=nested?.vision?null:await backend.pairedVision?.(workspace).catch(()=>null);
+    if(api()===backend&&backend.reviewDirectory===workspace)attach(workspace,paired);
+  }""")
+    hook('privacy', '<p><b>La tua musica</b>',
+         '<p><b>Archivio automatico</b>Con la cartella aperta Studio conserva revisioni locali dei dati di progetto, inclusi testo e codice, in .studio/archivio-live. Rimangono dopo la rimozione del progetto. Per rimuoverle chiudi Studio e gestisci questa cartella sul computer.</p><p><b>La tua musica</b>')
+    hook('privacy', '<p><b>Your music</b>',
+         '<p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text and code, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
+
+
 def site(audio, dest, catalog):
     releases = json.loads(catalog)['modules']
     lock = releases['audio']
@@ -124,6 +167,7 @@ def site(audio, dest, catalog):
         if re.fullmatch(r'roccia\.png|fonts/OFL\.md|fonts/[\w.-]+\.woff2|[\w.-]+\.css|js/[\w.-]+\.js|demo/supercastle-[1-4]\.mp3', name):
             (dest / name).parent.mkdir(exist_ok=True)
             (dest / name).write_bytes(audio.read(f))
+    studio(dest)
     for f in ('NOTICE', 'LICENSE'):
         (dest / (f + '.txt')).write_bytes(audio.read(AUDIO + 'motore/' + f))
     modules = (ROOT / 'site/modules.html').read_text(encoding='utf-8')

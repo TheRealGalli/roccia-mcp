@@ -1,0 +1,22 @@
+.depot{background:#000;color:var(--testo);width:100vw;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;padding:0 3vw;margin:0;border:0;font:14px var(--sans)}
+.depot header{height:86px;display:flex;align-items:center;gap:26px;border-bottom:1px solid var(--grigio3)}
+.depot h2{font:36px var(--title);text-transform:uppercase;margin:0}
+.depot input,.depot select{box-sizing:border-box;background:#0b0a09;border:1px solid var(--grigio3);color:var(--testo);padding:10px;font:14px var(--sans);width:100%;margin-bottom:12px}
+.depot header input{width:min(380px,38vw);margin:0 0 0 auto}
+.d-grid{display:grid;grid-template-columns:26% 27% 47%;height:calc(100% - 88px)}
+.d-grid>*{min-width:0;overflow:auto;padding:16px 22px 40px 0;scrollbar-width:thin}
+.d-grid>:not(:first-child){padding-left:22px;border-left:1px solid var(--grigio3)}
+.d-grid h3{font:12px var(--mono);letter-spacing:.1em;color:var(--arancio);margin:12px 0;text-transform:uppercase;overflow-wrap:anywhere}
+.d-grid section button{width:100%;display:flex;align-items:center;gap:8px;justify-content:space-between;font:14px var(--sans);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;text-align:left;border:0;border-bottom:1px solid #242220;padding:12px 6px}
+.d-grid button small,.d-grid p{font:11px/1.6 var(--mono);color:#b4aba2}
+.d-grid button small{flex-shrink:0}
+.d-grid .d-muted{color:#99928b}
+.d-grid section button:is(:hover,[aria-pressed=true]){color:var(--crema);background:#201a10}
+.d-grid pre{font:12px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-width:100%;color:#e2ddd5}
+.d-grid canvas{width:100%;height:260px;display:block;margin:10px 0}
+.d-grid input[type=range]{width:55%;accent-color:var(--crema);margin-left:10px}
+.depot header small{font:11px var(--mono);color:var(--crema)}
+.av-brano.rv-visual[data-empty] .b-titolo{color:#aaa298}
+#avvio [data-depot]{color:var(--crema)}
+.king-recent .pieno[data-az=review] span{margin-left:12px;padding-left:12px;max-width:23ch;border-left:1px solid #b9a97d;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1024px) and (max-width:1340px){.rv-filter{gap:4px 14px}}

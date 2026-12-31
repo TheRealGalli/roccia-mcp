@@ -21,9 +21,9 @@ Roccia MCP è il punto di partenza per lavorare con un’AI sulla musica e sulle
 | [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.10.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Entrambi | «Usa la terza versione del brano. Fai aprire il meccanismo sul primo colpo di cassa del ritornello.» | Richiede tutti e due i moduli |
 
-Su desktop, **I tuoi progetti** raccoglie Audio, video, modelli e immagini. Usa **Audio → Registra** per incidere una voce da far analizzare alla tua AI. Apri Vision in sola lettura per seguire le modifiche, confrontare le revisioni e controllare la versione musicale associata. Se la cartella è separata scegli **Collega Vision**. Su telefono resta la vetrina.
+Su desktop, **I tuoi progetti** raccoglie Audio, video, modelli e immagini. Apri un brano e usa **+ Voce** per registrare. Apri Vision in sola lettura per seguire le modifiche, confrontare le revisioni e controllare la versione musicale associata. Se la cartella è separata scegli **Collega Vision**. Su telefono resta la vetrina.
 
-**[Archiviazione e recupero](ARCHIVE.md)** · Lo Studio nel browser conserva il brano sul posto. Gli strumenti del portale permettono di salvare regia, parametri e movimenti in revisioni riutilizzabili. La pulizia dei file pesanti è una scelta separata.
+**[Archiviazione e recupero](ARCHIVE.md)** · Con la cartella aperta, **Archivio** conserva automaticamente le revisioni locali dei dati di progetto, inclusi regia, parametri e partiture. Puoi consultarle anche se rimuovi il progetto. Conserva separatamente sorgenti e modelli.
 
 **Vuoi anche Vision?** Scarica il suo ZIP e affianca `Roccia Vision/` a `Roccia Audio/` dentro `Roccia MCP/`. Per usare Vision da solo basta il suo ZIP. Servono Node.js 20 o successivo e `npm install` nella cartella Vision. Per i film installa anche FFmpeg. [Prova la scia 3D](https://github.com/TheRealGalli/RocciaVision/blob/main/guides/pose-path.md).
 
