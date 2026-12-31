@@ -86,3 +86,13 @@ Per ripristinare una risorsa, copia il file dal disco esterno nella stessa posiz
 ## Limiti
 
 Ogni documento può pesare fino a 32 MiB. Il totale dei documenti per revisione è limitato a 256 MiB, 10.000 file e 50.000 componenti. JSON incompleti, indici alterati e file selezionati tramite collegamenti interrompono la procedura. In caso di errore di copia conserva la sorgente e controlla la destinazione prima di ripartire in una nuova cartella.
+
+## Revisione in Studio
+
+Nella scheda Vision trovi il file corrente e le versioni audio collegate. Apri i gruppi per esplorare gli altri materiali. **Dati tecnici** conserva accesso alle informazioni archiviate, alle versioni audio precedenti e al fotogramma temporaneo dopo la consegna del film. Cambiare vista non elimina file.
+
+**Mostra in cartella** chiede al browser di aprire il selettore di sistema nella cartella del file corrente. Puoi ispezionarla e chiudere la finestra. Studio ignora eventuali selezioni. Se il selettore non è disponibile, viene mostrato il percorso relativo.
+
+Per un video fermati sul punto da correggere. **Indica** permette di toccare un punto o trascinare un rettangolo su foto e video. Su un modello seleziona direttamente un punto del campione 3D. Scrivere una nota fissa la vista. Espandi **Riferimento** per leggere il testo prima di copiarlo. **Copia per AI** usa gli appunti. Nessun invio automatico alla chat. Le bozze durano fino alla chiusura del lettore.
+
+La posizione del cursore è espressa in minuti, secondi e millisecondi. Se disponibile compare anche il tempo di presentazione del fotogramma. La numerazione da zero usa gli fps di progetto solo per un master con durata compatibile o per la timeline di una scena. Per video a frequenza variabile usa il tempo di presentazione. Le coordinate 2D partono dall’angolo superiore sinistro dell’immagine, escluse le bande esterne. Gli XYZ si riferiscono al campione visualizzato.

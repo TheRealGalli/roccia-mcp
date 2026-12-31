@@ -116,7 +116,7 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('review-home', 'review', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
+    for name in ('review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     css = dest / 'review.css'
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes())
@@ -154,6 +154,13 @@ def studio(dest):
          'Con Roccia Audio registri la voce e segui le note in diretta. Aggiungi Roccia Vision per animare un modello 3D a tempo con il tuo beat.')
     hook('showcase', 'Watch the notes appear as your AI writes. Swap instruments in Constellation, record your vocals and save the versions you like.',
          'Record vocals and watch the notes appear live with Roccia Audio. Add Roccia Vision to animate a 3D model in time with your beat.')
+    hook('review-diff', 'function plain(value, length, basename = false)', 'export function plain(value, length, basename = false)')
+    # Report the coordinates of the very same visible sample used for part picking.
+    hook('review-cloud', "if (hit?.part != null) canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));",
+         """if (hit?.part != null) {
+      canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));
+      canvas.dispatchEvent(new CustomEvent('sample', { detail: [hit.x, hit.y, hit.z] }));
+    }""")
     hook('review-index', "import { projectLinks }", "import {liveReview} from './live-review.js'\nimport { projectLinks }")
     hook('review-index', 'return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }',
          'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })')

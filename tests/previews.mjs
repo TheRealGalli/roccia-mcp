@@ -45,3 +45,55 @@ test('a static banner goes to Video and independent artwork to Images',()=>{
  assert.equal(featured({files:[banner,photo]},'video'),banner)
  assert.equal(featured({files:[banner,photo]},'image'),photo)
 })
+
+import {reviewGroups} from '../site/studio/previews.js'
+test('compact review keeps each alternative once and leaves archive inputs intact',()=>{
+ const rows=[file('video','film/final.mp4'),file('image','images/live.jpg'),
+  file('image','film/banner/card.jpg'),file('image','images/still.jpg'),
+  file('video','film/other.mp4'),file('model','assets/part.rvp'),
+  file('scene','versions/main/001.json'),file('scene','camera.json')]
+ const before=structuredClone(rows)
+ const groups=reviewGroups(rows,rows[0].path,{final:rows[0].path})
+ assert.deepEqual([...groups.keys()],['technical','banner','image','video','model','history','scene'])
+ assert.deepEqual([...groups.values()].flat(),rows.slice(1))
+ assert.deepEqual(rows,before)
+ assert.equal(reviewGroups(rows,rows[1].path,{}).has('technical'),false)
+ assert.equal(reviewGroups(rows,rows[2].path,{}).get('image').length,2)
+})
+
+import {picture,region,coordinates,timing,clock} from '../site/studio/review-note.js'
+test('reference excludes black bars, normalizes reverse drags and handles sampled coordinates',()=>{
+ assert.deepEqual(picture({width:800,height:800},1600,900),{left:0,top:175,width:800,height:450})
+ assert.deepEqual(picture({width:800,height:800},900,1600),{left:175,top:0,width:450,height:800})
+ assert.equal(coordinates(region({x:.5,y:.75},{x:.25,y:.25}),true),'X 25% · Y 25% · 25% × 50%')
+ assert.match(coordinates({xyz:[.125,-1,2]},true),/XYZ 0.125, -1, 2/)
+})
+test('video notes use actual time, frame only with a known rate, no off-by-one at end',()=>{
+ const video={media:{controls:true,currentTime:61.123},file:{path:'v2.mp4'}}
+ assert.equal(clock(timing(video).seconds),'01:01.123')
+ assert.equal(timing(video,{final:'v1.mp4',fps:30}).frame,undefined)
+ assert.equal(timing(video,{final:'v2.mp4',fps:30,frames:3000}).frame,1833)
+ video.media.currentTime=100
+ assert.equal(timing(video,{final:'v2.mp4',fps:30,frames:3000}).frame,2999)
+ assert.deepEqual(timing({file:{},info:{fps:20,shots:[{start:2}]}},null,0),{seconds:2,frame:40,fps:20,pts:undefined})
+})
+
+import {technical} from '../site/studio/review-note.js'
+test('video reference distinguishes displayed frame from playhead, recent audio and pixel bounds',()=>{
+ const item={media:{controls:true,currentTime:32.017,duration:55,videoWidth:1080,videoHeight:1920},file:{path:'film/main.mp4'},pts:32}
+ const project={live:{final:item.file.path,frames:1650,fps:30},links:[
+  {project:'track',version:'v2',revision:2,name:'edit'},{project:'track',version:'v1',historical:true}]}
+ const text=technical(item,project,0,{x:.25,y:.25,w:.5,h:.5},true).join(' ')
+ for(const detail of ['00:32.017','00:32.000','960 (da 0)','X 270 px · Y 480 px · 540 × 960 px','track · v2 · edit R2'])assert.ok(text.includes(detail))
+ assert.ok(!text.includes('v1'))
+ item.media.duration=40
+ assert.equal(timing(item,project.live).frame,undefined)
+ item.media.currentTime=20
+ assert.equal(timing(item,project.live).pts,undefined)
+})
+test('a centered point stays centered across fractional CSS dimensions',()=>{
+ const image={file:{},media:{naturalWidth:64,naturalHeight:64}}
+ const area={x:0.499999999,y:0.5,w:0,h:0}
+ assert.equal(technical(image,{},0,area,true).at(-1),'X 32 px · Y 32 px')
+ assert.equal(technical(image,{},0,{...area,x:1},true).at(-1),'X 63 px · Y 32 px')
+})
