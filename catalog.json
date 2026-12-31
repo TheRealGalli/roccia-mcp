@@ -1,0 +1,19 @@
+{
+  "schema": "roccia.catalog/1",
+  "modules": {
+    "audio": {
+      "version": "0.15.0",
+      "root": "Roccia Audio",
+      "repository": "https://github.com/TheRealGalli/RocciaAudio",
+      "commit": "4de11184c20d1e0cae392ba5eef595acb2f7ed81",
+      "url": "https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.0/RocciaAudio.zip",
+      "bytes": 75970943,
+      "sha256": "233272185a66998c1517107bcb75f376e6b4b636c501bde51daf42c24fe0a732"
+    },
+    "vision": {
+      "root": "Roccia Vision",
+      "access": "private",
+      "interface": "mcp"
+    }
+  }
+}

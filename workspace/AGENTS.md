@@ -1,0 +1,11 @@
+# Roccia MCP workspace
+
+Speak the user's language. Inspect this folder before you install or write anything. Read the instructions in the relevant module. Only use modules that are actually present and authorized. The local manifest describes the starter at download time. Paths are relative to this folder.
+
+- **Roccia Audio** handles instruments, arrangements, recording, voice, mix and export. Use `Roccia Audio/AGENTS.md`, then `Roccia Audio/motore/AGENTS.md`. Its server name is `roccia-mcp`. Keep songs in `progetti/`, personal sounds in `suoni-miei/` and Studio data in `.studio/` under Audio.
+- **Roccia Vision** is optional and private. Use `Roccia Vision/AGENTS.md` and the local `roccia-visions` server for images, models, visual agents and scenes. Keep visual work in its own `projects/`. If unavailable, explain what part of the task requires access. Do not fetch a private module without authorization.
+- **Both**. Agree on a song ID and saved version before using its score. Use `studio_av_score` to preview the requested passage and `song` for the chosen mix when available. Keep the visual project ID and AV revision with the handoff. If the mix is missing, use a silent timing study or request the correct mix. Never silently substitute another version. Verify revisions before writing. Share IDs and timing references, keeping media and chat history private.
+
+Older installations may have `motore/` at the root and Vision beside this folder. Leave those paths intact. With a partial installation or two Audio libraries, ask which to use before writing. Do not reset a Git checkout, replace an installation, move data or merge libraries.
+
+Opening the folder does not register MCP servers. Check the client's existing settings and tool list. Ask before large downloads or modifying client configuration. Keep existing custom commands. Verify the selected folder and call a read-only tool before saying a module is connected. Do not commit project files or credentials.

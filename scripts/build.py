@@ -1,0 +1,114 @@
+"""Build the portal in a fresh staging directory, using only the pinned public Audio release."""
+from hashlib import sha256
+import argparse
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE, AUDIO = 'Roccia MCP/', 'Roccia Audio/'
+WEB = AUDIO + 'motore/src/roccia_music/studio/web/'
+ENTRIES = ('AGENTS.md', 'CLAUDE.md', 'LEGGIMI.md', 'Roccia MCP.html')
+POLICY = """<head>
+<meta name="roccia-portal" content="local-folder">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline';
+ img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:;
+ connect-src 'self'; base-uri 'none'; form-action 'none'">"""
+
+
+def verify(archive, lock):
+    digest = sha256()
+    size = 0
+    with archive.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+            size += len(chunk)
+    if size != lock['bytes'] or digest.hexdigest() != lock['sha256']:
+        raise ValueError('Audio archive differs from catalog.json')
+
+
+def metadata(version):
+    doc = {'schema': 'roccia.workspace/1', 'modules': {'audio': {'root': AUDIO[:-1], 'version': version}}}
+    return (json.dumps(doc, indent=2) + '\n').encode()
+
+
+def compose(audio, output, version):
+    files = {f: (ROOT / 'workspace' / f).read_bytes() for f in ENTRIES}
+    files['roccia.json'] = metadata(version)
+    names = audio.namelist()
+    if len(set(names)) != len(names) or any(not f.startswith(AUDIO) for f in names):
+        raise ValueError('Expected exactly one Audio module')
+    project = audio.read(AUDIO + 'motore/pyproject.toml').decode()
+    if f'version = "{version}"' not in project.splitlines():
+        raise ValueError('Wrong Audio version')
+    for f in (*ENTRIES, '.studio/locale', 'motore/src/roccia_music/server.py', 'motore/libreria.json'):
+        audio.getinfo(AUDIO + f)
+    with ZipFile(output, 'x') as out:
+        for name, data in files.items():
+            entry = ZipInfo(BASE + name)
+            entry.external_attr = 0o100644 << 16
+            out.writestr(entry, data, compress_type=ZIP_DEFLATED)
+        for item in audio.infolist():
+            entry = ZipInfo(BASE + item.filename)
+            entry.external_attr = item.external_attr
+            out.writestr(entry, audio.read(item), compress_type=item.compress_type)
+    with ZipFile(output) as out:
+        if len(out.namelist()) != len(files) + len(names) or output.stat().st_size >= 100 * 1024**2:
+            raise ValueError('Unexpected package size')
+        for f, data in files.items():
+            if out.read(BASE + f) != data:
+                raise ValueError('Changed workspace file ' + f)
+        for f in names:
+            if out.read(BASE + f) != audio.read(f):
+                raise ValueError('Changed module file ' + f)
+
+
+def site(audio, dest, lock):
+    page = audio.read(WEB + 'index.html').decode()
+    if '<head>' not in page or f'name="roccia-version" content="{lock["version"]}"' not in page:
+        raise ValueError('Studio page version mismatch')
+    (dest / 'index.html').write_text(page.replace('<head>', POLICY, 1), encoding='utf-8')
+    for f in audio.namelist():
+        if not f.startswith(WEB):
+            continue
+        name = f[len(WEB):]
+        if re.fullmatch(r'roccia\.png|fonts/OFL\.md|fonts/[\w.-]+\.woff2|[\w.-]+\.css|js/[\w.-]+\.js|demo/supercastle-[1-4]\.mp3', name):
+            (dest / name).parent.mkdir(exist_ok=True)
+            (dest / name).write_bytes(audio.read(f))
+    for f in ('NOTICE', 'LICENSE'):
+        (dest / (f + '.txt')).write_bytes(audio.read(AUDIO + 'motore/' + f))
+    modules = (ROOT / 'site/modules.html').read_bytes()
+    if lock['url'].encode() not in modules:
+        raise ValueError('Stale Audio download on the modules page')
+    (dest / 'modules.html').write_bytes(modules)
+    (dest / '.nojekyll').touch()
+    (dest / 'CNAME').write_bytes(b'rocciamcp.com')
+    (dest / 'catalog.json').write_bytes((ROOT / 'catalog.json').read_bytes())
+
+
+def build(archive, destination):
+    lock = json.loads((ROOT / 'catalog.json').read_bytes())['modules']['audio']
+    verify(archive, lock)
+    if destination.exists():
+        raise FileExistsError('Use a new staging directory')
+    destination.parent.mkdir(exist_ok=True, parents=True)
+    with TemporaryDirectory(dir=destination.parent) as tmp, ZipFile(archive) as audio:
+        folder = Path(tmp) / 'site'
+        folder.mkdir()
+        site(audio, folder, lock)
+        package = folder / 'Roccia MCP.zip'
+        compose(audio, package, lock['version'])
+        digest = sha256(package.read_bytes()).hexdigest()
+        (folder / 'SHA256SUMS.txt').write_text(f'{digest}  Roccia MCP.zip\n', encoding='ascii')
+        folder.rename(destination)
+        print(digest, destination / package.name)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('destination', type=Path)
+    args = parser.parse_args()
+    build(args.archive, args.destination)

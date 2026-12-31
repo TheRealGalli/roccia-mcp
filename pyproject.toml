@@ -2,118 +2,27 @@
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
+# Existing uvx clients still point at the Git URL of the portal. Keep their command.
 [project]
-name = "roccia-mcp"
-version = "0.14.0"
-description = "AI music MCP server: make beats, songs, film and game music and sound design with Claude or any MCP client. Real sampled instruments, a free sound library, synth recipes, an arrangement engine that mixes, masters and measures, MP3/stems/MIDI out. Built in collaboration with Claude."
-readme = "README.md"
+name = "roccia-portal"
+version = "1.0.0"
+description = "Roccia MCP workspace tools and compatibility entry point for Roccia Audio"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-requires-python = ">=3.10"
-authors = [{ name = "Roccia MCP contributors" }]
-keywords = ["mcp", "mcp-server", "model-context-protocol", "ai-music", "music", "beats", "beat-maker", "music-production", "claude", "sound-design", "film-music", "game-audio", "samples", "audio", "sfz", "vst3", "pedalboard", "mixing", "mastering"]
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
-  "Topic :: Multimedia :: Sound/Audio :: Mixers",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Development Status :: 3 - Alpha",
-  "Intended Audience :: End Users/Desktop",
-  "Topic :: Multimedia :: Sound/Audio :: Editors",
-  "Operating System :: OS Independent",
-]
 dependencies = [
-  "mcp>=2.3,<3",          # official MCP Python SDK (v2: FastMCP is now MCPServer)
-  "numpy>=1.26",
-  "pedalboard>=0.9.16",   # Spotify: effects + VST3/AU hosting
-  "soundfile>=0.12",      # WAV/FLAC/OGG read-write (libsndfile)
-  "soxr>=0.3",            # high-quality resampling (pitching samples)
-  "mido>=1.3",            # MIDI in/out (synth hosting + MIDI export)
-  "platformdirs>=4",      # cross-platform cache / data dirs
-  # One package, nothing optional: the ear, the stem separation and the pro time-stretch are always installed.
-  "torch>=2.2",              # CLAP "artificial ear" and Demucs
-  "faster-whisper>=1.1,<2", # local multilingual vocal transcription
-  "transformers>=4.40",      # CLAP (laion/clap-htsat-unfused)
-  "demucs>=4.0.1",           # stem separation of reference tracks (analysis only)
-  "python-stretch>=0.3.1",   # Signalsmith Stretch (MIT): time-stretch / pitch-shift (fx.stretch)
-  "imageio-ffmpeg>=0.5.1",   # ships an ffmpeg program for every OS: MP3/M4A delivery works with no system install
+  "roccia-mcp @ https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.0/roccia_mcp-0.15.0-py3-none-any.whl#sha256=364fb4e7157ae8a1be5448c532c3b845dee9ba1e86cf2b2f59dd706ed06874c2"
 ]
-
-[project.optional-dependencies]
-# kept as empty names so old install commands (".[analysis]", ".[separation]", ".[dsp]") still work
-analysis = []
-separation = []
-dsp = []
-dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 roccia-mcp = "roccia_music.server:main"
+roccia-workspace = "roccia:main"
 
-[project.urls]
-Homepage = "https://github.com/TheRealGalli/roccia-mcp"
-Documentation = "https://github.com/TheRealGalli/roccia-mcp#readme"
-Issues = "https://github.com/TheRealGalli/roccia-mcp/issues"
-Credits = "https://github.com/TheRealGalli/roccia-mcp/blob/main/CREDITS.md"
-
-[tool.hatch.build]
-# Walk only the two source trees. Explicitly select runtime files there, so
-# project exports and workspace backups cannot ride along with the guides.
-exclude = [
-  "/src/roccia_music/**", "/skill/roccia-music/**",
-  "!/src/roccia_music/**/*.py",
-  "!/src/roccia_music/instruments/catalog.json", "!/src/roccia_music/sounds/sky.json",
-  "!/src/roccia_music/synth/recipes/*.json",
-  "!/src/roccia_music/sounds/starter/credits.json", "!/src/roccia_music/sounds/starter/index.sqlite",
-  "!/src/roccia_music/sounds/starter/files/**/*.flac", "!/src/roccia_music/sounds/starter/files/**/*.sfz",
-  "!/src/roccia_music/studio/*.mjs", "!/src/roccia_music/studio/web/js/*.js",
-  "!/src/roccia_music/studio/web/index.html", "!/src/roccia_music/studio/web/*.css",
-  "!/src/roccia_music/studio/web/disco.webp", "!/src/roccia_music/studio/web/giradischi.webp",
-  "!/src/roccia_music/studio/web/roccia.png", "!/src/roccia_music/studio/web/fonts/OFL.md",
-  "!/src/roccia_music/studio/web/fonts/*.woff2", "!/src/roccia_music/studio/web/demo/supercastle-[1-4].mp3",
-  "!/skill/roccia-music/SKILL.md",
-  "!/skill/roccia-music/references/arrangement-format.md", "!/skill/roccia-music/references/av-controls.md",
-  "!/skill/roccia-music/references/delivery.md", "!/skill/roccia-music/references/fx.md",
-  "!/skill/roccia-music/references/dj.md",
-  "!/skill/roccia-music/references/listening.md",
-  "!/skill/roccia-music/references/method.md", "!/skill/roccia-music/references/quality.md",
-  "!/skill/roccia-music/references/research.md", "!/skill/roccia-music/references/sound-casting.md",
-  "!/skill/roccia-music/references/subagents.md", "!/skill/roccia-music/references/synth-recipes.md",
-  "!/skill/roccia-music/references/vocals.md", "!/skill/roccia-music/references/voice-idea.md",
-  "!/skill/roccia-music/references/genres/*.md", "!/skill/roccia-music/references/genres/*.json",
-  "**/.*", "**/__pycache__/**", "**/tests/**", "**/projects/**", "**/progetti/**",
-  "**/renders/**", "**/arrangements/**", "**/workspace/**", "**/private/**",
-  "**/*.roccia.json", "**/*.performance.json", "**/*.timing.json",
-]
-
-[tool.hatch.build.targets.sdist]
-only-include = [
-  "src/roccia_music", "skill/roccia-music", "README.md", "LICENSE", "NOTICE",
-  "pyproject.toml", "CREDITS.md", "CHANGELOG.md",
-]
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-only-include = ["src/roccia_music", "skill/roccia-music"]
+only-include = ["roccia.py"]
 
-[tool.hatch.build.targets.wheel.sources]
-"src" = ""
-"skill/roccia-music" = "roccia_music/_skill"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-markers = [
-  "heavy: renders audio or loads plugins/models (run with -m heavy, through the heavy-job lock)",
-  "plugins: needs free VST3 plugins installed (Surge XT, Dexed, Odin2, CHOW, OTT, Airwindows)",
-  "pack: needs the full sound pack installed",
-  "network: downloads something",
-]
-
-[tool.ruff]
-line-length = 140
-target-version = "py310"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E731", "E702"]
+[tool.hatch.build.targets.sdist]
+include = ["roccia.py", "pyproject.toml", "LICENSE", "NOTICE", "README.md"]

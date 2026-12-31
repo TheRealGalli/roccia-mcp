@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title data-en="Roccia MCP · Modules">Roccia MCP · Moduli</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#f7f5ef;--muted:#b7b9b7;--line:#393b3b;--gold:#ffcc7c;--ice:#8be2d7;--mono:ui-monospace,Menlo,Consolas,monospace}
+body{margin:0;background:#101112;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+body>header,main,footer{width:min(1080px,91%);margin:auto}
+header,footer,.row,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+header{padding:18px 0;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:720;letter-spacing:-.7px}
+.brand svg{height:27px}
+a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px;color:white}
+a:focus-visible,button:focus-visible,input:focus-visible+span{outline:3px solid white;outline-offset:4px}
+a,button,label{touch-action:manipulation}
+#language{font-size:14px;padding:10px 0}
+.title{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:40px 0 32px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(38px,4.7vw,66px);font-weight:610;line-height:1.04;letter-spacing:-.058em;text-wrap:balance}
+h2{font-size:clamp(24px,2.4vw,30px);letter-spacing:-.048em;font-weight:610;line-height:1.16}
+p{color:var(--muted);max-width:65ch}
+.title p{margin-top:16px;max-width:62ch}
+.actions{justify-content:flex-start;gap:12px 22px}
+.primary,button{display:inline-flex;align-items:center;justify-content:center;gap:12px;border:0;border-radius:9px;padding:14px 20px;min-height:48px;color:#141514;background:var(--ink);font:600 16px/1.3 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.primary:hover,button:hover{color:#141514;background:white;box-shadow:0 0 0 2px #ffffff38}
+.primary svg{width:20px;flex-shrink:0}
+.title>.actions{flex-shrink:0}
+.modules,.intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article{border:1px solid var(--border);border-radius:18px;background:radial-gradient(ellipse at 50% 40%,var(--glow),transparent 77%),#17191a;color:var(--ink);padding:24px 26px;display:flex;flex-direction:column}
+#audio{--tone:var(--gold);--glow:#4932199c;--border:#5d4c32}
+#vision{--tone:var(--ice);--glow:#14413f9c;--border:#335452}
+.tag{color:var(--tone);font:600 13px/1.4 system-ui,sans-serif;border:1px solid var(--border);border-radius:22px;padding:5px 11px}
+.signal{width:100%;height:auto;color:var(--tone);margin:14px 0}
+article p{color:#dadbd8;flex-grow:1}
+article .actions{margin-top:18px;font-size:15px;gap:8px 20px}
+article a{color:var(--tone);font-weight:570;display:inline-block;padding:6px 0}
+article small{color:var(--muted);font:13px/1.6 var(--mono)}
+.intro{border-top:1px solid var(--line);margin:32px 0;padding-top:30px}
+.intro h2{margin-bottom:13px}
+.intro p{max-width:43ch}
+.intro p+p{margin-top:14px;font-size:14px}
+.form{background:#1b1d1e;border-radius:14px;padding:18px 22px}
+fieldset{display:flex;flex-wrap:wrap;border:0;padding:0;gap:6px;margin:0;min-width:0}
+label{cursor:pointer;position:relative}
+label span{display:block;color:var(--muted);border:1px solid var(--line);border-radius:7px;padding:9px 14px;font-size:14px;font-weight:570}
+label:hover span{border-color:var(--muted)}
+input:checked+span{background:#353836;color:white;border-color:#a1a39f}
+input,legend{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap;margin:0}
+#prompt{margin:18px 0;font-size:15px;line-height:1.6;user-select:all;overflow-wrap:anywhere}
+button{font-size:14px;padding:10px 16px;min-height:44px}
+#status{font-size:14px;color:var(--ice);flex:1}
+footer{border-top:1px solid var(--line);padding:22px 0 36px;color:var(--muted);font-size:14px}
+@media(max-width:890px){.title{flex-direction:column;align-items:flex-start;gap:18px}.title p{max-width:75ch}article{padding:20px}}
+@media(max-width:710px){.modules,.intro{grid-template-columns:1fr}.title{padding:28px 0 24px}.intro p{max-width:none}.form{padding:18px}.signal{max-height:120px}.row{gap:10px}.intro{margin:24px 0;padding-top:24px}}
+@media(max-width:390px){.form,article{padding:16px}label span{padding:10px 9px}.brand{font-size:17px}}
+@media(forced-colors:active){input:checked+span{border:3px solid Highlight}button,.primary{border:1px solid ButtonText}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M1 22 12 4l4 7 4-7 11 18H1Z"/><path d="m9 22 7-11 7 11M5 26h22"/></svg>
+    ROCCIA MCP
+  </div>
+  <a id="language" lang="en" hreflang="en" href="?lang=en">English</a>
+</header>
+<main>
+  <div class="title">
+    <div>
+      <h1 data-en="Two engines, one folder.">Due motori, una cartella.</h1>
+      <p data-en="The public ZIP includes Roccia MCP and Roccia Audio. If you have private access, you can add Roccia Vision to the same folder.">Lo ZIP pubblico include Roccia MCP e Roccia Audio. Se hai accesso privato, puoi aggiungere Roccia Vision nella stessa cartella.</p>
+    </div>
+    <div class="actions">
+      <a class="primary" href="/Roccia%20MCP.zip" download="Roccia MCP.zip"><span data-en="Download Roccia MCP">Scarica Roccia MCP</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2V16 M5 10 12 17 19 10 M3 21H21"/></svg></a>
+    </div>
+  </div>
+  <div class="modules">
+    <article id="audio">
+      <div class="row"><h2>Roccia Audio</h2><span class="tag" data-en="Public · 0.15.0">Pubblico · 0.15.0</span></div>
+      <svg class="signal" viewBox="0 0 440 124" aria-hidden="true" id="wave" stroke="currentColor" stroke-linecap="round"></svg>
+      <p data-en="Start a track, record vocals and compare two mixes. Studio keeps each version in the same project.">Crea un brano, registra la voce e confronta due mix. Studio conserva ogni versione nello stesso progetto.</p>
+      <div class="actions"><a id="studio" href="/" data-en="Open Studio ↗">Apri Studio ↗</a><a href="https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.0/RocciaAudio.zip" data-en="Audio only (ZIP) ↓">Solo Audio (ZIP) ↓</a></div>
+    </article>
+    <article id="vision">
+      <div class="row"><h2>Roccia Vision</h2><span class="tag" data-en="Private · AI only">Privato · Solo via AI</span></div>
+      <svg class="signal" viewBox="0 0 440 124" aria-hidden="true" id="points" fill="currentColor"></svg>
+      <p data-en="With private access, ask Claude to design a 3D object or animate it in time with a track. Vision is separate from the public download.">Se hai accesso, chiedi a Claude di progettare un oggetto 3D o di animarlo a tempo con un brano. Vision è escluso dal download pubblico.</p>
+      <div class="actions"><a href="#assistant" id="visionHelp" data-en="How to use Vision with AI ↓">Come usare Vision con l’AI ↓</a></div>
+    </article>
+  </div>
+  <section class="intro" id="assistant" aria-labelledby="heading">
+    <div>
+      <h2 id="heading" data-en="Open the folder in Claude">Apri la cartella in Claude</h2>
+      <p data-en="Extract the ZIP and open Roccia MCP in Claude Code or another MCP client. For the Audio-only ZIP, open Roccia Audio. Paste the instructions into the chat. To use both modules, keep Roccia Audio and Roccia Vision side by side inside Roccia MCP.">Estrai lo ZIP e apri Roccia MCP in Claude Code o in un altro client MCP. Se hai scaricato solo Audio, apri Roccia Audio. Incolla le istruzioni nella chat. Per usare entrambi i moduli, tieni Roccia Audio e Roccia Vision affiancati dentro Roccia MCP.</p>
+      <p data-en="If you already use Roccia MCP, keep your current folder. Never extract a new ZIP over it. Ask your assistant to check your setup first.">Se usi già Roccia MCP, conserva la cartella attuale. Evita di estrarci sopra un nuovo ZIP. Chiedi prima all’assistente di verificare la configurazione.</p>
+    </div>
+    <div class="form">
+      <fieldset>
+        <legend data-en="Choose instructions for your assistant">Scegli le istruzioni per l’assistente</legend>
+        <label><input type="radio" name="mode" value="audio" checked><span>Audio</span></label>
+        <label><input type="radio" name="mode" value="vision"><span>Vision</span></label>
+        <label><input type="radio" name="mode" value="both"><span data-en="Both">Entrambi</span></label>
+      </fieldset>
+      <div id="prompt" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="copy" data-en="Copy instructions">Copia istruzioni</button>
+        <span id="status" role="status"></span>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/TheRealGalli/RocciaAudio" data-en="Roccia Audio on GitHub ↗">Roccia Audio su GitHub ↗</a>
+  <a href="https://github.com/TheRealGalli/roccia-mcp" data-en="Roccia MCP on GitHub ↗">Roccia MCP su GitHub ↗</a>
+</footer>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search).get('lang');
+const allowed=code=>code==='it'||code==='en';
+const lang=allowed(query)?query:(navigator.languages||[navigator.language])
+  .map(tag=>tag.toLowerCase().split(/[-_]/)[0]).find(allowed)||'en';
+document.documentElement.lang=lang;
+if(lang==='en'){
+  for(const el of document.querySelectorAll('[data-en]')) el.textContent=el.dataset.en;
+  const link=byId('language');
+  link.href='?lang=it';
+  link.lang=link.hreflang='it';
+  link.textContent='Italiano';
+}
+if(allowed(query)) byId('studio').search='?lang='+lang;
+
+// Draw two small diagrams locally. No media or external resources.
+const svg=(parent,name,attrs)=>{
+  const element=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [key,value] of Object.entries(attrs)) element.setAttribute(key,value);
+  parent.append(element);
+};
+for(let i=0;i<105;i++){
+  const envelope=Math.pow(Math.sin(Math.PI*i/104),.54);
+  const amplitude=1.6+envelope*(6+46*Math.abs(Math.sin(.51*i)*Math.cos(.088*i)));
+  const x=12+4*i;
+  svg(byId('wave'),'path',{d:'M'+x+' '+(62-amplitude)+'v'+2*amplitude,'stroke-width':2.6,opacity:.45+envelope*.55});
+}
+for(let i=0;i<74;i++)for(let j=0;j<14;j++){
+  const u=i*Math.PI/37,v=j*Math.PI/7,r=38+13*Math.cos(v);
+  const x=r*Math.cos(u),y=r*Math.sin(u),z=13*Math.sin(v);
+  svg(byId('points'),'circle',{r:1.32+y/180,opacity:.62+y/138,cx:220+2.6*x,cy:62+.67*y+.47*x+z});
+}
+
+const instructions={
+  it:{
+    start:'Leggi AGENTS.md nella cartella che ho aperto. Conserva progetti, registrazioni e configurazioni. ',
+    audio:'Controlla Roccia Audio e il collegamento MCP. Guidami nel primo ascolto della libreria iniziale.',
+    vision:'Verifica se ho già accesso a Roccia Vision e se il modulo locale è configurato. Se è disponibile, spiegami come progettare un oggetto 3D.',
+    both:'Verifica entrambi i moduli locali e il mio accesso a Vision. Se sono pronti, aiutami a collegare una versione del brano a una scena 3D. Chiedimi quale versione usare.',
+    end:' Chiedimi conferma prima di installare o spostare file.'
+  },
+  en:{
+    start:'Read AGENTS.md in the folder I opened. Keep my projects, recordings and settings intact. ',
+    audio:'Check Roccia Audio and its MCP connection. Help me audition the starter library.',
+    vision:'Check whether I already have access to Roccia Vision and whether the local module is set up. If it is available, show me how to design a 3D object.',
+    both:'Check both local modules and my access to Vision. If ready, help me link one version of my track to a 3D scene. Ask me which version to use.',
+    end:' Ask me before installing or moving files.'
+  }
+}[lang];
+function updatePrompt(){
+  const mode=document.querySelector('input:checked').value;
+  byId('prompt').textContent=instructions.start+instructions[mode]+instructions.end;
+  byId('status').textContent='';
+}
+document.querySelector('fieldset').addEventListener('change',updatePrompt);
+for(const mode of ['audio','vision']) byId(mode+'Help')?.addEventListener('click',()=>{
+  const input=document.querySelector('input[value='+mode+']');
+  input.checked=true;
+  updatePrompt();
+  input.focus({preventScroll:true});
+});
+byId('copy').addEventListener('click',async()=>{
+  const text=byId('prompt').textContent;
+  try{
+    await navigator.clipboard.writeText(text);
+    if(text===byId('prompt').textContent) byId('status').textContent=lang==='it'?'Copiate.':'Copied.';
+  }catch{
+    if(text!==byId('prompt').textContent) return;
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.selectAllChildren(byId('prompt'));
+    byId('status').textContent=lang==='it'?'Testo selezionato. Usa Copia.':'Text selected. Choose Copy.';
+  }
+});
+updatePrompt();
+</script>
+</body>
+</html>
