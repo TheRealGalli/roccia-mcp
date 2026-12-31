@@ -1,0 +1,49 @@
+import {t} from './lingua.js';
+
+// Same order as Supercastle, Assedio, Ferro and Eclisse in the Audio player.
+const chapters = t([
+  ['Parti', 'dalla voce', 'Registra un ritmo con la voce. Chiedi alla tua AI di farne un beat con Roccia Audio.'],
+  ['Scolpisci', 'la luce', 'Chiedi a Roccia Vision di modellare un pianeta 3D con migliaia di particelle.'],
+  ['Scatena', 'il suono', 'Fai esplodere le particelle a ogni colpo di cassa. Il tuo beat dà il tempo al video.'],
+  ['Codice', 'aperto', 'Roccia MCP è gratuito e gira sul tuo computer. Apri il codice su GitHub e fallo tuo.']
+], [
+  ['Start with', 'your voice', 'Record a rhythm with your voice. Ask your AI to turn it into a beat with Roccia Audio.'],
+  ['Sculpt', 'the light', 'Ask Roccia Vision to shape a 3D planet from thousands of particles.'],
+  ['Unleash', 'the sound', 'Make the particles burst with every kick. Your beat sets the pace of the video.'],
+  ['Open', 'source', 'Roccia MCP is free and runs on your computer. Get the code on GitHub and make it yours.']
+]);
+
+export function planetStory(React, index) {
+  const [first, second, copy] = chapters[index];
+  const h = React.createElement;
+  return h('div', {className:'sc-story', lang:t('it','en')},
+    h('h2', {className:'sc-verse'}, first, ' ', h('span', null, second, '.')),
+    h('p', {className:'sc-detail'}, copy));
+}
+
+// The player already measures the sticky section and handles orientation changes.
+// No extra scroll handler, layout read or animation loop. Pause in the middle.
+export function storyScroll(stage, progress) {
+  const at = progress * chapters.length;
+  const phase = at - Math.min(chapters.length - 1, Math.floor(at));
+  const shift = Math.max(0, 1 - phase / .32) - Math.max(0, (phase - .68) / .32);
+  stage.style.setProperty('--rise', (shift * Math.abs(shift)).toFixed(4));
+}
+
+export const repositoryURL = 'https://github.com/TheRealGalli/roccia-mcp';
+export function finale(React) {
+  const h = React.createElement;
+  return h('div', {className:'sc-cover'},
+    h('h2', null, t('TOCCA','YOUR'), h('br'), t('A TE','TURN'), h('em',null,'.')),
+    h('div', {className:'sc-copy'},
+      h('p',null,t('Trovi Roccia MCP e la guida su GitHub. Se ti piace il progetto, lasciaci una stella.',
+                    'Find Roccia MCP and the guide on GitHub. If you like the project, give it a star.')),
+      h('a',{className:'sc-cta',href:repositoryURL,target:'_blank',rel:'noopener noreferrer'},
+        '☆　', t('Apri su GitHub','Open on GitHub'), ' ↗')));
+}
+
+// Keep the existing help dialog, with setup and module downloads on GitHub.
+export const overview = t(
+  '<p><b>Roccia Audio</b>Registra la voce e chiedi alla tua AI di costruirci un beat. Ascolta e confronta le versioni.</p><p><b>Roccia Vision</b>Crea modelli 3D e anima le particelle a tempo con la musica. Guarda la scena mentre la tua AI la modifica.</p>',
+  '<p><b>Roccia Audio</b>Record vocals and ask your AI to build a beat around them. Listen and compare versions.</p><p><b>Roccia Vision</b>Create 3D models and animate particles to the music. Watch your scene change as your AI works.</p>'
+) + '<a class="king-listen" href="'+repositoryURL+'" target="_blank" rel="noopener noreferrer">'+t('Guida su GitHub','Guide on GitHub')+' ↗</a>';

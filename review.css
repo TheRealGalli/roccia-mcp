@@ -144,3 +144,66 @@
 .rv-copy summary:hover{color:var(--crema)}
 .rv-copy pre{user-select:text;max-height:min(20vh,170px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 var(--mono);color:var(--testo2);margin:2px 0 6px}
 .rv-copy [data-r=notice]:not(:empty){padding-bottom:4px}
+
+/* The canvas is transparent between its glyphs. Mask the core at the same
+   458 × 317 scale as the planet so letters travel behind the entire sphere. */
+.sc-story {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none; text-align:center;
+  --core:min(27vw,39dvh);
+  --veil:radial-gradient(circle,transparent var(--core),black calc(var(--core) * 1.33));
+  -webkit-mask-image:var(--veil); mask-image:var(--veil);
+  --dy:calc(var(--rise,0) * 33dvh);
+}
+.sc-story > * {
+  position:absolute; left:0; width:100%; margin:0;
+  transform:translateY(calc(-50% + var(--dy)));
+  opacity:clamp(0, 1.5 - max(var(--rise,0), calc(-1 * var(--rise,0))) * 1.5, 1);
+}
+.sc-verse {
+  top:21%; font:400 min(16vw,8.5dvh)/1.04 var(--title);
+  color:var(--testo); letter-spacing:-.036em; text-transform:uppercase;
+}
+.sc-verse span {display:block; color:var(--tone)}
+.sc-detail {
+  top:79%; padding-inline:var(--gutter); text-wrap:balance;
+  color:var(--testo); font:550 clamp(15px, min(4.5vw,2.4dvh),22px)/1.42 var(--sans);
+}
+.sc-stage[data-index="1"] .sc-verse {transform:translateY(calc(-50% + var(--dy))) skewX(-10deg); letter-spacing:.015em}
+.sc-stage[data-index="2"] .sc-verse {transform:translateY(calc(-50% + var(--dy))) rotate(-5deg); letter-spacing:-.025em}
+.sc-stage[data-index="2"] .sc-verse span {text-shadow:2px 3px #751d1b,4px 6px #401313}
+.sc-stage[data-index="3"] .sc-verse {font:400 min(13.6vw,7.6dvh)/1 Georgia,'Times New Roman',serif; letter-spacing:-.04em}
+.sc-stage[data-index="3"] .sc-verse span {font-style:italic; text-transform:lowercase; font-size:1.28em}
+.sc-stage[data-inside]:has(.sc-story) .sc-title {animation:none; opacity:1}
+@media (min-aspect-ratio: 1/1) {
+  .sc-story {--dy:calc(var(--rise,0) * 60dvh)}
+  .sc-verse,.sc-detail {top:50%;width:30%;padding:0 2vw}
+  .sc-verse {font-size:5vw}
+  .sc-stage[data-index="3"] .sc-verse {font-size:4vw}
+  .sc-detail {left:auto;right:0;font-size:clamp(12px,2vw,20px)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .sc-story {--dy:0px}
+  .sc-story > * {opacity:1}
+}
+/* Keep the two transport labels clear as the letters pass through the sky. */
+.sc-story {
+  --edge:linear-gradient(transparent 8%,black 13%,black 87%,transparent 92%);
+  -webkit-mask-image:var(--edge),var(--veil);-webkit-mask-composite:source-in;
+  mask-image:var(--edge),var(--veil);mask-composite:intersect;
+}
+.sc-story + .sc-orbit canvas {
+  -webkit-mask-image:linear-gradient(#0006 23%,black 37%,black 63%,#0004 75%);
+  mask-image:linear-gradient(#0006 23%,black 37%,black 63%,#0004 75%);
+}
+@media (min-aspect-ratio: 2/3) and (max-aspect-ratio: 1/1) {
+  #presentazione .sc-story + .sc-orbit canvas {width:64%;margin:auto}
+  .sc-story {--core:17.3vw}
+  .sc-detail {padding-inline:10vw}
+}
+@media (min-aspect-ratio: 1/1) {
+  #presentazione .sc-story + .sc-orbit canvas {width:56%;margin:auto;mask-image:none;-webkit-mask-image:none}
+  .sc-story {--core:min(15.1vw,39dvh)}
+  .sc-verse,.sc-detail {padding-inline:1.75vw}
+  .sc-stage:has(.sc-story) .sc-caption {align-items:flex-start}
+  .sc-stage:has(.sc-story) .sc-hint {align-self:flex-end}
+}

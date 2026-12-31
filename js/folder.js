@@ -1,14 +1,14 @@
-import {reviewHome} from './review-home.js?v=71e3cc9cf9d3a3';
+import {reviewHome} from './review-home.js?v=f0ada602cbfbe8';
 import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
-import { canCreate, downloadFolder } from './download.js';
+
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=71e3cc9cf9d3a3';
-import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=71e3cc9cf9d3a3';
+import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=f0ada602cbfbe8';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=f0ada602cbfbe8';
 
-const download=`<a class="king-mcp" data-az="scarica" href="${archive}" download="Roccia MCP.zip">${t('Scarica MCP ↓','Download MCP ↓')}</a>`;
+const download=`<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">${t('Apri su GitHub ↗','Open on GitHub ↗')}</a>`;
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="${t('Codice di Roccia MCP','Roccia MCP source code')}">MCP ↗</a>`;
 const linked=c=>!!(c?.configurata && c.esiste);
 // A browser can know the folder's name but not its full path. Never send a
@@ -176,15 +176,10 @@ export function initFolder({ store, actions, el }) {
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
     const info=unsupported?t('Apri Roccia MCP in Chrome o Edge per collegare la cartella.','Open Roccia MCP in Chrome or Edge to connect your folder.')
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">${t('Cartella collegata','Folder connected')}</span>`:'';
-    const help=`${connected?'':`<div class="king-modules">
-      <a href="${modules}" target="_blank" rel="noopener noreferrer">Audio + Vision ↗</a>
-      <span>${t('Roccia Audio incluso · Roccia Vision scaricabile a parte','Roccia Audio included · Download Roccia Vision separately')}</span>
-    </div>`}
-    <div class="king-next">
+    const help=`    <div class="king-next">
       ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}
       ${''}
       <span role="status">${info}</span>
-      ${canCreate() && !connected ? `<a class="king-zip" href="${archive}" download="Roccia MCP.zip" hidden>${t('Scarica ZIP','Download ZIP')}</a>` : ''}
       <span role="alert" class="arancio">${esc(a?.note || '')}</span>
     </div>
       <form class="av-percorso" hidden>
@@ -544,7 +539,7 @@ export function initFolder({ store, actions, el }) {
         b.setAttribute('aria-busy','true');
         const token=request;
         try {
-          const { openDemo }=await import('./demo-host.js?v=71e3cc9cf9d3a3');
+          const { openDemo }=await import('./demo-host.js?v=f0ada602cbfbe8');
           if (token===request && !el.hidden && !el.inert) {
             if (store.state.playing) store.services.audio?.stop?.();
             await openDemo();
@@ -560,38 +555,6 @@ export function initFolder({ store, actions, el }) {
       case 'voce':
         actions.recordIdea({fresh:true});
         break;
-      case 'scarica': {
-        const help=el.querySelector('.king-next [role="status"]');
-        if(!help) break;
-        if(!canCreate() || !api()?.portal) {
-          help.textContent=t('Estrai lo ZIP sulla Scrivania. Apri la cartella Roccia MCP. Trovi le istruzioni di installazione in “Come funziona”.','Unzip the file on your Desktop. Open the Roccia MCP folder. See “How it works” for setup instructions.');
-          break;
-        }
-        e.preventDefault();
-        if(busy) break;
-        busy=true;
-        const update=text=>{help.textContent=text;};
-        const open=el.querySelector('[data-az="usa"]');
-        if(open) open.disabled=true;
-        b.setAttribute('aria-busy','true');
-        try {
-          const directory=await downloadFolder(update);
-          await actions.setupFolder({azione:'pacchetto',directory});
-          await actions.afterFolder();
-        } catch(error) {
-          if(error.name==='AbortError' && !help.textContent) break;
-          const zip=el.querySelector('.king-zip');
-          if(zip) zip.hidden=false;
-          update(error.name==='AbortError' ? t('Download annullato. Riprova o scegli Scarica ZIP.','Download canceled. Try again or choose Download ZIP.') :
-            error.name==='Error' || error.codice==='installazione' ? error.message :
-            t('Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.','Write access denied. Download the ZIP and extract Roccia MCP to your Desktop.'));
-        } finally {
-          if(open) open.disabled=false;
-          b.removeAttribute('aria-busy');
-          busy=false;
-        }
-        break;
-      }
       case 'close': b.closest('dialog')?.close(); break;
       case 'precedente': changeIdea(-1); break;
       case 'successiva': changeIdea(1); break;
