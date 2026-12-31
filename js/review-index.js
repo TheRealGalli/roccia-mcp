@@ -1,3 +1,4 @@
+import {liveReview} from './live-review.js'
 import { projectLinks } from './review-links.js'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
@@ -135,7 +136,7 @@ async function readProject(id, directory, budget) {
   const kind = video || kinds.has('video') ? 'video' : kinds.has('model') ? 'model' :
     kinds.has('image') ? 'image' : 'other'
   const links = await projectLinks(id, exchange, budget)
-  return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }
+  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })
 }
 
 // Accept the Vision installation or its projects folder directly. only is the

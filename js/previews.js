@@ -1,17 +1,36 @@
 // The review list describes playable content. Archive capture uses the original tree.
 export const report=path=>/(?:^|[/])(?:\d+[-_](?:check|delivery|suono-ok)|validation-report)\.json$/i.test(path)
 export function source(f){
- if(!f?.size)return false
+ if(!f?.size||/^[^/]+[/][^/]+[.]source[/]/i.test(f.path))return false
  if(f.kind==='video')return !/^(?:assets|references|studio|sources)\//i.test(f.path)
  if(f.kind==='image')return !/\.svg$/i.test(f.path)
  return f.kind==='model'
 }
-export function featured(p){
- const rows=p.files.filter(source)
- const film=rows.find(f=>f.kind==='video'&&/(film-finito|finale?|master|definitivo)\./i.test(f.path))
- return film||rows.find(f=>f.kind==='video')||
-  rows.find(f=>/\.glb$/i.test(f.path)&&rows.some(g=>g.path===f.path.slice(0,-4)+'.rvp'))||
-  rows.find(f=>f.kind==='model')||rows[0]
+const banner=f=>f.kind==='image'&&/^film[/]banner[/]/i.test(f.path)
+export function previews(p){
+ return p.files.filter(source)
+}
+export function sections(p){
+ const rows=previews(p),result=[]
+ if(p.live?.preview||rows.some(f=>f.kind==='video'||banner(f)))result.push('video')
+ if(rows.some(f=>f.kind==='model'))result.push('model')
+ if(rows.some(f=>f.kind==='image'&&!banner(f)&&(!result.length||/^images[/]/i.test(f.path))))result.push('image')
+ return result
+}
+export function featured(p,section){
+ const rows=previews(p)
+ if(section==='image')return rows.find(f=>f.kind==='image'&&/^images[/]/i.test(f.path))||rows.find(f=>f.kind==='image'&&!banner(f))
+ if(section!=='model'){
+  const live=rows.find(f=>f.path===p.live?.final)||rows.find(f=>f.path===p.live?.preview)
+  if(live)return live
+  const film=rows.find(f=>f.kind==='video'&&/(film-finito|finale?|master|definitivo)\./i.test(f.path))
+  const video=film||rows.find(f=>f.kind==='video')||rows.find(banner)
+  if(video||section==='video')return video
+ }
+ const models=rows.filter(f=>f.kind==='model')
+ const pair=models.find(f=>/\.glb$/i.test(f.path)&&models.some(g=>g.path===f.path.slice(0,-4)+'.rvp'))
+ return pair||models.filter(f=>/\.rvp$/i.test(f.path)).sort((a,b)=>b.size-a.size)[0]||
+  models[0]||(section==='model'?undefined:rows[0])
 }
 // An optional local choice, never applied to a different Vision folder.
 export async function archiveOnly(vision){

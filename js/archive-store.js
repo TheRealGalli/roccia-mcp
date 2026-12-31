@@ -161,22 +161,6 @@ async function sync(job){
  try{
   if(document.hidden)return
   if(job.workspace.queryPermission&&await job.workspace.queryPermission({mode:'readwrite'})!=='granted')throw Error('Permission')
-  if(!job.store){
-   job.store=await folder(await folder(job.workspace,'.studio'),'archivio-live')
-  }
-  job.index=await folder(job.store,'revisions')
-  let errors=0
-  const known=new Set(job.rows.map(r=>r.id+'.json'))
-  for await(const [name,h] of job.index.entries()){
-   if(job.closed)return
-   if(!/^[a-f0-9]{64}\.json$/.test(name)||known.has(name))continue
-   try{
-    const r=await load(await h.getFile())
-    job.rows.push(r)
-    if((job.latest.get(key(r))?.date??-1)<r.date)job.latest.set(key(r),r)
-   }catch{errors++}
-  }
-  job.rows.sort((a,b)=>b.date-a.date)
   const {audio,vision}=await roots(job.workspace)
   const visual=job.pair||vision
   const sources=[['Audio',audio,'progetti'],['Vision',visual,'projects']]
@@ -195,6 +179,30 @@ async function sync(job){
   }
   job.active=active
   job.connected={Audio:!!audio,Vision:!!visual}
+  if(job.closed)return
+  // A new installation stays empty until the first real project exists.
+  // An existing archive must remain readable after the last project is removed.
+  if(!job.store&&!pending.length){
+   const studio=await child(job.workspace,'.studio')
+   job.store=studio&&await child(studio,'archivio-live')
+   if(!job.store){status(job,t('In attesa di progetti','Waiting for projects'));return}
+  }
+  if(!job.store){
+   job.store=await folder(await folder(job.workspace,'.studio'),'archivio-live')
+  }
+  job.index=await folder(job.store,'revisions')
+  let errors=0
+  const known=new Set(job.rows.map(r=>r.id+'.json'))
+  for await(const [name,h] of job.index.entries()){
+   if(job.closed)return
+   if(!/^[a-f0-9]{64}\.json$/.test(name)||known.has(name))continue
+   try{
+    const r=await load(await h.getFile())
+    job.rows.push(r)
+    if((job.latest.get(key(r))?.date??-1)<r.date)job.latest.set(key(r),r)
+   }catch{errors++}
+  }
+  job.rows.sort((a,b)=>b.date-a.date)
   for(const [group,h] of pending){
    if(job.closed)return
    try{await capture(job,group,h)}catch{errors++}
