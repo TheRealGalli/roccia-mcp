@@ -392,7 +392,7 @@ export function serverApi(key, base = '') {
   api.similar = async (ref,n) => bundled || bank?.lookup(ref) ? bank.similar(ref,n) : server.similar(ref,n);
   async function writableStudio() {
     if (!window.showDirectoryPicker) throw new Error(t('Apri in Chrome per salvare nella cartella.','Open in Chrome to save to the folder.'));
-    const chosen = picked || await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'});
+    const chosen = picked || await audioDirectory(await window.showDirectoryPicker({mode:'readwrite', id:'roccia-studio'}));
     const status = await api.status();
     const folder = status.cartella;
     if (chosen.name !== (folder.nome || folder.path?.split('/').pop())) throw new Error(t('Scegli la cartella di Roccia MCP aperta.','Choose the current Roccia MCP folder.'));
@@ -561,6 +561,30 @@ function wavSeconds(buf, total = null) {
   return null;
 }
 
+// Resolve before creating a layout, listing songs or remembering access. Keep the
+// handle for Audio alone. Both its library paths and its permissions stay local.
+async function audioDirectory(dir, portal = false) {
+  const audio = 'Roccia Audio';
+  const probe = async (name, file = false) => {
+    try { return await (file ? dir.getFileHandle(name) : dir.getDirectoryHandle(name)); }
+    catch (error) {
+      if (error.name === 'NotFoundError') return null;
+      if (error.name !== 'TypeMismatchError') throw error;
+      throw new ApiError(t('Controlla il percorso di Roccia Audio.', 'Check the Roccia Audio path.'), 409, null, 'installazione');
+    }
+  };
+  const child = await probe(audio);
+  const legacy = await probe('motore');
+  if (child && legacy)
+    throw new ApiError(t('Due copie di Audio in motore/ e Roccia Audio/. Apri direttamente Roccia Audio oppure chiedi alla tua AI di separare le copie.',
+      'Two Audio copies found in motore/ and Roccia Audio/. Open Roccia Audio directly or ask your AI to separate the copies.'), 409, null, 'installazione');
+  const selected = child || dir;
+  // Only legacy local sessions can use an empty custom music directory.
+  if (portal || child || [audio,'Roccia Vision','motore'].includes(dir.name) ||
+      await probe('roccia.json', true) || await probe('Roccia Vision')) await requireStudio(selected);
+  return selected;
+}
+
 // Validate the selected directory before creating files, listing songs or remembering access.
 // Both the original Studio distribution and a fresh editable installation are supported.
 async function requireStudio(dir) {
@@ -580,7 +604,7 @@ async function requireStudio(dir) {
       })(),
     ]);
   } catch {
-    throw new ApiError(t('Installa Roccia MCP e apri la cartella Roccia MCP che contiene motore.','Install Roccia MCP and open the Roccia MCP folder containing motore.'), 409, null, 'installazione');
+    throw new ApiError(t('Roccia Audio manca o è incompleto. Apri Roccia MCP o Roccia Audio, oppure chiedi alla tua AI di completare il modulo.','Roccia Audio is missing or incomplete. Open Roccia MCP or Roccia Audio, or ask your AI to finish setup.'), 409, null, 'installazione');
   }
   try {
     const file = await (await (await dir.getDirectoryHandle('motore')).getFileHandle('libreria.json')).getFile();
@@ -736,6 +760,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       return;
     }
     for (const [name, h] of subs) {
+      if (!depth && (name === 'Roccia Vision' || name === 'Roccia Audio')) continue;
       if (!depth && name === 'motore' && await h.getDirectoryHandle('src').catch(() => null)) continue;
       await scan(h, rel ? `${rel}/${name}` : name, depth + 1, out);
     }
@@ -901,7 +926,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
       }
       if (root && permission === 'granted') {
         try {
-          if (portal) await requireStudio(root);
+          root = await audioDirectory(root, portal);
           await loadLibrary();
         } catch (err) {
           root = null;
@@ -933,7 +958,7 @@ export function folderApi(attached = null, catalog = null, portal = false) {
     async setupFolder(o = {}) {
       if (o.azione === 'permesso' && root) {
         const granted = await root.requestPermission({ mode: 'readwrite' });
-        if (portal && granted === 'granted') await requireStudio(root);
+        if (granted === 'granted') root = await audioDirectory(root, portal);
         permission = granted;
         if (permission === 'granted') { await makeLayout(root); await loadLibrary(); }
         return api.status();
@@ -946,10 +971,9 @@ export function folderApi(attached = null, catalog = null, portal = false) {
         if (err && err.name === 'AbortError') throw new ApiError(t('nessuna cartella scelta','No folder selected.'), 400, null, 'annullato');
         throw err;
       }
-      if (portal) await requireStudio(picked);
-      const dir = !portal && o.azione === 'crea' && picked.name !== 'Roccia MCP'
-        ? await picked.getDirectoryHandle('Roccia MCP', { create: true })
-        : picked;
+      if (!portal && o.azione === 'crea' && !['Roccia MCP','Roccia Audio','Roccia Vision','motore'].includes(picked.name))
+        picked = await picked.getDirectoryHandle('Roccia MCP', { create: true });
+      const dir = await audioDirectory(picked, portal);
       root = dir;
       openedMixes.clear();
       permission = 'granted';

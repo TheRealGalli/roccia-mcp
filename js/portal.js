@@ -1,6 +1,8 @@
 // The desktop entrance and the mobile showcase share the public installation flow.
 import { language, t } from './lingua.js';
 export const github='https://github.com/TheRealGalli/roccia-mcp/tree/main';
+export const modules='https://rocciamcp.com/modules.html';
+export const audioSource='https://github.com/TheRealGalli/RocciaAudio';
 export const archive='https://rocciamcp.com/Roccia%20MCP.zip';
 export const instagram='https://www.instagram.com/therealgallo.recs/';
 
@@ -11,15 +13,17 @@ export function setupInstructions(resume=false) {
     : t('Usa la cartella Roccia MCP sulla Scrivania.', 'Use the Roccia MCP folder on the Desktop.');
   return folder+' '+t(
     'Verifica prima di scaricare se esiste già un’installazione o un pacchetto da estrarre. '+
-    'Usa il motore già in motore/. Se manca, usa il ramo main di '+github+
-    '. Segui AGENTS.md. Conserva progetti, registrazioni, suoni, configurazione e modifiche locali. '+
+    'Usa Roccia Audio/motore/ oppure il precedente motore/ alla radice. Se trovi entrambi, chiedimi quale usare. '+
+    'Per una nuova installazione clona il ramo main di '+audioSource+' nella cartella vuota Roccia MCP/Roccia Audio/motore/. '+
+    'Segui AGENTS.md del modulo Audio. Conserva progetti, registrazioni, suoni, configurazione e modifiche locali. '+
     'Completa solo ciò che manca, controlla Python 3.10–3.13, Node.js 22.12 o successivo e doctor. '+
     'Configura questo client MCP, verifica studio_constellation, studio_montage, studio_variations, studio_rows, studio_live e cinematic_sound. '+
     'Usa guide(topic="studio") per verificare la cartella, progetti per i brani e suoni-miei per i suoni personali. '+
     'Usa la lingua della conversazione anche per i nuovi titoli e le etichette. Mantieni i nomi scelti dall’utente.',
     'Check for an existing installation or ZIP before downloading anything. '+
-    'Use the engine in motore/. If missing, use the main branch of '+github+
-    '. Follow AGENTS.md. Keep all projects, recordings, sounds, settings and local edits. '+
+    'Use Roccia Audio/motore/ or the legacy motore/ at the root. If both exist, ask me which one to use. '+
+    'For a new installation clone the main branch of '+audioSource+' into the empty Roccia MCP/Roccia Audio/motore/ folder. '+
+    'Follow AGENTS.md in the Audio module. Keep all projects, recordings, sounds, settings and local edits. '+
     'Install only missing items. Check Python 3.10–3.13, Node.js 22.12 or later and run doctor. '+
     'Configure this MCP client and verify studio_constellation, studio_montage, studio_variations, studio_rows, studio_live and cinematic_sound. '+
     'Check the folder with guide(topic="studio"). Use progetti for songs and suoni-miei for personal sounds. '+
@@ -49,11 +53,14 @@ export function showGuide(root,goInstall,copySetup) {
     <span class="king-credit">RocciaMCP.com</span>
     <h2 id="guide-heading">${t('DAL BEAT AL MASTER','FROM BEAT TO MASTER')}</h2>
     <p><b>01 · ${t('Scarica Roccia MCP','Download Roccia MCP')}</b>${t(
-      'Su computer scegli Scarica MCP. Autorizza la Scrivania o estrai lì lo ZIP. La cartella Roccia MCP contiene il motore, i primi suoni e l’interfaccia. Se ce l’hai già, scegli Apri cartella.',
-      'On your computer, choose Download MCP. Allow access to your Desktop or unzip the file there. The Roccia MCP folder includes the engine, starter sounds and interface. Already installed? Choose Open folder.')}</p>
+      'Su computer scegli Scarica MCP ed estrai lo ZIP o autorizza la Scrivania. In Roccia MCP trovi Roccia Audio con Studio e i primi suoni. Con Apri cartella puoi scegliere Roccia MCP, Roccia Audio o la tua installazione precedente.',
+      'On your computer, choose Download MCP. Unzip the file or grant access to your Desktop. Roccia MCP includes Roccia Audio with Studio and starter sounds. Choose Open folder for Roccia MCP, Roccia Audio or an older installation.')}</p>
+    <p><b>Roccia Vision · ${t('Accesso riservato','Private access')}</b>${t(
+      'Chi ha accesso può usare il modulo 3D separato tramite un’AI come Claude. Lo ZIP contiene solo Audio.',
+      'With access, you can use the separate 3D module through an AI such as Claude. The ZIP only includes Audio.')} <a href="${modules}" target="_blank" rel="noopener noreferrer">${t('Vedi i moduli','View modules')} ↗</a></p>
     <p><b>02 · ${t('Collega la tua AI','Connect your AI')}</b>${t(
-      'Copia le istruzioni e incollale nella chat di un’AI con accesso ai file, al terminale e a MCP. Completerà l’installazione (circa 8 GB) nella stessa cartella. Trovi il codice su',
-      'Copy the instructions into a chat with an AI that can access your files, terminal and MCP. It will finish the installation (about 8 GB) in the same folder. See the code on')} <a href="${github}" target="_blank" rel="noopener noreferrer">GitHub</a>.
+      'Copia le istruzioni e incollale nella chat di un’AI con accesso ai file, al terminale e a MCP. Completerà l’installazione (circa 8 GB) nella stessa cartella. Trovi il codice di Audio su',
+      'Copy the instructions into a chat with an AI that can access your files, terminal and MCP. It will finish the installation (about 8 GB) in the same folder. See the Audio code on')} <a href="${audioSource}" target="_blank" rel="noopener noreferrer">GitHub</a>.
       ${copySetup?`<button class="king-install">${t('Copia istruzioni di installazione','Copy setup instructions')}</button>`:''}</p>
     <p><b>03 · ${t('Crea il primo giro','Make your first loop')}</b>${t(
       'Apri la cartella Roccia MCP in Chrome o Edge. Descrivi il ritmo e i timbri in chat, poi apri il progetto. In Libreria premi la nota fino a Costellazione. Passa su una stella e premi V per confrontare un’altra variante sullo stesso giro.',

@@ -10,6 +10,10 @@
 #avvio .king-head [data-az=demo][aria-busy] {cursor:wait}
 #avvio .king-entry {padding-bottom:0}
 .king-entry .king-stage {min-height:calc(100svh - var(--site-bar));padding:clamp(20px,4vh,58px) 0}
+.king-modules {display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:16px;
+  color:var(--testo2);font:500 12px/1.5 var(--sans)}
+.king-modules a {color:var(--crema);text-decoration:underline;text-underline-offset:3px}
+.king-modules a:hover {color:var(--arancio)}
 .king-entry .king-next {display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
 .king-entry .king-next :empty {display:none}
 .king-entry .king-next a,.king-guide .king-install {

@@ -4,7 +4,7 @@ import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js'
 import { canCreate, downloadFolder } from './download.js';
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, installation, showGuide, soundSelection } from './portal.js';
+import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js';
 import { intro, ideas, paintCrown, siteHeader } from './intro.js';
 
 const download=`<a class="king-mcp" data-az="scarica" href="${archive}" download="Roccia MCP.zip">${t('Scarica MCP ↓','Download MCP ↓')}</a>`;
@@ -162,7 +162,11 @@ export function initFolder({ store, actions, el }) {
     const canReturn=connected && screen==='cartella' && store.state.projects?.some(isProject);
     const info=unsupported?t('Apri Roccia MCP in Chrome o Edge per collegare la cartella.','Open Roccia MCP in Chrome or Edge to connect your folder.')
       : connected?`<span class="king-linked" title="${esc(folderLabel(c))}">${t('Cartella collegata','Folder connected')}</span>`:'';
-    const help=`<div class="king-next">
+    const help=`${connected?'':`<div class="king-modules">
+      <a href="${modules}" target="_blank" rel="noopener noreferrer">${t('Moduli','Modules')} ↗</a>
+      <span>${t('Roccia Audio incluso · Roccia Vision riservato via AI (Claude)','Roccia Audio included · Roccia Vision private via AI (Claude)')}</span>
+    </div>`}
+    <div class="king-next">
       ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}
       <span role="status">${info}</span>
       ${canCreate() && !connected ? `<a class="king-zip" href="${archive}" download="Roccia MCP.zip" hidden>${t('Scarica ZIP','Download ZIP')}</a>` : ''}
@@ -548,7 +552,7 @@ export function initFolder({ store, actions, el }) {
           const zip=el.querySelector('.king-zip');
           if(zip) zip.hidden=false;
           update(error.name==='AbortError' ? t('Download annullato. Riprova o scegli Scarica ZIP.','Download canceled. Try again or choose Download ZIP.') :
-            error.name==='Error' ? error.message :
+            error.name==='Error' || error.codice==='installazione' ? error.message :
             t('Scrittura non consentita. Scarica lo ZIP ed estrai Roccia MCP sulla Scrivania.','Write access denied. Download the ZIP and extract Roccia MCP to your Desktop.'));
         } finally {
           if(open) open.disabled=false;
