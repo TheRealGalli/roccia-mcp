@@ -1,11 +1,11 @@
-import {liveLabel} from './live-review.js'
+import {liveLabel} from './live-review.js?v=318e87d9ee309f'
 import {t,language} from './lingua.js'
-import {archiveIndex,context} from './review-context.js'
-import {watch} from './review-watch.js'
-import {cloud} from './review-cloud.js'
-import {describe,feedback} from './review-diff.js'
-import {sceneInfo} from './review-scene.js'
-import {source,featured,report,previews,sections} from './previews.js'
+import {archiveIndex,context} from './review-context.js?v=318e87d9ee309f'
+import {watch} from './review-watch.js?v=318e87d9ee309f'
+import {cloud} from './review-cloud.js?v=318e87d9ee309f'
+import {describe,feedback} from './review-diff.js?v=318e87d9ee309f'
+import {sceneInfo} from './review-scene.js?v=318e87d9ee309f'
+import {source,featured,report,previews,sections} from './previews.js?v=318e87d9ee309f'
 const it=language==='it'
 const names={scene:t('Scena','Scene'),model:t('Modello','Model'),image:t('Immagine','Image'),video:'Video',other:t('Documento','Document')}
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
@@ -38,9 +38,9 @@ async function documentOf(p,f){
 async function modelOf(project,file){
  const blob=await read(project,file)
  const limit=innerWidth<700?5000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js')).decode(blob,limit)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js')).glb(blob,limit)
- return (await import('./review-geometry.js')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=318e87d9ee309f')).decode(blob,limit)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=318e87d9ee309f')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=318e87d9ee309f')).geometry(blob,limit)
 }
 function readyMedia(file,video){
  const node=document.createElement(video?'video':'img'),url=URL.createObjectURL(file)
@@ -133,14 +133,14 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    [t('Revisioni','Revisions'),rows.filter(snapshot)]]
   files.replaceChildren()
   if(vision)files.append(button(t('Sposta nel cestino…','Move to trash…'),async()=>{
-   const {openBin}=await import('./vision-bin.js')
+   const {openBin}=await import('./vision-bin.js?v=318e87d9ee309f')
    if(!dead&&!blocked){
     const wasLive=live
     if(wasLive)follow(false)
     openBin(vision,project,changed=>{if(changed)close();else if(wasLive&&!dead)follow(true)})
    }
   }))
-  files.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js');d.archive(project.id)}))
+  files.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js?v=318e87d9ee309f');d.archive(project.id)}))
   context(files,project,workspace,openAudio,log,archive,audioDir)
   const listed=new Set()
   for(const [name,group] of groups){
@@ -263,7 +263,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     const side=f.path+'.matter.json';next.deps.add(side)
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
-     const {overlay}=await import('./review-overlay.js')
+     const {overlay}=await import('./review-overlay.js?v=318e87d9ee309f')
      next.fx=overlay(next.media,next.ink,await documentOf(project,get(side)))
     }
    }

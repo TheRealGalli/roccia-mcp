@@ -1,6 +1,6 @@
 // The same local entrance works in the standalone file and in Studio.
 import { t, languageLink } from './lingua.js';
-import { instagram } from './portal.js';
+import { instagram } from './portal.js?v=318e87d9ee309f';
 
 const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>

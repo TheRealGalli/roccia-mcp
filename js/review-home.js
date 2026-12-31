@@ -1,11 +1,11 @@
-import {liveLabel} from './live-review.js'
-import {archiveOnly,previews,sections} from './previews.js'
-import {attach} from './archive-store.js'
+import {liveLabel} from './live-review.js?v=318e87d9ee309f'
+import {archiveOnly,previews,sections} from './previews.js?v=318e87d9ee309f'
+import {attach} from './archive-store.js?v=318e87d9ee309f'
 import {t,language} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
-import {roots} from './review-roots.js'
-import {scan} from './review-index.js'
-import {openReview} from './review.js'
+import {roots} from './review-roots.js?v=318e87d9ee309f'
+import {scan} from './review-index.js?v=318e87d9ee309f'
+import {openReview} from './review.js?v=318e87d9ee309f'
 const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
 const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.live,p.links,p.files.map(f=>[f.path,f.modified,f.size])])
@@ -97,11 +97,11 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   bind(){
    const bin=el.querySelector('[data-vision-bin]')
    if(bin)bin.onclick=async()=>{
-    const run=epoch,{openBin}=await import('./vision-bin.js')
+    const run=epoch,{openBin}=await import('./vision-bin.js?v=318e87d9ee309f')
     if(run===epoch&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
    }
    const depot=el.querySelector('[data-depot]')
-   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js');archive()}
+   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js?v=318e87d9ee309f');archive()}
    const pair=el.querySelector('[data-vision-folder]')
    if(pair)pair.onclick=async()=>{
     const run=epoch
@@ -139,7 +139,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(!item){
     const archived=directoryRows.find(p=>p.p===key)
     if(archived){
-     const {archive}=await import('./archive-view.js')
+     const {archive}=await import('./archive-view.js?v=318e87d9ee309f')
      if(run===epoch)archive(archived.visual.id)
     }
     return
