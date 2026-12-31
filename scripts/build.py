@@ -9,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE, AUDIO = 'Roccia MCP/', 'Roccia Audio/'
+VISION = 'Roccia Vision/'
 WEB = AUDIO + 'motore/src/roccia_music/studio/web/'
 ENTRIES = ('AGENTS.md', 'CLAUDE.md', 'LEGGIMI.md', 'Roccia MCP.html')
 POLICY = """<head>
@@ -42,24 +43,24 @@ def metadata(version):
     return (json.dumps(doc, indent=2) + '\n').encode()
 
 
-def check_vision(entry, page):
+def check_vision(entry, page=None):
     """Vision has a separate distribution. Never read or bundle a local copy."""
     if entry.get('root') != 'Roccia Vision' or entry.get('interface') != 'mcp':
         raise ValueError('Unexpected Vision module')
     if entry.get('access') == 'private':
-        if set(entry) != {'root', 'interface', 'access'} or 'RocciaVision.zip' in page:
+        if set(entry) != {'root', 'interface', 'access'} or 'RocciaVision.zip' in (page or ''):
             raise ValueError('Private Vision must not advertise a download')
         return
     version = entry.get('version', '')
     repo = 'https://github.com/TheRealGalli/RocciaVision'
     if (entry.get('access') != 'public' or entry.get('repository') != repo
-            or not re.fullmatch(r'\d+\.\d+\.\d+', version)
-            or not re.fullmatch('[a-f0-9]{40}', entry.get('commit', ''))
-            or not re.fullmatch('[a-f0-9]{64}', entry.get('sha256', ''))
+            or not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+', version)
+            or not isinstance(entry.get('commit'), str) or not re.fullmatch('[a-f0-9]{40}', entry.get('commit', ''))
+            or not isinstance(entry.get('sha256'), str) or not re.fullmatch('[a-f0-9]{64}', entry.get('sha256', ''))
             or type(entry.get('bytes')) is not int or entry['bytes'] <= 0):
         raise ValueError('Missing or invalid public Vision release metadata')
     url = f'{repo}/releases/download/v{version}/RocciaVision.zip'
-    if entry.get('url') != url or f'href="{url}"' not in page:
+    if entry.get('url') != url or (page is not None and f'href="{url}"' not in page):
         raise ValueError('Stale Vision download on the modules page or in the catalog')
 
 
@@ -69,6 +70,10 @@ def compose(audio, output, version):
     names = audio.namelist()
     if len(set(names)) != len(names) or any(not f.startswith(AUDIO) for f in names):
         raise ValueError('Expected exactly one Audio module')
+    if any('\\' in name or ':' in name or any(
+            not part or part.endswith(('.', ' ')) for part in name.removesuffix('/').split('/')
+    ) for name in names):
+        raise ValueError('Invalid Audio path')
     project = audio.read(AUDIO + 'motore/pyproject.toml').decode()
     if f'version = "{version}"' not in project.splitlines():
         raise ValueError('Wrong Audio version')
@@ -79,6 +84,11 @@ def compose(audio, output, version):
             entry = ZipInfo(BASE + name)
             entry.external_attr = 0o100644 << 16
             out.writestr(entry, data, compress_type=ZIP_DEFLATED)
+        # A ZIP directory needs both searchable Unix permissions and the DOS directory bit.
+        slot = ZipInfo(BASE + VISION)
+        slot.create_system = 3
+        slot.external_attr = (0o40755 << 16) | 0x10
+        out.writestr(slot, b'')
         for item in audio.infolist():
             entry = ZipInfo(BASE + item.filename)
             if item.is_dir() and (item.external_attr >> 16) & 0o700 != 0o700:
@@ -87,8 +97,11 @@ def compose(audio, output, version):
             entry.external_attr = item.external_attr
             out.writestr(entry, audio.read(item), compress_type=item.compress_type)
     with ZipFile(output) as out:
-        if len(out.namelist()) != len(files) + len(names) or output.stat().st_size >= 100 * 1024**2:
+        if len(out.namelist()) != len(files) + len(names) + 1 or output.stat().st_size >= 100 * 1024**2:
             raise ValueError('Unexpected package size')
+        vision = [item for item in out.infolist() if item.filename.startswith(BASE + VISION)]
+        if len(vision) != 1 or not vision[0].is_dir() or vision[0].file_size:
+            raise ValueError('Expected an empty Vision directory')
         for f, data in files.items():
             if out.read(BASE + f) != data:
                 raise ValueError('Changed workspace file ' + f)
@@ -124,7 +137,7 @@ def site(audio, dest, catalog):
     (dest / 'catalog.json').write_bytes(catalog)
 
 
-def build(archive, destination):
+def build(archive, destination, *, starter_only=False):
     catalog = (ROOT / 'catalog.json').read_bytes()
     lock = json.loads(catalog)['modules']['audio']
     verify(archive, lock)
@@ -134,7 +147,8 @@ def build(archive, destination):
     with TemporaryDirectory(dir=destination.parent) as tmp, ZipFile(archive) as audio:
         folder = Path(tmp) / 'site'
         folder.mkdir()
-        site(audio, folder, catalog)
+        if not starter_only:
+            site(audio, folder, catalog)
         package = folder / 'Roccia MCP.zip'
         compose(audio, package, lock['version'])
         digest = sha256(package.read_bytes()).hexdigest()
@@ -147,5 +161,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--starter-only', action='store_true', help='Build only the workspace ZIP and checksum.')
     args = parser.parse_args()
-    build(args.archive, args.destination)
+    build(args.archive, args.destination, starter_only=args.starter_only)

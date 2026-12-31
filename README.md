@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://rocciamcp.com/Roccia%20MCP.zip"><img src="https://img.shields.io/badge/Download-Roccia%20MCP-f5f5f5?style=for-the-badge" alt="Download Roccia MCP"></a>
-  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.3-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.3"></a>
+  <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
   <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-0.10.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
 </p>
@@ -17,9 +17,13 @@ Start with a sound, a line of dialogue or a movement. Ask Claude or another MCP 
 
 | Module | What you can do | Availability |
 |---|---|---|
-| [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | Play sampled instruments, arrange parts, record vocals, refine the mix and export audio, stems and MIDI | [Audio only · 0.15.3](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.3/RocciaAudio.zip) · [Source and updates](https://github.com/TheRealGalli/RocciaAudio/releases) |
+| [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | Play sampled instruments, arrange parts, record vocals, refine the mix and export audio, stems and MIDI | [Audio only · 0.15.4](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.4/RocciaAudio.zip) · [Source and updates](https://github.com/TheRealGalli/RocciaAudio/releases) |
 | [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | Design objects, animate particles and direct a visual agent that changes expression as it speaks | [Vision only · 0.10.0](https://github.com/TheRealGalli/RocciaVision/releases/download/v0.10.0/RocciaVision.zip) · [Install](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Both | Connect a saved song version to a visual project. Let a camera move follow a drum hit or a mask blink between words | Requires both modules |
+
+On desktop, **Your projects** brings together songs, videos, models and images. Choose **Audio → Record** to capture a voice take for your AI. Review Vision files as they change and check the exact linked song version. Choose **Link Vision** if the engines live in separate folders. Phones show the public showcase.
+
+**[Archive and reuse](ARCHIVE.md)** · Studio in browser folder mode keeps archived songs in place. The portal toolkit can preserve reusable shot, camera and motion data in snapshots. Removing selected large files is a separate operation.
 
 **Want Vision too?** Extract its separate ZIP beside `Roccia Audio/` inside `Roccia MCP/`. To use Vision alone, start with just the Vision ZIP. Use Node.js 20+ and run `npm install` in the Vision folder. Films also need FFmpeg. [Try a speaking mask](https://github.com/TheRealGalli/RocciaVision#a-face-for-a-visual-agent) · [Follow a 3D path](https://github.com/TheRealGalli/RocciaVision#leave-a-trail)
 

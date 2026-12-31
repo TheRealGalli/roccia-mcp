@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 from scripts.build import AUDIO, BASE, ENTRIES, ROOT, WEB, check_vision, compose, site, verify
@@ -24,7 +25,14 @@ class BuildTests(unittest.TestCase):
         with ZipFile(self.module) as source:
             compose(source, output, '1.0')
             with ZipFile(output) as package:
-                self.assertEqual(len(package.namelist()), len(source.namelist()) + 5)
+                self.assertEqual(len(package.namelist()), len(source.namelist()) + 6)
+                slot = BASE + 'Roccia Vision/'
+                self.assertEqual([n for n in package.namelist() if n.startswith(slot)], [slot])
+                self.assertTrue(package.getinfo(slot).is_dir())
+                self.assertEqual(package.getinfo(slot).external_attr >> 16, 0o40755)
+                self.assertEqual(package.read(slot), b'')
+                package.extractall(self.root / 'extracted')
+                self.assertEqual(list((self.root / 'extracted' / slot).iterdir()), [])
                 for f in source.namelist():
                     self.assertEqual(source.read(f), package.read(BASE + f))
                 manifest = json.loads(package.read(BASE + 'roccia.json'))
@@ -56,15 +64,29 @@ class BuildTests(unittest.TestCase):
             for name in ('NOTICE', 'LICENSE'):
                 archive.writestr(AUDIO + 'motore/' + name, b'')
         with ZipFile(self.module) as source:
-            site(source, self.root, catalog)
+            # The private review tree contains no portal assets. Simulate the site inputs.
+            simulated = self.root / 'fixture'
+            (simulated / 'site').mkdir(parents=True)
+            releases = json.loads(catalog)['modules']
+            links = ''.join(f'<a href="{entry["url"]}"></a>' for entry in releases.values())
+            (simulated / 'site/modules.html').write_text(links)
+            (simulated / 'site/roccia-mcp.jpg').write_bytes(b'\xff\xd8fixture')
+            with patch('scripts.build.ROOT', simulated):
+                site(source, self.root, catalog)
             compose(source, self.root / 'out.zip', '1.0')
         self.assertEqual((self.root / 'catalog.json').read_bytes(), catalog)
         cover = (self.root / 'roccia-mcp.jpg').read_bytes()
         self.assertTrue(cover.startswith(b'\xff\xd8'))
-        self.assertEqual(cover, (ROOT / 'site/roccia-mcp.jpg').read_bytes())
+        self.assertEqual(cover, (simulated / 'site/roccia-mcp.jpg').read_bytes())
         with ZipFile(self.root / 'out.zip') as archive:
             self.assertNotIn(BASE + 'roccia-mcp.jpg', archive.namelist())
             self.assertNotIn(BASE + 'catalog.json', archive.namelist())
+
+    def test_no_audio_path_can_fill_vision(self):
+        with ZipFile(self.module, 'a') as archive:
+            archive.writestr(AUDIO + '../Roccia Vision/hidden', b'x')
+        with ZipFile(self.module) as source, self.assertRaises(ValueError):
+            compose(source, self.root / 'out.zip', '1.0')
 
     def test_vision_distributed_separately(self):
         with ZipFile(self.module, 'a') as archive:

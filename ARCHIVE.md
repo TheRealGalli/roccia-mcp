@@ -1,0 +1,54 @@
+# Conservare la regia e riutilizzare i movimenti
+
+Il toolkit del portale include `roccia_archive.py`. Eseguilo con Python 3.10 o successivo dalla cartella del toolkit sul computer che contiene il progetto. I comandi lavorano localmente, anche senza un client AI. Scegli un solo progetto e interrompi le modifiche a quel progetto durante la pulizia. Gli esempi usano la sintassi di Terminale su macOS.
+
+## Salvare il progetto
+
+```sh
+P="$HOME/Desktop/Roccia MCP/Roccia Vision/projects/ritratto"
+python3 -B roccia_archive.py "$P"
+python3 -B roccia_archive.py "$P" --archive
+```
+
+Il primo comando esamina il progetto senza scrivere. Il secondo salva una revisione delle ricette e aggiorna l’indice privato. Per una canzone usa il percorso `Roccia Audio/progetti/<id>`. L’archivio rimane nella cartella del progetto. Copia l’intero progetto su un altro disco se devi proteggerti dalla perdita del computer. Cancellare la cartella da Finder elimina anche l’archivio.
+
+- `.roccia-archive/index.json` elenca documenti e componenti dell’ultima revisione.
+- `.roccia-archive/snapshots/<revision>/` contiene l’indice storico e le copie in `files/`, con i percorsi originali. Se i documenti non cambiano, la revisione viene riutilizzata.
+- Le copie includono JSON di regia, versioni, mappe dei tempi, livelli degli effetti, ricette testuali, script, MIDI, SVG e sottotitoli. Le registrazioni, i video e i modelli binari restano separati. Conserva sempre le sorgenti. I parametri da soli possono essere insufficienti per ricostruire una scena.
+- L’indice usa campi ricorrenti per riconoscere camere, movimenti, scene, effetti, arrangiamenti e collegamenti. Un movimento già incorporato soltanto nei fotogrammi non viene estratto dal filmato. Ogni JSON resta disponibile per intero. I componenti riportano il percorso relativo e il puntatore JSON, utile per recuperare una curva o una singola camera. L’archivio può contenere dati privati. Tienilo fuori da Git e dai pacchetti pubblici.
+
+## Riutilizzare una parte
+
+Scegli una voce in `components` nell’indice. Copia il valore di `revision` e la posizione della voce, a partire da zero. Il comando restituisce la parte salvata senza modificare il progetto.
+
+```sh
+python3 -B roccia_archive.py "$P" --component "$REVISION" 2
+```
+
+Puoi chiedere all’AI di leggere i valori della camera e adattarli a un altro progetto, controllando unità, durata, fotogrammi al secondo e riferimenti ai materiali. Prima di applicare modifiche conserva anche la revisione di destinazione.
+
+## Liberare spazio sul Mac
+
+Scegli i file uno alla volta con `--render` e `--model`. Sono ammessi solo file multimediali nelle cartelle di output previste e modelli derivati `assets/*.rvp` con ricevuta d’importazione Vision corrispondente e sorgente ancora presente. I render Vision sono in `out/`, `render/` o `renders/`. I render Audio sono in `renders/`. Conserva gli originali fuori dalle cartelle di output. La classificazione dei render si basa sul percorso e sul formato.
+
+Per liberare spazio serve una seconda copia verificata. Se ancora manca, scegli una **nuova cartella** su un disco esterno già collegato. Sostituisci i percorsi con i tuoi. Puoi omettere il modello se vuoi liberare soltanto un video.
+
+```sh
+B="/Volumes/Archivio/ritratto-01"
+python3 -B roccia_archive.py "$P" --render out/prova.mp4 --model assets/volto.rvp --backup-to "$B"
+python3 -B roccia_archive.py "$P" --render out/prova.mp4 --model assets/volto.rvp --copy "$B"
+```
+
+Il comando con `--backup-to` copia solo la selezione, mantenendo i percorsi relativi. Se hai già una copia con la stessa struttura passa direttamente a `--copy`, che verifica i file senza scrivere. Controlla l’elenco, le dimensioni, la revisione e il campo `fingerprint` del piano. Chiedi conferma al proprietario prima di rimuovere i file. Solo dopo tale conferma imposta `PIANO` con l’impronta e ripeti la selezione identica.
+
+```sh
+python3 -B roccia_archive.py "$P" --render out/prova.mp4 --model assets/volto.rvp --copy "$B" --confirm "$PIANO"
+```
+
+Il comando controlla nuovamente entrambe le copie, salva le ricette e rimuove i soli file selezionati dal progetto, senza passare dal Cestino. Se cambia il piano, fermati e rivalutalo. La cancellazione avviene un file alla volta. Se il disco si scollega durante l’operazione, verifica quali file restano prima di riprovare.
+
+Per ripristinare una risorsa, copia il file dal disco esterno nella stessa posizione relativa, evitando di sovrascrivere una versione successiva. Le revisioni che puntano a materiali rimossi richiedono il ripristino dei materiali per riprodursi integralmente.
+
+## Limiti
+
+Ogni documento può pesare fino a 32 MiB. Il totale dei documenti per revisione è limitato a 256 MiB, 10.000 file e 50.000 componenti. JSON incompleti, indici alterati e file selezionati tramite collegamenti interrompono la procedura. In caso di errore di copia conserva la sorgente e controlla la destinazione prima di ripartire in una nuova cartella.
