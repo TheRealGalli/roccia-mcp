@@ -84,8 +84,8 @@ export function intro(actions,folder,help='',{tour=false,recent=false,unified=fa
           'Resume a project or watch your AI work live.')
         : recent?t('Riprendi un brano o scegli una versione da modificare.',
           'Resume a track or pick a version to edit.')
-        :t('L’AI compone in codice sul tuo computer. Segui le note in diretta, cambia gli strumenti e registra la voce.',
-          'AI writes music in code on your computer. Watch the notes appear live, swap instruments and record your vocals.')}</p>
+        :t('Crea beat con Roccia Audio, video e modelli 3D con Roccia Vision. Due moduli gratuiti. La tua AI scrive il codice, il tuo computer lo esegue in locale.',
+          'Make beats with Roccia Audio and create videos and 3D models with Roccia Vision. Both modules are free. Your AI writes the code and your computer runs it locally.')}</p>
       <div class="king-actions">${actions}</div>
       ${help}
     </div>

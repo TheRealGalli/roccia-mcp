@@ -4,7 +4,7 @@ import {watch} from './review-watch.js'
 import {cloud} from './review-cloud.js'
 import {describe,feedback} from './review-diff.js'
 import {sceneInfo} from './review-scene.js'
-import {trajectory} from './regia.js'
+import {source,featured,report} from './previews.js'
 const it=language==='it'
 const names={scene:t('Scena','Scene'),model:t('Modello','Model'),image:t('Immagine','Image'),video:'Video',other:t('Documento','Document')}
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
@@ -18,9 +18,7 @@ const button=(text,action,cls)=>{const b=element('button',text,cls);b.onclick=ac
 const basename=p=>p.split('/').pop()
 const press=(b,v)=>b.setAttribute('aria-pressed',String(!!v))
 const stamp=f=>f&&[f.path,f.size,f.modified].join('|')
-const source=f=>f&&f.kind!=='other'&&!f.path.toLowerCase().endsWith('.matter.json')
 const snapshot=f=>f.path.startsWith('versions/')||f.path.startsWith('revisions/')||f.path.startsWith('.monitor/')
-const featured=p=>p.files.find(f=>f.kind==='video'&&/(film-finito|finale?|master|definitivo)\./i.test(f.path))||p.files.find(f=>f.kind==='scene'&&!snapshot(f))||p.files.find(f=>p.kind==='model'&&/\.glb$/i.test(f.path)&&p.files.some(g=>g.path===f.path.slice(0,-4)+'.rvp'))||p.files.find(f=>f.kind===p.kind)||p.files.find(source)||p.files[0]
 async function read(p,f){
  const parts=f.path.split('/'),name=parts.pop()
  if([...parts,name].some(x=>!x||x==='.'||x==='..'||/[\\:]/.test(x)))throw Error()
@@ -88,6 +86,28 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
  </section>`
  document.body.append(modal)
  const at=k=>modal.querySelector('[data-r='+k+']')
+ // Only offer scene controls when every shot resolves to a local model.
+ const scenes=new Map(),invalid=new Set()
+ let revision=0
+ async function inspectScenes(){
+  const run=++revision,p=project,paths=new Set(p.files.filter(f=>source(f)&&f.kind==='model').map(f=>f.path))
+  if(!paths.size){scenes.clear();return}
+  let bytes=0
+  const valid=new Map()
+  for(const f of p.files.filter(f=>f.kind==='scene'&&!report(f.path)).slice(0,128)){
+   if(f.size>4000000||bytes+f.size>16000000)continue
+   bytes+=f.size
+   try{
+    const shots=scenes.get(stamp(f))||sceneInfo(await documentOf(p,f)).shots
+    if(dead||run!==revision)return
+    if(shots.length&&shots.every(s=>s.model&&(paths.has(s.model)||paths.has('assets/'+s.model))))valid.set(stamp(f),shots)
+   }catch{}
+  }
+  if(dead||run!==revision||blocked)return
+  scenes.clear();for(const [k,v] of valid)scenes.set(k,v)
+  index()
+ }
+ const viewable=f=>f&&!invalid.has(stamp(f))&&(source(f)||scenes.has(stamp(f)))
  let retryCount=0,project=initial,chosen,loaded=null,token=0,live=true,dead=false,failed=false,shot=0,part=null,pose='',archive,blocked=false
  const status=s=>{at('status').textContent=s}
  const log=(msg)=>{
@@ -100,10 +120,10 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
  function index(){
   modal.querySelector('h2').textContent=project.title
   const files=at('files'),y=files.scrollTop
-  const rows=project.files.filter(f=>!f.path.toLowerCase().endsWith('.matter.json'))
+  const rows=project.files.filter(viewable)
   at('count').textContent=String(rows.length).padStart(2,'0')
-  const groups=[[t('Progetto','Project'),rows.filter(f=>!snapshot(f)&&f.kind==='scene')],
-   [t('Materiali','Assets'),rows.filter(f=>!snapshot(f)&&f.kind!=='scene')],
+  const groups=[[t('Progetto','Project'),rows.filter(f=>!snapshot(f)&&(f.kind==='scene'||f.kind===project.kind))],
+   [t('Materiali','Assets'),rows.filter(f=>!snapshot(f)&&f.kind!=='scene'&&f.kind!==project.kind)],
    [t('Revisioni','Revisions'),rows.filter(snapshot)]]
   files.replaceChildren()
   files.append(button(t('Dati archiviati ↗','Archived data ↗'),async()=>{const d=await import('./archive-view.js');d.archive(project.id)}))
@@ -144,51 +164,16 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   strip.replaceChildren()
   if(!info?.shots.length)return
   for(const [i,s] of info.shots.entries()){
-   const b=button('',()=>{if(i!==shot||loaded?.camera){shot=i;choose(chosen,true,true)}})
+   const b=button('',()=>{if(i!==shot){shot=i;choose(chosen,true)}})
    b.append(element('small',s.start.toFixed(2)+' s · '+s.duration.toFixed(2)+' s'),element('span',s.label),element('small',[s.camera,s.angle?.map(a=>a+'°').join(' / ')].filter(Boolean).join(' · ')||'—'))
    press(b,shot===i);strip.append(b)
   }
   strip.children[shot]?.scrollIntoView?.({block:'nearest',inline:'nearest'})
  }
- function cameraControls(next,controls){
-  const player=next.camera
-  const toggle=button('',()=>{
-   if(player.playing)player.pause()
-   else player.play()
-   sync()
-  })
-  const slider=element('input')
-  slider.type='range';slider.min=0;slider.max=player.duration;slider.step='any'
-  slider.setAttribute('aria-label',t('Tempo della camera','Camera time'))
-  slider.style.cssText='flex:1;min-width:100px;accent-color:var(--arancio)'
-  slider.oninput=()=>{player.seek(slider.valueAsNumber);sync()}
-  let raf
-  function sync(){
-   cancelAnimationFrame(raf)
-   slider.value=player.time
-   slider.setAttribute('aria-valuetext',player.time.toFixed(2)+' s')
-   const caption=player.playing?t('Ⅱ Pausa','Ⅱ Pause'):t('▶ Riproduci','▶ Play')
-   if(toggle.textContent!==caption)toggle.textContent=caption
-   const current=next.info.shots.findLastIndex(s=>s.start<=player.time)
-   if(current>=0&&current!==shot){
-    shot=current
-    if(loaded===next){
-     const strip=at('shots')
-     Array.from(strip.children).forEach((b,i)=>press(b,i===shot))
-     strip.children[shot]?.scrollIntoView?.({block:'nearest',inline:'nearest'})
-    }
-   }
-   if(player.playing)raf=requestAnimationFrame(sync)
-  }
-  next.stopCamera=()=>{cancelAnimationFrame(raf);slider.oninput=toggle.onclick=null}
-  controls.append(toggle,slider)
-  sync()
- }
  function selection(next,prev){
   const controls=at('controls')
   controls.replaceChildren()
   if(next.info)controls.append(element('span',next.info.duration.toFixed(2)+' s · '+next.info.fps+' fps'))
-  if(next.camera)cameraControls(next,controls)
   if(next.data){
    const data=next.data
    const ids=[...new Set(data.points.map(p=>p.part))].sort((a,b)=>a-b)
@@ -223,10 +208,10 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   }
  }
  function dispose(item){
-  item?.stopCamera?.();item?.camera?.destroy();item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
+  item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
  }
- async function choose(f,retain=false,jump=false){
-  if(!f)return
+ async function choose(f,retain=false){
+  if(!viewable(f))return
   const n=++token
   if(!retain){shot=0;retryCount=0}
   chosen=f;failed=false
@@ -235,7 +220,7 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   const next={file:f,deps:new Set([f.path])}
   try{
    let model=f.kind==='model'?f:null
-   if(f.kind==='scene'||f.kind==='other'&&/\.json$/i.test(f.path)){
+   if(f.kind==='scene'&&scenes.has(stamp(f))){
     next.json=await documentOf(project,f)
     next.info=sceneInfo(next.json)
     shot=Math.min(shot,Math.max(0,next.info.shots.length-1))
@@ -245,31 +230,7 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
      next.deps.add(model?.path||path)
      if(!model&&!path.includes('/'))next.deps.add('assets/'+path)
     }
-    const label=next.info.shots[shot]?.label||next.info.title||basename(f.path)
-    next.node=element('div',null,'rv-title')
-    next.node.append(element('h3',label),element('p',path?t('Modello non ancora disponibile','Waiting for model'):t('Struttura del documento','Document structure')))
-    if(!next.info.shots.length)next.node.append(element('p',Object.keys(next.json).slice(0,12).join(' · ')))
-    if(!model&&next.info.shots.length){
-     // Use the reader's frame-aligned boundaries only for complete, timed shot lists.
-     const data=next.json,acts=Array.isArray(data.acts),rows=acts?data.acts:data.shots
-     const duration=acts?data.duration:data.video?.duration
-     if(Array.isArray(rows)&&rows.length===next.info.shots.length&&Number.isFinite(duration)&&duration>0&&duration<=900
-       &&rows.every((r,i)=>Number.isFinite(r?.from??(i?undefined:0)))){
-      const timed=rows.map((r,i)=>({...r,from:next.info.shots[i].start}))
-      const aligned=acts?{...data,acts:timed,duration:next.info.duration}:
-       {...data,shots:timed,video:{...data.video,duration:next.info.duration}}
-      const canvas=element('canvas')
-      next.camera=trajectory(canvas,aligned,shot)
-      if(next.camera){
-       next.node=canvas
-       canvas.setAttribute('aria-label',t('Curve di camera per scena','Camera curves by shot'))
-       if(retain&&!jump&&loaded?.camera&&loaded.file.path===f.path){
-        next.camera.seek(loaded.camera.time)
-        if(loaded.camera.playing&&next.camera.time<next.camera.duration)next.camera.play()
-       }
-      }
-     }
-    }
+    if(!model||model.kind!=='model')throw Error('format')
    }
    if(model){
     next.modelPath=model.path
@@ -291,6 +252,7 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
    }
    if(!next.node)throw Error('format')
    if(!still(n)){dispose(next);return}
+   if(!modal.open)modal.showModal()
    const prev=loaded
    if(next.json&&prev?.json){
     for(const d of describe(prev.json,next.json,it).slice(0,5))log(d)
@@ -310,11 +272,17 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
    selection(next,prev)
    loaded=next;retryCount=0;dispose(prev)
    sceneStrip(next.info)
-   at('type').textContent=basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.camera?t(' · Curve di camera',' · Camera curves'):next.info?t(' · Regia',' · Shot list'):'')
+   at('type').textContent=basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(live?t('In ascolto','Watching'):t('Vista fissata','Pinned view'))
   }catch(e){
    dispose(next)
    if(!still(n))return
+   if(!loaded){
+    invalid.add(stamp(f))
+    const fallback=featured({...project,files:project.files.filter(x=>x.kind===f.kind&&viewable(x))})
+    if(fallback&&invalid.size<8)return choose(fallback)
+    close(true);return
+   }
    const limit=e instanceof RangeError||e.code==='LIMIT'||e.code==='RVP_LIMIT'||e.message==='size'
    const unavailable=limit||e.message==='format'||e.code==='RVP_UNSUPPORTED'
    failed=!unavailable&&++retryCount<=2
@@ -329,15 +297,17 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   project=p
   if(blocked){blocked=false;failed=true}
   if(!changes.length&&!failed)return
-  if(changes.length)retryCount=0
+  if(changes.length){retryCount=0;await inspectScenes();if(dead||!live)return}
   for(const {file,type} of changes.slice(0,5).reverse()){
    log(({changed:t('Aggiornato','Updated'),added:t('Aggiunto','Added'),removed:t('Rimosso','Removed')})[type]+' · '+basename(file.path))
   }
-  const next=changes.find(c=>c.type!=='removed'&&source(c.file)&&!snapshot(c.file))?.file
-  const held=get(chosen?.path)
+  const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file))?.file
+  const current=get(chosen?.path),held=viewable(current)?current:null
   const related=changes.some(c=>loaded?.deps.has(c.file.path))
-  const target=chosen&&snapshot(chosen)?featured(p):held&&related?held:next||held||featured(p)
-  if(!target){++token;dispose(loaded);loaded=null;chosen=null;index();for(const k of ['view','shots','controls','type'])at(k).replaceChildren();status(t('In attesa di file','Waiting for files'));return}
+  const primary=featured({...p,files:p.files.filter(viewable)})
+  if(!primary||initial.kind==='video'&&primary.kind!=='video'){close();return}
+  const keep=held&&(related||held.kind==='video'&&next?.kind!=='video')
+  const target=chosen&&snapshot(chosen)?primary:keep?held:next||held||primary
   if(failed||stamp(chosen)!==stamp(target)||changes.some(c=>loaded?.deps.has(c.file.path)))
    await choose(target,target.path===chosen?.path)
   else index()
@@ -350,19 +320,18 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
    status(t('Accesso revocato · Riapri la cartella','Access revoked · Reopen folder'))
   }else status(t('In attesa della cartella','Waiting for folder'))
  })
- const close=()=>{
+ const close=(unavailable=false)=>{
   if(dead)return
-  dead=true;token++;watcher.stop();dispose(loaded);modal.close();modal.remove();onclose()
+  dead=true;token++;watcher.stop();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
  }
- at('exit').onclick=close
+ at('exit').onclick=()=>close()
  modal.oncancel=e=>{e.preventDefault();close()}
  modal.onkeydown=e=>e.stopPropagation()
  at('follow').onclick=()=>follow(!live)
  at('copy').onclick=async()=>{
   if(!loaded||blocked)return
   const file=loaded.file,info=loaded.info
-  const frame=loaded.fx?.frame??(loaded.camera?Math.min(Math.floor(loaded.camera.time*info.fps),Math.round(info.duration*info.fps)-1):
-   info?.shots[shot]?Math.round(info.shots[shot].start*info.fps):undefined)
+  const frame=loaded.fx?.frame??(info?.shots[shot]?Math.round(info.shots[shot].start*info.fps):undefined)
   const msg=feedback({project:project.id,file:file.path,version:file.version,frame,scene:info?.shots[shot]?.label,pose:loaded.data?.expressions?.[pose],part:loaded.data?(loaded.data.parts?.[part]||part):null,note:at('note').value},it)
   if(at('note').value.trim()&&!msg.includes('«'+at('note').value.trim().replace(/\s+/gu,' ')+'»')){
    log(t('Nota non copiata. Usa testo semplice senza link o percorsi.','Note not copied. Use plain text without links or paths.'))
@@ -372,17 +341,11 @@ export function openReview(initial,workspace,onclose,{audioDir,openAudio}={}){
   try{await navigator.clipboard.writeText(msg);manual.hidden=true;log(t('Riferimento copiato','Reference copied'))}
   catch{manual.hidden=false;manual.value=msg;manual.select()}
  }
- modal.showModal();index()
+ const first=featured(project)
+ if(!first){modal.remove();watcher.stop();return null}
+ index();inspectScenes()
  archiveIndex(project).then(value=>{if(!dead&&!blocked&&value){archive=value;index()}})
  log(t('Seguo i file locali','Watching local files'))
- if(featured(project))choose(featured(project));else {
-  status(project.links.length?t('Solo dati AV','AV data only'):t('In attesa di file','Waiting for files'))
-  if(project.links.length){
-   const landing=element('div',null,'rv-title'),scores=project.links.filter(x=>x.revision&&!x.historical)
-   landing.append(element('h3',scores.length?t('Partiture AV','AV scores'):t('Mappe audio','Timing maps')),
-    element('p',t('Nessuna anteprima visiva disponibile. Apri una versione audio dall’archivio.','No visual preview available. Choose an audio version in the archive.')))
-   at('view').append(landing)
-  }
- }
+ choose(first)
  return {close}
 }

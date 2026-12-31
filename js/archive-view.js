@@ -1,10 +1,12 @@
+import {report} from './previews.js'
 import {library} from './archive-store.js'
 import {trajectory} from './regia.js'
 import {language,t} from './lingua.js'
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
 const action=(text,fn)=>{const b=el('button',text);b.onclick=fn;return b}
 const ago=value=>new Date(value).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})
-const types=[[t('Regia','Direction'),/regia|camera|film|shot|inquadr|scen|timeline|percor|dolly|orbit/i],
+const types=[[t('Istruzioni','Instructions'),/\.md$|istruzioni|brief|notes|readme/i],
+ [t('Regia','Direction'),/regia|camera|film|shot|inquadr|scen|timeline|percor|dolly|orbit/i],
  [t('Movimento','Motion'),/movi|motion|curve|gest|pose|meccanic|rig\b|anim|\.cam$|path|keyframe/i],
  [t('Calibrazione','Calibration'),/calib|ottica|lenti|geometr|luce|profil|param|materi|misur/i],
  [t('Audio e AV','Audio and AV'),/arrangement|timing|^av\/|\.mid|beat|audio|\.cue$/i]]
@@ -16,7 +18,7 @@ export function archive(query=''){
  if(!db)return
  const dialog=el('dialog'),head=el('header'),left=el('section'),middle=el('section'),right=el('article'),layout=el('div')
  dialog.className='depot';layout.className='d-grid'
- let anim=null,serial=0,timer,chosen
+ let anim=null,serial=0,timer,chosen,historySize
  function clear(){++serial;anim?.destroy();anim=null;right.replaceChildren()}
  function close(){clearInterval(timer);clear();dialog.close();dialog.remove()}
  const q=input(t('Progetto o file','Project or file'));q.value=query
@@ -58,8 +60,14 @@ export function archive(query=''){
    right.append(el('pre',text.slice(0,60000)+(text.length>60000?t('\n… Anteprima parziale','\n… Partial preview'):'')))
   }catch{if(serial===request)right.append(el('p',t('Impossibile verificare il file.','Unable to verify this file.')))}
  }
- function choose(row){
-  clear();middle.replaceChildren();chosen=row.id
+ function choose(row,history){
+  clear();middle.replaceChildren();chosen=row.id;historySize=history.length
+  const revisions=el('select')
+  revisions.setAttribute('aria-label',t('Revisioni','Revisions'))
+  for(const [i,r] of history.entries())revisions.add(new Option((i?'':t('Ultima','Latest')+' · ')+ago(r.date),r.id))
+  revisions.value=row.id
+  revisions.onchange=()=>choose(history[revisions.selectedIndex],history)
+  if(history.length>1)middle.append(revisions)
   const title=el('h3',human(row.name)),f=input(t('Cerca nei file','Search files')),mode=el('select'),box=el('div')
   mode.setAttribute('aria-label',t('Categoria per nome file','Category by file name'))
   mode.add(new Option(t('Tutti i file','All files')+' · '+row.files.length,''))
@@ -68,7 +76,7 @@ export function archive(query=''){
   function files(){
    clear();box.replaceChildren()
    const list=row.files.filter(({path})=>matches(f.value,path)&&(!mode.value||types[Number(mode.value)][1].test(path)))
-   const important=/^(?:camera|regia|film\d*|inquadrature|arrangements\/v\d+)\.json$/i
+   const important=/^(?:[^/]+\.md$|(?:camera|regia|film\d*|inquadrature|arrangements\/v\d+)\.json$)/i
    list.sort((a,b)=>Number(important.test(b.path))-Number(important.test(a.path)))
    for(const item of list){const b=action(item.path,()=>{select(box,b);inspect(row,item)});box.append(b)}
    if(list.length)box.firstChild.click()
@@ -83,28 +91,37 @@ export function archive(query=''){
   previous=signature
   const y=left.scrollTop
   left.replaceChildren()
-  let selected,first,exact
+  let selected,first,exact,updated
   for(const g of ['Vision','Audio','Storico','Consegne']){
-   const group=db.rows.filter(r=>r.group===g&&(matches(q.value,r.name)||r.files.some(s=>matches(q.value,s.path))))
+   const group=db.rows.filter(r=>r.group===g).map(r=>g==='Vision'?{...r,files:r.files.filter(s=>!report(s.path))}:r)
+    .filter(r=>r.files.length&&(matches(q.value,r.name)||r.files.some(s=>matches(q.value,s.path))))
    if(!group.length)continue
    const category={Storico:t('Storico','History'),Consegne:t('Consegne','Exports')}[g]||g
    left.append(el('h3',category+' · '+new Set(group.map(x=>x.name)).size))
-   const seen=new Set()
+   const projects=new Map()
    for(const r of group){
-    const b=action('',()=>{select(left,b);choose(r)})
-    const prior=seen.has(r.name);seen.add(r.name)
-    const label=prior?t('Revisione','Revision')+' · '+ago(r.date):!r.files.length?t('Solo inventario','Inventory only'):
-     !db.active(r)?db.connected(r)===false?t('Scollegato','Disconnected'):t('Solo dati','Data only'):r.files.length+t(' file',' files')
-    if(!db.active(r)||prior)b.className='d-muted'
+    if(!projects.has(r.name))projects.set(r.name,[])
+    projects.get(r.name).push(r)
+   }
+   for(const history of projects.values()){
+    const r=history[0]
+    const b=action('',()=>{select(left,b);choose(r,history)})
+    const label=!db.active(r)&&db.connected(r)===false?t('Scollegato','Disconnected'):
+     t('Solo dati','Data only')+' · '+r.files.length+t(' file',' files')
+    if(!db.active(r))b.className='d-muted'
     b.title=r.name
     b.append(el('span',human(r.name)),el('small',label));left.append(b)
     if(!first)first=b
     if(!exact&&r.name===q.value)exact=b
-    if(r.id===chosen)selected=b
+    if(history.some(item=>item.id===chosen)){
+     if(history.length===historySize)selected=b
+     else updated=b
+    }
    }
   }
   if(!first){clear();middle.replaceChildren();left.append(el('p',t('Nessun dato archiviato per questa ricerca.','No archived data for this search.')));chosen=null}
   else if(selected&&!reset){select(left,selected);left.scrollTop=y}
+  else if(updated&&!reset){updated.click();left.scrollTop=y}
   else (exact||first).click()
  }
  q.oninput=()=>index(true);index(true);timer=setInterval(()=>index(),1500)

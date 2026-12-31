@@ -1,3 +1,4 @@
+import {archiveOnly,featured,source} from './previews.js'
 import {attach} from './archive-store.js'
 import {t} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
@@ -9,6 +10,7 @@ const category=p=>p.visual?.kind||'audio'
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.links,p.files.map(f=>[f.path,f.modified,f.size])])
 export function reviewHome({el,api,redraw,active,openAudio}){
  let paired=null,resolved=false,message=''
+ let directoryRows=[],unreadable=new Map()
  let dir=null,projects=[],selected='all',timer,epoch=0,mode='',viewer=null,seen=new Map()
  const start=()=>{
   const next=api()?.demo?null:api()?.reviewDirectory
@@ -19,7 +21,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   return {workspace:!!dir,projects}
  }
  function stop(){
-  epoch++;clearTimeout(timer);dir=null;paired=null;resolved=false;message='';mode='';selected='all';projects=[];seen.clear()
+  epoch++;clearTimeout(timer);dir=null;paired=null;resolved=false;message='';mode='';selected='all';projects=[];directoryRows=[];unreadable.clear();seen.clear()
   viewer?.close();viewer=null
  }
  function schedule(run,ms){
@@ -39,13 +41,21 @@ export function reviewHome({el,api,redraw,active,openAudio}){
     resolved=true
    }
    const vision=paired||modules.vision,placeholder=modules.placeholder
+   const hidden=vision?await archiveOnly(vision):new Set()
    const rows=vision?await scan(vision):[]
    if(run!==epoch||viewer||!active())return
    const phase=vision?'ready':placeholder?'empty':'audio'
-   const updated=new Map(rows.map(p=>[p.id,stamp(p)]))
+   const updated=new Map(rows.map(p=>[p.id,Number(hidden.has(p.id))+stamp(p)]))
    if(mode!==phase||updated.size!==seen.size||rows.some(p=>seen.get(p.id)!==updated.get(p.id))){
-    projects=rows.map(p=>({p:'vision/'+p.id,visual:p,titolo:p.title,genere:names[p.kind],search:'Vision '+p.id+' '+p.links.map(l=>l.project+' '+l.version).join(' ')+' '+p.files.map(f=>f.path).join(' ')}))
-    mode=phase;seen=updated
+    directoryRows=rows.map(p=>({p:'vision/'+p.id,visual:p,titolo:p.title,genere:names[p.kind],search:'Vision '+p.id+' '+p.links.map(l=>l.project+' '+l.version).join(' ')+' '+p.files.map(f=>f.path).join(' ')}))
+    projects=directoryRows.filter(item=>{
+     const p=item.visual,preview=featured(p)
+     if(!preview||hidden.has(p.id)||unreadable.get(p.id)===updated.get(p.id))return false
+     unreadable.delete(p.id)
+     p.kind=preview.kind;item.genere=names[p.kind]
+     return true
+    })
+    message='';mode=phase;seen=updated
     if(selected!=='all'&&selected!=='audio'&&!projects.some(p=>category(p)===selected))selected='all'
     redraw()
    }
@@ -53,7 +63,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(run!==epoch)return
    const state=e.name==='NotAllowedError'?'permission':'retry'
    if(mode!==state){
-    if(state==='permission'){projects=[];seen.clear();selected='all'}
+    if(state==='permission'){projects=[];directoryRows=[];unreadable.clear();seen.clear();selected='all'}
     mode=state;redraw()
    }
   }finally{schedule(run,mode==='ready'?4500:8000)}
@@ -72,11 +82,11 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    '<button data-depot>'+t('Archivio ↗','Archive ↗')+'</button>'+'<span>'+esc(message||status)+'</span>'+((paired||['empty','audio','permission'].includes(mode))&&!api()?.visionOnly?'<button data-vision-folder>'+ (paired?t('Scollega Vision','Disconnect Vision'):t('Collega Vision ↗','Link Vision ↗'))+'</button>':'')+'</div>'
  }
  function row(p,when){
-  const v=p.visual,versions=v.files.filter(f=>f.version&&f.kind==='scene').length
-  const files=v.files.filter(f=>!f.path.endsWith('.matter.json')).length
-  return '<button class="av-brano rv-visual" '+(files?'':'data-empty')+' data-az="review" data-p="'+esc(p.p)+'">'+
-   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.links?.length?(v.links[0].revision?'AV · ':'Mappa · ')+v.links[0].version:'Vision'],['key',files?files+' FILE':t('SOLO DATI','DATA ONLY')],
-    ['v',versions?versions+' '+t(versions===1?'REVISIONE':'REVISIONI',versions===1?'REVISION':'REVISIONS'):(files?t('VEDI','REVIEW'):t('MAPPE','MAPS'))+' ↗'],['data',when(v.updated/1000)]]
+  const v=p.visual,files=v.files.filter(source).length
+  return '<button class="av-brano rv-visual" data-az="review" data-p="'+esc(p.p)+'">'+
+   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.links?.length?(v.links[0].revision?'AV · ':'Mappa · ')+v.links[0].version:'Vision'],
+    ['key',files+' '+t(files===1?'ANTEPRIMA':'ANTEPRIME',files===1?'PREVIEW':'PREVIEWS')],
+    ['v',t('VEDI','REVIEW')+' ↗'],['data',when(v.updated/1000)]]
     .map(([k,value])=>'<span class="b-'+k+'">'+esc(value)+'</span>').join('')+'</button>'
  }
  const controller={start,stop,bar,row,filtered:()=>selected!=='all',viewing:()=>!!viewer,
@@ -96,7 +106,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
      if(run!==epoch)return
      await api()?.pairedVision?.(dir,vision).catch(()=>{})
      if(run!==epoch)return
-     attach(dir,vision);epoch++;paired=vision;resolved=true;message='';mode='loading';projects=[];seen.clear()
+     attach(dir,vision);epoch++;paired=vision;resolved=true;message='';mode='loading';projects=[];directoryRows=[];unreadable.clear();seen.clear()
      selected='all';clearTimeout(timer);redraw();poll(epoch)
     }catch(e){
      if(run===epoch&&e.name!=='AbortError'){message=t('Scegli Roccia Vision','Select Roccia Vision');redraw()}
@@ -112,14 +122,28 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(field){field.placeholder=t('Titolo, tipo o file','Title, type or file');field.setAttribute('aria-label',field.placeholder)}
   },
   related(path){
-   return projects.flatMap(item=>item.visual.links.filter(l=>'progetti/'+l.project===path).map(l=>({key:item.p,title:item.titolo,link:l})))
+   return directoryRows.flatMap(item=>item.visual.links.filter(l=>'progetti/'+l.project===path).map(l=>({key:item.p,title:(projects.includes(item)?'':t('Archivio · ','Archive · '))+item.titolo,link:l})))
   },
-  open(key){
+  async open(key){
    const item=projects.find(p=>p.p===key)
-   if(!item||viewer)return
+   if(viewer)return
    const run=epoch
-   viewer=openReview(item.visual,paired||dir,()=>{
+   if(!item){
+    const archived=directoryRows.find(p=>p.p===key)
+    if(archived){
+     const {archive}=await import('./archive-view.js')
+     if(run===epoch)archive(archived.visual.id)
+    }
+    return
+   }
+   viewer=openReview(item.visual,paired||dir,unavailable=>{
     viewer=null
+    if(run===epoch&&unavailable){
+     unreadable.set(item.visual.id,seen.get(item.visual.id))
+     projects=projects.filter(p=>p!==item)
+     if(selected!=='all'&&!projects.some(p=>category(p)===selected))selected='all'
+     message=t('Anteprima non disponibile','Preview unavailable')
+    }
     if(run===epoch){schedule(run,0);redraw()}
    },{audioDir:dir,openAudio:async link=>{
     if(run!==epoch||!viewer)return
