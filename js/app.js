@@ -2191,7 +2191,7 @@ function renderTop() {
   hud.titolo.title=live ? [title,activity,...changes].join('\n') : ui('Modifica il titolo della revisione · ', 'Edit revision title · ')+title;
   hud.numero.hidden=!m;
   hud.numero.textContent=live ? '● LIVE'+(step?.revision?' '+step.revision:'') :
-    (variant?'V'+variant.id:(S.state.version || '').toUpperCase())+(proj?.live?' · LIVE ↗':'');
+    (variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())+(proj?.live?' · LIVE ↗':'');
   hud.numero.title=live ? ui('Bozza AI in ascolto · versioni salvate', 'Previewing AI draft · saved versions') : ui('Varianti del progetto', 'Project variants');
   hud.numero.setAttribute?.('aria-label',variant?ui('Variante V', 'Variant V')+variant.id+' · '+variant.title+ui(' · Tutte le varianti', ' · All variants'):hud.numero.title);
   hud.revision.hidden=!m || !variant;
@@ -2682,6 +2682,15 @@ export function folderReady() {
 }
 
 async function afterFolder() {
+  const {attach}=await import('./archive-store.js');
+  const backend=api(), workspace=backend?.reviewDirectory;
+  if(!workspace||backend.demo)attach(null);
+  else {
+    const {roots}=await import('./review-roots.js');
+    const nested=await roots(workspace).catch(()=>null);
+    const paired=nested?.vision?null:await backend.pairedVision?.(workspace).catch(()=>null);
+    if(api()===backend&&backend.reviewDirectory===workspace)attach(workspace,paired);
+  }
   try {
     applyStatus(await api().status());
   } catch { /* keep the last one */ }

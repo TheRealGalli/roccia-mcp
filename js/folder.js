@@ -182,7 +182,7 @@ export function initFolder({ store, actions, el }) {
     </div>`}
     <div class="king-next">
       ${canReturn?`<button data-az="entra">${t('Torna ai progetti →','Back to projects →')}</button>`:''}
-      ${connected&&!canReturn&&screen==='brani'?voiceButton():''}
+      ${''}
       <span role="status">${info}</span>
       ${canCreate() && !connected ? `<a class="king-zip" href="${archive}" download="Roccia MCP.zip" hidden>${t('Scarica ZIP','Download ZIP')}</a>` : ''}
       <span role="alert" class="arancio">${esc(a?.note || '')}</span>
@@ -312,7 +312,7 @@ export function initFolder({ store, actions, el }) {
     const archived=linked(c)&&api()?.restoreProject&&!api().visionOnly&&!api().demo ? store.state.archivedProjects || [] : [];
     const visual=review.start();
     const unified=!!(visual.workspace||api()?.visionOnly);
-    const list=unified?[...music,...visual.projects]:music;
+    const list=unified?[...music,...visual.projects].sort((a,b)=>(b.visual?.updated/1000||b.modificato||0)-(a.visual?.updated/1000||a.modificato||0)):music;
     if (!list.length && !unified) {
       query='';
       el.scrollTop=0;
@@ -334,7 +334,7 @@ export function initFolder({ store, actions, el }) {
       <span class="av-nome" title="${esc(folderLabel(c))}">${esc(folderLabel(c))}</span><button data-az="cartella">${t('Cambia cartella ↗','Switch folder ↗')}</button>
       ${searchable ? '<span role="status" class="king-results" hidden></span>' : ''}`;
     el.innerHTML = `${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent,unified})}
-      ${unified ? review.bar(list,voiceButton()) : voiceButton()}
+      ${unified ? review.bar(list) : ''}
       <div class="av-lista">${list.map((p) => {
         if(p.visual) return review.row(p,when);
         const button=`<button class="av-brano${open && open.p === p.p ? ' aperto' : ''}" data-az="${p.live || !p.versioni ? 'segui' : 'versioni'}" data-p="${esc(p.p)}">

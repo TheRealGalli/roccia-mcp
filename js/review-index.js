@@ -5,7 +5,7 @@ import { projectLinks } from './review-links.js'
 const PROJECT = /^[a-z0-9][\w-]{0,60}$/i
 const LIMITS = { projects: 256, directory: 4096, total: 24000, json: 65536, jsonTotal: 4194304 }
 const areas = new Set(['av', 'assets', 'out', 'versions', '.monitor', 'documents', 'documenti',
-  'scenes', 'renders', 'render', 'models', 'images', 'revisions'])
+  'scenes', 'renders', 'render', 'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'])
 const valid = name => name && !name.startsWith('.') && !/[\\/:\x00-\x1f\x7f]/.test(name)
 const temporary = err => ['NotFoundError', 'NotReadableError', 'TypeMismatchError'].includes(err.name)
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0

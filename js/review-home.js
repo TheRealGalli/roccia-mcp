@@ -1,9 +1,10 @@
+import {attach} from './archive-store.js'
 import {t} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
 import {roots} from './review-roots.js'
 import {scan} from './review-index.js'
 import {openReview} from './review.js'
-const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri','Other')}
+const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
 const category=p=>p.visual?.kind||'audio'
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.links,p.files.map(f=>[f.path,f.modified,f.size])])
 export function reviewHome({el,api,redraw,active,openAudio}){
@@ -13,7 +14,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   const next=api()?.demo?null:api()?.reviewDirectory
   if(dir!==next){
    stop();dir=next
-   if(dir){mode='loading';poll(epoch)}
+   if(dir){mode='loading';poll(epoch)}else attach(null)
   }
   return {workspace:!!dir,projects}
  }
@@ -31,9 +32,10 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    const modules=await roots(dir)
    if(run!==epoch)return
    if(!resolved){
-    const previous=await api()?.pairedVision?.(dir).catch(()=>null)
+    const previous=modules.vision?null:await api()?.pairedVision?.(dir).catch(()=>null)
     if(run!==epoch)return
     if(!modules.vision)paired=previous
+    attach(dir,paired)
     resolved=true
    }
    const vision=paired||modules.vision,placeholder=modules.placeholder
@@ -56,10 +58,10 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    }
   }finally{schedule(run,mode==='ready'?4500:8000)}
  }
- function bar(list,record=''){
+ function bar(list){
   const filters=Object.entries(names).map(([k,label])=>{
    const n=k==='all'?list.length:list.filter(p=>category(p)===k).length
-   return !n&&k!=='all'&&!(k==='audio'&&record)?'':'<button data-category="'+k+'" aria-pressed="'+(k===selected)+'">'+label+' <small>'+n+'</small></button>'
+   return !n&&k==='other'?'':'<button data-category="'+k+'" aria-pressed="'+(k===selected)+'">'+label+' <small>'+n+'</small></button>'
   }).join('')
   const status=mode==='permission'?t('Accesso scaduto · Riapri la cartella','Access expired · Reopen folder'):
    mode==='retry'?t('Elenco incompleto · Nuovo tentativo','Incomplete list · Retrying'):
@@ -67,19 +69,21 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    mode==='ready'?(projects.length?t('Vision · Sola lettura','Vision · Read only'):t('Vision · Nessun progetto','Vision · No projects')):
    mode==='empty'?t('Vision da aggiungere','Vision not installed'):t('Solo Audio','Audio only')
   return '<div class="rv-filter" role="group" aria-label="'+t('Tipo di progetto','Project type')+'">'+filters+
-   (record?'<div data-audio-record'+(selected==='audio'?'':' hidden')+'>'+record+'</div>':'')+'<span>'+esc(message||status)+'</span>'+((paired||['empty','audio','permission'].includes(mode))&&!api()?.visionOnly?'<button data-vision-folder>'+ (paired?t('Scollega Vision','Disconnect Vision'):t('Collega Vision ↗','Link Vision ↗'))+'</button>':'')+'</div>'
+   '<button data-depot>'+t('Archivio ↗','Archive ↗')+'</button>'+'<span>'+esc(message||status)+'</span>'+((paired||['empty','audio','permission'].includes(mode))&&!api()?.visionOnly?'<button data-vision-folder>'+ (paired?t('Scollega Vision','Disconnect Vision'):t('Collega Vision ↗','Link Vision ↗'))+'</button>':'')+'</div>'
  }
  function row(p,when){
   const v=p.visual,versions=v.files.filter(f=>f.version&&f.kind==='scene').length
   const files=v.files.filter(f=>!f.path.endsWith('.matter.json')).length
-  return '<button class="av-brano rv-visual" data-az="review" data-p="'+esc(p.p)+'">'+
-   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.links?.length?'Vision · '+v.links[0].version:'Vision'],['key',files+' FILE'],
-    ['v',versions?versions+' '+t(versions===1?'REVISIONE':'REVISIONI',versions===1?'REVISION':'REVISIONS'):t('VEDI','REVIEW')+' ↗'],['data',when(v.updated/1000)]]
+  return '<button class="av-brano rv-visual" '+(files?'':'data-empty')+' data-az="review" data-p="'+esc(p.p)+'">'+
+   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.links?.length?(v.links[0].revision?'AV · ':'Mappa · ')+v.links[0].version:'Vision'],['key',files?files+' FILE':t('SOLO DATI','DATA ONLY')],
+    ['v',versions?versions+' '+t(versions===1?'REVISIONE':'REVISIONI',versions===1?'REVISION':'REVISIONS'):(files?t('VEDI','REVIEW'):t('MAPPE','MAPS'))+' ↗'],['data',when(v.updated/1000)]]
     .map(([k,value])=>'<span class="b-'+k+'">'+esc(value)+'</span>').join('')+'</button>'
  }
  const controller={start,stop,bar,row,filtered:()=>selected!=='all',viewing:()=>!!viewer,
   accepts:p=>selected==='all'||category(p)===selected,
   bind(){
+   const depot=el.querySelector('[data-depot]')
+   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js');archive()}
    const pair=el.querySelector('[data-vision-folder]')
    if(pair)pair.onclick=async()=>{
     const run=epoch
@@ -92,7 +96,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
      if(run!==epoch)return
      await api()?.pairedVision?.(dir,vision).catch(()=>{})
      if(run!==epoch)return
-     epoch++;paired=vision;resolved=true;message='';mode='loading';projects=[];seen.clear()
+     attach(dir,vision);epoch++;paired=vision;resolved=true;message='';mode='loading';projects=[];seen.clear()
      selected='all';clearTimeout(timer);redraw();poll(epoch)
     }catch(e){
      if(run===epoch&&e.name!=='AbortError'){message=t('Scegli Roccia Vision','Select Roccia Vision');redraw()}
@@ -101,8 +105,6 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    const buttons=el.querySelectorAll('[data-category]')
    for(const b of buttons)b.onclick=()=>{
     selected=b.dataset.category
-    const recorder=el.querySelector('[data-audio-record]')
-    if(recorder)recorder.hidden=selected!=='audio'
     for(const x of buttons)x.setAttribute('aria-pressed',String(x===b))
     controller.onfilter?.()
    }
