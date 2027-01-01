@@ -81,7 +81,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  modal.innerHTML=`
  <header><button data-r="exit">← ${demo?'Demo':t('Progetti','Projects')}</button><h2></h2>
   <div class="rv-actions"><button data-r="follow" aria-pressed="true">${t('Segui modifiche','Follow changes')}</button>
-   <button data-r="panel" aria-expanded="true" aria-label="${t('Versioni','Versions')}" title="${t('Versioni','Versions')}">
+   <button data-r="panel" aria-expanded="true" aria-label="${t('Archivio','Archive')}" title="${t('Archivio','Archive')}">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM15 4v16"/></svg>
    </button>
   </div></header>
@@ -103,7 +103,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   </div>
   <aside>
    <div class="rv-line rv-archive">
-    <strong>${t('Versioni','Versions')}</strong>
+    <strong>${t('Archivio','Archive')}</strong>
     <button data-r="folder" disabled>
      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11zM3 11h18"/></svg>
      ${t('Mostra in cartella','Show in folder')}
@@ -256,7 +256,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   box.onclose=()=>box.remove()
   modal.append(box);box.showModal();field.select()
  }
- const labels={video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
+ const labels={source:t('Riprese di partenza','Source footage'),video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
   banner:'Banner',scene:t('Scene','Scenes'),history:t('Revisioni','Revisions'),audio:t('Versioni audio','Audio versions')}
  const work=modal.querySelector('.rv-work'),aside=modal.querySelector('aside')
  function panel(show){
@@ -338,10 +338,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const rows=previews(project).filter(viewable)
   rows.push(...project.files.filter(f=>f.kind==='scene'&&viewable(f)))
   const selected=chosen?.path,groups=reviewGroups(rows,null,project.live)
-  const order=['video','banner','model','image','scene','history']
-  // After completion the last render still remains a browsable image, once.
-  const stills=groups.get('technical')?.filter(f=>f.kind==='image')
-  if(stills?.length)groups.set('image',[...(groups.get('image')||[]),...stills])
+  const order=['model','source','image','scene','history','banner','video']
   gallery=order.flatMap(k=>groups.get(k)||[])
   const i=gallery.findIndex(f=>f.path===selected)
   at('browse').hidden=tour||gallery.length<2
@@ -350,9 +347,11 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(at('position').textContent!==position)at('position').textContent=position
   observer?.disconnect()
   files.replaceChildren()
+  const caption=get(selected)?.description
+  if(caption)files.append(element('p',caption,'rv-caption'))
   function row(f){
    const b=button('',()=>browse(f))
-   b.dataset.path=f.path;b.title=f.path
+   b.dataset.path=f.path;b.title=[f.description,f.path].filter(Boolean).join(' · ')
    if(observer&&f.kind==='image'&&f.size<=4*1024*1024){
     const cached=thumbs.get(stamp(f))
     if(cached)b.append(cached)
@@ -390,7 +389,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }
    for(const f of group){
     const b=row(f)
-    if(duplicates.has(basename(f.path)))b.querySelector('span').textContent=f.path
+    if(!f.title&&duplicates.has(basename(f.path)))b.querySelector('span').textContent=f.path
     d.append(b)
    }
   }
@@ -705,7 +704,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   }
  }
  function displayName(f,compact=false){
-  if(!workFrame(f,project.live))return basename(f.path)
+  if(!workFrame(f,project.live))return f.title||basename(f.path)
   const {kind,phase,format,fps}=project.live
   if(kind==='model')return t('Modello 3D · Anteprima','3D model · Preview')
   if(compact)return phase==='render'?t('Video in render','Rendering video'):t('Anteprima video','Video preview')
@@ -745,6 +744,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   // so pausing a review never makes the file list stale.
   if(!live&&(loaded||pending)){
    failed=false;syncActions()
+   const pinned=get(chosen?.path)
+   if(!pending&&pinned&&stamp(chosen)===stamp(pinned)&&pinned.title!==chosen.title){
+    at('type').textContent=displayName(pinned);chosen=pinned
+   }
    if(!pending&&folder.disabled)status(t('Vista fissata · File cambiato','Pinned view · File changed'))
    if(changes.length||progress||infoChanged||reconnect)index()
    return
@@ -768,7 +771,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    await choose(target,target.path===chosen?.path)
   else if(changes.length||infoChanged||progress){
    syncActions()
-   if(held&&(workFrame(held,p.live))){
+   if(held&&(workFrame(held,p.live)||held.title!==chosen.title)){
     at('type').textContent=displayName(held)
     chosen=held
    }

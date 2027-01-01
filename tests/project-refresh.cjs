@@ -33,6 +33,7 @@ async function test(browser,count,lang){
     return {size:42,lastModified:1000000+i}
   }})
   const clips=Array.from({length:5},(_,i)=>dir('film-'+i,file('take.mp4',i),file('preview.png',i)))
+  clips[1]=dir('film-1',file('take.mp4',1),dir('assets',file('part.rvp',1)),dir('images',file('still.jpg',1)))
   let frame=85
   const receipt={kind:'file',name:'vision-live.json',getFile:async()=>new File([
    JSON.stringify({schema:'roccia.preview/1',kind:'video',phase:'render',frames:100,frame,fps:30,size:42})
@@ -84,8 +85,17 @@ async function test(browser,count,lang){
   const rows=el.querySelectorAll('.av-brano').length
   field.value=''
   field.dispatchEvent(new Event('input'))
-  el.querySelector('[data-category=video]').click()
-  const videos=[...el.querySelectorAll('.av-brano')].filter(row=>!row.closest('[hidden]')).length
+  el.querySelector('[data-category=vision]').click()
+  const visible=()=>[...el.querySelectorAll('.av-brano')].filter(row=>!row.closest('[hidden]')).map(row=>row.dataset.p)
+  const vision=visible().length
+  const search=term=>{
+   field.value=term
+   field.dispatchEvent(new Event('input'))
+   return visible()
+  }
+  const model=search('3D')
+  const mixed=search('video 3D foto')
+  search('')
   const sameRow=unchanged===el.querySelector('.av-brano[data-p="progetti/song1"]')
   el.querySelector('[data-category=all]').click()
   projects[1].modificato=now/1000+60
@@ -94,7 +104,7 @@ async function test(browser,count,lang){
   const reordered=el.querySelector('.av-brano').dataset.p==='progetti/song1'&&el.querySelectorAll('.av-brano').length===count-1
   const canvases=identity.size
   folder.hide()
-  return {sameRow,reordered,count,starts,canvases,stable,shift,kept,resume,rows,videos,times,firstFrame,updated}
+  return {sameRow,reordered,count,starts,canvases,stable,shift,kept,resume,rows,vision,model,mixed,times,firstFrame,updated}
  },count)
  console.log(result)
  assert.deepEqual(errors,[])
@@ -105,7 +115,9 @@ async function test(browser,count,lang){
  assert.equal(result.canvases,1)
  assert.ok(result.sameRow&&result.stable&&result.kept&&result.shift<1)
  assert.equal(result.rows,count)
- assert.equal(result.videos,5)
+ assert.equal(result.vision,5)
+ assert.deepEqual(result.model,['vision/film-1'])
+ assert.deepEqual(result.mixed,result.model)
  assert.equal(result.resume,'vision/film-4')
  await page.close()
 }

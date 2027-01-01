@@ -92,3 +92,58 @@ test('cancelled reads do not start a listing or return a stale final scan',async
   assert.equal(reads,listed)
  }
 })
+
+import {reviewEntry,mediaKind} from '../site/studio/review-scan.js'
+import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+
+test('only enumerated safe components are traversed, including custom and nested folders',()=>{
+ const allows=(name,parts=[],handle=dir(name))=>reviewEntry(handle,parts,name)
+ for(const name of ['Studio 02','Galleria','Modelli 3D','été','Materiali','🎬','out'])assert.ok(allows(name))
+ for(const name of ['.git','..','.studio','temp','cache','frames','node_modules','__MACOSX','part.source','a/b','a\\b','a:b','a\0b'])assert.equal(allows(name),false,name)
+ assert.ok(allows('.monitor'))
+ assert.ok(!allows('.monitor',['other']))
+ assert.ok(!allows('wrong',['.monitor']))
+ assert.ok(allows('d-saved',['.monitor']))
+ assert.ok(!allows('nested',['av','timing']))
+ assert.ok(!allows('folder',Array(16).fill('sub')))
+ assert.ok(!allows('safe',[],dir('outside')))
+ for(const extra of [{kind:'symlink'},{symlink:true},{isSymlink:true},{isSymbolicLink:()=>true}]){
+  assert.ok(!allows('link',[],{...dir('link'),...extra}))
+ }
+ for(const name of ['tmp.png','part.jpg','image.JPEG','B.mp4','model.glb'])assert.ok(allows(name,[],{kind:'file',name}))
+ for(const name of ['.tmp.png','draft.part.mp4','new.tmp.glb','still.partial.jpg'])assert.ok(!allows(name,[],{kind:'file',name}))
+})
+
+test('custom folders yield media but no private metadata or executable input',()=>{
+ for(const kind of ['image','video','model'])assert.equal(mediaKind('example',()=>kind),kind)
+ for(const kind of ['scene','other','script',null,undefined])assert.equal(mediaKind('example',()=>kind),null)
+})
+
+test('built scanner discovers nested files once and never opens hidden or unrelated data',
+ {skip:!process.env.SHOWCASE_ROOT},async()=>{
+ const {scan}=await import(pathToFileURL(resolve(process.env.SHOWCASE_ROOT,'js/review-index.js')))
+ const reads=[]
+ const file=name=>({kind:'file',name,getFile:async()=>{
+  reads.push(name)
+  return {size:42,lastModified:100}
+ }})
+ const tree=(name,...children)=>({...dir(name),*entries(){
+  for(const entry of children)yield [entry.name,entry]
+ }})
+ const nested=tree('Galleria',tree('R1',tree('2027',tree('Scelti',
+  file('A.jpg'),file('A.jpg'),file('A.mp4'),file('A.ply'),file('note.json'),file('map.mtl'),
+  file('test.part.mp4'),file('.hidden.png'),tree('frames',file('cache.png'))
+ ))))
+ const project=tree('product',nested,tree('film',tree('season',tree('episode',tree('clip',file('B.mov'))))),
+  tree('versions',tree('R3',file('C.jpg'),file('001.json'))),
+  tree('out',tree('old',file('archiviata'),file('D.mp4'))),
+  tree('assets',tree('X.source',file('E.glb'))),
+  {...tree('link',file('F.png')),isSymbolicLink:()=>true})
+ const [p]=await scan(tree('projects',project))
+ assert.deepEqual(p.files.map(f=>f.path).sort(),[
+  'Galleria/R1/2027/Scelti/A.jpg','Galleria/R1/2027/Scelti/A.mp4','Galleria/R1/2027/Scelti/A.ply',
+  'film/season/episode/clip/B.mov','versions/R3/001.json','versions/R3/C.jpg'])
+ assert.equal(reads.length,6)
+ await assert.rejects(scan(tree('projects',tree('big',tree('custom',...Array.from({length:4097},(_,i)=>file(i+'.png')))))),RangeError)
+})

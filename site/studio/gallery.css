@@ -103,3 +103,5 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
  .rv-tour .rv-tools{margin:12px 0}
  .rv-tour [data-r=guide] footer{margin-top:12px;padding-top:10px}
 }
+
+.rv-caption{margin:0;padding:1em 0;line-height:1.45;overflow-wrap:anywhere;color:inherit}

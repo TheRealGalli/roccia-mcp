@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {archiveOnly,featured,source,report} from '../site/studio/previews.js'
 
 const file=(kind,path,size=100)=>({kind,path,size})
-test('metadata, empty media and camera inputs do not open a reader',()=>{
+test('metadata, empty media and unfinished exports do not open a reader',()=>{
  const files=[file('scene','24-check.json'),file('other','manifest.json'),
-  file('video','film/test.mp4',0),file('video','assets/take.mp4'),file('image','logo.svg')]
+  file('video','film/test.mp4',0),file('video','out/take.part.mp4'),file('image','logo.svg')]
  assert.equal(featured({files}),undefined)
  assert.equal(files.some(source),false)
  assert.equal(report('studio/24-check.json'),true)
@@ -31,7 +31,7 @@ test('a film can also open its models without indexing imported originals',()=>{
  const film=file('video','film/final.mp4')
  const model=file('model','assets/part.rvp')
  const mixed={files:[film,file('model','assets/part.source/part.ply'),model,file('image','out/contact.jpg')]}
- assert.deepEqual(sections(mixed),['video','model'])
+ assert.deepEqual(sections(mixed),['video','model','image'])
  assert.equal(featured(mixed,'model'),model)
  assert.equal(featured(mixed,'video'),film)
  assert.equal(previews(mixed).length,3)
@@ -174,4 +174,14 @@ test('Live frames use the output section without changing their decoder or hidin
  assert.deepEqual(sections({files:[rolling]}),['image'])
  const model=await automaticPreview({phase:'draft',kind:'model'})
  assert.equal(reviewGroups(model.files,null,model.live).get('model')[0].path,'studio/vision-live.jpg')
+})
+
+test('source footage stays available without displacing the real film',()=>{
+ const original=file('video','assets/master.mp4'),output=file('video','out/clip.mp4')
+ const photo=file('image','stills/saved.jpg'),rolling=file('image','images/live.jpg')
+ const p={files:[original,photo,output,rolling],live:{final:output.path,preview:photo.path}}
+ assert.deepEqual(previews(p),[original,photo,output])
+ assert.equal(featured({files:p.files}),output)
+ assert.deepEqual(reviewGroups(previews(p),null,p.live).get('source'),[original])
+ assert.equal(featured({files:[original]}),original)
 })

@@ -116,7 +116,7 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('demo-picker', 'demo-guide', 'demo-media', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan',
+    for name in ('demo-picker', 'demo-guide', 'demo-media', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan', 'review-titles',
                  'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     # Only the three reviewed derivatives are distributed by the portal.
@@ -290,18 +290,28 @@ def studio(dest):
     # Keep numerical reports in the source tree for the separate archive scan.
     hook('review-index', 'const kind = fileKind(name, parts[0])',
          "if (path === 'studio-lab.json') continue\n        const kind = fileKind(name, parts[0])")
+    hook('review-index', 'async function walk(dir, parts) {', 'async function walk(dir, parts, mediaOnly = false) {')
+    hook('review-index', 'if (visited.has(path)) continue',
+         'if (visited.has(path) || !reviewEntry(handle, parts, name)) continue')
+    hook('review-index', 'if (descend(parts, name)) await walk(handle, [...parts, name])',
+         'await walk(handle, [...parts, name], mediaOnly || !descend(parts, name))')
+    hook('review-index', 'const kind = fileKind(name, parts[0])',
+         '''const kind = path === 'studio-archive.json' ? 'other' : mediaOnly ? mediaKind(name, fileKind)
+          : fileKind(name, parts[0]) || (parts[0] === 'versions' && mediaKind(name, fileKind))''')
+    hook('review-index', 'if (!parts.length && /', "if (!parts.length && name !== 'studio-archive.json' && /")
     reader = modules / 'review-index.js'
     original, sep, body = reader.read_text(encoding='utf-8').partition('export async function scan(vision, { only } = {}) {')
     if not sep or 'export ' in body or 'return rows.sort(' not in body:
         raise ValueError('Check Vision scanner')
-    reader.write_text(original + """import {scanProjects} from './review-scan.js'
+    reader.write_text(original + """import {scanProjects, reviewEntry, mediaKind} from './review-scan.js'
+import {applyTitles} from './review-titles.js'
 export function scan(vision, options) {
   return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
 }
 """, encoding='utf-8')
     hook('review-index', "import { projectLinks }", "import {liveReview} from './live-review.js'\nimport { projectLinks }")
     hook('review-index', 'return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }',
-         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })')
+         'return applyTitles(await liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }))')
     hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
     hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
          "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")
