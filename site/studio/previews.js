@@ -32,9 +32,12 @@ export function featured(p,section){
   if(video||section==='video')return video
  }
  const models=rows.filter(f=>f.kind==='model')
- const pair=models.find(f=>/\.glb$/i.test(f.path)&&models.some(g=>g.path===f.path.slice(0,-4)+'.rvp'))
- return pair||models.filter(f=>/\.rvp$/i.test(f.path)).sort((a,b)=>b.size-a.size)[0]||
-  models[0]||(section==='model'?undefined:rows[0])
+ // A new revision can be smaller than its predecessor. Prefer its
+ // paired surface, then use size only to break ties between snapshots.
+ const latest=models.filter(f=>/\.rvp$/i.test(f.path)).sort((a,b)=>
+  (b.modified||0)-(a.modified||0)||b.size-a.size)[0]
+ const pair=latest&&models.find(f=>/\.glb$/i.test(f.path)&&f.path.slice(0,-4)===latest.path.slice(0,-4))
+ return pair||latest||models[0]||(section==='model'?undefined:rows[0])
 }
 // An optional local choice, never applied to a different Vision folder.
 export async function archiveOnly(vision){

@@ -151,3 +151,11 @@ test('Studio ignores stale receipts and only selects an indexed local movie',asy
  }
  assert.equal(liveLabel((await automaticPreview({phase:'stopped'})).live,true),'Render interrotto')
 })
+test('resuming live prefers a newer, smaller model over an older paired export',()=>{
+ const old={...file('model','assets/old.rvp',250),modified:100}
+ const fresh={...file('model','assets/new.rvp',125),modified:120}
+ const files=[old,file('model','assets/old.glb'),fresh]
+ assert.equal(featured({files},'model'),fresh)
+ const surface=file('model','assets/new.glb')
+ assert.equal(featured({files:[...files,surface]},'model'),surface)
+})
