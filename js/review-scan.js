@@ -5,11 +5,16 @@ export async function scanProjects(vision,{only,progress,archived,cancelled=()=>
  if(vision?.kind!=='directory')throw new TypeError('Vision · directory')
  if(only!==undefined&&(typeof only!=='string'||!PROJECT.test(only)))throw new TypeError('Vision · id')
  const budget={entries:0,bytes:0,linkBytes:0,lookups:0}
+ function check(){if(cancelled())throw new DOMException('Vision','AbortError')}
+ check()
  await permission(vision)
+ check()
  const home=vision.name==='projects'?vision:await child(vision,'projects',budget)
+ check()
  if(!home)return []
- if(home!==vision)await permission(home)
+ if(home!==vision){await permission(home);check()}
  const list=only===undefined?await entries(home,budget):[[only,await child(home,only,budget)]]
+ check()
  const pending=new Map()
  for(const [id,dir] of list){
   if(dir?.kind!=='directory'||dir.name!==id||!PROJECT.test(id)||pending.has(id))continue
@@ -30,15 +35,17 @@ export async function scanProjects(vision,{only,progress,archived,cancelled=()=>
     const next=queue.next()
     if(next.done)return
     const [id,dir]=next.value
-    try{rows.push(await readProject(id,dir,budget))}
+    let row
+    try{row=await readProject(id,dir,budget);rows.push(row)}
     catch(error){if(!temporary(error))throw error}
     finished++
-    if(!stopped&&!cancelled()&&finished<pending.size)progress?.(finished,pending.size,snapshot)
+    if(!stopped&&!cancelled()&&finished<pending.size)progress?.(finished,pending.size,snapshot,row)
    }
   }catch(error){stopped=true;throw error}
  }
  await Promise.all(Array.from({length:Math.min(4,pending.size)},worker))
- if(cancelled())throw new DOMException('Vision','AbortError')
+ check()
  await permission(vision)
+ check()
  return rows.sort(order)
 }

@@ -47,7 +47,7 @@ export async function openDemo() {
       if(err) reject(err);
       else resolve();
     }
-    cancel.onclick=()=>finish();
+    host.onclose=cancel.onclick=()=>finish();
     host.oncancel=e=>{e.preventDefault();finish();};
     frame.addEventListener('studio-ready',()=>{
       clearTimeout(timer);
@@ -76,7 +76,7 @@ export async function bootDemo() {
   try {
     globalThis.__ROCCIA_NO_BOOT__=true;
     const [{createDemoAPI},{startTour},studio,state]=await Promise.all([
-      import('./demo-project.js'),import('./demo-tour.js'),import('./app.js?v=8cf9e9e43a0620'),import('./store.js')
+      import('./demo-project.js'),import('./demo-tour.js'),import('./app.js?v=4c69757a00a22a'),import('./store.js')
     ]);
     app=studio;
     store=state.store;

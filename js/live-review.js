@@ -10,7 +10,7 @@ export async function liveReview(p,budget={labBytes:0}){
    budget.labBytes=bytes+report.size
    const file=await (await p.directory.getFileHandle('studio-lab.json')).getFile()
    if(!file.size||file.size!==report.size)throw Error('writing')
-   const {parseLab}=await import('./review-lab.js?v=8cf9e9e43a0620')
+   const {parseLab}=await import('./review-lab.js?v=4c69757a00a22a')
    const lab=parseLab(JSON.parse(await file.text()))
    if(p.title===p.id)p.title=lab.title
   }catch(e){

@@ -1,12 +1,12 @@
-import {liveLabel} from './live-review.js?v=8cf9e9e43a0620'
+import {liveLabel} from './live-review.js?v=4c69757a00a22a'
 import {t,language} from './lingua.js'
-import {context} from './review-context.js?v=8cf9e9e43a0620'
-import {watch} from './review-watch.js?v=8cf9e9e43a0620'
-import {cloud} from './review-cloud.js?v=8cf9e9e43a0620'
-import {technical} from './review-note.js?v=8cf9e9e43a0620'
-import {plain} from './review-diff.js?v=8cf9e9e43a0620'
-import {sceneInfo} from './review-scene.js?v=8cf9e9e43a0620'
-import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=8cf9e9e43a0620'
+import {context} from './review-context.js?v=4c69757a00a22a'
+import {watch} from './review-watch.js?v=4c69757a00a22a'
+import {cloud} from './review-cloud.js?v=4c69757a00a22a'
+import {clock,technical,timing} from './review-note.js?v=4c69757a00a22a'
+import {plain} from './review-diff.js?v=4c69757a00a22a'
+import {sceneInfo} from './review-scene.js?v=4c69757a00a22a'
+import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=4c69757a00a22a'
 const it=language==='it'
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
 function element(tag,text,cls){
@@ -42,32 +42,39 @@ async function documentOf(p,f){
  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('json')
  return obj
 }
-async function modelOf(project,file){
+async function modelOf(project,file,signal){
  const blob=await read(project,file)
+ signal.throwIfAborted()
  const limit=innerWidth<700?5000:file.file && /[.]ply$/i.test(file.path)?48000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=8cf9e9e43a0620')).decode(blob,innerWidth<700?12000:60000)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=8cf9e9e43a0620')).glb(blob,limit)
- return (await import('./review-geometry.js?v=8cf9e9e43a0620')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=4c69757a00a22a')).decode(blob,innerWidth<700?12000:60000,signal)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=4c69757a00a22a')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=4c69757a00a22a')).geometry(blob,limit)
 }
-function readyMedia(file,video){
- const node=document.createElement(video?'video':'img'),url=URL.createObjectURL(file)
+function readyMedia(file,video,signal){
+ const node=document.createElement(video?'video':'img')
+ // Only the built-in film may stream. Local workspaces never provide URLs.
+ const url=file?URL.createObjectURL(file):new URL('../demo/batteria.mp4',import.meta.url).href
  if(video){node.muted=true;node.controls=true;node.playsInline=true;node.preload='auto'}
  else node.alt=file.name
- const release=()=>{if(video)node.pause();node.removeAttribute('src');URL.revokeObjectURL(url)}
+ const release=()=>{if(video)node.pause();node.removeAttribute('src');if(video)node.load();if(file)URL.revokeObjectURL(url)}
  return new Promise((ok,fail)=>{
   const finish=valid=>{
+   signal.removeEventListener('abort',cancel)
    clearTimeout(timer);node.onloadeddata=node.onload=node.onerror=null
    if(valid)ok({node,release})
    else{release();fail(Error('format'))}
   }
-  const timer=setTimeout(()=>finish(false),12000)
+  const cancel=()=>finish(false)
+  const timer=setTimeout(cancel,12000)
+  signal.addEventListener('abort',cancel,{once:true})
   node[video?'onloadeddata':'onload']=()=>finish(true)
   node.onerror=()=>finish(false)
   node.src=url
  })
 }
 
-export function openReview(initial,workspace,onclose,{section,vision,audioDir,openAudio,demo=false}={}){
+export function openReview(initial,workspace,onclose,{section,vision,audioDir,openAudio,demo=false,onDemoMedia}={}){
+ const guided=demo&&typeof onDemoMedia==='function'
  const modal=element('dialog',null,'rv-reader')
  modal.setAttribute('aria-label',t('Revisione Vision','Vision review'))
  modal.innerHTML=`
@@ -105,6 +112,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     </button>
    </div>
    <div data-r="files"></div>
+   ${guided?'<div data-r="guide"></div>':''}
    <div data-r="notice" role="status"></div>
    <details class="rv-copy" data-r="details">
     <summary>${t('Riferimento tecnico','Technical reference')}</summary>
@@ -124,6 +132,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   let bytes=0
   const valid=new Map()
   for(const f of p.files.filter(f=>f.kind==='scene'&&!report(f.path)).slice(0,128)){
+   if(dead||blocked||run!==revision)return
    if(f.size>4000000||bytes+f.size>16000000)continue
    bytes+=f.size
    try{
@@ -137,7 +146,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   index()
  }
  const viewable=f=>f&&!invalid.has(stamp(f))&&(source(f)||scenes.has(stamp(f)))
- let retryCount=0,project=initial,chosen,loaded=null,token=0,live=true,dead=false,failed=false,shot=0,part=null,pose='',blocked=false
+ let pending=null,retryCount=0,project=initial,chosen,loaded=null,token=0,live=true,dead=false,failed=false,shot=0,part=null,pose='',blocked=false
  const status=s=>{at('status').textContent=s}
  const watching=()=>{
   if(demo)return ''
@@ -165,7 +174,14 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   for(const path of new Set([loaded.file.path,loaded.modelPath].filter(Boolean))){
    if(path.split('/').every(s=>plain(s,255)===s))paths.push('projects/'+project.id+'/'+path)
   }
-  const lines=technical(loaded,{...project,links:audioLinks()},shot,area,it)
+  const lines=technical(loaded,loaded.context,loaded.shot,area,it)
+  const view=loaded.viewer?.orientation?.()
+  if(view){
+   const vector=a=>a.map(v=>Number(v.toFixed(6))).join(', ')
+   lines.push(t('Orientamento 3D · destra, alto, fronte','3D orientation · right, up, front'),
+    ...[0,3,6].map(i=>'['+vector(view.axes.slice(i,i+3))+']'),
+    'Zoom ×'+Number(view.zoom.toFixed(5))+' · '+t('Offset XY / lato corto ','XY offset / short side ')+vector([view.offsetX,view.offsetY]))
+  }
   if(loaded.sample){
    const {name,index,x,y,xUnit,yUnit}=loaded.sample
    lines.push(name+' · '+t('Campione ','Sample ')+(index+1),'X '+x+' '+xUnit+' · Y '+y+' '+yUnit)
@@ -191,9 +207,21 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const folder=at('folder'),trash=at('trash')
  trash.hidden=demo||!vision
  folder.hidden=at('details').hidden=at('follow').hidden=demo
+ function syncActions(){
+  const busy=!!pending
+  at('view').setAttribute('aria-busy',String(busy))
+  at('copy').disabled=dead||blocked||busy||!loaded
+  at('follow').disabled=blocked||!loaded
+  at('details').hidden=demo||!loaded
+  const current=loaded&&stamp(get(loaded.file.path))===stamp(loaded.file)
+  folder.disabled=trash.disabled=at('copy').disabled||!current
+  folder.title=folder.disabled?'':relative(loaded.file)
+ }
  trash.onclick=async()=>{
-  const {openBin}=await import('./vision-bin.js?v=8cf9e9e43a0620')
-  if(!dead&&!blocked){
+  if(trash.disabled)return
+  const item=loaded
+  const {openBin}=await import('./vision-bin.js?v=4c69757a00a22a')
+  if(!dead&&!trash.disabled&&loaded===item){
    const wasLive=live
    if(wasLive)follow(false)
    openBin(vision,project,changed=>{if(changed)close();else if(wasLive&&!dead)follow(true)},loaded?.file.path)
@@ -201,19 +229,19 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  const relative=file=>[vision?.name||'Roccia Vision','projects',project.id,file.path].join('/')
  folder.onclick=async()=>{
-  if(!loaded||blocked)return
+  if(folder.disabled)return
   const file=loaded.file
   try{
    const {dir,name}=await locationOf(project,file)
    await dir.getFileHandle(name)
-   if(dead||blocked||loaded?.file.path!==file.path)return
+   if(dead||folder.disabled||loaded?.file!==file)return
    if(window.showOpenFilePicker){
     // Use the OS file browser for inspection only. Never read or import its selection.
     await window.showOpenFilePicker({startIn:dir,multiple:false})
     return
    }
   }catch(e){if(e.name==='AbortError')return}
-  if(dead||blocked||loaded?.file.path!==file.path)return
+  if(dead||folder.disabled||loaded?.file!==file)return
   const path=relative(file)
   const box=element('dialog',null,'rv-location')
   const field=element('textarea')
@@ -238,6 +266,8 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const expanded=document.fullscreenElement===work||work.classList.contains('rv-expanded')
   full.title=expanded?t('Esci da schermo intero','Exit fullscreen'):t('Schermo intero','Fullscreen')
   full.setAttribute('aria-label',full.title)
+  // CSS fullscreen must not leave the obscured panels in the tab order.
+  aside.inert=modal.querySelector('header').inert=expanded
   press(full,expanded)
  }
  work.onfullscreenchange=fullState
@@ -287,7 +317,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  function move(step){
   if(gallery.length<2)return
   const i=gallery.findIndex(f=>f.path===chosen?.path)
+  const fromList=at('files').contains(document.activeElement)
   browse(gallery[i<0?(step<0?gallery.length-1:0):(i+step+gallery.length)%gallery.length])
+  if(fromList)at('files').querySelector('[aria-pressed=true]')?.focus()
  }
  at('prev').onclick=()=>move(-1)
  at('next').onclick=()=>move(1)
@@ -374,11 +406,17 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   }
  }
  function follow(value){
-  if(demo)return
+  if(demo||blocked||dead)return
+  // Pin the media actually on screen, even during an automatic replacement.
+  if(!value&&live&&pending&&loaded){
+   ++token;pending.abort();pending=null;chosen=loaded.file;shot=loaded.shot
+   syncActions();index()
+  }
   live=value;press(at('follow'),live)
   at('follow').textContent=value?t('Segui modifiche','Follow changes'):t('Riprendi live','Resume live')
   status(watching())
   if(value){
+   at('details').open=false
    const available={...project,files:project.files.filter(viewable)}
    const target=featured(available,section)||featured(available)
    if(target)choose(target,target.path===chosen?.path)
@@ -408,9 +446,72 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   }
   strip.children[shot]?.scrollIntoView?.({block:'nearest',inline:'nearest'})
  }
+ // Native controls stay in charge of playback. These tools hold a review
+ // point across live updates and step only at a matching project frame rate.
+ function frameControls(item){
+  const media=item.media
+  const group=element('div',null,'rv-frames'),time=element('output')
+  group.dataset.r='frames';group.setAttribute('role','group')
+  group.setAttribute('aria-label',t('Controllo fotogrammi','Frame controls'))
+  time.dataset.r='time';time.setAttribute('aria-live','off')
+  const icon=(name,path,action)=>{
+   const b=button('',action)
+   b.dataset.r=name
+   b.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+path+'"/></svg>'
+   group.append(b)
+   return b
+  }
+  const state=()=>timing(item,item.context.live)
+  const step=dir=>{
+   if(loaded!==item||blocked||media.seeking)return
+   pin()
+   const {fps,frame,seconds}=state()
+   if(fps){
+    const target=Math.min(item.context.live.frames-1,Math.max(0,frame+dir))
+    // Seek just inside the frame to accommodate rounded container timestamps.
+    media.currentTime=target===0?0:Math.min(media.duration,(target+.02)/fps)
+   }else media.currentTime=Math.max(0,Math.min(media.duration,seconds+dir*.1))
+   item.pts=undefined
+   update()
+  }
+  const back=icon('backward','M5 4v16M19 5 8 12l11 7z',()=>step(-1))
+  const hold=icon('freeze','',()=>{
+   if(loaded!==item||blocked)return
+   if(media.paused)media.play().catch(()=>{})
+   else pin()
+  })
+  const forward=icon('forward','M19 4v16M5 5l11 7-11 7z',()=>step(1))
+  group.append(time);at('controls').append(group)
+  const label=(b,text)=>{b.title=text;b.setAttribute('aria-label',text)}
+  let paused,rate
+  function update(){
+   const {seconds,frame,fps,pts}=state()
+   if(paused!==media.paused){
+    paused=media.paused
+    hold.querySelector('path').setAttribute('d',paused?'M6 4l13 8-13 8z':'M8 4v16m8-16v16')
+    label(hold,paused?t('Riproduci','Play'):t('Ferma fotogramma','Freeze frame'))
+   }
+   if(rate!==!!fps){
+    rate=!!fps
+    label(back,fps?t('Fotogramma precedente','Previous frame'):t('Indietro di 0,1 s','Back 0.1 s'))
+    label(forward,fps?t('Fotogramma successivo','Next frame'):t('Avanti di 0,1 s','Forward 0.1 s'))
+   }
+   // Native disabled blurs the focused control even during a brief seek.
+   const first=fps?frame===0:seconds<=0
+   const last=!Number.isFinite(media.duration)||(fps?frame>=item.context.live.frames-1:seconds>=media.duration)
+   if((first&&document.activeElement===back)||(last&&document.activeElement===forward))hold.focus({preventScroll:true})
+   back.disabled=first
+   forward.disabled=last
+   const text=fps?clock(pts??seconds)+' · #'+frame:clock(seconds)
+   if(time.textContent!==text)time.textContent=text
+  }
+  item.updateTime=update
+  update()
+ }
  function selection(next,prev){
   const controls=at('controls')
   controls.replaceChildren()
+  if(next.media?.controls)frameControls(next)
   if(next.info)controls.append(element('span',next.info.duration.toFixed(2)+' s · '+next.info.fps+' fps'))
   if(next.data){
    const data=next.data
@@ -420,6 +521,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     next.node=prev.node;next.viewer=prev.viewer;prev.viewer=null;next.viewer.setData(data)
    }else{
     next.viewer=cloud(canvas,data)
+    canvas.addEventListener('orientation',reference)
     canvas.addEventListener('part',e=>pickPart(part===e.detail?null:e.detail))
     canvas.addEventListener('sample',e=>{if(part!=null){area={xyz:e.detail};pin()}})
     part=null;pose=''
@@ -429,7 +531,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(angle&&(next.angle!==prev?.angle||next.modelPath!==prev?.modelPath))next.viewer.angle(...angle)
    controls.append(element('span',fmt(data.points.length)+(next.modelPath.endsWith('.rvp')?' / '+fmt(data.count)+t(' punti',' points'):t(' campioni',' samples'))))
    const list=choice(t('Parti','Parts'),[['',t('Tutto','All')+' · '+ids.length],...ids.map(id=>[id,data.parts?.[id]||t('Parte ','Part ')+id])],id=>pickPart(id===''?null:Number(id)))
-   list.dataset.parts='';pickPart(ids.includes(part)?part:null)
+   list.dataset.parts='';pickPart(ids.includes(part)?part:null);next.viewer.focus(part)
    if(data.expressions?.length){
     const sel=choice(t('Espressioni','Expressions'),[['',t('Posa base','Base pose')],...data.expressions.map((e,i)=>[i,e])],id=>{
      pose=id;clearArea();next.viewer.setData(id===''?data:data.pose(Number(id)));reference()
@@ -447,13 +549,17 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   }
  }
  function dispose(item){
+  if(typeof item?.stopGuide==='function'){try{item.stopGuide()}catch{}}
   item?.listeners?.abort();item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
  }
  async function choose(f,retain=false){
-  if(!viewable(f))return
+  if(dead||blocked||!viewable(f))return
   const n=++token
+  pending?.abort()
+  pending=new AbortController()
+  const {signal}=pending
   if(!retain){shot=0;retryCount=0}
-  chosen=f;failed=false;folder.disabled=true;folder.title='';at('copy').disabled=true
+  chosen=f;failed=false;syncActions()
   index()
   status(t('Lettura…','Reading…'))
   const next={file:f,deps:new Set([f.path])}
@@ -461,6 +567,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    let model=f.kind==='model'?f:null
    if(f.kind==='scene'&&scenes.has(stamp(f))){
     next.json=await documentOf(project,f)
+    if(!still(n))return
     next.info=sceneInfo(next.json)
     shot=Math.min(shot,Math.max(0,next.info.shots.length-1))
     const path=next.info.shots[shot]?.model
@@ -474,12 +581,13 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(model){
     next.modelPath=model.path
     next.modelStamp=stamp(model)
-    next.data=loaded?.modelStamp===next.modelStamp?loaded.data:await modelOf(project,model)
+    next.data=loaded?.modelStamp===next.modelStamp?loaded.data:await modelOf(project,model,signal)
     next.node=element('canvas')
     next.node.setAttribute('aria-label',t('Campione 3D · trascina per ruotare','3D sample · drag to orbit'))
    }else if(f.kind==='lab'){
     if(f.size>1024*1024)throw Error('size')
-    const {labView}=await import('./review-lab.js?v=8cf9e9e43a0620')
+    const {labView}=await import('./review-lab.js?v=4c69757a00a22a')
+    if(!still(n))return
     const data=await documentOf(project,f)
     if(!still(n))return
     const lab=labView(data,it,sample=>{
@@ -489,19 +597,29 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     next.node=lab.node;next.release=lab.release
    }else if(['image','video'].includes(f.kind)){
     if(/\.svg$/i.test(f.path))throw Error('format')
-    const media=await readyMedia(await read(project,f),f.kind==='video')
+    const film=demo&&project.id==='demo-drums'&&f.kind==='video'&&f.path==='film/La batteria.mp4'
+    const file=film?null:await read(project,f)
+    if(!still(n))return
+    const media=await readyMedia(file,f.kind==='video',signal)
     next.node=element('div',null,'rv-media')
     next.media=media.node;next.release=media.release;next.node.append(media.node)
     const side=f.path+'.matter.json';next.deps.add(side)
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
-     const {overlay}=await import('./review-overlay.js?v=8cf9e9e43a0620')
-     next.fx=overlay(next.media,next.ink,await documentOf(project,get(side)))
+     try{
+      const {overlay}=await import('./review-overlay.js?v=4c69757a00a22a')
+      const config=await documentOf(project,get(side))
+      if(!still(n)){dispose(next);return}
+      next.fx=overlay(next.media,next.ink,config)
+     }catch(e){
+      if(e.name==='NotAllowedError')throw e
+      // An incomplete effects document must not hide a playable original.
+      next.ink.remove();next.missingOverlay=true
+     }
     }
    }
    if(!next.node)throw Error('format')
    if(!still(n)){dispose(next);return}
-   if(!modal.open)modal.showModal()
    const prev=loaded
    if(next.media&&prev?.media&&f.path===prev.file.path){
     if(next.media.controls)next.media.currentTime=Math.min(prev.media.currentTime,next.media.duration||0)
@@ -513,11 +631,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(next.media.controls&&!prev.media.paused)next.media.play().catch(()=>{})
    }
    if(!prev?.viewer||!next.data||prev.modelPath!==next.modelPath)at('view').replaceChildren(next.node)
-   next.shot=shot
+   next.shot=shot;next.context={links:audioLinks(),live:project.live}
    clearArea()
    selection(next,prev)
    loaded=next;retryCount=0;dispose(prev)
-   folder.disabled=at('copy').disabled=false;folder.title=relative(f)
    if(next.media?.controls){
     if(demo&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
      next.media.loop=true
@@ -528,7 +645,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(next.media.requestVideoFrameCallback){
      const track=(_,metadata)=>{
       if(next.listeners.signal.aborted)return
-      next.pts=metadata.mediaTime
+      next.pts=metadata.mediaTime;next.updateTime()
       if(next.media.paused)reference()
       next.callback=next.media.requestVideoFrameCallback(track)
      }
@@ -539,6 +656,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      next.media.addEventListener(event,()=>{
       if(event==='seeking')next.pts=undefined
       if(event==='play'||event==='seeking')clearArea()
+      next.updateTime()
       reference()
      },{signal:next.listeners.signal})
     }
@@ -547,23 +665,40 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    sceneStrip(next.info)
    at('type').textContent=(f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
+   if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))
+   if(guided){
+    const selectFile=path=>{
+     const file=gallery.find(f=>f.path===path)
+     if(!file||dead||loaded!==next||chosen?.path===path)return false
+     browse(file);return true
+    }
+    try{next.stopGuide=onDemoMedia(at('guide'),next,project,selectFile)}
+    catch{at('guide').textContent=t('Guida non disponibile','Guide unavailable')}
+   }
   }catch(e){
    dispose(next)
    if(!still(n))return
+   if(!demo&&e.name==='NotAllowedError'){disconnect('permission');return}
    if(!loaded){
+    // A live image can be replaced between the home scan and this read.
+    if(!demo&&(e.message==='writing'||['NotFoundError','NotReadableError'].includes(e.name))&&++retryCount<=2){
+     failed=true;status(t('Aggiornamento…','Refreshing…'));return
+    }
     invalid.add(stamp(f))
     const usable={...project,files:project.files.filter(viewable)}
     const fallback=featured(usable,section||f.kind)||(demo&&featured(usable))
     if(fallback&&invalid.size<8)return choose(fallback)
     close(true);return
    }
-   shot=loaded.shot;chosen=loaded.file;folder.disabled=at('copy').disabled=false;folder.title=relative(chosen)
+   shot=loaded.shot;chosen=loaded.file
    const limit=e instanceof RangeError||e.code==='LIMIT'||e.code==='RVP_LIMIT'||e.message==='size'
    const unavailable=limit||e.message==='format'||e.code==='RVP_UNSUPPORTED'
    if(unavailable&&stamp(f)!==stamp(chosen))invalid.add(stamp(f))
    index()
    failed=!unavailable&&++retryCount<=2
    status((limit?t('Oltre i limiti di anteprima','Preview limit exceeded'):failed?t('File incompleto','Incomplete file'):t('Anteprima non disponibile','Preview unavailable'))+(loaded?t(' · Resta la vista precedente',' · Previous view retained'):''))
+  }finally{
+   if(still(n)){pending=null;syncActions()}
   }
  }
  async function refresh(p,changes){
@@ -571,20 +706,25 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const progress=JSON.stringify(project.live)!==JSON.stringify(p.live)
   const infoChanged=JSON.stringify(project.links)!==JSON.stringify(p.links)||project.title!==p.title
   project=p
-  if(blocked){blocked=false;failed=true}
-  if(progress)status(watching())
+  const reconnect=blocked
+  if(reconnect){
+   blocked=false;failed=true;syncActions()
+  }
+  if((progress||reconnect)&&!pending)status(watching())
+  if(live&&loaded&&!pending&&(infoChanged||progress)){
+   loaded.context={links:audioLinks(),live:p.live};loaded.updateTime?.()
+  }
   if(!changes.length&&!failed&&!progress&&!infoChanged)return
-  if(changes.some(({file})=>file.kind==='scene'||file.kind==='model')){
+  if(reconnect||changes.some(({file})=>file.kind==='scene'||file.kind==='model')){
    retryCount=0;await inspectScenes()
-   if(dead)return
+   if(dead||blocked)return
   }
   // Manual browsing freezes the displayed sample. Keep indexing incoming versions,
   // so pausing a review never makes the file list stale.
-  if(!live&&loaded){
-   const same=stamp(get(loaded.file.path))===stamp(loaded.file)
-   folder.disabled=!same
-   if(!same)status(t('Vista fissata · File cambiato','Pinned view · File changed'))
-   if(changes.length||infoChanged)index()
+  if(!live&&(loaded||pending)){
+   failed=false;syncActions()
+   if(!pending&&folder.disabled)status(t('Vista fissata · File cambiato','Pinned view · File changed'))
+   if(changes.length||infoChanged||reconnect)index()
    return
   }
   const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file)&&
@@ -601,19 +741,26 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    await choose(target,target.path===chosen?.path)
   else if(changes.length||infoChanged)index()
  }
- const watcher=demo?{stop(){}}:watch(project,workspace,refresh,state=>{
+ function disconnect(state){
+  if(dead)return
   blocked=true
+  ++token;++revision;pending?.abort();pending=null
   if(state==='permission'){
-   ++token;dispose(loaded);loaded=null;folder.disabled=true;folder.title='';clearArea();part=null;reference();gallery=[];at('browse').hidden=true;at('preview').textContent='';clearThumbs()
-   for(const k of ['view','files','shots','controls','type'])at(k).replaceChildren()
+   dispose(loaded);loaded=null;clearArea();part=null;gallery=[];clearThumbs();scenes.clear()
+   at('details').open=false;at('details').hidden=true;at('browse').hidden=true
+   modal.querySelector('.rv-location')?.close()
+   for(const k of ['view','files','shots','controls','type','preview'])at(k).replaceChildren()
    status(t('Accesso revocato · Riapri la cartella','Access revoked · Reopen folder'))
   }else status(t('In attesa della cartella','Waiting for folder'))
- })
+  syncActions()
+ }
+ const watcher=demo?{stop(){}}:watch(project,workspace,refresh,disconnect)
  const close=(unavailable=false)=>{
   if(dead)return
-  dead=true;token++;watcher.stop();clearThumbs();clearArea();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
+  dead=true;token++;pending?.abort();watcher.stop();clearThumbs();clearArea();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
  }
  at('exit').onclick=()=>close()
+ modal.onclose=()=>close()
  modal.oncancel=e=>{
   e.preventDefault()
   if(work.classList.contains('rv-expanded')){full.onclick();return}
@@ -622,20 +769,25 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  modal.onkeydown=e=>{
   e.stopPropagation()
   if((loaded?.file.kind==='lab'&&at('view').contains(e.target))||e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||e.target.closest('video,select,input,textarea,canvas,summary,.rv-location'))return
-  if(['ArrowLeft','ArrowRight'].includes(e.key)&&gallery.length>1){
-   e.preventDefault();move(e.key==='ArrowLeft'?-1:1)
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  const left=e.key==='ArrowLeft'
+  if(e.target.closest('[data-r=frames]')){
+   e.preventDefault();at(left?'backward':'forward').click()
+  }else if(gallery.length>1){
+   e.preventDefault();move(left?-1:1)
   }
  }
  at('follow').onclick=()=>follow(!live)
  at('copy').onclick=async()=>{
-  if(!loaded||blocked)return
+  if(at('copy').disabled)return
   if(loaded.media?.seeking){log(t('Attendi il fotogramma.','Wait for the frame.'));return}
   pin()
   const msg=message()
   if(!msg)return
-  try{await navigator.clipboard.writeText(msg);log(t('Riferimento copiato','Reference copied'))}
+  const current=()=>!dead&&!blocked&&!pending&&at('details').open&&msg===message()
+  try{await navigator.clipboard.writeText(msg);if(current())log(t('Riferimento copiato','Reference copied'))}
   catch{
-   if(dead||blocked||!at('details').open)return
+   if(!current())return
    const selection=window.getSelection()
    selection.selectAllChildren(at('preview'))
    log(t('Copia il testo selezionato','Copy the selected text'))
@@ -643,9 +795,11 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  const first=featured(project,section)||(demo&&featured(project))
  if(!first){modal.remove();watcher.stop();return null}
- const singleDemo=demo&&previews(project).length===1
+ const singleDemo=demo&&!guided&&previews(project).length===1
  at('panel').hidden=singleDemo
  panel(!singleDemo)
+ // The exit control must be usable even during a slow first file read.
+ modal.showModal()
  inspectScenes()
  choose(first)
  return {close}

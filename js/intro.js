@@ -1,6 +1,6 @@
 // The same local entrance works in the standalone file and in Studio.
 import { t, languageLink } from './lingua.js';
-import { instagram } from './portal.js?v=8cf9e9e43a0620';
+import { instagram } from './portal.js?v=4c69757a00a22a';
 
 const headerMarkup = withDemo => `<header class="king-head">
   <strong><img width="32" height="32" alt="" src="roccia.png">RocciaMCP.com</strong>
@@ -149,7 +149,7 @@ export function paintCrown(canvas) {
   dots.sort((a,b)=>a.z-b.z);
   function draw(ms) {
     if (!reduced?.matches) frame=requestAnimationFrame(draw);
-    if (ms-last<42 || document.hidden) return;
+    if (ms-last<42 || document.hidden || document.querySelector('dialog[open]')) return;
     last=ms;
     const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(w/506,h/368);
     if (!scale) return;

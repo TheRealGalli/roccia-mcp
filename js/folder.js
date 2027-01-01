@@ -1,12 +1,12 @@
-import {reviewHome} from './review-home.js?v=8cf9e9e43a0620';
+import {reviewHome} from './review-home.js?v=4c69757a00a22a';
 import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
 
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=8cf9e9e43a0620';
-import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=8cf9e9e43a0620';
+import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=4c69757a00a22a';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=4c69757a00a22a';
 
 const download=`<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">${t('Apri su GitHub ↗','Open on GitHub ↗')}</a>`;
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="${t('Codice di Roccia MCP','Roccia MCP source code')}">MCP ↗</a>`;
@@ -90,7 +90,7 @@ export function initFolder({ store, actions, el }) {
     const box=el.querySelector('.king-demo');
     showIdea();
     const timer=setInterval(()=>{
-      if (manual || document.hidden || el.hidden || el.scrollTop>0 || box.matches(':hover, :focus-within') ||
+      if (manual || openingTour || document.hidden || el.hidden || el.scrollTop>0 || box.matches(':hover, :focus-within') ||
           el.querySelector(':is(.king-actions,.king-location,.av-lista):is(:hover,:focus-within),dialog[open]') ||
           window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       demo=(demo+1)%ideas.length;
@@ -112,7 +112,7 @@ export function initFolder({ store, actions, el }) {
       if(store.state.version!==link.version)await actions.openVersion(link.version);
       if(store.state.version===link.version)resume();
     }else await actions.openProject(path,link.version);
-  },redraw:()=>renderProjects(),active:()=>screen==='brani'&&!el.hidden});
+  },redraw:()=>renderProjects(),active:()=>screen==='brani'&&!el.hidden&&!openingTour});
   function stopPoll() {
     clearInterval(poll);
     poll = null;
@@ -155,7 +155,7 @@ export function initFolder({ store, actions, el }) {
     stopPoll();
     poll = setInterval(async () => {
       if (screen !== 'cartella') return stopPoll();
-      if (actions.refreshStatus) await actions.refreshStatus();
+      if (!openingTour && actions.refreshStatus) await actions.refreshStatus();
     }, 2000);
   }
 
@@ -257,7 +257,7 @@ export function initFolder({ store, actions, el }) {
       clear.hidden=!query;
       count.textContent=review.count(total,list.length,terms.length);
       note.hidden=(!total&&review.loading())||(!terms.length&&(total>0||!list.length));
-      note.textContent=!first?t('Nessun risultato. Prova un altro titolo o genere.','No matches. Try another title or genre.')
+      note.textContent=!first?t('Nessun risultato. Prova un altro titolo, tipo o file.','No matches. Try another title, type or file.')
         :t('Invio per riprendere «','Press Enter to resume “')+(first.titolo || first.p)+t('»','”');
     }
     function search() {
@@ -424,7 +424,7 @@ export function initFolder({ store, actions, el }) {
       await Promise.all(Array.from({length:Math.min(4,versions.length)},fill));
       if (token!==request || backend!==api()) return;
       const current=store.state.project?.p===path ? store.state.version : null;
-      const linked=review.related(path);
+
       const groups=groupsFor(versions.map((v,i)=>({...v,titolo:titles[i]})),current);
       const deleted=binRows(project);
       const canRename=!backend.demo && backend.renameProject && project.progetto?.schema==='roccia.project/1';
@@ -440,8 +440,6 @@ export function initFolder({ store, actions, el }) {
         <div class="av-nome-progetto"><div><small>${t('VARIANTI ·','VARIANTS ·')} ${groups.length}</small><h2>${heading}</h2></div>
           ${trashable(backend,project)?`<button class="av-elimina-progetto" data-trash-project="${esc(path)}">${binIcon}${t('Archivia progetto','Archive project')}</button>`:''}
         </div>
-        ${linked.length?`<div class="rv-links">${linked.map(({title,link},index)=>
-          `<button data-visual-link="${index}">${esc(title)} · ${esc(link.version)} · ${link.revision?esc(link.name)+' R'+link.revision:t('Mappa','Timing map')} ↗</button>`).join('')}</div>`:''}
         <div class="av-lista">
           ${project.live ? `<button class="av-versione" data-az="segui" data-p="${esc(path)}" aria-current="${store.state.project?.p===path && store.state.version==='live'}">
             <span>LIVE</span><strong>${t('Segui il lavoro dell’AI','Follow the AI live')}</strong><span>${t('Bozza','Draft')}</span><span>${t('Ascolto','Listen')}</span><time>${esc(when(project.live.modificato))}</time>
@@ -460,7 +458,7 @@ export function initFolder({ store, actions, el }) {
         ${deleted.length?`<details class="av-bin"><summary>${t('Cestino ·','Trash ·')} ${deleted.length}</summary>
           ${deleted.map((row,i)=>`<button type="button" data-restore="${i}">↶ ${t('Ripristina ','Restore ')}${esc(row.variant?revisionLabel(row)+' · '+(row.titolo || ''):row.nome.toUpperCase())}</button>`).join('')}
         </details>`:''}</section>`;
-      for(const b of el.querySelectorAll('[data-visual-link]'))b.onclick=()=>review.open(linked[Number(b.dataset.visualLink)].key);
+      review.bindRelated(el.querySelector('.av-nome-progetto'),path);
       const nameButton=el.querySelector('.av-project-name');
       if (nameButton) nameButton.onclick=()=>editProjectTitle(nameButton,path,project.progetto?.title,backend);
       const valid=()=>screen==='versioni' && browsing===path && backend===api();
@@ -535,20 +533,23 @@ export function initFolder({ store, actions, el }) {
       case 'come': showGuide(el, null, ()=>copyRequest(null)); break;
       case 'demo': {
         if (openingTour || busy || api()?.demo || store.state.voiceRec) return;
-        openingTour=true;
+        const attempt=openingTour=new AbortController();
         b.setAttribute('aria-busy','true');
         const token=request;
+        const loading=attempt;
+        const clear=()=>{loading.abort();b.removeAttribute('aria-busy')};
+        window.addEventListener('keydown',e=>{if(e.key==='Escape'){clear();openingTour=false;review.resume()}},{capture:true,signal:loading.signal});
         try {
-          const { openDemo }=await import('./demo-picker.js?v=8cf9e9e43a0620');
-          if (token===request && !el.hidden && !el.inert) {
+          const { openDemo }=await import('./demo-picker.js?v=4c69757a00a22a');
+          if (!loading.signal.aborted && token===request && !el.hidden && !el.inert && !document.querySelector('dialog[open]')) {
+            clear();
             if (store.state.playing) store.services.audio?.stop?.();
             await openDemo();
           }
         } catch (error) {
-          actions.toast(t('Demo non disponibile. ','Demo unavailable. ')+(error.message || t('Riprova.','Try again.')), 'errore');
+          if(openingTour===attempt)actions.toast(t('Demo non disponibile. ','Demo unavailable. ')+(error.message || t('Riprova.','Try again.')), 'errore');
         } finally {
-          b.removeAttribute('aria-busy');
-          openingTour=false;
+          if(openingTour===attempt){clear();openingTour=false;review.resume()}
         }
         break;
       }

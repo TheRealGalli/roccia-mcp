@@ -1,6 +1,6 @@
 import { language, t } from './lingua.js';
-import { showPrivacy } from './privacy.js?v=8cf9e9e43a0620';
-import {rememberShell,bootDemo} from './demo-host.js?v=8cf9e9e43a0620';
+import { showPrivacy } from './privacy.js?v=4c69757a00a22a';
+import {rememberShell,bootDemo} from './demo-host.js?v=4c69757a00a22a';
 
 // iPadOS often reports a desktop Mac even in landscape with a keyboard.
 function mobileDevice(nav) {
@@ -41,29 +41,43 @@ export function startSite() {
   const studio=Array.from(document.body.children).filter(el=>el!==root && el.tagName!=='SCRIPT');
   async function change() {
     const mobile=showPreview();
-    if (document.querySelector('.studio-demo-host')) return;
+    if (document.querySelector('.studio-demo-host,.rc-picker')) return;
     if (mobile===presenting) return;
     // A Mac window can be resized during a take. Keep that session on screen.
     if (mobile && session) {
       const app=await session;
       if (app.hasOpenSong() || app.folderReady()) return;
     }
-    if (mobile!==showPreview()) return;
+    if (mobile!==showPreview() || document.querySelector('.rc-picker')) return;
     presenting=mobile;
     for (const el of studio) el.inert=mobile;
     document.body.classList.toggle('showcase',mobile);
     root.hidden=!mobile;
     if (mobile) {
-      const {mount}=await import('./showcase.js?v=8cf9e9e43a0620');
+      const {mount}=await import('./showcase.js?v=4c69757a00a22a');
       if (presenting && !cleanup) cleanup=mount(root,{desktop:!device && !size.matches && !root.hasAttribute("data-demo")});
     } else {
       cleanup?.();
       cleanup=null;
-      session ??= import('./app.js?v=8cf9e9e43a0620');
+      session ??= import('./app.js?v=4c69757a00a22a');
     }
   }
-  if (!local && !device && !preview) size.addEventListener('change',change);
-  window.addEventListener('studio-demo-closed',change);
-  change();
+  const launch=document.querySelector('.rc-start');
+  async function update(){
+    try {
+      await change();
+      if (!presenting) await (await session)?.ready;
+      launch?.remove();
+    } catch (error) {
+      console.error('Roccia MCP',error);
+      if(!launch)return;
+      launch.classList.add('rc-failed');
+      launch.querySelector('strong').textContent=t('Apertura non riuscita','Could not open Studio');
+      document.body.append(launch);
+    }
+  }
+  if (!local && !device && !preview) size.addEventListener('change',update);
+  window.addEventListener('studio-demo-closed',update);
+  update();
 }
 if (typeof window!=='undefined' && document.getElementById('presentazione')) startSite();
