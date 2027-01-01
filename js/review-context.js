@@ -1,6 +1,6 @@
 import {t} from './lingua.js'
-import {verifyLink} from './review-links.js?v=6111b412263f8c'
-import {roots} from './review-roots.js?v=6111b412263f8c'
+import {verifyLink} from './review-links.js?v=8cf9e9e43a0620'
+import {roots} from './review-roots.js?v=8cf9e9e43a0620'
 
 // Review only. No path in the archive index can trigger a read.
 const labels={camera:'Camera',motion:t('Movimento','Motion'),effect:t('Effetti','Effects'),scene:t('Regia','Direction'),audio:'Audio',link:'AV',recipe:t('Ricetta','Recipe'),version:t('Versione','Version')}

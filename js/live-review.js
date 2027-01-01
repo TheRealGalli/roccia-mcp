@@ -1,6 +1,24 @@
 // An opt-in work in progress. Resolve media only from already indexed files.
 // Progress is a small local log in a single named production directory.
-export async function liveReview(p){
+export async function liveReview(p,budget={labBytes:0}){
+ const report=p.files.find(f=>f.kind==='lab')
+ if(report){
+  // A file name alone does not make an inspectable experiment.
+  const bytes=budget.labBytes||0
+  if(report.size>1048576||bytes+report.size>8388608)report.kind='other'
+  else try{
+   budget.labBytes=bytes+report.size
+   const file=await (await p.directory.getFileHandle('studio-lab.json')).getFile()
+   if(!file.size||file.size!==report.size)throw Error('writing')
+   const {parseLab}=await import('./review-lab.js?v=8cf9e9e43a0620')
+   const lab=parseLab(JSON.parse(await file.text()))
+   if(p.title===p.id)p.title=lab.title
+  }catch(e){
+   if(e.name==='NotAllowedError')throw e
+   report.kind='other'
+  }
+ }
+
  const manifest=p.files.find(f=>f.path==='studio-live.json')
  if(!manifest||manifest.size>8192)return p
  try{

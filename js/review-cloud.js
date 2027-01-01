@@ -14,7 +14,10 @@ function snapshot(data) {
     const p = points[i];
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return null;
     const color = typeof p.color === 'string' && /^#[\da-f]{6}$/i.test(p.color) ? p.color : '#fff3c4';
-    rows[i] = { x: p.x, y: p.y, z: p.z, part: p.part, color, u: 0, v: 0, depth: 0, next: -1 };
+    const rgb = parseInt(color.slice(1), 16);
+    rows[i] = { x: p.x, y: p.y, z: p.z, part: p.part,
+      nx: p.nx, ny: p.ny, nz: p.nz, metal: p.metal, light: p.light,
+      r: rgb >> 16, g: (rgb >> 8) & 255, b: rgb & 255 };
   }
   return rows;
 }
@@ -42,12 +45,37 @@ function rotate(a, b, angle) {
   }
 }
 
+// Two separable, symmetric [1 2 1] passes. Leave alpha and object IDs
+// untouched, and omit empty neighbours to avoid a dark fringe at outlines.
+function soften(pixels, w, h) {
+  function pass(lines, length, stride, step) {
+    for (let line = 0; line < lines; line++) {
+      let r = 0, g = 0, b = 0;
+      for (let i = line * stride, k = 0; k < length; k++, i += step) {
+        if (!pixels[i + 3]) continue;
+        const next = i + step;
+        const R = pixels[i], G = pixels[i + 1], B = pixels[i + 2];
+        if (k && k < length - 1 && pixels[i - step + 3] && pixels[next + 3]) {
+          pixels[i] = (r + 2 * R + pixels[next]) * .25;
+          pixels[i + 1] = (g + 2 * G + pixels[next + 1]) * .25;
+          pixels[i + 2] = (b + 2 * B + pixels[next + 2]) * .25;
+        }
+        r = R; g = G; b = B;
+      }
+    }
+  }
+  pass(h, w, w * 4, 4);
+  pass(w, h, 4, w * 4);
+}
+
 export function cloud(canvas, data) {
   const ctx = canvas.getContext('2d');
   const view = canvas.ownerDocument.defaultView;
   const events = new AbortController();
   const pointers = new Map();
-  const bins = new Int32Array(1024);
+  // Keep the fast orbit buffer separate so settling never reallocates on every drag.
+  const buffers = [];
+  let visible = null, settling = null;
   const oldTouch = canvas.style.touchAction;
   const oldCursor = canvas.style.cursor;
   const attrs = ['tabindex', 'aria-label', 'aria-description'].map(k => [k, canvas.getAttribute(k)]);
@@ -67,52 +95,101 @@ export function cloud(canvas, data) {
     if (pending === null && !events.signal.aborted) pending = view.requestAnimationFrame(draw);
   }
 
+  function moving() {
+    clearTimeout(settling);
+    settling = setTimeout(() => { settling = null; invalidate(); }, 115);
+    invalidate();
+  }
+
   function draw() {
     pending = null;
     const { width, height } = canvas.getBoundingClientRect();
     if (!frame || !width || !height) return;
-    const ratio = Math.min(2, view.devicePixelRatio || 1);
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+    const quick = settling !== null;
+    const budget = quick ? 260000 : 1800000;
+    const ratio = Math.min(quick ? 1 : 2, view.devicePixelRatio || 1, Math.sqrt(budget / (width * height)));
+    const w = Math.max(1, Math.floor(width * ratio)), h = Math.max(1, Math.floor(height * ratio));
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    const slot = quick ? 0 : 1;
+    if (buffers[slot]?.w !== w || buffers[slot].h !== h) {
+      buffers[slot] = { w, h, ids: new Int32Array(w * h), z: new Float32Array(w * h),
+        image: ctx.createImageData(w, h) };
+    }
+    visible = buffers[slot];
+    const { ids, z: zBuffer, image } = visible;
+    ids.fill(-1);
+    zBuffer.fill(-Infinity);
+    const pixels = image.data;
+    pixels.fill(0);
 
-    const dim = Math.min(width, height);
+    const dim = Math.min(w, h);
     const scale = dim * .41 * zoom;
-    const size = clamp(dim / Math.sqrt(rows.length) * .68, 1.15, 4) * Math.sqrt(zoom);
+    const samples = quick ? Math.min(12000, rows.length) : rows.length;
+    const radius = clamp(dim * (quick ? 1.23 : 1.36) / Math.sqrt(samples), 1.2, 7 * ratio) * Math.pow(zoom, .8);
     const [right, up, front] = axes;
     const highlight = selected != null && rows.some(p => p.part === selected);
-    // Depth bins avoid sorting or allocating new point arrays on every drag.
-    bins.fill(-1);
-    for (let i = 0; i < rows.length; i++) {
+    // Keep both ends of a progressive sample while moving. No changes to the
+    // model, no mesh inference. A small screen-space disk covers each sample.
+    for (let k = 0; k < samples; k++) {
+      const i = samples === rows.length ? k : Math.round(k * (rows.length - 1) / (samples - 1));
       const p = rows[i];
       const x = (p.x - frame.x) / frame.radius;
       const y = (p.y - frame.y) / frame.radius;
       const z = (p.z - frame.z) / frame.radius;
       const depth = x * front[0] + y * front[1] + z * front[2];
-      p.depth = depth;
-      p.next = -1;
-      if (!(depth < 3.95)) { p.u = p.v = NaN; continue; }
-      const magnification = scale / (1 - depth / 4);
-      p.u = width / 2 + (x * right[0] + y * right[1] + z * right[2]) * magnification;
-      p.v = height / 2 - (x * up[0] + y * up[1] + z * up[2]) * magnification;
-      if (p.u < -size || p.u > width + size || p.v < -size || p.v > height + size) continue;
-      const bucket = Math.floor(clamp((depth + 1) / 2, 0, 1) * (bins.length - 1));
-      p.next = bins[bucket];
-      bins[bucket] = i;
-    }
-    for (const first of bins) {
-      for (let i = first; i !== -1; i = rows[i].next) {
-        const p = rows[i], near = clamp((p.depth + 1) / 2, 0, 1);
-        const muted = highlight && p.part !== selected;
-        const side = size * (.75 + .5 * near) * (highlight && !muted ? 1.3 : 1);
-        ctx.globalAlpha = (.42 + .58 * near) * (muted ? .14 : 1);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.u - side / 2, p.v - side / 2, side, side);
+      if (!(depth < 3.95)) continue;
+      const mag = scale / (1 - depth / 4);
+      const u = w / 2 + (x * right[0] + y * right[1] + z * right[2]) * mag - .5;
+      const v = h / 2 - (x * up[0] + y * up[1] + z * up[2]) * mag - .5;
+      const r = clamp(radius / (1 - depth / 4), 1, quick ? 6 : 12);
+      if (u < -r || u >= w + r || v < -r || v >= h + r) continue;
+      const muted = highlight && p.part !== selected;
+      const near = clamp((depth + 1) / 2, 0, 1);
+      let gain = .60 + .50 * near, spec = 0;
+      // Studio key, broad fill and two highlights in camera space. The
+      // direction stored on the part rotates with it, independently of zoom.
+      if (p.nx != null) {
+        const a = p.nx * right[0] + p.ny * right[1] + p.nz * right[2];
+        const b = p.nx * up[0] + p.ny * up[1] + p.nz * up[2];
+        const c = p.nx * front[0] + p.ny * front[1] + p.nz * front[2];
+        const key = Math.max(0, -.49 * a + .68 * b + .54 * c);
+        const side = Math.max(0, .87 * a + .26 * b + .42 * c);
+        const reflect = Math.max(0, -.28 * a + .39 * b + .876 * c);
+        const m = p.metal ?? 0;
+        gain *= .47 + .66 * key + .48 * side + .18 * (p.light ?? 0);
+        const peak = reflect ** 8;
+        const rim = 1 - Math.min(1, Math.abs(c));
+        spec = (20 + 110 * m) * peak * peak * peak + (9 + 75 * m) * side ** 12
+          + m * (34 * rim * rim + 32 * Math.max(0, b));
+      }
+      const red = p.r * gain + spec, green = p.g * gain + spec, blue = p.b * gain + spec;
+      const alpha = muted ? 42 : 255;
+      // Taper depth at the rim to let neighbouring samples on the same
+      // surface share a silhouette. Prioritize a selected part through others.
+      const level = depth + (highlight && !muted ? 4 : 0);
+      const slope = 1 / (mag * r);
+      const firstX = Math.max(0, Math.ceil(u - r)), lastX = Math.min(w - 1, Math.floor(u + r));
+      const lastY = Math.min(h - 1, Math.floor(v + r));
+      for (let py = Math.max(0, Math.ceil(v - r)); py <= lastY; py++) {
+        const dy = py - v;
+        for (let px = firstX, j = py * w + firstX; px <= lastX; px++, j++) {
+          const dx = px - u, d = dx * dx + dy * dy;
+          if (d > r * r) continue;
+          const score = level - d * slope;
+          if (zBuffer[j] > score) continue;
+          zBuffer[j] = score;
+          ids[j] = i;
+          const offset = j * 4;
+          pixels[offset] = red;
+          pixels[offset + 1] = green;
+          pixels[offset + 2] = blue;
+          pixels[offset + 3] = alpha;
+        }
       }
     }
-    ctx.globalAlpha = 1;
+    if (!quick) soften(pixels, w, h);
+    ctx.putImageData(image, 0, 0);
   }
 
   function pick(x, y, tolerance) {
@@ -120,13 +197,20 @@ export function cloud(canvas, data) {
       view.cancelAnimationFrame(pending);
       draw();
     }
+    if (!visible) return;
+    // Resolve only actual visible pixels, never the centre of an occluded point.
+    const { ids, w, h } = visible;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const sx = w / rect.width, sy = h / rect.height;
+    const u = x * sx - .5, v = y * sy - .5;
     let hit = null, best = tolerance ** 2;
-    for (const p of rows) {
-      // Subpixel ties after a half turn must favor the visible surface.
-      const d = Math.round(((p.u - x) ** 2 + (p.v - y) ** 2) * 16) / 16;
-      if (d < best || (d === best && (!hit || p.depth > hit.depth))) {
-        hit = p;
-        best = d;
+    for (let py = Math.max(0, Math.floor(v - tolerance * sy)); py <= Math.min(h - 1, v + tolerance * sy); py++) {
+      for (let px = Math.max(0, Math.floor(u - tolerance * sx)); px <= Math.min(w - 1, u + tolerance * sx); px++) {
+        const id = ids[py * w + px];
+        if (id < 0) continue;
+        const d = ((px - u) / sx) ** 2 + ((py - v) / sy) ** 2;
+        if (d < best) { hit = rows[id]; best = d; }
       }
     }
     if (hit?.part != null) {
@@ -138,11 +222,11 @@ export function cloud(canvas, data) {
   function orbit(dx, dy) {
     rotate(axes[0], axes[2], dx);
     rotate(axes[1], axes[2], -dy);
-    invalidate();
+    moving();
   }
   function magnify(ratio) {
     zoom = clamp(zoom * ratio, .1, 24);
-    invalidate();
+    moving();
   }
   function fit(reset) {
     if (reset) axes = identity();
@@ -239,6 +323,9 @@ export function cloud(canvas, data) {
     destroy() {
       if (events.signal.aborted) return;
       events.abort();
+      clearTimeout(settling);
+      visible = null;
+      buffers.length = 0;
       observer?.disconnect();
       if (pending !== null) view.cancelAnimationFrame(pending);
       for (const id of pointers.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);

@@ -50,6 +50,34 @@ async function inflate(bytes, capacity) {
   }
 }
 
+// RVP has surface directions even when the file contains only a point cloud.
+// The compact format stores a folded octahedral normal in two signed words.
+function illumination(data, offset, compact) {
+  let nx, ny, nz, light, metal
+  if (compact) {
+    nx = data.getInt16(offset + 6, true) / 32767
+    ny = data.getInt16(offset + 8, true) / 32767
+    nz = 1 - Math.abs(nx) - Math.abs(ny)
+    const fold = Math.max(0, -nz)
+    nx += nx < 0 ? fold : -fold
+    ny += ny < 0 ? fold : -fold
+    light = data.getUint8(offset + 10) / 255
+    metal = data.getUint8(offset + 11) / 255
+  } else {
+    nx = data.getFloat32(offset + 16, true)
+    ny = data.getFloat32(offset + 20, true)
+    nz = data.getFloat32(offset + 24, true)
+    light = data.getFloat32(offset + 12, true)
+    metal = data.getFloat32(offset + 28, true)
+  }
+  const length = Math.sqrt(nx * nx + ny * ny + nz * nz)
+  // Older exports can omit the surface direction. Keep their colour preview.
+  if (!(length > 0.1 && length < 2)) return {}
+  return { nx: nx / length, ny: ny / length, nz: nz / length,
+    light: light >= 0 && light <= 1 ? light : 0,
+    metal: metal >= 0 && metal <= 1 ? metal : 0 }
+}
+
 function point(data, offset, compact) {
   const coord = i => compact
     ? data.getInt16(offset + 2 * i, true) * 900 / 32767
@@ -66,7 +94,7 @@ function point(data, offset, compact) {
     check(channel >= 0 && channel <= 255, 'POINT')
     rgb = rgb * 256 + Math.round(channel)
   }
-  return { x, y, z, part, color: '#' + rgb.toString(16).padStart(6, '0') }
+  return { x, y, z, part, ...illumination(data, offset, compact), color: '#' + rgb.toString(16).padStart(6, '0') }
 }
 
 // Contiguous windows bound file I/O even when the point count reaches millions.

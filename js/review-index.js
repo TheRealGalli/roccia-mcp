@@ -1,5 +1,5 @@
-import {liveReview} from './live-review.js?v=6111b412263f8c'
-import { projectLinks } from './review-links.js?v=6111b412263f8c'
+import {liveReview} from './live-review.js?v=8cf9e9e43a0620'
+import { projectLinks } from './review-links.js?v=8cf9e9e43a0620'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
 // so a refresh cannot silently replace a good index with a truncated one.
@@ -94,7 +94,7 @@ async function readProject(id, directory, budget) {
           if (handle.name === name && name.endsWith('.json')) exchange.set(path, handle)
           continue
         }
-        const kind = fileKind(name, parts[0])
+        const kind = path === 'studio-lab.json' ? 'lab' : fileKind(name, parts[0])
         if (!kind) continue
         const file = await handle.getFile()
         const size = file.size
@@ -136,34 +136,12 @@ async function readProject(id, directory, budget) {
   const kind = video || kinds.has('video') ? 'video' : kinds.has('model') ? 'model' :
     kinds.has('image') ? 'image' : 'other'
   const links = await projectLinks(id, exchange, budget)
-  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })
+  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }, budget)
 }
 
 // Accept the Vision installation or its projects folder directly. only is the
 // exact, case-sensitive project slug used by engine/project.js.
-export async function scan(vision, { only } = {}) {
-  if (vision?.kind !== 'directory') throw new TypeError('Vision · directory')
-  if (only !== undefined && (typeof only !== 'string' || !PROJECT.test(only))) {
-    throw new TypeError('Vision · id')
-  }
-  const budget = { entries: 0, bytes: 0, linkBytes: 0, lookups: 0 }
-  await permission(vision)
-  const home = vision.name === 'projects' ? vision : await child(vision, 'projects', budget)
-  if (!home) return []
-  if (home !== vision) await permission(home)
-  const rows = []
-  const projects = only === undefined ? await entries(home, budget) : [[only, await child(home, only, budget)]]
-  const seen = new Set()
-  for (const [id, dir] of projects) {
-    if (dir?.kind !== 'directory' || !PROJECT.test(id) || seen.has(id) || dir.name !== id) continue
-    seen.add(id)
-    if (seen.size > LIMITS.projects) throw new RangeError('Vision · project limit')
-    try {
-      rows.push(await readProject(id, dir, budget))
-    } catch (error) {
-      if (!temporary(error)) throw error
-    }
-  }
-  await permission(vision)
-  return rows.sort((a, b) => b.updated - a.updated || compare(a.id, b.id))
+import {scanProjects} from './review-scan.js?v=8cf9e9e43a0620'
+export function scan(vision, options) {
+  return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
 }

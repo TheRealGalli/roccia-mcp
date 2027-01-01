@@ -1,5 +1,5 @@
-import {roots} from './review-roots.js?v=6111b412263f8c'
-import {scan} from './review-index.js?v=6111b412263f8c'
+import {roots} from './review-roots.js?v=8cf9e9e43a0620'
+import {scan} from './review-index.js?v=8cf9e9e43a0620'
 export function delta(before,after){
  const old=new Map(before.map(f=>[f.path,f])),changes=[]
  for(const file of after){

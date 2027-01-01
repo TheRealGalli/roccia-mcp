@@ -1,12 +1,12 @@
-import {reviewHome} from './review-home.js?v=6111b412263f8c';
+import {reviewHome} from './review-home.js?v=8cf9e9e43a0620';
 import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
 
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=6111b412263f8c';
-import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=6111b412263f8c';
+import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=8cf9e9e43a0620';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=8cf9e9e43a0620';
 
 const download=`<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">${t('Apri su GitHub ↗','Open on GitHub ↗')}</a>`;
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="${t('Codice di Roccia MCP','Roccia MCP source code')}">MCP ↗</a>`;
@@ -255,8 +255,8 @@ export function initFolder({ store, actions, el }) {
         total++;
       });
       clear.hidden=!query;
-      count.textContent=terms.length||review.filtered() ? total+'/'+list.length : String(list.length).padStart(2,'0');
-      note.hidden=!terms.length && (total>0||!list.length);
+      count.textContent=review.count(total,list.length,terms.length);
+      note.hidden=(!total&&review.loading())||(!terms.length&&(total>0||!list.length));
       note.textContent=!first?t('Nessun risultato. Prova un altro titolo o genere.','No matches. Try another title or genre.')
         :t('Invio per riprendere «','Press Enter to resume “')+(first.titolo || first.p)+t('»','”');
     }
@@ -539,7 +539,7 @@ export function initFolder({ store, actions, el }) {
         b.setAttribute('aria-busy','true');
         const token=request;
         try {
-          const { openDemo }=await import('./demo-host.js?v=6111b412263f8c');
+          const { openDemo }=await import('./demo-picker.js?v=8cf9e9e43a0620');
           if (token===request && !el.hidden && !el.inert) {
             if (store.state.playing) store.services.audio?.stop?.();
             await openDemo();
