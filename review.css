@@ -343,6 +343,8 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
  .rv-tour [data-r=guide] footer{margin-top:12px;padding-top:10px}
 }
 
+.rv-caption{margin:0;padding:1em 0;line-height:1.45;overflow-wrap:anywhere;color:inherit}
+
 .rc-picker{background:#050504;color:#f4efe6;border:none;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0 5vw;overflow:auto;--divider:1px solid #393630}
 .rc-picker[open]{display:flex;flex-direction:column}
 .rc-picker::backdrop{background:#000}

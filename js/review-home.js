@@ -1,14 +1,26 @@
-import {liveLabel} from './live-review.js?v=99407b6549c705'
-import {archiveOnly,previews,sections} from './previews.js?v=99407b6549c705'
-import {attach} from './archive-store.js?v=99407b6549c705'
+import {liveLabel} from './live-review.js?v=e84d5aabc741f1'
+import {archiveOnly,previews,sections} from './previews.js?v=e84d5aabc741f1'
+import {attach} from './archive-store.js?v=e84d5aabc741f1'
 import {t,language} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
-import {roots} from './review-roots.js?v=99407b6549c705'
-import {scan} from './review-index.js?v=99407b6549c705'
-import {openReview} from './review.js?v=99407b6549c705'
-const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
-const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
-export const stamp=p=>JSON.stringify([p.title,p.kind,p.updated,p.live,p.links,p.files.map(f=>[f.path,f.kind,f.modified,f.size])])
+import {roots} from './review-roots.js?v=e84d5aabc741f1'
+import {scan} from './review-index.js?v=e84d5aabc741f1'
+import {openReview} from './review.js?v=e84d5aabc741f1'
+const names={all:t('Tutti','All'),audio:'Audio',vision:'Vision'}
+const media={video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images')}
+const keywords={video:'video film',model:'3D modello modelli models',image:'foto immagine immagini images photos'}
+const matches=(p,key)=>key==='all'||key===(p.visual?'vision':'audio')
+export const stamp=p=>JSON.stringify([p.title,p.kind,p.updated,p.live,p.links,p.files.map(f=>[f.path,f.kind,f.modified,f.size,f.title,f.description])])
+function describe(item){
+ const {visual:p,sections:types}=item
+ // One route per project. The current live output takes priority over an
+ // older film in the same folder, without hiding its other media.
+ const kind=types.includes(p.live?.kind)?p.live.kind:types[0]
+ item.visual={...p,kind}
+ item.genere=types.map(k=>media[k]).join(' + ')
+ item.search=['Vision',p.id,...types.map(k=>keywords[k]),...p.links.map(l=>l.project+' '+l.version),
+  ...p.files.map(f=>[f.path,f.title,f.description].join(' '))].join(' ')
+}
 export function reviewHome({el,api,redraw,active,openAudio}){
  let visualRoot=null,paired=null,resolved=false,message='',deferred=false
  let directoryRows=[],unreadable=new Map(),progressText='',scanId=0
@@ -31,7 +43,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   if(dir&&run===epoch){clearTimeout(timer);timer=setTimeout(()=>poll(run),ms)}
  }
  function checkFilter(){
-  if(mode!=='loading'&&selected!=='audio'&&!projects.some(p=>matches(p,selected)))selected='all'
+  if(mode!=='loading'&&selected==='vision'&&!projects.length)selected='all'
  }
  // Opening Audio versions while Vision is still scanning must not lose the
  // links or redraw a title the user may be editing.
@@ -85,15 +97,14 @@ export function reviewHome({el,api,redraw,active,openAudio}){
  function display(rows,hidden,phase){
   const updated=new Map(rows.map(p=>[p.id,Number(hidden.has(p.id))+stamp(p)]))
   if(mode===phase&&updated.size===seen.size&&!rows.some(p=>seen.get(p.id)!==updated.get(p.id)))return
-  const next=rows.map(p=>({p:'vision/'+p.id,visual:p,titolo:p.title,genere:names[p.kind],search:'Vision '+p.id+' '+p.links.map(l=>l.project+' '+l.version).join(' ')+' '+p.files.map(f=>f.path).join(' ')}))
+  const next=rows.map(p=>({p:'vision/'+p.id,visual:p,titolo:p.title}))
   const visible=next.filter(item=>{
    const p=item.visual
    if(hidden.has(p.id))return false
    item.sections=sections(p).filter(k=>unreadable.get(p.id+'/'+k)!==updated.get(p.id))
    if(!item.sections.length)return false
    // Do not change the scanner's kind: the same row can appear in the next batch.
-   item.visual={...p,kind:item.sections[0]}
-   item.genere=item.sections.map(k=>names[k]).join(' + ')
+   describe(item)
    return true
   })
   directoryRows=next;projects=visible;message='';mode=phase;seen=updated
@@ -169,18 +180,17 @@ export function reviewHome({el,api,redraw,active,openAudio}){
  }
  function bar(list){
   if(selected==='audio'&&!list.some(p=>matches(p,'audio')))selected='all'
-  const overlap=list.some(item=>item.sections?.length>1)
-  const unique=t('Ogni progetto conta una volta in Tutti e può comparire in più filtri.','All counts each project once. A project can appear under multiple filters.')
+  const unique=t('Ogni progetto conta una volta, anche se contiene più file.','Each project counts once, even if it contains multiple files.')
   const filters=Object.entries(names).map(([k,label])=>{
    const n=k==='all'?list.length:list.filter(p=>matches(p,k)).length
    const count=!n&&mode==='loading'&&k!=='audio'?'…':n
-   if(!n&&(k==='other'||k==='audio'&&api()?.visionOnly))return ''
+   if(!n&&k==='audio'&&api()?.visionOnly)return ''
    return '<button title="'+esc(unique)+'" data-category="'+k+'" aria-pressed="'+(k===selected)+'"'+(!n&&k!=='all'&&(mode!=='loading'||k==='audio')?' disabled':'')+'>'+label+' <small>'+count+'</small></button>'
   }).join('')
   const status=mode==='permission'||(!dir&&api()?.visionOnly)?t('Accesso scaduto · Riapri la cartella','Access expired · Reopen folder'):
    mode==='retry'?t('Elenco incompleto · Nuovo tentativo','Incomplete list · Retrying'):
    mode==='loading'?loadingLabel():
-   mode==='ready'?(projects.length?(overlap?t('Progetti unici · Filtri sovrapponibili','Unique projects · Filters overlap'):t('Vision · Locale','Vision · Local')):t('Vision · Nessun progetto','Vision · No projects')):
+   mode==='ready'?(projects.length?t('Vision · Locale','Vision · Local'):t('Vision · Nessun progetto','Vision · No projects')):
    mode==='empty'?t('Vision da aggiungere','Vision not installed'):t('Solo Audio','Audio only')
   return '<div class="rv-filter" role="group" aria-label="'+t('Tipo di progetto','Project type')+'">'+filters+
    (mode==='ready'?'<button data-vision-bin>'+t('Cestino','Trash')+'</button>':'')+'<button data-depot>'+t('Archivio ↗','Archive ↗')+'</button>'+'<span role="status" data-vision-status title="'+esc(unique)+'">'+esc(message||status)+'</span>'+((paired||['empty','audio','permission'].includes(mode))&&!api()?.visionOnly?'<button data-vision-folder>'+ (paired?t('Scollega Vision','Disconnect Vision'):t('Collega Vision ↗','Link Vision ↗'))+'</button>':'')+'</div>'
@@ -213,12 +223,12 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   bind(){
    const bin=el.querySelector('[data-vision-bin]')
    if(bin)bin.onclick=async()=>{
-    const run=epoch,{openBin}=await import('./vision-bin.js?v=99407b6549c705')
+    const run=epoch,{openBin}=await import('./vision-bin.js?v=e84d5aabc741f1')
     if(run===epoch&&active()&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
    }
    const depot=el.querySelector('[data-depot]')
    if(depot)depot.onclick=async()=>{
-    const run=epoch,{archive}=await import('./archive-view.js?v=99407b6549c705')
+    const run=epoch,{archive}=await import('./archive-view.js?v=e84d5aabc741f1')
     if(run===epoch&&active())archive()
    }
    const pair=el.querySelector('[data-vision-folder]')
@@ -260,12 +270,12 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(!item){
     const archived=directoryRows.find(p=>p.p===key)
     if(archived){
-     const {archive}=await import('./archive-view.js?v=99407b6549c705')
+     const {archive}=await import('./archive-view.js?v=e84d5aabc741f1')
      if(run===epoch)archive(archived.visual.id)
     }
     return
    }
-   const section=item.sections.includes(selected)?selected:item.sections[0]
+   const section=item.visual.kind
    scanId++;clearTimeout(timer)
    const closed=unavailable=>{
     if(run!==epoch)return
@@ -273,8 +283,8 @@ export function reviewHome({el,api,redraw,active,openAudio}){
     if(unavailable){
      unreadable.set(item.visual.id+'/'+section,seen.get(item.visual.id))
      item.sections=item.sections.filter(k=>k!==section)
-     item.genere=item.sections.map(k=>names[k]).join(' + ')
-     if(!item.sections.length)projects=projects.filter(p=>p!==item)
+     if(item.sections.length)describe(item)
+     else projects=projects.filter(p=>p!==item)
      checkFilter()
      message=t('Anteprima non disponibile','Preview unavailable')
     }

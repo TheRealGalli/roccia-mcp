@@ -1,5 +1,5 @@
-import {liveReview} from './live-review.js?v=99407b6549c705'
-import { projectLinks } from './review-links.js?v=99407b6549c705'
+import {liveReview} from './live-review.js?v=e84d5aabc741f1'
+import { projectLinks } from './review-links.js?v=e84d5aabc741f1'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
 // so a refresh cannot silently replace a good index with a truncated one.
@@ -77,16 +77,16 @@ async function readProject(id, directory, budget) {
   const visited = new Set()
   const sources = []
   const exchange = new Map()
-  async function walk(dir, parts) {
+  async function walk(dir, parts, mediaOnly = false) {
     const list = await entries(dir, budget)
     if (parts[0] === 'out' && parts.length > 1 && list.some(([n]) => n === 'archiviata')) return
     for (const [name, handle] of list) {
       const path = [...parts, name].join('/')
-      if (visited.has(path)) continue
+      if (visited.has(path) || !reviewEntry(handle, parts, name)) continue
       visited.add(path)
       try {
         if (handle.kind === 'directory') {
-          if (descend(parts, name)) await walk(handle, [...parts, name])
+          await walk(handle, [...parts, name], mediaOnly || !descend(parts, name))
           continue
         }
         if (handle.kind !== 'file' || !valid(name)) continue
@@ -95,13 +95,14 @@ async function readProject(id, directory, budget) {
           continue
         }
         if (path === 'studio-lab.json') continue
-        const kind = fileKind(name, parts[0])
+        const kind = path === 'studio-archive.json' ? 'other' : mediaOnly ? mediaKind(name, fileKind)
+          : fileKind(name, parts[0]) || (parts[0] === 'versions' && mediaKind(name, fileKind))
         if (!kind) continue
         const file = await handle.getFile()
         const size = file.size
         const modified = Number.isFinite(file.lastModified) ? file.lastModified : 0
         files.push({ path, kind, size, modified, version: versionOf(path) })
-        if (!parts.length && /\.json$/i.test(name) && size > 0 && size <= LIMITS.json && typeof file.text === 'function') {
+        if (!parts.length && name !== 'studio-archive.json' && /\.json$/i.test(name) && size > 0 && size <= LIMITS.json && typeof file.text === 'function') {
           sources.push({ name, file })
         }
       } catch (error) {
@@ -137,12 +138,13 @@ async function readProject(id, directory, budget) {
   const kind = video || kinds.has('video') ? 'video' : kinds.has('model') ? 'model' :
     kinds.has('image') ? 'image' : 'other'
   const links = await projectLinks(id, exchange, budget)
-  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })
+  return applyTitles(await liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }))
 }
 
 // Accept the Vision installation or its projects folder directly. only is the
 // exact, case-sensitive project slug used by engine/project.js.
-import {scanProjects} from './review-scan.js?v=99407b6549c705'
+import {scanProjects, reviewEntry, mediaKind} from './review-scan.js?v=e84d5aabc741f1'
+import {applyTitles} from './review-titles.js?v=e84d5aabc741f1'
 export function scan(vision, options) {
   return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
 }
