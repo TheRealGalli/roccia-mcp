@@ -13,9 +13,11 @@ function check(ok, code = 'INVALID') {
   }
 }
 
-async function slice(file, offset, length) {
+async function slice(file, offset, length, signal) {
+  signal?.throwIfAborted()
   check(offset + length <= file.size, 'INCOMPLETE')
   const bytes = await file.slice(offset, offset + length).arrayBuffer()
+  signal?.throwIfAborted()
   check(bytes.byteLength === length, 'INCOMPLETE')
   return new Uint8Array(bytes)
 }
@@ -110,10 +112,10 @@ function windows(count, size) {
   return ranges
 }
 
-export async function decode(file, limit = 12000) {
+export async function decode(file, limit = 12000, signal) {
   check(file && Number.isSafeInteger(file.size) && typeof file.slice === 'function')
   check(Number.isSafeInteger(limit) && limit > 0, 'LIMIT')
-  const header = await slice(file, 0, HEADER)
+  const header = await slice(file, 0, HEADER, signal)
   const h = view(header)
   const magic = String.fromCharCode(...header.subarray(0, 4))
   const count = h.getUint32(4, true), width = h.getUint32(8, true), tag = h.getUint32(12, true)
@@ -136,19 +138,21 @@ export async function decode(file, limit = 12000) {
     const input = new Uint8Array(prefix + payload)
     input.set(header.subarray(0, prefix))
     buffer = input.subarray(prefix)
-    buffer.set(await slice(file, HEADER, payload))
+    buffer.set(await slice(file, HEADER, payload, signal))
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input))
+    signal?.throwIfAborted()
     check(hash.every((value, i) => value === digest[i]), 'CHECKSUM')
   }
   const read = (at, length) => buffer
     ? buffer.subarray(at - HEADER, at - HEADER + length)
-    : slice(file, at, length)
+    : slice(file, at, length, signal)
   const size = Math.min(count, limit, MAX_SAMPLE)
   const ranges = windows(count, size)
   const points = []
   if (raw) {
     for (const { start, end } of ranges) {
       const data = view(await read(HEADER + width * start, (end - start) * width))
+      signal?.throwIfAborted()
       for (let i = 0; i < data.byteLength; i += width) points.push(point(data, i, false))
     }
   } else {
@@ -159,13 +163,16 @@ export async function decode(file, limit = 12000) {
       const rows = Math.min(count - first, ROWS)
       check(at + 4 <= file.size, 'INCOMPLETE')
       const length = view(await read(at, 4)).getUint32(0, true)
+      signal?.throwIfAborted()
       at += 4
       check(length > 0 && length <= rows * width, 'BLOCK')
       check(at + length <= file.size, 'INCOMPLETE')
       if (ranges[range]?.start < first + rows) {
         const bytes = await read(at, length)
+        signal?.throwIfAborted()
         const packed = length < rows * width
         const planes = packed ? await inflate(bytes, rows * width) : null
+        signal?.throwIfAborted()
         const data = view(bytes)
         while (ranges[range]?.start < first + rows) {
           const { start, end } = ranges[range]

@@ -116,9 +116,21 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('demo-picker', 'demo-media', 'demo-engine', 'review-cloud', 'review-rvp', 'review-scan', 'review-lab',
+    for name in ('demo-picker', 'demo-guide', 'demo-media', 'demo-engine', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan', 'review-lab',
                  'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
+    # Only the three reviewed derivatives are distributed by the portal.
+    samples = {
+        'batteria.mp4': '6db85800b57505a2ab4c8861e2f4e700aed7ac72d6b32921007a49cde5267aad',
+        'faglia.rvp': 'c657b73476d2a0ee7993eeae8d41f2e1b7a43e9ddeadba138de3cf9db584b15b',
+        'griffe.webp': 'd3dd4315652086b847c06a545773404f2beadc25d4e1c024a639b1cb480f89a7',
+    }
+    for name, checksum in samples.items():
+        data = (ROOT / 'site/demo' / name).read_bytes()
+        if sha256(data).hexdigest() != checksum:
+            raise ValueError('Check presentation sample ' + name)
+        (dest / 'demo').mkdir(exist_ok=True)
+        (dest / 'demo' / name).write_bytes(data)
     css = dest / 'review.css'
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes()
                     + b'\n' + (base / 'planet-story.css').read_bytes()
@@ -194,6 +206,62 @@ def studio(dest):
     hook('portal', 'https://github.com/TheRealGalli/roccia-mcp/tree/main', 'https://github.com/TheRealGalli/roccia-mcp')
     hook('review-diff', 'function plain(value, length, basename = false)', 'export function plain(value, length, basename = false)')
     hook('folder', "import('./demo-host.js')", "import('./demo-picker.js')")
+    # Keep the demo isolated from the real session across resize, exit and reload.
+    hook('entry', "if (document.querySelector('.studio-demo-host')) return;",
+         "if (document.querySelector('.studio-demo-host,.rc-picker')) return;")
+    hook('entry', "if (mobile!==showPreview()) return;",
+         "if (mobile!==showPreview() || document.querySelector('.rc-picker')) return;")
+    hook('entry', "if (!local && !device && !preview) size.addEventListener('change',change);",
+         """const launch=document.querySelector('.rc-start');
+  async function update(){
+    try {
+      await change();
+      if (!presenting) await (await session)?.ready;
+      launch?.remove();
+    } catch (error) {
+      console.error('Roccia MCP',error);
+      if(!launch)return;
+      launch.classList.add('rc-failed');
+      launch.querySelector('strong').textContent=t('Apertura non riuscita','Could not open Studio');
+      document.body.append(launch);
+    }
+  }
+  if (!local && !device && !preview) size.addEventListener('change',update);""")
+    hook('entry', "window.addEventListener('studio-demo-closed',change);\n  change();",
+         "window.addEventListener('studio-demo-closed',update);\n  update();")
+    block('app', 'if (HAS_DOM && !globalThis.__ROCCIA_NO_BOOT__)', 'export default { boot, actions, shutdown }',
+          'export const ready = HAS_DOM && !globalThis.__ROCCIA_NO_BOOT__ ? boot() : null;\n\n')
+    block('app', '  let a;\n  try {\n    a = temporaryApi || await connect();', '  S.services.api = a;',
+          '  const a = temporaryApi || await connect();\n')
+    hook('app', "    console.error('[app] schermata cartella', err);", "    throw err;")
+    hook('demo-host', '    cancel.onclick=()=>finish();', '    host.onclose=cancel.onclick=()=>finish();')
+    hook('intro', 'ms-last<42 || document.hidden', "ms-last<42 || document.hidden || document.querySelector('dialog[open]')")
+    hook('folder', 'if (manual || document.hidden', 'if (manual || openingTour || document.hidden')
+    hook('folder', "if (actions.refreshStatus) await actions.refreshStatus();",
+         "if (!openingTour && actions.refreshStatus) await actions.refreshStatus();")
+    hook('folder', "active:()=>screen==='brani'&&!el.hidden", "active:()=>screen==='brani'&&!el.hidden&&!openingTour")
+    hook('folder', "      const linked=review.related(path);", '')
+    block('folder', '        ${linked.length?', '        <div class="av-lista">\n          ${project.live', '')
+    hook('folder', "for(const b of el.querySelectorAll('[data-visual-link]'))b.onclick=()=>review.open(linked[Number(b.dataset.visualLink)].key);",
+         "review.bindRelated(el.querySelector('.av-nome-progetto'),path);")
+    hook('folder', "Prova un altro titolo o genere.','No matches. Try another title or genre.",
+         "Prova un altro titolo, tipo o file.','No matches. Try another title, type or file.")
+    hook('folder', '        openingTour=true;', '        const attempt=openingTour=new AbortController();')
+    hook('folder', """        const token=request;
+        try {
+          const { openDemo }=await import('./demo-picker.js');
+          if (token===request && !el.hidden && !el.inert) {""",
+         """        const token=request;
+        const loading=attempt;
+        const clear=()=>{loading.abort();b.removeAttribute('aria-busy')};
+        window.addEventListener('keydown',e=>{if(e.key==='Escape'){clear();openingTour=false;review.resume()}},{capture:true,signal:loading.signal});
+        try {
+          const { openDemo }=await import('./demo-picker.js');
+          if (!loading.signal.aborted && token===request && !el.hidden && !el.inert && !document.querySelector('dialog[open]')) {
+            clear();""")
+    hook('folder', """          b.removeAttribute('aria-busy');
+          openingTour=false;""", """          if(openingTour===attempt){clear();openingTour=false;review.resume()}""")
+    hook('folder', "          actions.toast(t('Demo non disponibile. '", "          if(openingTour===attempt)actions.toast(t('Demo non disponibile. '")
     hook('folder', "count.textContent=terms.length||review.filtered() ? total+'/'+list.length : String(list.length).padStart(2,'0');",
          "count.textContent=review.count(total,list.length,terms.length);")
     hook('folder', 'note.hidden=!terms.length && (total>0||!list.length);',
@@ -232,7 +300,7 @@ export function scan(vision, options) {
 
     # Keep one module identity per release, including imports from the demo frame.
     # A query on the HTML alone does not invalidate cached ES module dependencies.
-    names = {'entry', 'app', 'demo-host', 'demo-picker', 'demo-media', 'demo-engine', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
+    names = {'entry', 'app', 'demo-host', 'demo-picker', 'demo-guide', 'demo-media', 'demo-engine', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
              'archive-store', 'archive-view', 'vision-bin', 'live-review', 'previews', 'regia'}
     names.update(path.stem for path in modules.glob('review*.js'))
     digest = sha256(css.read_bytes())
@@ -257,6 +325,13 @@ export function scan(vision, options) {
         if html.count('"' + asset + '"') != 1:
             raise ValueError('Check Studio asset ' + asset)
         html = html.replace('"' + asset + '"', '"' + asset + version + '"')
+    html = html.replace('<body>', """<body>
+  <div class="rc-start" role="status"><strong>Roccia MCP</strong>
+    <a href=""><span lang="it">Ricarica</span><span lang="en">Reload</span> ↻</a>
+  </div>""", 1)
+    html = html.replace('</head>', f"""<link rel="modulepreload" href="js/entry.js{version}">
+<link rel="modulepreload" media="(min-width:1024px) and (hover:hover)" href="js/demo-picker.js{version}" fetchpriority="low">
+</head>""", 1)
     index.write_text(html, encoding='utf-8')
 
 

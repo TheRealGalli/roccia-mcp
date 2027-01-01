@@ -45,37 +45,47 @@ function rotate(a, b, angle) {
   }
 }
 
-// Two separable, symmetric [1 2 1] passes. Leave alpha and object IDs
-// untouched, and omit empty neighbours to avoid a dark fringe at outlines.
-function soften(pixels, w, h) {
-  function pass(lines, length, stride, step) {
-    for (let line = 0; line < lines; line++) {
-      let r = 0, g = 0, b = 0;
-      for (let i = line * stride, k = 0; k < length; k++, i += step) {
-        if (!pixels[i + 3]) continue;
-        const next = i + step;
-        const R = pixels[i], G = pixels[i + 1], B = pixels[i + 2];
-        if (k && k < length - 1 && pixels[i - step + 3] && pixels[next + 3]) {
-          pixels[i] = (r + 2 * R + pixels[next]) * .25;
-          pixels[i + 1] = (g + 2 * G + pixels[next + 1]) * .25;
-          pixels[i + 2] = (b + 2 * B + pixels[next + 2]) * .25;
-        }
-        r = R; g = G; b = B;
-      }
-    }
-  }
-  pass(h, w, w * 4, 4);
-  pass(w, h, 4, w * 4);
-}
-
 export function cloud(canvas, data) {
   const ctx = canvas.getContext('2d');
+  if (!ctx) throw Error('format');
   const view = canvas.ownerDocument.defaultView;
   const events = new AbortController();
   const pointers = new Map();
   // Keep the fast orbit buffer separate so settling never reallocates on every drag.
   const buffers = [];
   let visible = null, settling = null;
+  let worker = null, parts, depths, busy = false, version = 0, queued = null;
+  function stopWorker() {
+    worker?.terminate();
+    worker = null;
+    queued = null;
+    busy = false;
+  }
+  // The main canvas always gets a usable frame immediately. Keep one worker
+  // job and at most one newer request, never a backlog during navigation.
+  function refine(request) {
+    if (!worker || request.version !== version) return;
+    if (busy) { queued = request; return; }
+    busy = true;
+    const { w, h, image, ids } = visible;
+    worker.onmessage = ({ data }) => {
+      busy = false;
+      if (request.version === version && !events.signal.aborted) {
+        ctx.putImageData(new ImageData(data, w, h), 0, 0);
+        canvas.dispatchEvent(new CustomEvent('quality'));
+      }
+      const next = queued;
+      queued = null;
+      if (next) refine(next);
+    };
+    worker.postMessage({ w, h, depths, ids, pixels: image.data, parts,
+      scale: request.scale, radius: request.radius });
+  }
+  try {
+    worker = new view.Worker(new URL('./review-cloud-quality.js', import.meta.url), { type: 'module' });
+    worker.onerror = event => { event.preventDefault(); stopWorker(); };
+    worker.onmessageerror = stopWorker;
+  } catch { stopWorker(); }
   const oldTouch = canvas.style.touchAction;
   const oldCursor = canvas.style.cursor;
   const attrs = ['tabindex', 'aria-label', 'aria-description'].map(k => [k, canvas.getAttribute(k)]);
@@ -89,13 +99,20 @@ export function cloud(canvas, data) {
   ));
 
   let rows = [], frame = null, axes = identity(), zoom = 1, selected = null;
+  let offsetX = 0, offsetY = 0, changed = false;
+  let lastWidth = 0, lastHeight = 0;
+  function orientation() {
+    return { axes: axes.flat(), zoom, offsetX, offsetY };
+  }
   let pending = null, dragged = false, startX, startY;
   const on = (el, type, fn, options) => el.addEventListener(type, fn, { ...options, signal: events.signal });
   function invalidate() {
+    version++;
     if (pending === null && !events.signal.aborted) pending = view.requestAnimationFrame(draw);
   }
 
   function moving() {
+    changed = true;
     clearTimeout(settling);
     settling = setTimeout(() => { settling = null; invalidate(); }, 115);
     invalidate();
@@ -104,10 +121,15 @@ export function cloud(canvas, data) {
   function draw() {
     pending = null;
     const { width, height } = canvas.getBoundingClientRect();
+    lastWidth = width; lastHeight = height;
     if (!frame || !width || !height) return;
     const quick = settling !== null;
     const budget = quick ? 260000 : 1800000;
-    const ratio = Math.min(quick ? 1 : 2, view.devicePixelRatio || 1, Math.sqrt(budget / (width * height)));
+    // Supersample a CSS-sized viewer on standard displays as well. The same
+    // budget applies to full-screen and high-density displays.
+    const sized = canvas.closest('.rv-reader') || (canvas.style.width && canvas.style.height);
+    const dpr = Math.max(sized && !quick ? 1.5 : 1, view.devicePixelRatio || 1);
+    const ratio = Math.min(quick ? 1 : 2, dpr, Math.sqrt(budget / (width * height)));
     const w = Math.max(1, Math.floor(width * ratio)), h = Math.max(1, Math.floor(height * ratio));
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
@@ -126,13 +148,19 @@ export function cloud(canvas, data) {
     const dim = Math.min(w, h);
     const scale = dim * .41 * zoom;
     const samples = quick ? Math.min(12000, rows.length) : rows.length;
-    const radius = clamp(dim * (quick ? 1.23 : 1.36) / Math.sqrt(samples), 1.2, 7 * ratio) * Math.pow(zoom, .8);
+    const radius = clamp(dim * (quick ? .49 : 1.46) / Math.sqrt(samples), 1.2, 7 * ratio) * Math.pow(zoom, .8);
     const [right, up, front] = axes;
-    const highlight = selected != null && rows.some(p => p.part === selected);
+    const detail = selected == null ? -1 : rows.findIndex(p => p.part === selected);
+    const highlight = detail >= 0;
+    // A selected feature may occupy just one row in the high detail cloud.
+    // Reserve its nearest LOD slot when the orbit sample would miss it.
+    const focusSlot = highlight && samples < rows.length
+      ? Math.round(detail * (samples - 1) / (rows.length - 1)) : -1;
+    const cx = w / 2 + dim * offsetX, cy = h / 2 + dim * offsetY;
     // Keep both ends of a progressive sample while moving. No changes to the
     // model, no mesh inference. A small screen-space disk covers each sample.
     for (let k = 0; k < samples; k++) {
-      const i = samples === rows.length ? k : Math.round(k * (rows.length - 1) / (samples - 1));
+      const i = k === focusSlot ? detail : samples === rows.length ? k : Math.round(k * (rows.length - 1) / (samples - 1));
       const p = rows[i];
       const x = (p.x - frame.x) / frame.radius;
       const y = (p.y - frame.y) / frame.radius;
@@ -140,9 +168,9 @@ export function cloud(canvas, data) {
       const depth = x * front[0] + y * front[1] + z * front[2];
       if (!(depth < 3.95)) continue;
       const mag = scale / (1 - depth / 4);
-      const u = w / 2 + (x * right[0] + y * right[1] + z * right[2]) * mag - .5;
-      const v = h / 2 - (x * up[0] + y * up[1] + z * up[2]) * mag - .5;
-      const r = clamp(radius / (1 - depth / 4), 1, quick ? 6 : 12);
+      const u = cx + (x * right[0] + y * right[1] + z * right[2]) * mag - .5;
+      const v = cy - (x * up[0] + y * up[1] + z * up[2]) * mag - .5;
+      const r = clamp(radius / (1 - depth / 4), 1, quick ? 3 : 12);
       if (u < -r || u >= w + r || v < -r || v >= h + r) continue;
       const muted = highlight && p.part !== selected;
       const near = clamp((depth + 1) / 2, 0, 1);
@@ -162,13 +190,21 @@ export function cloud(canvas, data) {
         const rim = 1 - Math.min(1, Math.abs(c));
         spec = (20 + 110 * m) * peak * peak * peak + (9 + 75 * m) * side ** 12
           + m * (34 * rim * rim + 32 * Math.max(0, b));
+        if (!quick && m > 0) {
+          // A narrow and a broad studio strip reflected in the metal. Keep
+          // lighting tied to the stored normals as the object turns.
+          const strip = 2 * a * c + .26 * b;
+          const line = (strip + .52) * 11, fill = (strip - .68) * 5;
+          spec += m * (115 / (1 + line * line) + 52 / (1 + fill * fill)) * (.4 + .6 * Math.abs(c));
+        }
       }
       const red = p.r * gain + spec, green = p.g * gain + spec, blue = p.b * gain + spec;
       const alpha = muted ? 42 : 255;
       // Taper depth at the rim to let neighbouring samples on the same
       // surface share a silhouette. Prioritize a selected part through others.
       const level = depth + (highlight && !muted ? 4 : 0);
-      const slope = 1 / (mag * r);
+      if (!quick) depths[i] = level;
+      const slope = (quick ? 1 : .65) / (mag * r);
       const firstX = Math.max(0, Math.ceil(u - r)), lastX = Math.min(w - 1, Math.floor(u + r));
       const lastY = Math.min(h - 1, Math.floor(v + r));
       for (let py = Math.max(0, Math.ceil(v - r)); py <= lastY; py++) {
@@ -188,8 +224,12 @@ export function cloud(canvas, data) {
         }
       }
     }
-    if (!quick) soften(pixels, w, h);
     ctx.putImageData(image, 0, 0);
+    if (!quick) refine({ version, scale, radius });
+    if (changed) {
+      changed = false;
+      canvas.dispatchEvent(new CustomEvent('orientation', { detail: orientation() }));
+    }
   }
 
   function pick(x, y, tolerance) {
@@ -224,14 +264,27 @@ export function cloud(canvas, data) {
     rotate(axes[1], axes[2], -dy);
     moving();
   }
-  function magnify(ratio) {
-    zoom = clamp(zoom * ratio, .1, 24);
+  function magnify(ratio, clientX, clientY) {
+    const next = clamp(zoom * ratio, .1, 24);
+    if (zoom === next) return;
+    // Keep the wheel or pinch target stationary, including on high-DPI screens.
+    // Store offsets relative to the shorter side so a resize preserves the view.
+    const rect = canvas.getBoundingClientRect();
+    const dim = Math.max(1, Math.min(rect.width, rect.height));
+    const x = clientX == null ? 0 : (clientX - rect.left - rect.width / 2) / dim;
+    const y = clientY == null ? 0 : (clientY - rect.top - rect.height / 2) / dim;
+    const limit = Math.max(0, .43 * (next - 1));
+    offsetX = clamp(x + (offsetX - x) * next / zoom, -limit, limit);
+    offsetY = clamp(y + (offsetY - y) * next / zoom, -limit, limit);
+    zoom = next;
     moving();
   }
   function fit(reset) {
+    changed = true;
     if (reset) axes = identity();
     if (rows.length) frame = bounds(rows);
     zoom = 1;
+    offsetX = offsetY = 0;
     invalidate();
   }
 
@@ -254,7 +307,8 @@ export function cloud(canvas, data) {
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 2) {
       const next = span(pointers.values());
-      if (old && next) magnify(next / old);
+      const [a, b] = pointers.values();
+      if (old && next) magnify(next / old, (a.x + b.x) / 2, (a.y + b.y) / 2);
     } else {
       const speed = Math.PI / Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
       orbit(dx * speed, dy * speed);
@@ -275,7 +329,7 @@ export function cloud(canvas, data) {
   on(canvas, 'wheel', e => {
     e.preventDefault();
     const units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
-    magnify(Math.exp(clamp(-e.deltaY * units * .0015, -1, 1)));
+    magnify(Math.exp(clamp(-e.deltaY * units * .0015, -1, 1)), e.clientX, e.clientY);
   }, { passive: false });
   on(canvas, 'keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -295,21 +349,48 @@ export function cloud(canvas, data) {
     e.preventDefault();
     e.stopPropagation();
   });
-  const observer = view.ResizeObserver && new view.ResizeObserver(invalidate);
+  const observer = view.ResizeObserver && new view.ResizeObserver(() => {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (lastWidth !== width || lastHeight !== height) invalidate();
+  });
   observer?.observe(canvas);
   on(view, 'resize', invalidate);
+  function watchDensity() {
+    // Moving a window between displays need not resize its CSS box.
+    if (!view.matchMedia || events.signal.aborted) return;
+    const density = view.matchMedia('(resolution: ' + view.devicePixelRatio + 'dppx)');
+    on(density, 'change', () => { watchDensity(); invalidate(); }, { once: true });
+  }
+  watchDensity();
 
   function setData(next) {
     if (events.signal.aborted) return;
     const batch = snapshot(next);
     if (!batch) return;
+    const updated = bounds(batch);
+    if (!Number.isFinite(updated.radius)) return;
     rows = batch;
-    frame ??= bounds(rows);
+    // Worker only needs equality between labels and a flag for lit samples.
+    depths = new Float32Array(rows.length);
+    const labels = new Map();
+    parts = Uint32Array.from(rows, p => {
+      if (!labels.has(p.part)) labels.set(p.part, labels.size);
+      return labels.get(p.part) * 2 + Number(p.nx != null);
+    });
+    // Preserve the artist's camera for expressions and small revisions. A new
+    // origin or unit system can otherwise leave the entire object off screen.
+    if (!frame || Math.hypot(updated.x - frame.x, updated.y - frame.y, updated.z - frame.z) > updated.radius + frame.radius ||
+        updated.radius < frame.radius / 4 || updated.radius > frame.radius * 4) {
+      changed = !!frame;
+      frame = updated;
+      zoom = 1;
+      offsetX = offsetY = 0;
+    }
     invalidate();
   }
   setData(data);
   return {
-    setData,
+    setData, orientation,
     angle(turn, tilt) {
       if (events.signal.aborted || !Number.isFinite(turn) || !Number.isFinite(tilt)) return;
       axes = identity();
@@ -323,9 +404,12 @@ export function cloud(canvas, data) {
     destroy() {
       if (events.signal.aborted) return;
       events.abort();
+      stopWorker();
+      parts = depths = null;
       clearTimeout(settling);
       visible = null;
       buffers.length = 0;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       observer?.disconnect();
       if (pending !== null) view.cancelAnimationFrame(pending);
       for (const id of pointers.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);

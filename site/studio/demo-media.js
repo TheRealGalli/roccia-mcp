@@ -1,4 +1,4 @@
-// Public browser samples. Files exist only for the life of this review.
+// Public browser samples. Keep one synthetic sample in memory for quick reopen.
 // No folder access, external URLs, permissions or installed module required.
 const {sin,cos,PI,sqrt,pow}=Math,turn=PI*2
 function seed(n){
@@ -13,9 +13,35 @@ function row(kind,path,blob){
  const file=new File([blob],path.split('/').pop(),{type:blob.type})
  return {kind,path,file,size:file.size,modified:file.lastModified}
 }
-const still=(ctx,name)=>new Promise((resolve,reject)=>{
- ctx.canvas.toBlob(blob=>blob?resolve(row('image','images/'+name+'.jpg',blob)):reject(Error('JPEG')),'image/jpeg',.95)
-})
+function check(signal){
+ if(signal?.aborted)throw new DOMException('Demo cancelled','AbortError')
+}
+// Bound native calls too. A stalled video encoder must not trap the picker.
+function wait(promise,signal,ms=3000){
+ return new Promise((resolve,reject)=>{
+  const done=(fn,value)=>{
+   clearTimeout(timer)
+   signal?.removeEventListener('abort',cancel)
+   fn(value)
+  }
+  const cancel=()=>done(reject,new DOMException('Demo cancelled','AbortError'))
+  const timer=setTimeout(()=>done(reject,Error('Demo timed out')),ms)
+  promise.then(v=>done(resolve,v),e=>done(reject,e))
+  if(signal?.aborted)cancel()
+  else signal?.addEventListener('abort',cancel,{once:true})
+ })
+}
+async function breathe(signal){
+ if(globalThis.scheduler?.postTask)await scheduler.postTask(()=>{})
+ else await new Promise(resolve=>setTimeout(resolve,0))
+ check(signal)
+}
+const encode=(ctx,type,quality,signal)=>wait(new Promise((resolve,reject)=>{
+ ctx.canvas.toBlob(blob=>blob?resolve(blob):reject(Error(type)),type,quality)
+}),signal)
+async function still(ctx,name,signal){
+ return row('image','images/'+name+'.jpg',await encode(ctx,'image/jpeg',.95,signal))
+}
 function glow(ctx,x,y,r,color){
  const g=ctx.createRadialGradient(x,y,0,x,y,r)
  g.addColorStop(0,color);g.addColorStop(.4,color+'55');g.addColorStop(1,color+'00')
@@ -24,62 +50,112 @@ function glow(ctx,x,y,r,color){
 
 // A botanical plate. Each vein follows the same swept petal in 3D.
 // A fresh deterministic seed keeps every pass and its highlights aligned.
-function bloom(plate){
+async function bloom(plate,signal){
  const c=canvas(1500,1000),random=seed(721+plate)
  const [count,spread,curve,palette]=[
   [11,.43,.58,['#ff5e20','#ffac40','#fff0af']],
-  [7,.71,-.39,['#2dc8be','#6abfff','#c8ffff']],
-  [19,.28,.86,['#fb4671','#ffa284','#fff7cd']]
+  [7,.59,-.3,['#296cce','#39d9fa','#d3ffff']],
+  [19,.28,1.08,['#f11f61','#ff844a','#fff7cd']]
  ][plate]
  c.translate(750,500)
- glow(c,0,0,690,['#25110b','#031921','#240e19'][plate])
+ glow(c,0,0,725,['#3b1105','#021f32','#360421'][plate])
  c.globalCompositeOperation='lighter'
- for(let i=0;i<7000;i++){
+ for(let i=0;i<4400;i++){
   const a=turn*random(),r=700*sqrt(random()),s=pow(random(),5)*1.6+.5
   c.globalAlpha=.15+.45*random()
   c.fillStyle=palette[i%3];c.fillRect(1.3*r*cos(a),r*sin(a),s,s)
  }
+ const profile=Array.from({length:121},(_,i)=>{
+  const v=i/120
+  if(plate===1)return 1-Math.abs(2*v-1)
+  return pow(sin(PI*v),plate===0?.73:.51)*(plate===2?.37+v:1)
+ })
+ // A few points on the rim catch the same key light, with a bright core
+ // and two short diffraction streaks. Keep the rest of the edges sharp.
+ function glint(x,y,strength){
+  c.save()
+  c.translate(x,y)
+  c.rotate(-.27)
+  c.globalAlpha=strength
+  glow(c,0,0,42,palette[0])
+  glow(c,0,0,8,palette[2])
+  c.scale(1,.057)
+  glow(c,0,0,37,palette[2])
+  c.scale(.043,12)
+  glow(c,0,0,34,palette[2])
+  c.restore()
+ }
+ let last=performance.now()
  // Outer sepals, petals and a shorter inner whorl.
  for(let layer=0;layer<3;layer++){
   for(let k=0;k<count;k++){
+   if(performance.now()-last>12){
+    // Flush deferred paths in chunks to keep JPEG export interruptible.
+    c.getImageData(0,0,1,1)
+    await breathe(signal)
+    last=performance.now()
+   }
    const angle=turn*(k/count+.44*layer/count)+.48
    const length=[482,435,270][layer]*(1-.095*random())
-   const twist=curve+.25*(random()-.5)
-   for(let vein=0;vein<=48;vein++){
-    const u=vein/24-1,edge=Math.abs(u),rim=edge===1
+   const twist=curve+(plate===1?.05:.25)*(random()-.5)
+   const offset=profile.map((_,i)=>42*sin(4*i/120+angle))
+   for(let vein=0;vein<=40;vein++){
+    const u=vein/20-1,edge=Math.abs(u),rim=edge===1
     const light=pow(.5+.5*cos(u*5+angle*2),3)
-    const color=palette[rim?2:light>.65?1:0]
+    const color=palette[rim||vein===20?2:light>.65?1:0]
     c.fillStyle=c.strokeStyle=color
-    c.lineWidth=rim?1.5:.85
+    c.lineWidth=rim?1.65:.9
     c.beginPath()
     for(let i=0;i<=120;i++){
-     const v=i/120,b=pow(sin(PI*v),plate===1?.4:.73)
-     const a=angle+v*twist+spread*b*u
-     const r=31+v*length*(1-.09*u*u)
-     const z=b*(70*u*u+42*sin(4*v+angle))+layer*v*38
+     const v=i/120,b=profile[i]
+     const a=angle+v*twist+spread*b*u+(plate===2?.08*sin(7*v)*u*b:0)
+     const r=31+v*length*(1-.09*u*u*b)
+     const z=b*((plate===1?138*edge:70*u*u)+offset[i])+layer*v*38
      const zoom=1/(1-z/1800)
      const x=zoom*r*cos(a),y=zoom*(r*sin(a)*.83-z*.32)
      c.lineTo(x,y)
+     if(vein===0&&layer===1&&i===92&&k%3===0)glint(x,y,.91)
+     if(vein===40&&i===120&&layer===0)glint(x,y,.24+.19*sin(3*angle))
      if(random()<.18){
       const size=(rim?2:1)+random()*1.25
       c.globalAlpha=(.08+light*.55+.3*edge)*(layer===0?.37:1)
       c.fillRect(x-1,y-1,size,size)
-      if(random()<.015)glow(c,x,y,18,color)
-      c.fillStyle=color
+      if(random()<.011){glow(c,x,y,17,color);c.fillStyle=color}
      }
     }
-    c.globalAlpha=(rim?.47:.044+light*.14)*(layer===0?.3:1)
+    c.globalAlpha=(rim?.58:.063+light*.175)*(layer===0?.57:1)
     c.stroke()
    }
   }
  }
- c.globalAlpha=.55
- glow(c,0,0,130,palette[0])
- for(let i=0;i<1200;i++){
-  const a=i*2.39996323,r=2.35*sqrt(i)
-  const x=r*cos(a),y=r*sin(a)*.9
-  c.globalAlpha=.38+.61*random()
-  c.fillStyle=palette[i%3];c.beginPath();c.arc(x,y,.8+random()*1.3,0,turn);c.fill()
+ // Curved stamens and a spiral of seeds crest above the glowing petals.
+ for(let i=0;i<count*3;i++){
+  const a=turn*i/(count*3),r=72+127*random()
+  const x=r*cos(a),y=.78*r*sin(a)-22
+  c.strokeStyle=palette[1]
+  c.globalAlpha=.46
+  c.beginPath();c.moveTo(0,0)
+  c.quadraticCurveTo(.59*x-curve*.49*y,.47*y+curve*.42*x,x,y);c.stroke()
+  glow(c,x,y,24,palette[1])
+  c.globalAlpha=.95;c.fillStyle=palette[2]
+  c.beginPath();c.arc(x,y,1+2*random(),0,turn);c.fill()
+ }
+ c.globalCompositeOperation='source-over'
+ c.globalAlpha=.84
+ glow(c,0,-6,121,'#080709')
+ for(let i=0;i<610;i++){
+  const a=i*2.39996323,r=2.84*sqrt(i),z=sqrt(1-i/610)
+  const x=r*cos(a),y=r*sin(a)*.82-z*17
+  c.globalAlpha=.38+.62*z
+  c.fillStyle=palette[i%3];c.beginPath();c.arc(x,y,.6+1.6*z,0,turn);c.fill()
+ }
+ // Project out-of-focus pollen in front of the flower.
+ c.globalCompositeOperation='lighter'
+ for(let i=0;i<280;i++){
+  const a=turn*random(),r=360+374*random(),d=random()**5
+  const x=1.2*r*cos(a),y=.86*r*sin(a)
+  c.globalAlpha=(.15+.6*random())*(1-.75*d)
+  glow(c,x,y,4+34*d,palette[i%3])
  }
  return c
 }
@@ -94,7 +170,7 @@ function tidePainter(c){
  const colors=c.getImageData(0,0,960,1).data
  c.fillStyle='#030509';c.fillRect(0,0,960,600)
  c.globalCompositeOperation='lighter'
- glow(c,370,292,330,'#261104');glow(c,607,310,310,'#041626')
+ glow(c,315,285,345,'#1c0903');glow(c,648,327,362,'#03162b')
  const random=seed(701)
  for(let i=0;i<900;i++){
   const a=turn*random(),r=55+440*random()
@@ -116,32 +192,64 @@ function tidePainter(c){
   add(offset,color,(1-w)*(1-h)*k);add(offset+4,color,w*(1-h)*k)
   add(offset+3840,color,(1-w)*h*k);add(offset+3844,color,w*h*k)
  }
+ const angles=Array.from({length:241},(_,i)=>turn*i/240)
+ const sines=angles.map(sin),cosines=angles.map(cos)
+ const spray=Array.from({length:2048},()=>({
+  a:turn*random(),u:random()-.5,h:random()**3,phase:turn*random()
+ }))
+ const haze=canvas(160,100)
+ haze.imageSmoothingQuality='medium'
  return time=>{
   const t=time*turn
   pixels.set(base)
-  for(let j=0;j<52;j++){
-   const u=j/51-.5
+  for(let j=0;j<49;j++){
+   const u=j/48-.5,edge=Math.abs(2*u)**8
    let lastX,lastY
-   for(let i=0;i<=260;i++){
-    const a=turn*i/260
-    const phase=3*a-t+1.7*u
-    const r=265+36*cos(phase)+92*u
-    const z=r*sin(a)
-    const scale=1/(1-z/1240)
-    const x=480+scale*1.14*r*cos(a)
-    const y=300+scale*(z*.25+92*sin(2*a+t+u*2.1)+42*cos(phase)+u*75)
-    const shine=pow(.5+.5*cos(6*a-2*t+u*5),6)
-    const light=(.52+1.2*shine)*(1+z/730)
+   for(let i=0;i<=240;i++){
+    const a=angles[i]
+    const phase=cos(3*a-t+1.7*u),swell=sin(2*a+t+u*2.1)
+    const r=265+38*phase+98*u
+    const z=r*sines[i]
+    const scale=1/(1-z/1370)
+    const x=480+scale*1.14*r*cosines[i]
+    const y=257+scale*(z*.2+85*swell+43*phase+u*66)
+    const q=.5+.5*cos(4*a-2*t+u*5),shine=(q*q*q)**2
+    const light=(.41+1.55*shine+.62*edge)*(1+z/520)
     splat(x,y,light)
     splat(x+.86,y+.55,light*.55)
     if(i>0){
      const n=Math.ceil(Math.max(Math.abs(x-lastX),Math.abs(y-lastY)))
-     for(let q=1;q<n;q++)splat(lastX+(x-lastX)*q/n,lastY+(y-lastY)*q/n,j%13===0?.34:.068)
+     const strength=light*(j%12===0?.5:.125)
+     for(let q=1;q<n;q++)splat(lastX+(x-lastX)*q/n,lastY+(y-lastY)*q/n,strength)
     }
     lastX=x;lastY=y
    }
   }
+  // Spray travels with the two crests. Its orbital phase is tied to
+  // the loop, so individual grains never respawn at the edit.
+  for(const p of spray){
+   const a=p.a+.21*sin(p.phase+t),u=p.u,h=p.h,phase=cos(3*a-t+1.7*u)
+   const r=265+38*phase+98*u+h*80
+   const z=r*sin(a),scale=1/(1-z/1370)
+   const x=480+scale*1.14*r*cos(a)
+   const y=257+scale*(z*.2+85*sin(2*a+t+u*2.1)+43*phase+u*66-94*h)
+   const light=(.5+.5*cos(p.phase+2*t))*(.33+.82*h)*(1+z/550)
+   splat(x,y,light)
+   if(h>.77){
+    splat(x+1.1,y+.3,light)
+    splat(x+.6,y+1.15,light)
+   }
+  }
   c.putImageData(frame,0,0)
+  // Low-resolution light scatter follows the actual projected emitters.
+  haze.drawImage(c.canvas,0,0,160,100)
+  c.globalAlpha=.78
+  c.drawImage(haze.canvas,0,0,960,600)
+  haze.filter='blur(2.5px)'
+  haze.drawImage(haze.canvas,0,0)
+  haze.filter='none'
+  c.globalAlpha=.55
+  c.drawImage(haze.canvas,0,0,960,600)
   return c
  }
 }
@@ -179,11 +287,11 @@ function webm(chunks,fps,width,height){
  }
  return new Blob([header,tag(0x18538067,info,tracks,...clusters,tag(0x1c53bb6b,...cues))],{type:'video/webm'})
 }
-async function clip(ctx,draw){
+async function clip(ctx,draw,signal){
  const fps=24,n=72,width=960,height=600,chunks=[]
- if(!globalThis.VideoEncoder||!document.createElement('video').canPlayType('video/webm; codecs="vp8"'))return
+ if(!globalThis.VideoEncoder||!globalThis.VideoFrame)return
  const config={codec:'vp8',width,height,framerate:fps,bitrate:3800000,latencyMode:'realtime'}
- if(!(await VideoEncoder.isConfigSupported(config)).supported)return
+ if(!(await wait(VideoEncoder.isConfigSupported(config),signal,1000)).supported)return
  let fault
  const encoder=new VideoEncoder({error:e=>{fault=e},output(chunk){
   const bytes=new Uint8Array(chunk.byteLength)
@@ -196,12 +304,47 @@ async function clip(ctx,draw){
    draw(i/n)
    const frame=new VideoFrame(ctx.canvas,{timestamp:Math.round(i*1e6/fps)})
    try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
-   if(i%3===2)await new Promise(r=>setTimeout(r,0))
+   if(encoder.encodeQueueSize>8)await wait(encoder.flush(),signal)
+   else if(i%2===1)await breathe(signal)
    if(fault)throw fault
   }
-  await encoder.flush()
+  await wait(encoder.flush(),signal)
   if(!fault&&chunks.length===n&&chunks[0].key)return webm(chunks,fps,width,height)
  }finally{if(encoder.state!=='closed')encoder.close()}
+}
+
+// Lossy WebP embeds a VP8 key frame. If WebCodecs cannot encode the movie,
+// reuse the browser's image encoder for a seekable three-second WebM.
+async function keyframeClip(ctx,draw,signal){
+ const chunks=[],fps=12,width=640,height=400,preview=canvas(width,height)
+ // Keep stills full-size. Encode only two smaller snapshots at once.
+ function snapshot(i){
+  draw(i/(fps*3))
+  preview.drawImage(ctx.canvas,0,0,width,height)
+  return encode(preview,'image/webp',.81,signal)
+ }
+ let pair
+ for(let i=0;i<fps*3;i++){
+  check(signal)
+  if(i%2===0)pair=await Promise.all([snapshot(i),snapshot(i+1)])
+  const blob=pair[i%2]
+  if(blob.type!=='image/webp')return
+  const data=new DataView(await blob.arrayBuffer())
+  if(data.byteLength<30||data.getUint32(0)!==0x52494646||data.getUint32(8)!==0x57454250)return
+  let start=12
+  while(start+8<=data.byteLength){
+   const size=data.getUint32(start+4,true)
+   if(start+8+size>data.byteLength)return
+   if(data.getUint32(start)===0x56503820){
+    if(size<10||data.getUint8(start+8)&1)return
+    chunks.push({time:Math.round(1000*i/fps),key:true,bytes:new Uint8Array(data.buffer,start+8,size)})
+    break
+   }
+   start+=8+size+(size&1)
+  }
+  if(chunks.length!==i+1)return
+ }
+ return webm(chunks,fps,width,height)
 }
 
 // A small, genuine coloured PLY, sampled directly from surfaces.
@@ -251,22 +394,86 @@ function prism(){
  }
  return row('model','assets/Prisma.ply',new Blob([header,data],{type:'application/octet-stream'}))
 }
-export async function demoProject(kind,it){
+let latest
+export async function demoProject(kind,it,signal){
+ check(signal)
+ if(latest?.kind===kind&&latest.it===it)return structuredClone(latest.project)
+ await breathe(signal)
  const files=[]
- let title
+ let title,live
  if(kind==='image'){
   title=it?'Fioritura':'Bloom'
   const names=it?['Ambra','Ghiaccio','Corallo']:['Amber','Ice','Coral']
-  for(let i=0;i<3;i++)files.push(await still(bloom(i),'0'+(i+1)+' · '+names[i]))
+  for(let i=0;i<3;i++)files.push(await still(await bloom(i,signal),'0'+(i+1)+' · '+names[i],signal))
  }else if(kind==='model'){
   title=it?'Prisma':'Prism'
   files.push(prism())
  }else if(kind==='video'){
   title=it?'Marea':'Tide'
-  const c=canvas(960,600),draw=tidePainter(c),movie=await clip(c,draw).catch(()=>null)
-  if(movie)files.push(row('video','film/'+title+'.webm',movie))
-  else title+=it?' · Fotogrammi':' · Frames'
-  for(let i=0;i<3;i++)files.push(await still(draw(i/3),title+' 0'+(i+1)))
+  const c=canvas(960,600),draw=tidePainter(c),frames=[]
+  // Take three frames from the exact sequence being encoded, before compression.
+  // The animation never reads the stills.
+  const capture=time=>{
+   draw(time)
+   const second=time*3
+   if(Number.isInteger(second)&&!frames[second]){
+    const snapshot=canvas(960,600)
+    snapshot.drawImage(c.canvas,0,0)
+    frames[second]=snapshot
+   }
+  }
+  let movie
+  if(document.createElement('video').canPlayType('video/webm; codecs="vp8"')){
+   for(const [render,fps] of [[clip,24],[keyframeClip,12]]){
+    try{movie=await render(c,capture,signal)}catch{check(signal)}
+    if(movie){
+     const video=row('video','film/'+title+'.webm',movie)
+     live={final:video.path,frames:fps*3,fps}
+     files.push(video)
+     break
+    }
+   }
+  }
+  if(!movie)title+=it?' · Fotogrammi':' · Frames'
+  for(let seconds=0;seconds<3;seconds++){
+   if(!frames[seconds])capture(seconds/3)
+   const frame=seconds*(live?.fps||24)
+   const name=title+' · 00m0'+seconds+'s'+(movie?' · '+(it?'Fotogramma ':'Frame ')+String(frame).padStart(3,'0'):'')
+   const image=await still(frames[seconds],name,signal)
+   files.push({...image,seconds,frame})
+  }
  }else throw new RangeError('Demo')
- return {id:'demo-'+kind,title,files,links:[]}
+ check(signal)
+ const project={id:'demo-'+kind,title,files,links:[]}
+ if(live)project.live=live
+ // Cache only successful demos. Do not retain picker or review state.
+ if(files[0].kind===kind&&typeof structuredClone==='function')latest={kind,it,project:structuredClone(project)}
+ return project
+}
+
+// Fetch only the presentation assets of the selected example. The synthetic
+// samples above also run in environments without an H.264 decoder.
+export async function showcaseProject(kind,it,signal){
+ if(kind==='image'||(kind==='video'&&!document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))){
+  return demoProject(kind,it,signal)
+ }
+ async function asset(name,kind,path,type){
+  const res=await fetch(new URL('../demo/'+name,import.meta.url),{signal})
+  if(!res.ok)throw Error('Demo asset')
+  const blob=await res.blob()
+  check(signal)
+  if(!blob.size||blob.type.includes('text/html'))throw Error('Demo asset')
+  return row(kind,path,blob.slice(0,blob.size,type))
+ }
+ if(kind==='video'){
+  // Use native range requests for the full-resolution video. No MP4 in JS memory.
+  const file={kind:'video',path:'film/La batteria.mp4',size:17067923,modified:0}
+  return {id:'demo-drums',title:'La batteria',files:[file],links:[],live:{final:file.path,frames:394,fps:30}}
+ }
+ if(kind!=='model')throw Error('Demo')
+ const files=await Promise.all([
+  asset('faglia.rvp','model','assets/Faglia.rvp','application/octet-stream'),
+  asset('griffe.webp','image',it?'images/Griffe.webp':'images/Prongs.webp','image/webp')
+ ])
+ return {id:'demo-faglia',title:'Roccia Karats Faglia',files,links:[]}
 }

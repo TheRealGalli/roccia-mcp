@@ -46,7 +46,7 @@ function svg(tag,attrs){
  return node
 }
 
-export function labView(data,it,onSample){
+export function labView(data,it,onSample,{scrub=false,initialIndex=0}={}){
  const lab=parseLab(data)
  const mono='font:500 12px/1.5 var(--mono,monospace);'
  const cream='#fff2bf',orange='#ff761d'
@@ -60,6 +60,7 @@ export function labView(data,it,onSample){
  bar.append(heading,select)
  const plot=svg('svg',{width:'100%',height:'100%',role:'img'})
  plot.style.cssText='display:block;width:100%;height:100%;min-width:0;cursor:crosshair;touch-action:pan-y'
+ if(scrub)plot.style.touchAction='none'
  const footer=html('div','display:grid;gap:8px')
  const values=html('div','display:flex;gap:8px 18px;flex-wrap:wrap;align-items:baseline')
  const count=html('span','margin-right:auto;white-space:nowrap;color:#c7beb2')
@@ -79,7 +80,7 @@ export function labView(data,it,onSample){
   return (Math.abs(n)>=1e6||(n!==0&&Math.abs(n)<0.0001)?scientific:normal).format(n)
  }
  const events=new AbortController(),options={signal:events.signal}
- let series,positions=[],index=0
+ let series,positions=[],index=initialIndex
  const marker=svg('circle',{r:5,fill:orange,stroke:'#140d08','stroke-width':2})
  const guide=svg('path',{stroke:cream,'stroke-opacity':0.65,'stroke-dasharray':'4 4',fill:'none'})
  function sample(i){
@@ -131,25 +132,32 @@ export function labView(data,it,onSample){
   slider.max=String(series.points.length-1)
   plot.setAttribute('aria-label',[lab.title,series.name,'X '+series.xUnit,'Y '+series.yUnit].join(' · '))
   positions=[]
-  sample(series.points.length-1)
+  sample(scrub?Math.min(index,series.points.length-1):series.points.length-1)
   layout()
  }
  function nearest(event){
   if(!positions.length)return
   const rect=plot.getBoundingClientRect()
   const x=event.clientX-rect.left,y=event.clientY-rect.top
-  // Follow the closest actual sample, even on a load/unload loop.
+  // The R4 scrubber follows the crank angle. Ordinary lab files can loop
+  // back over the same X, so track their closest sample on both axes.
   let best=Infinity,at=0
   for(let i=0;i<positions.length;i++){
-   const d=(positions[i][0]-x)**2+(positions[i][1]-y)**2
+   const d=(positions[i][0]-x)**2+(scrub?0:(positions[i][1]-y)**2)
    if(d<best){best=d;at=i}
   }
   if(at!==index)sample(at)
  }
  select.addEventListener('change',choose,options)
  slider.addEventListener('input',()=>sample(slider.valueAsNumber),options)
- plot.addEventListener('pointermove',nearest,options)
- plot.addEventListener('pointerdown',nearest,options)
+ plot.addEventListener('pointermove',event=>{
+  if(!scrub||plot.hasPointerCapture(event.pointerId))nearest(event)
+ },options)
+ plot.addEventListener('pointerdown',event=>{
+  if(!event.isPrimary||event.button!==0)return
+  if(scrub)plot.setPointerCapture(event.pointerId)
+  nearest(event)
+ },options)
  const observer=new ResizeObserver(layout)
  observer.observe(plot)
  choose()

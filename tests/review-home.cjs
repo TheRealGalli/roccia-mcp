@@ -30,13 +30,20 @@ async function test(browser,lang){
    getFileHandle:async n=>children.find(c=>c.kind==='file'&&c.name===n)||missing(),
    async *entries(){for(const h of children)yield [h.name,h]}
   })
+  const timing=name=>({kind:'file',name,getFile:async()=>new File([JSON.stringify({schema:'roccia.timing/1',name,
+   source:{by:'Roccia Music',project:'audio',version:'v2',arrangementSha256:'a'.repeat(64)}})],name)})
   const folder=dir('Roccia MCP',dir('Roccia Vision',dir('projects',
-   dir('a',file('take.mp4',true)),dir('b',file('main.mp4'),dir('images',file('x.jpg'))),
-   dir('c',file('body.rvp',true))
+   dir('a',file('take.mp4',true),dir('assets',timing('audio-v2-aaaaaaaaaaaa.timing.json'),timing('song-v2-aaaaaaaaaaaa.timing.json'))),
+   dir('b',file('main.mp4'),dir('images',file('x.jpg'))),
+   dir('c',file('body.rvp',true)),dir('d',file('quick.mp4'))
   )))
+  const api=window.api={reviewDirectory:folder}
+  window.empty=dir('Roccia Vision',dir('projects'),file('visions.js'))
+  window.list=true
   const el=document.querySelector('main')
-  function redraw(){
-   const list=[{p:'progetti/audio'},...controller.start().projects]
+  window.redraw=function redraw(){
+   if(!window.list)throw Error('Repainted Audio over a version in progress')
+   const list=[...(api.visionOnly?[]:[{p:'progetti/audio'}]),...controller.start().projects]
    el.innerHTML=controller.bar(list)
    controller.bind(list)
    controller.onfilter=()=>{
@@ -46,23 +53,63 @@ async function test(browser,lang){
    }
    controller.onfilter()
   }
-  const controller=window.controller=reviewHome({el,api:()=>({reviewDirectory:folder}),redraw,active:()=>true})
+  const controller=window.controller=reviewHome({el,api:()=>api,redraw,active:()=>window.list})
   redraw()
  })
  const image=page.locator('[data-category=image]')
- await page.waitForFunction(()=>window.summary.shown.length===2)
+ // Two quick readers finish before the next progress interval. Both rows
+ // should appear without waiting for the two blocked readers to finish.
+ await page.waitForFunction(()=>window.summary.shown.length===3)
+ assert.match(await page.locator('[data-vision-status]').textContent(),/2 \/ 4/)
  assert.equal(await page.evaluate(()=>window.controller.loading()),true)
  assert.match(await page.locator('[data-category=model]').textContent(),/…/)
  await image.click()
- await page.evaluate(()=>window.finish())
+ // The demo opens while the scan is in flight. Its close must publish the
+ // pending results even when the next scan would be identical.
+ await page.evaluate(()=>{window.list=false;window.finish()})
  await page.waitForFunction(()=>!window.controller.loading())
- const count=lang==='it'?'1 di 4':'1 of 4'
+ await page.evaluate(()=>{window.list=true;controller.resume()})
+ const count=lang==='it'?'1 di 5':'1 of 5'
  assert.deepEqual(await page.evaluate(()=>window.summary),{shown:['vision/b'],count,search:count})
  assert.equal(await image.getAttribute('aria-pressed'),'true')
- assert.match(await page.locator('[data-category=all]').textContent(),/4/)
- assert.match(await page.locator('[data-category=video]').textContent(),/2/)
+ assert.match(await page.locator('[data-category=all]').textContent(),/5/)
+ assert.match(await page.locator('[data-category=video]').textContent(),/3/)
  assert.match(await page.locator('[data-category=model]').textContent(),/1/)
  assert.match(await page.locator('[data-vision-status]').textContent(),/unici|Unique/)
+ await page.evaluate(()=>{
+  // Versions opened before the next library scan has finished.
+  controller.stop()
+  redraw()
+  window.list=false
+  const el=document.querySelector('main')
+  el.innerHTML='<header><input value="Title"></header>'
+  controller.bindRelated(el.querySelector('header'),'progetti/audio')
+  el.querySelector('input').focus()
+  const menu=document.createElement('dialog')
+  menu.className='rv-pop'
+  document.body.append(menu)
+  menu.showModal()
+ })
+ await page.waitForFunction(()=>!window.controller.loading())
+ assert.equal(await page.locator('[data-visual-link]').count(),0)
+ await page.keyboard.press('Escape')
+ await page.waitForSelector('[data-visual-link]')
+ assert.equal(await page.locator('[data-visual-link]').count(),1)
+ assert.match(await page.locator('[data-visual-link]').textContent(),/a · v2 · (Mappa|Timing map)/)
+ assert.equal(await page.evaluate(()=>document.activeElement.value),'Title')
+ await page.evaluate(()=>{
+  window.list=true
+  api.visionOnly=true
+  api.reviewDirectory=window.empty
+  redraw()
+ })
+ await page.waitForFunction(()=>!window.controller.loading())
+ assert.equal(await page.locator('[data-category=audio]').count(),0)
+ assert.equal(await image.isDisabled(),true)
+ assert.equal(await page.locator('[data-visual-link]').count(),0)
+ assert.match(await page.locator('[data-vision-status]').textContent(),/Nessun progetto|No projects/)
+ await page.evaluate(()=>{api.reviewDirectory=null;redraw()})
+ assert.match(await page.locator('[data-vision-status]').textContent(),/Accesso scaduto|Access expired/)
  await page.evaluate(()=>window.controller.stop())
  assert.deepEqual(errors,[])
  await page.close()
@@ -71,5 +118,5 @@ async function test(browser,lang){
  const browser=await chromium.launch({channel:'chrome',args:['--mute-audio']})
  try{for(const lang of ['it','en'])await test(browser,lang)}
  finally{await browser.close()}
- console.log('Progressive Vision library, overlapping filters, search counts and selection OK')
+ console.log('Progressive Vision library, filters, counts, Audio links, empty folders and lost permission OK')
 })().catch(err=>{console.error(err);process.exitCode=1})

@@ -8,13 +8,14 @@ import {scan} from './review-index.js'
 import {openReview} from './review.js'
 const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),lab:t('Laboratorio','Lab'),other:t('Altri / AV','Other / AV')}
 const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
-export const stamp=p=>JSON.stringify([p.title,p.kind,p.live,p.links,p.files.map(f=>[f.path,f.modified,f.size])])
+export const stamp=p=>JSON.stringify([p.title,p.kind,p.updated,p.live,p.links,p.files.map(f=>[f.path,f.kind,f.modified,f.size])])
 export function reviewHome({el,api,redraw,active,openAudio}){
- let visualRoot=null,paired=null,resolved=false,message=''
+ let visualRoot=null,paired=null,resolved=false,message='',deferred=false
  let directoryRows=[],unreadable=new Map(),progressText='',scanId=0
- let dir=null,projects=[],selected='all',timer,epoch=0,mode='',viewer=null,seen=new Map()
+ let dir=null,projects=[],selected='all',timer,epoch=0,mode='',viewer=null,seen=new Map(),related=null
  const start=()=>{
-  const next=api()?.demo?null:api()?.reviewDirectory
+  related=null;deferred=false
+  const next=api()?.demo?null:api()?.reviewDirectory||null
   if(dir!==next){
    stop();dir=next
    if(dir){mode='loading';poll(epoch)}else attach(null)
@@ -22,6 +23,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   return {workspace:!!dir,projects}
  }
  function stop(){
+  related=null;deferred=false
   epoch++;scanId++;progressText='';clearTimeout(timer);visualRoot=null;dir=null;paired=null;resolved=false;message='';mode='';selected='all';projects=[];directoryRows=[];unreadable.clear();seen.clear()
   viewer?.close();viewer=null
  }
@@ -29,7 +31,55 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   if(dir&&run===epoch){clearTimeout(timer);timer=setTimeout(()=>poll(run),ms)}
  }
  function checkFilter(){
-  if((selected==='lab'||selected==='other')&&!projects.some(p=>matches(p,selected)))selected='all'
+  if(mode!=='loading'&&selected!=='audio'&&!projects.some(p=>matches(p,selected)))selected='all'
+ }
+ // Opening Audio versions while Vision is still scanning must not lose the
+ // links or redraw a title the user may be editing.
+ function renderRelated(){
+  if(!related?.anchor.isConnected)return
+  // The revision menu is positioned against its row. Inserting a new block
+  // above it while open would move the row out from under the pointer.
+  const menu=document.querySelector('dialog.rv-pop[open]')
+  if(menu){
+   menu.addEventListener('close',renderRelated,{once:true})
+   return
+  }
+  const {anchor,path}=related
+  const linked=directoryRows.flatMap(item=>{
+   // The index yields current edits, history, then standalone timing maps.
+   // Keep one route per arrangement, just as in the Vision versions panel.
+   const routes=new Map()
+   for(const link of item.visual.links){
+    if('progetti/'+link.project!==path)continue
+    const key=link.version+'/'+link.arrangementSha256
+    if(!routes.has(key))routes.set(key,link)
+   }
+   return [...routes.values()].map(link=>({key:item.p,title:(projects.includes(item)?'':t('Archivio · ','Archive · '))+item.titolo,link}))
+  })
+  const signature=JSON.stringify(linked)
+  if(signature===related.signature)return
+  related.signature=signature
+  related.box?.remove()
+  if(!linked.length)return
+  const box=related.box=document.createElement('div')
+  box.className='rv-links'
+  box.setAttribute('role','group')
+  box.setAttribute('aria-label',t('Progetti Vision collegati','Linked Vision projects'))
+  linked.forEach(({title,key,link},index)=>{
+   const button=document.createElement('button')
+   button.type='button'
+   button.style.overflowWrap='anywhere'
+   button.dataset.visualLink=index
+   button.textContent=title+' · '+link.version+' · '+(link.revision?link.name+' R'+link.revision:t('Mappa','Timing map'))+' ↗'
+   button.onclick=()=>controller.open(key)
+   box.append(button)
+  })
+  anchor.after(box)
+ }
+ function refresh(){
+  if(active())redraw()
+  else if(related?.anchor.isConnected)renderRelated()
+  else deferred=true
  }
  // Keep an active filter even when its first matching project is still in flight.
  function display(rows,hidden,phase){
@@ -50,23 +100,25 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   checkFilter()
   const focused=document.activeElement
   const filter=focused?.dataset?.category,path=focused?.dataset?.p
-  redraw()
+  refresh()
   if(filter||path){
    const buttons=el.querySelectorAll(filter?'[data-category]':'.av-brano[data-p]')
    const match=[...buttons].find(b=>filter?b.dataset.category===filter:b.dataset.p===path)
-   match?.focus({preventScroll:true})
+   if(match&&!match.disabled)match.focus({preventScroll:true})
+   else if(filter)el.querySelector('[data-category][aria-pressed=true]')?.focus({preventScroll:true})
   }
  }
  const loadingLabel=()=>t('Lettura cartelle Vision','Reading Vision folders')+(progressText?' · '+progressText:'…')
  async function poll(run){
   if(!dir||run!==epoch)return
-  if(!active()||viewer||document.hidden){schedule(run,1800);return}
+  if((!active()&&!related?.anchor.isConnected)||viewer||document.hidden){schedule(run,1800);return}
   const job=++scanId,current=()=>run===epoch&&job===scanId
+  let flush
   try{
    const modules=await roots(dir)
    if(!current())return
    if(!resolved){
-    const previous=modules.vision?null:await api()?.pairedVision?.(dir).catch(()=>null)
+    const previous=modules.vision?null:await Promise.resolve(api()?.pairedVision?.(dir)).catch(()=>null)
     if(!current())return
     if(!modules.vision)paired=previous
     attach(dir,paired)
@@ -74,28 +126,34 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    }
    const vision=paired||modules.vision,placeholder=modules.placeholder
    const hidden=vision?await archiveOnly(vision):new Set()
-   if(!current()||viewer||!active())return
+   if(!current()||viewer)return
    visualRoot=vision
    // Publish completed projects early only on first connection. Future polls
    // replace the last complete list atomically so files never appear deleted.
-   let painted=0,announced=0
-   function progress(done,total,snapshot){
-    if(!current()||viewer||!active()||mode!=='loading')return
+   let painted=-Infinity,announced=-Infinity
+   function progress(done,total,snapshot,row){
+    if(!current()||viewer||mode!=='loading')return
     const now=performance.now()
-    if(!announced||now-announced>=400){
+    progressText=done+' / '+total
+    if(now-announced>=400){
      announced=now
-     progressText=done+' / '+total
      const node=el.querySelector('[data-vision-status]')
      if(node)node.textContent=loadingLabel()
     }
-    if(painted&&now-painted<400)return
-    const partial=snapshot()
-    if(!partial.some(p=>!hidden.has(p.id)&&sections(p).length))return
-    painted=now
-    display(partial,hidden,'loading')
+    if(flush||!row||hidden.has(row.id)||!sections(row).length)return
+    // Flush the latest batch even if the remaining readers are blocked.
+    const paint=()=>{
+     flush=null
+     if(!current()||viewer||mode!=='loading')return
+     painted=performance.now()
+     display(snapshot(),hidden,'loading')
+    }
+    const wait=400-(now-painted)
+    if(wait>0)flush=setTimeout(paint,wait)
+    else paint()
    }
    const rows=vision?await scan(vision,{progress,archived:hidden,cancelled:()=>!current()}):[]
-   if(!current()||viewer||!active())return
+   if(!current()||viewer)return
    progressText=''
    display(rows,hidden,vision?'ready':placeholder?'empty':'audio')
   }catch(e){
@@ -103,21 +161,23 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    const state=e.name==='NotAllowedError'?'permission':'retry'
    if(mode!==state){
     if(state==='permission'||mode==='loading'){
-     projects=[];directoryRows=[];unreadable.clear();seen.clear();visualRoot=null;checkFilter()
+     projects=[];directoryRows=[];unreadable.clear();seen.clear();visualRoot=null
     }
-    message='';progressText='';mode=state;redraw()
+    message='';progressText='';mode=state;checkFilter();refresh()
    }
-  }finally{if(current())schedule(run,mode==='ready'?4500:8000)}
+  }finally{clearTimeout(flush);if(current())schedule(run,mode==='ready'?4500:8000)}
  }
  function bar(list){
+  if(selected==='audio'&&!list.some(p=>matches(p,'audio')))selected='all'
   const overlap=list.some(item=>item.sections?.length>1)
   const unique=t('Ogni progetto conta una volta in Tutti e può comparire in più filtri.','All counts each project once. A project can appear under multiple filters.')
   const filters=Object.entries(names).map(([k,label])=>{
    const n=k==='all'?list.length:list.filter(p=>matches(p,k)).length
    const count=!n&&mode==='loading'&&k!=='audio'?'…':n
-   return !n&&(k==='other'||k==='lab')?'':'<button title="'+esc(unique)+'" data-category="'+k+'" aria-pressed="'+(k===selected)+'">'+label+' <small>'+count+'</small></button>'
+   if(!n&&(k==='other'||k==='lab'||k==='audio'&&api()?.visionOnly))return ''
+   return '<button title="'+esc(unique)+'" data-category="'+k+'" aria-pressed="'+(k===selected)+'"'+(!n&&k!=='all'&&(mode!=='loading'||k==='audio')?' disabled':'')+'>'+label+' <small>'+count+'</small></button>'
   }).join('')
-  const status=mode==='permission'?t('Accesso scaduto · Riapri la cartella','Access expired · Reopen folder'):
+  const status=mode==='permission'||(!dir&&api()?.visionOnly)?t('Accesso scaduto · Riapri la cartella','Access expired · Reopen folder'):
    mode==='retry'?t('Elenco incompleto · Nuovo tentativo','Incomplete list · Retrying'):
    mode==='loading'?loadingLabel():
    mode==='ready'?(projects.length?(overlap?t('Progetti unici · Filtri sovrapponibili','Unique projects · Filters overlap'):t('Vision · Locale','Vision · Local')):t('Vision · Nessun progetto','Vision · No projects')):
@@ -128,12 +188,20 @@ export function reviewHome({el,api,redraw,active,openAudio}){
  function row(p,when){
   const v=p.visual,files=previews(v).length
   return '<button class="av-brano rv-visual" data-az="review" data-p="'+esc(p.p)+'">'+
-   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.live?liveLabel(v.live,language==='it'):v.links?.length?(v.links[0].revision?'AV · ':'Mappa · ')+v.links[0].version:'Vision'],
+   [ ['titolo',p.titolo.toUpperCase()],['genere',p.genere],['bpm',v.live?liveLabel(v.live,language==='it'):v.links?.length?(v.links[0].revision?'AV · ':t('Mappa · ','Timing · '))+v.links[0].version:'Vision'],
     ['key',files+' '+t(files===1?'ANTEPRIMA':'ANTEPRIME',files===1?'PREVIEW':'PREVIEWS')],
     ['v',t('VEDI','REVIEW')+' ↗'],['data',when(v.updated/1000)]]
     .map(([k,value])=>'<span class="b-'+k+'">'+esc(value)+'</span>').join('')+'</button>'
  }
  const controller={start,stop,bar,row,
+  // A scan can finish behind the demo. On return publish the result even
+  // when the next poll sees exactly the same files and skips its redraw.
+  resume(){
+   if(!deferred||!active())return
+   const demo=el.querySelector('[data-az=demo]')?.matches(':focus')
+   redraw()
+   if(demo)el.querySelector('[data-az=demo]')?.focus({preventScroll:true})
+  },
   loading:()=>mode==='loading',
   count:(shown,total,searching)=>{
    if(!dir)return searching?shown+'/'+total:String(total).padStart(2,'0')
@@ -146,10 +214,13 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    const bin=el.querySelector('[data-vision-bin]')
    if(bin)bin.onclick=async()=>{
     const run=epoch,{openBin}=await import('./vision-bin.js')
-    if(run===epoch&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
+    if(run===epoch&&active()&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
    }
    const depot=el.querySelector('[data-depot]')
-   if(depot)depot.onclick=async()=>{const {archive}=await import('./archive-view.js');archive()}
+   if(depot)depot.onclick=async()=>{
+    const run=epoch,{archive}=await import('./archive-view.js')
+    if(run===epoch&&active())archive()
+   }
    const pair=el.querySelector('[data-vision-folder]')
    if(pair)pair.onclick=async()=>{
     const run=epoch
@@ -160,7 +231,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
      const vision=picked?(await roots(picked)).vision:null
      if(picked&&!vision)throw Error('Vision')
      if(run!==epoch)return
-     await api()?.pairedVision?.(dir,vision).catch(()=>{})
+     await Promise.resolve(api()?.pairedVision?.(dir,vision)).catch(()=>{})
      if(run!==epoch)return
      attach(dir,vision);epoch++;scanId++;progressText='';paired=vision;resolved=true;message='';mode='loading';projects=[];directoryRows=[];unreadable.clear();seen.clear()
      selected='all';clearTimeout(timer);redraw();poll(epoch)
@@ -177,8 +248,10 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    const field=el.querySelector('.king-find input')
    if(field){field.placeholder=t('Titolo, tipo o file','Title, type or file');field.setAttribute('aria-label',field.placeholder)}
   },
-  related(path){
-   return directoryRows.flatMap(item=>item.visual.links.filter(l=>'progetti/'+l.project===path).map(l=>({key:item.p,title:(projects.includes(item)?'':t('Archivio · ','Archive · '))+item.titolo,link:l})))
+  bindRelated(anchor,path){
+   related?.box?.remove()
+   related=anchor&&dir?{anchor,path}:null
+   renderRelated()
   },
   async open(key){
    const item=projects.find(p=>p.p===key)
@@ -194,9 +267,10 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    }
    const section=item.sections.includes(selected)?selected:item.sections[0]
    scanId++;clearTimeout(timer)
-   viewer=openReview(item.visual,paired||dir,unavailable=>{
+   const closed=unavailable=>{
+    if(run!==epoch)return
     viewer=null
-    if(run===epoch&&unavailable){
+    if(unavailable){
      unreadable.set(item.visual.id+'/'+section,seen.get(item.visual.id))
      item.sections=item.sections.filter(k=>k!==section)
      item.genere=item.sections.map(k=>names[k]).join(' + ')
@@ -204,11 +278,15 @@ export function reviewHome({el,api,redraw,active,openAudio}){
      checkFilter()
      message=t('Anteprima non disponibile','Preview unavailable')
     }
-    if(run===epoch){schedule(run,0);redraw()}
-   },{section,vision:visualRoot,audioDir:dir,openAudio:async link=>{
-    if(run!==epoch||!viewer)return
-    await openAudio(link,()=>viewer?.close())
+    schedule(run,0);refresh()
+   }
+   const modal=openReview(item.visual,paired||dir,closed,{section,vision:visualRoot,audioDir:dir,openAudio:async link=>{
+    if(run!==epoch||viewer!==modal)return
+    await openAudio(link,()=>modal.close())
    }})
+   // A preview can disappear between its discovery and the click.
+   if(modal)viewer=modal
+   else closed(true)
   }
  }
  return controller

@@ -78,3 +78,17 @@ test('visible projects start before archived rows and no history is lost', async
  assert.equal(opened[0],'e')
  assert.deepEqual(all.map(r=>r.id),['a','b','c','d','e'])
 })
+
+test('cancelled reads do not start a listing or return a stale final scan',async()=>{
+ for(const when of [0,1,2]){
+  let checks=0,reads=0,listed=0
+  const p=parser(['a'],async id=>{reads++;return {id}})
+  const entries=p.entries
+  p.entries=async(...args)=>{listed++;return entries(...args)}
+  p.permission=async()=>{checks++}
+  await assert.rejects(scanProjects(root,{cancelled:()=>checks===when},p),{name:'AbortError'})
+  assert.equal(checks,when)
+  assert.equal(listed,when===2?1:0)
+  assert.equal(reads,listed)
+ }
+})

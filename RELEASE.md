@@ -37,10 +37,13 @@ node --test tests/*.mjs
 node tests/review-home.cjs
 node tests/review-cloud.cjs
 node tests/demo-media.cjs
+node tests/demo-entry.cjs
 node tests/demo-picker.cjs
+node tests/review-lifecycle.cjs
+node tests/r4.cjs
 ```
 
-The desktop Demo button opens a chooser. The portal picker test walks the 26 Audio steps, opens all four visual demos, and checks the chart and return paths in both languages. Run the standalone Audio tour test against the Audio release, which opens directly into that tour. The portal creates its visual examples in browser memory. Keep user projects, media, recipes and simulation outputs out of the web build.
+The desktop Demo button opens a chooser. The portal picker test walks the 26 Audio steps, opens all four visual demos, and checks the chart and return paths in both languages. Run the standalone Audio tour test against the Audio release, which opens directly into that tour. The portal streams the approved La batteria presentation and fetches the reduced Faglia model and macro only after selection. The builder checks these three web assets by digest. Keep raw projects, source assets, private recipes and simulation outputs out of the web build. Verify MP4 byte ranges when testing the guide on a server. The image series and illustrative R4 kinematics run in the browser.
 
 A project may provide `studio-lab.json` in its root for local numerical review. Write a complete file and atomically replace it on each update. Supply a title and 1–16 labelled series, each with 2–2048 finite XY pairs. Use short unit names and a maximum file size of 1 MiB. The reader accepts data only. This small example uses invented values.
 

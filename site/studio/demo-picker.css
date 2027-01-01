@@ -28,3 +28,20 @@
 .rc-immersive :is(.rc-deck,footer){display:none}
 .rc-engine{flex:1 1 0;min-height:0;position:relative}
 @media(max-width:850px){.rc-deck{display:block}.rc-sample{display:none}.rc-top strong{font-size:17px}.rc-picker .rc-options button{grid-template-columns:20px auto 1fr 18px}.rc-options span{font-size:10px}}
+.rc-picker .rc-options button[aria-busy=true]{color:var(--tone)}
+.rc-picker .rc-options button[aria-busy=true] em{border-radius:50%;border:2px solid currentColor;border-left-color:transparent;width:15px;height:15px;justify-self:end;font-size:0}
+@media(prefers-reduced-motion:no-preference){
+ .rc-picker .rc-options button[aria-busy=true] em{animation:rc-wait .8s linear infinite}
+ @keyframes rc-wait{to{transform:rotate(360deg)}}
+}
+.rc-picker .rc-options button:focus-visible{outline-offset:-2px;outline-width:1px}
+.rc-picker footer span+span{white-space:pre}
+.rc-sample canvas{max-height:48dvh;object-fit:contain}
+.rc-sample p{margin:12px auto 0;max-width:34ch;line-height:1.45;min-height:2.9em;text-wrap:balance}
+@media(max-height:650px){
+ .rc-picker .rc-top,.rc-picker footer{padding:9px 0}
+ .rc-picker .rc-deck{padding:2vh 0}
+ .rc-picker h1{margin-bottom:3vh}
+ .rc-picker .rc-options button{height:clamp(42px,10vh,60px)}
+}
+@media(max-width:700px),(max-height:425px){.rc-picker footer{display:none}}
