@@ -157,7 +157,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(demo)return ''
   if(!live)return t('Vista fissata','Pinned view')
   const label=liveLabel(project.live,it)
-  return (label||t('In ascolto','Watching'))+(project.live?.frame&&!project.live.final?t(' fotogrammi',' frames'):'')
+  return (label||t('In ascolto','Watching'))+(project.live?.frame&&!project.live.final&&(!project.live.auto||project.live.phase==='render')?t(' fotogrammi',' frames'):'')
  }
  const log=msg=>{at('notice').textContent=msg}
  let area=null
@@ -356,7 +356,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      b.append(canvas);observer.observe(canvas)
     }
    }
-   const name=element('span',tour?f.caption:basename(f.path))
+   const name=element('span',tour?f.caption:displayName(f))
    b.append(name)
    const suffix=tour?f.tag:f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
    if(suffix)b.append(element('small',suffix))
@@ -423,7 +423,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(value){
    at('details').open=false
    const available={...project,files:project.files.filter(viewable)}
-   const target=featured(available,section)||featured(available)
+   const target=autoTarget(available)||featured(available,section)||featured(available)
    if(target)choose(target,target.path===chosen?.path)
    watcher.pause(false)
   }
@@ -669,7 +669,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }
    reference()
    sceneStrip(next.info)
-   at('type').textContent=(f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
+   at('type').textContent=(!project.live?.auto&&f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
    if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))
    if(guided)mountGuide(next)
@@ -700,8 +700,22 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(still(n)){pending=null;syncActions()}
   }
  }
+ function displayName(f){
+  return f.path==='studio/vision-live.jpg'&&project.live?.auto?t('Anteprima di lavoro','Work in progress'):basename(f.path)
+ }
+ function autoTarget(p){
+  if(!p.live?.auto)return
+  return p.files.find(f=>f.path===(p.live.final||p.live.preview))
+ }
+ let missedPreview=0
  async function refresh(p,changes){
   if(dead)return
+  // A directory scan can straddle two atomic swaps. Keep the current
+  // frame for one rescan instead of briefly jumping back to an old model.
+  if(live&&chosen?.path==='studio/vision-live.jpg'&&!p.live&&
+     p.files.some(f=>f.path==='studio/vision-live.json')&&
+     !changes.some(c=>c.type!=='removed'&&c.file.kind==='model')&&missedPreview++===0)return
+  missedPreview=0
   const progress=JSON.stringify(project.live)!==JSON.stringify(p.live)
   const infoChanged=JSON.stringify(project.links)!==JSON.stringify(p.links)||project.title!==p.title
   project=p
@@ -735,7 +749,13 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(!primary){close();return}
   const keep=held&&(related||held.kind==='video'&&next?.kind!=='video')
   const stream=section==='video'&&(p.live?.preview||p.live?.final)
-  const target=stream||!held||snapshot(chosen)?primary:keep?held:next||held
+  // Follow the same production from geometry through saved shots and frames
+  // to the actual movie. A user's pinned selection has already returned above.
+  const currentRun=autoTarget(available)
+  const updatedModel=changes.find(c=>c.type!=='removed'&&c.file.kind==='model'&&viewable(c.file))?.file
+  const auto=currentRun&&(progress||held?.path===currentRun.path||reconnect)?currentRun:
+   !p.live&&updatedModel&&section!=='image'?updatedModel:null
+  const target=auto||(stream||!held||snapshot(chosen)?primary:keep?held:next||held)
   if(failed||stamp(chosen)!==stamp(target)||changes.some(c=>loaded?.deps.has(c.file.path)))
    await choose(target,target.path===chosen?.path)
   else if(changes.length||infoChanged)index()

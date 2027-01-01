@@ -105,3 +105,49 @@ test('numerical reports stay in the archive and never become previews',()=>{
  assert.equal(featured({files:[record]}),undefined)
  assert.deepEqual(sections({files:[file('lab','test.json'),{...record,size:1048577}]}),[])
 })
+
+import {liveReview,liveLabel} from '../site/studio/live-review.js'
+async function automaticPreview(extra={},others=[],modified=150){
+ const receipt='studio/vision-live.json'
+ const data={schema:'roccia.preview/1',kind:'video',phase:'render',frames:120,frame:60,fps:30,size:100,...extra}
+ const text=JSON.stringify(data)
+ const handle={getFile:async()=>({size:text.length,lastModified:modified,text:async()=>text})}
+ const directory={getDirectoryHandle:async dir=>{
+  assert.equal(dir,'studio')
+  return {getFileHandle:async name=>{assert.equal(name,'vision-live.json');return handle}}
+ }}
+ const files=[{...file('scene',receipt,text.length),modified:150},file('image','studio/vision-live.jpg'),...others]
+ return liveReview({directory,files})
+}
+test('Studio follows the work without listing a rolling still as a new image project',async()=>{
+ const model=await automaticPreview({phase:'draft',kind:'model'})
+ assert.deepEqual(sections(model),['model'])
+ assert.equal(featured(model,'model').path,'studio/vision-live.jpg')
+ const rendering=await automaticPreview({},[file('video','out/draft.part.mp4')])
+ assert.deepEqual(sections(rendering),['video'])
+ assert.equal(featured(rendering,'video').path,'studio/vision-live.jpg')
+ assert.equal(source(file('video','out/draft.part.mp4')),false)
+ assert.equal(report('studio/vision-live.json'),true)
+ assert.equal(liveLabel({...rendering.live,modified:Date.now()},true),'Render 50% · 60/120')
+ for(const final of ['out/film.mp4','out/av-edit/taglio-2/edit.mp4']){
+  const done=await automaticPreview({phase:'ready',final},[file('video',final)])
+  assert.equal(done.live.final,final)
+  assert.equal(featured(done).path,final)
+  assert.equal(done.files.some(f=>f.kind==='image'),false)
+ }
+})
+test('Studio ignores stale receipts and only selects an indexed local movie',async()=>{
+ for(const bad of [{phase:'other'},{frame:121},{fps:0},{schema:'other'},{size:99},{work:'x'.repeat(5000)}])
+  assert.equal((await automaticPreview(bad)).live,undefined)
+ assert.equal((await automaticPreview({},[],151)).live,undefined)
+ const newer={...file('model','assets/part-2.rvp'),modified:151}
+ const resumed=await automaticPreview({phase:'ready'},[newer])
+ assert.equal(resumed.live,undefined)
+ assert.equal(featured(resumed),newer)
+ for(const final of ['out/missing.mp4','out/film.part.mp4','https://invalid/test.mp4','out/../private.mp4']){
+  const p=await automaticPreview({phase:'ready',final},final.includes('missing')?[]:[file('video',final)])
+  assert.equal(p.live.final,undefined)
+  assert.equal(featured(p).path,'studio/vision-live.jpg')
+ }
+ assert.equal(liveLabel((await automaticPreview({phase:'stopped'})).live,true),'Render interrotto')
+})
