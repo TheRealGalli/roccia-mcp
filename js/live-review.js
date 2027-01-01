@@ -1,7 +1,37 @@
-// An opt-in work in progress. Resolve media only from already indexed files.
-// Progress is a small local log in a single named production directory.
+// Fixed local paths only. A receipt can select an indexed export, never a URL.
+// Older, hand-authored live projects continue to work independently.
+async function automatic(p,record){
+ if(!record.size||record.size>4096)return
+ const dir=await p.directory.getDirectoryHandle('studio')
+ const file=await (await dir.getFileHandle('vision-live.json')).getFile()
+ if(file.size!==record.size||file.lastModified!==record.modified)return
+ const d=JSON.parse(await file.text())
+ if(d.schema!=='roccia.preview/1'||!['model','video'].includes(d.kind)||
+    !['preparing','draft','render','ready','stopped'].includes(d.phase)||
+    !Number.isSafeInteger(d.frames)||d.frames<1||d.frames>10000000||
+    !Number.isSafeInteger(d.frame)||d.frame<0||d.frame>d.frames||
+    !Number.isFinite(d.fps)||d.fps<=0||d.fps>240)return
+ const final=d.phase==='ready'&&p.files.find(f=>f.kind==='video'&&f.size&&f.path===d.final&&/^out\/(?:[^/]+\.mp4|av-edit\/[\w-]+\/edit\.mp4)$/i.test(f.path)&&!/\.part\.mp4$/i.test(f.path))
+ const still=p.files.find(f=>f.kind==='image'&&f.path==='studio/vision-live.jpg')
+ const preview=still&&d.size===still.size&&still.size>0&&still.size<=4194304?still.path:undefined
+ if(!preview&&!final)return
+ // A newer standalone model takes precedence over a past production.
+ if(d.phase!=='render'&&p.files.some(f=>f.kind==='model'&&f.modified>record.modified))return
+ return {auto:true,kind:d.kind,phase:d.phase,modified:record.modified,frame:d.frame,
+  frames:d.frames,fps:d.fps,preview,final:final?.path}
+}
 export async function liveReview(p){
- const manifest=p.files.find(f=>f.path==='studio-live.json')
+ const record=p.files.find(f=>f.path==='studio/vision-live.json')
+ const manual=p.files.find(f=>f.path==='studio-live.json')
+ if(record){
+  try{
+   if(!manual||record.modified>=manual.modified)p.live=await automatic(p,record)
+  }catch(e){if(e.name==='NotAllowedError')throw e}
+  // Keep the rolling JPEG out of the user's gallery when it is superseded.
+  if(!p.live?.preview||p.live.final)p.files=p.files.filter(f=>f.path!=='studio/vision-live.jpg')
+  if(p.live)return p
+ }
+ const manifest=manual
  if(!manifest||manifest.size>8192)return p
  try{
   const file=await (await p.directory.getFileHandle(manifest.path)).getFile()
@@ -9,7 +39,7 @@ export async function liveReview(p){
   const d=JSON.parse(await file.text())
   if(d.schema!=='roccia.live/1'||typeof d.title!=='string'||!d.title.trim()||d.title.length>96||
    !Number.isSafeInteger(d.frames)||d.frames<=0||d.frames>10000000||!Number.isFinite(d.fps)||d.fps<=0||d.fps>240)return p
-  const final=p.files.find(f=>f.kind==='video'&&f.size&&f.path===d.final&&f.path.startsWith('film/'))
+  const final=p.files.find(f=>f.kind==='video'&&f.size&&f.path===d.final&&/^(film|out)\//.test(f.path)&&!/[.]part[.]mp4$/i.test(f.path))
   const stills=Array.isArray(d.stills)?d.stills.slice(0,40):[]
   const preview=p.files.find(f=>f.kind==='image'&&f.size&&f.path==='images/live.jpg'&&f.modified>=manifest.modified-3000)||
    p.files.find(f=>f.kind==='image'&&f.size&&f.path.startsWith('images/')&&stills.includes(f.path))
@@ -32,6 +62,8 @@ export async function liveReview(p){
 export function liveLabel(live,it){
  if(!live)return ''
  if(live.final)return it?'Film disponibile':'Film available'
+ if(live.phase==='stopped')return it?'Render interrotto':'Render stopped'
+ if(live.phase==='draft'||live.phase==='ready')return it?'Anteprima':'Preview'
  if(!live.frame)return it?'Anteprima':'Preview'
  const percent=Math.floor(100*live.frame/live.frames)
  const state=Date.now()-live.modified>120000?(it?'Ultimo dato':'Last update'):(it?'Render':'Render')

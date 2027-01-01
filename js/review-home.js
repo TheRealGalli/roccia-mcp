@@ -1,11 +1,11 @@
-import {liveLabel} from './live-review.js?v=ecbf0d09dd1486'
-import {archiveOnly,previews,sections} from './previews.js?v=ecbf0d09dd1486'
-import {attach} from './archive-store.js?v=ecbf0d09dd1486'
+import {liveLabel} from './live-review.js?v=694638a5474c0c'
+import {archiveOnly,previews,sections} from './previews.js?v=694638a5474c0c'
+import {attach} from './archive-store.js?v=694638a5474c0c'
 import {t,language} from './lingua.js'
 import {escapeHtml as esc} from './model.js'
-import {roots} from './review-roots.js?v=ecbf0d09dd1486'
-import {scan} from './review-index.js?v=ecbf0d09dd1486'
-import {openReview} from './review.js?v=ecbf0d09dd1486'
+import {roots} from './review-roots.js?v=694638a5474c0c'
+import {scan} from './review-index.js?v=694638a5474c0c'
+import {openReview} from './review.js?v=694638a5474c0c'
 const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
 const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.updated,p.live,p.links,p.files.map(f=>[f.path,f.kind,f.modified,f.size])])
@@ -213,12 +213,12 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   bind(){
    const bin=el.querySelector('[data-vision-bin]')
    if(bin)bin.onclick=async()=>{
-    const run=epoch,{openBin}=await import('./vision-bin.js?v=ecbf0d09dd1486')
+    const run=epoch,{openBin}=await import('./vision-bin.js?v=694638a5474c0c')
     if(run===epoch&&active()&&visualRoot)openBin(visualRoot,null,()=>schedule(run,0))
    }
    const depot=el.querySelector('[data-depot]')
    if(depot)depot.onclick=async()=>{
-    const run=epoch,{archive}=await import('./archive-view.js?v=ecbf0d09dd1486')
+    const run=epoch,{archive}=await import('./archive-view.js?v=694638a5474c0c')
     if(run===epoch&&active())archive()
    }
    const pair=el.querySelector('[data-vision-folder]')
@@ -260,7 +260,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
    if(!item){
     const archived=directoryRows.find(p=>p.p===key)
     if(archived){
-     const {archive}=await import('./archive-view.js?v=ecbf0d09dd1486')
+     const {archive}=await import('./archive-view.js?v=694638a5474c0c')
      if(run===epoch)archive(archived.visual.id)
     }
     return

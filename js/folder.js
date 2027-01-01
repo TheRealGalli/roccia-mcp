@@ -1,12 +1,12 @@
-import {reviewHome} from './review-home.js?v=ecbf0d09dd1486';
+import {reviewHome} from './review-home.js?v=694638a5474c0c';
 import { t } from './lingua.js';
 import { binIcon, bindProjectRows, projectRow, trashable } from './progetti-ui.js';
 import { groupsFor, binRows, revisionLabel, showRevisions } from './varianti.js';
 
 // The AI writes the first arrangement. This screen only opens existing songs.
 import { keyToItalian, keyToEnglish, fmtNum, escapeHtml as esc } from './model.js';
-import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=ecbf0d09dd1486';
-import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=ecbf0d09dd1486';
+import { archive, github, modules, installation, showGuide, soundSelection } from './portal.js?v=694638a5474c0c';
+import { intro, ideas, paintCrown, siteHeader } from './intro.js?v=694638a5474c0c';
 
 const download=`<a class="king-mcp" href="${github}" target="_blank" rel="noopener noreferrer">${t('Apri su GitHub ↗','Open on GitHub ↗')}</a>`;
 const repository=`<a class="king-repo" href="${github}" target="_blank" rel="noopener noreferrer" title="${t('Codice di Roccia MCP','Roccia MCP source code')}">MCP ↗</a>`;
@@ -540,7 +540,7 @@ export function initFolder({ store, actions, el }) {
         const clear=()=>{loading.abort();b.removeAttribute('aria-busy')};
         window.addEventListener('keydown',e=>{if(e.key==='Escape'){clear();openingTour=false;review.resume()}},{capture:true,signal:loading.signal});
         try {
-          const { openDemo }=await import('./demo-picker.js?v=ecbf0d09dd1486');
+          const { openDemo }=await import('./demo-picker.js?v=694638a5474c0c');
           if (!loading.signal.aborted && token===request && !el.hidden && !el.inert && !document.querySelector('dialog[open]')) {
             clear();
             if (store.state.playing) store.services.audio?.stop?.();

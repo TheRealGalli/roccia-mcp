@@ -106,12 +106,12 @@ export function openDemo(){
   const [kind]=choices[i]
   try{
    if(kind==='audio'){
-    const audio=await import('./demo-host.js?v=ecbf0d09dd1486')
+    const audio=await import('./demo-host.js?v=694638a5474c0c')
     if(signal.aborted)return
     showing=true
     await audio.openDemo()
    }else{
-    const [{visionProject},{openReview},{demoGuide}]=await Promise.all([import('./demo-media.js?v=ecbf0d09dd1486'),import('./review.js?v=ecbf0d09dd1486'),import('./demo-guide.js?v=ecbf0d09dd1486')])
+    const [{visionProject},{openReview},{demoGuide}]=await Promise.all([import('./demo-media.js?v=694638a5474c0c'),import('./review.js?v=694638a5474c0c'),import('./demo-guide.js?v=694638a5474c0c')])
     if(signal.aborted)return
     const project=await visionProject(it,signal)
     if(signal.aborted)return

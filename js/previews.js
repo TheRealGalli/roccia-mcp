@@ -1,8 +1,8 @@
 // The review list describes playable content. Archive capture uses the original tree.
-export const report=path=>/(?:^|[/])(?:\d+[-_](?:check|delivery|suono-ok)|validation-report)\.json$/i.test(path)
+export const report=path=>path==='studio/vision-live.json'||/(?:^|[/])(?:\d+[-_](?:check|delivery|suono-ok)|validation-report)\.json$/i.test(path)
 export function source(f){
  if(!f?.size||/^[^/]+[/][^/]+[.]source[/]/i.test(f.path))return false
- if(f.kind==='video')return !/^(?:assets|references|studio|sources)\//i.test(f.path)
+ if(f.kind==='video')return !/\.part\.mp4$/i.test(f.path)&&!/^(?:assets|references|studio|sources)\//i.test(f.path)
  if(f.kind==='image')return !/\.svg$/i.test(f.path)
  return f.kind==='model'
 }
@@ -12,17 +12,21 @@ export function previews(p){
 }
 export function sections(p){
  const rows=previews(p),result=[]
- if(p.live?.preview||rows.some(f=>f.kind==='video'||banner(f)))result.push('video')
- if(rows.some(f=>f.kind==='model'))result.push('model')
+ if(p.live?.preview&&p.live.kind!=='model'||rows.some(f=>f.kind==='video'||banner(f)))result.push('video')
+ if(p.live?.kind==='model'&&p.live.preview||rows.some(f=>f.kind==='model'))result.push('model')
  if(rows.some(f=>f.kind==='image'&&!banner(f)&&(!result.length||/^images[/]/i.test(f.path))))result.push('image')
  return result
 }
 export function featured(p,section){
  const rows=previews(p)
  if(section==='image')return rows.find(f=>f.kind==='image'&&/^images[/]/i.test(f.path))||rows.find(f=>f.kind==='image'&&!banner(f))
+ if(p.live?.kind==='model'&&section!=='video'){
+  const draft=rows.find(f=>f.path===p.live.preview)
+  if(draft)return draft
+ }
  if(section!=='model'){
   const live=rows.find(f=>f.path===p.live?.final)||rows.find(f=>f.path===p.live?.preview)
-  if(live)return live
+  if(live&&p.live.kind!=='model')return live
   const film=rows.find(f=>f.kind==='video'&&/(film-finito|finale?|master|definitivo)\./i.test(f.path))
   const video=film||rows.find(f=>f.kind==='video')||rows.find(banner)
   if(video||section==='video')return video
