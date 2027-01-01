@@ -1,4 +1,4 @@
-import {roots as reviewRoots} from './review-roots.js?v=694638a5474c0c';
+import {roots as reviewRoots} from './review-roots.js?v=79defbf9428693';
 import { language, t } from './lingua.js';
 import { archiveIndex, markArchived } from './cestino-progetti.js';
 // Roccia MCP: one interface, two backends (contract §7.4).

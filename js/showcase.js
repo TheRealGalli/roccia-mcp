@@ -1,4 +1,4 @@
-import {overview, planetStory, storyScroll, finale, repositoryURL} from './planet-story.js?v=694638a5474c0c';
+import {overview, planetStory, storyScroll, finale, repositoryURL} from './planet-story.js?v=79defbf9428693';
 /*! React, React DOM, Scheduler
 MIT License
 
