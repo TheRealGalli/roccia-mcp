@@ -2,7 +2,7 @@ import {language,t} from './lingua.js'
 const it=language==='it'
 const choices=[
  ['audio','Audio','Supercastle',t('Ascolta le tracce e prova il mixer.','Listen to individual tracks and try the mixer.'),'#79f8ba'],
- ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('Da un’idea in chat al render. Esplora la batteria, il bracciale Faglia e tre fiori di luce.','From a chat idea to a render. Explore the drum kit, the Faglia bracelet and three flowers of light.'),'#ffbc74']
+ ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('Esplora il bracciale Faglia in 3D e scopri come la camera e le particelle danno vita al film.','Explore the Faglia bracelet in 3D and see how camera moves and particles bring the film to life.'),'#ffbc74']
 ]
 // Decorative point studies. The project is created only after a choice.
 function artwork(canvas,index){

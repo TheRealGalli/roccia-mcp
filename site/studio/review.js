@@ -53,7 +53,7 @@ async function modelOf(project,file,signal){
 function readyMedia(file,video,signal){
  const node=document.createElement(video?'video':'img')
  // Only the built-in film may stream. Local workspaces never provide URLs.
- const url=file?URL.createObjectURL(file):new URL('../demo/batteria.mp4',import.meta.url).href
+ const url=file?URL.createObjectURL(file):new URL('../demo/faglia.mp4',import.meta.url).href
  if(video){node.muted=true;node.controls=true;node.playsInline=true;node.preload='auto'}
  else node.alt=file.name
  const release=()=>{if(video)node.pause();node.removeAttribute('src');if(video)node.load();if(file)URL.revokeObjectURL(url)}
@@ -124,7 +124,8 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  </section>`
  if(tour){
   modal.classList.add('rv-tour')
-  modal.querySelector('.rv-archive strong').textContent=t('Vision · Esempi','Vision · Examples')
+  modal.querySelector('.rv-archive').hidden=true
+  modal.querySelector('[data-r=files]').hidden=true
  }
  document.body.append(modal)
  const at=k=>modal.querySelector('[data-r='+k+']')
@@ -338,7 +339,8 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(stills?.length)groups.set('image',[...(groups.get('image')||[]),...stills])
   gallery=order.flatMap(k=>groups.get(k)||[])
   const i=gallery.findIndex(f=>f.path===selected)
-  at('browse').hidden=gallery.length<2
+  at('browse').hidden=tour||gallery.length<2
+  if(tour)return
   const position=(i<0?'–':i+1)+' / '+gallery.length
   if(at('position').textContent!==position)at('position').textContent=position
   observer?.disconnect()
@@ -356,9 +358,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      b.append(canvas);observer.observe(canvas)
     }
    }
-   const name=element('span',tour?f.caption:displayName(f))
+   const name=element('span',displayName(f))
    b.append(name)
-   const suffix=tour?f.tag:f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
+   const suffix=f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
    if(suffix)b.append(element('small',suffix))
    press(b,f.path===selected)
    return b
@@ -374,10 +376,6 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   for(const key of order){
    const group=groups.get(key)
    if(!group?.length)continue
-   if(tour){
-    for(const f of group)files.append(row(f))
-    continue
-   }
    const d=fold(key,group.length,group.some(f=>f.path===selected))
    const duplicates=new Set(),seen=new Set()
    for(const f of group){
@@ -603,7 +601,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     next.node.setAttribute('aria-label',t('Campione 3D · trascina per ruotare','3D sample · drag to orbit'))
    }else if(['image','video'].includes(f.kind)){
     if(/\.svg$/i.test(f.path))throw Error('format')
-    const film=demo&&['demo-drums','demo-vision'].includes(project.id)&&f.kind==='video'&&f.path==='film/La batteria.mp4'
+    const film=tour&&f.kind==='video'&&f.path==='film/Faglia.mp4'
     const file=film?null:await read(project,f)
     if(!still(n))return
     const media=await readyMedia(file,f.kind==='video',signal)
@@ -669,7 +667,8 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }
    reference()
    sceneStrip(next.info)
-   at('type').textContent=(!project.live?.auto&&f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
+   at('type').textContent=tour?({film:t('Film · Estratto muto','Film · Silent excerpt'),model:t('Modello 3D','3D model'),render:t('Dettaglio · Griffe','Detail · Prongs')})[f.example]:
+    (!project.live?.auto&&f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
    if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))
    if(guided)mountGuide(next)
@@ -792,7 +791,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const left=e.key==='ArrowLeft'
   if(e.target.closest('[data-r=frames]')){
    e.preventDefault();at(left?'backward':'forward').click()
-  }else if(gallery.length>1){
+  }else if(!tour&&gallery.length>1){
    e.preventDefault();move(left?-1:1)
   }
  }
@@ -815,7 +814,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const first=featured(project,section)||(demo&&featured(project))
  if(!first){modal.remove();watcher.stop();return null}
  if(tour){
-  const label=t('Esempi e guida','Examples and guide')
+  const label=t('Guida Vision','Vision guide')
   at('panel').title=label
   at('panel').setAttribute('aria-label',label)
  }

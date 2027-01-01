@@ -3,29 +3,29 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const root=path.resolve(process.env.SHOWCASE_ROOT)
-const clip=path.join(root,'demo','batteria.mp4')
+const clip=path.join(root,'demo','faglia.mp4')
 
-async function checkBatteria(page){
+async function checkFaglia(page){
  const {existsSync}=require('node:fs')
  if(!existsSync(clip)){
-  console.log('Skip demo/batteria.mp4 (not packaged)')
+  console.log('Skip demo/faglia.mp4 (not packaged)')
   return
  }
  await page.evaluate(async()=>{
   const {openReview}=await import('/js/review.js')
-  const response=await fetch('/demo/batteria.mp4')
+  const response=await fetch('/demo/faglia.mp4')
   if(!response.ok)throw Error('Missing local MP4')
-  const file=new File([await response.blob()],'batteria.mp4',{type:'video/mp4'})
+  const file=new File([await response.blob()],'faglia.mp4',{type:'video/mp4'})
   const video={file,kind:'video',path:'film/'+file.name,size:file.size,modified:file.lastModified}
-  const live={final:video.path,frames:394,fps:30}
-  openReview({id:'demo-batteria',title:'La batteria',files:[video],links:[],live},null,()=>{},{demo:true,section:'video'})
+  const live={final:video.path,frames:495,fps:30}
+  openReview({id:'demo-faglia',title:'Faglia',files:[video],links:[],live},null,()=>{},{demo:true,section:'video'})
  })
  const time=page.locator('[data-r=time]')
  await time.waitFor()
  assert.equal(await time.textContent(),'00:00.000 · #0')
  assert(await page.locator('[data-r=backward]').isDisabled())
  const video=page.locator('[data-r=view] video')
- assert(Math.abs(await video.evaluate(v=>v.duration)*30-394)<=1)
+ assert(Math.abs(await video.evaluate(v=>v.duration)*30-495)<=1)
  // Compare the displayed time to the decoder's actual presentation timestamp.
  // currentTime alone may be slightly inside the requested frame after a seek.
  async function advance(action,frame){
@@ -51,7 +51,7 @@ async function checkBatteria(page){
  await advance('backward',99)
  await page.locator('[data-r=exit]').click()
  assert.equal(await page.evaluate(()=>urlCount()),0)
- console.log('Demo MP4 · 394 frames · 30 fps · timestamps passed')
+ console.log('Demo MP4 · 495 frames · 30 fps · timestamps passed')
 }
 
 async function test(){
@@ -64,7 +64,7 @@ async function test(){
   await page.route('**/*',route=>{
    const url=new URL(route.request().url())
    if(url.hostname!=='test.invalid')return route.abort()
-   if(url.pathname==='/demo/batteria.mp4')return route.fulfill({path:clip,contentType:'video/mp4'})
+   if(url.pathname==='/demo/faglia.mp4')return route.fulfill({path:clip,contentType:'video/mp4'})
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><link rel="stylesheet" href="/review.css"><body><button id="open">Review</button>'})
    if(!/^\/(review\.css|js\/[\w.-]+\.js)$/.test(url.pathname))return route.abort()
    return route.fulfill({path:path.join(root,url.pathname)})
@@ -297,7 +297,7 @@ async function test(){
   await at('type').filter({hasText:'Final.webm'}).waitFor()
   await at('exit').click()
   assert.equal(await page.evaluate(()=>urlCount()),0)
-  await checkBatteria(page)
+  await checkFaglia(page)
   assert.deepEqual(errors,[])
   console.log('Review lifecycle passed')
  }finally{await browser.close()}

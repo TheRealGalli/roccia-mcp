@@ -121,7 +121,7 @@ def studio(dest):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     # Only the three reviewed derivatives are distributed by the portal.
     samples = {
-        'batteria.mp4': '6db85800b57505a2ab4c8861e2f4e700aed7ac72d6b32921007a49cde5267aad',
+        'faglia.mp4': 'f064c0e897ddc591ee204c84ae918e969fe9cae18e0e90bf110ad222b8eaa577',
         'faglia.rvp': 'c657b73476d2a0ee7993eeae8d41f2e1b7a43e9ddeadba138de3cf9db584b15b',
         'griffe.webp': 'd3dd4315652086b847c06a545773404f2beadc25d4e1c024a639b1cb480f89a7',
     }

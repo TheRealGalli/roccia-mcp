@@ -61,20 +61,6 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
 .rv-reader .rv-frames button:disabled{opacity:.35;cursor:default}
 .rv-reader .rv-frames output{font:500 11px/1.5 var(--mono);letter-spacing:.06em;font-variant-numeric:tabular-nums;color:var(--crema);margin-left:10px}
 .rv-reader .rv-options:has(.rv-frames){justify-content:center;margin:3px 0}
-.rv-reader aside:has([data-r=guide]){grid-template-rows:auto minmax(84px,1fr) auto auto}
-.rv-reader [data-r=guide]{align-self:end;border:1px solid #675235;background:#1a1610;padding:16px;max-height:52dvh;overflow:auto;scrollbar-width:thin}
-.rv-reader [data-r=guide]:empty{display:none}
-.rv-reader [data-r=guide]>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.rv-reader [data-r=guide]>div:first-child{color:var(--arancio);font:500 10px var(--mono);letter-spacing:.1em;white-space:pre;text-transform:uppercase;border-bottom:1px solid #504633;padding-bottom:7px}
-.rv-reader [data-r=guide] h3{font:400 23px/1.15 var(--title);margin:14px 0 7px;text-transform:uppercase;letter-spacing:0}
-.rv-reader [data-r=guide] p{font:500 14px/1.5 var(--sans);color:var(--testo2);margin:0 0 19px;text-wrap:pretty}
-.rv-reader [data-guide]{min-height:36px;font-size:10px;letter-spacing:.06em;color:var(--crema)}
-.rv-reader [data-guide=skip]{min-height:25px}
-.rv-reader [data-guide=next]{background:var(--crema);color:#070705;padding-inline:14px}
-.rv-reader [data-guide=next]:is(:focus-visible,:hover){background:white;color:black;outline-color:var(--arancio)}
-.rv-reader [data-guide=back]{border:1px solid #4a433a;width:38px;font-size:15px}
-.rv-reader [data-guide=back]:disabled{opacity:.3;cursor:default}
-.rv-reader [data-r=guide].rv-compact{background:none;border:0;border-top:1px solid var(--grigio3);padding:8px 0 0;text-align:right}
 @media(min-width:801px) and (max-width:1150px){
  .rv-reader header{grid-template-columns:1fr minmax(0,1.8fr) 1fr}
  .rv-reader .rv-actions{gap:7px}
@@ -83,17 +69,36 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
 @media(max-height:650px){
  .rv-reader header{min-height:52px}
  .rv-reader .rv-body{padding-block:3px 8px}
- .rv-reader [data-r=guide]{padding:10px 12px}
- .rv-reader [data-r=guide] h3{margin:9px 0 6px}
- .rv-reader [data-r=guide] p{margin-bottom:10px;font-size:13px}
 }
-.rv-tour [data-r=guide]>div:first-child{border:0}
-.rv-tour [data-r=guide] .rv-progress{height:2px;background:linear-gradient(to right,var(--arancio) var(--done),#504633 var(--done))}
-.rv-tour [data-r=files]>button{padding:5px 0;min-height:45px}
-.rv-tour [data-r=files]>button[aria-pressed=true] span{color:var(--crema)}
-.rv-tour [data-r=guide] [data-guide=copy]{letter-spacing:.04em}
-.rv-tour [data-r=guide] [data-guide=copy]:hover{text-decoration:underline}
-@media(max-height:700px){
- .rv-tour [data-r=files]>button{min-height:33px;padding:2px 0}
- .rv-tour [data-r=files] .rv-thumb{width:39px;height:26px}
+/* The Faglia demo follows the film. Only real projects have a file browser. */
+.rv-reader.rv-tour aside{grid-template-rows:minmax(0,1fr) auto}
+.rv-tour :is([data-r=files],.rv-archive,[data-r=browse]){display:none!important}
+.rv-tour [data-r=guide]{min-height:0;overflow:auto;padding-right:6px;scrollbar-width:thin}
+.rv-tour [data-r=guide]>small{display:block;color:var(--arancio);font:500 11px/1.5 var(--mono);letter-spacing:.13em;text-transform:uppercase;padding:12px 0}
+.rv-tour [data-r=guide] h3{margin:0 0 14px;text-transform:uppercase;font:400 clamp(32px,3vw,48px)/1.07 var(--title);color:var(--crema)}
+.rv-tour [data-r=guide] h3:focus{outline:none}
+.rv-tour [data-r=guide] p{font:500 15px/1.48 var(--sans);color:var(--testo2);margin:0 0 16px;text-wrap:pretty}
+.rv-tour [data-r=guide] button{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;width:100%;text-align:left;color:var(--crema);font:500 11px/1.4 var(--mono);letter-spacing:.095em}
+.rv-tour [data-r=guide] button:is(:hover,:focus-visible){color:var(--arancio)}
+.rv-tour .rv-tools{margin:20px 0}
+.rv-tour .rv-tools button{border-top:1px solid var(--grigio3)}
+.rv-tour .rv-tools button[data-guide=cut]{justify-content:flex-start}
+.rv-tour .rv-tools button strong{font:600 16px/1.3 var(--sans);text-transform:none;letter-spacing:0}
+.rv-tour .rv-tools button[aria-pressed=true]{color:var(--arancio);border-color:currentColor}
+.rv-tour .rv-tools button[aria-pressed=true]::after{content:'';margin-left:auto;background:currentColor;width:6px;height:6px;border-radius:50%}
+.rv-tour .rv-tools p{margin-top:12px;font-size:14px}
+.rv-tour [data-r=guide] nav{display:grid;gap:8px;position:static}
+.rv-tour [data-r=guide] nav button{border:1px solid var(--grigio3);padding:0 14px}
+.rv-tour [data-r=guide] nav button:first-child{background:var(--crema);color:#110f0b}
+.rv-tour [data-r=guide] nav button:first-child:hover{background:#fff}
+.rv-tour [data-r=guide] footer{margin-top:22px;border-top:1px solid var(--grigio3);padding-top:16px;display:block;position:static}
+.rv-tour [data-r=guide] footer p{font-size:13px;margin-bottom:0}
+.rv-tour [data-r=guide] button[data-guide=copy]{width:auto;color:var(--arancio)}
+.rv-tour [data-r=guide] button[data-guide=copy]:hover{text-decoration:underline}
+@media(max-height:740px){
+ .rv-tour [data-r=guide] p{font-size:13px;line-height:1.4;margin-bottom:8px}
+ .rv-tour [data-r=guide] h3{font-size:29px;margin-bottom:9px}
+ .rv-tour [data-r=guide] button{min-height:34px}
+ .rv-tour .rv-tools{margin:12px 0}
+ .rv-tour [data-r=guide] footer{margin-top:12px;padding-top:10px}
 }
