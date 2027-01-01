@@ -2,7 +2,7 @@ import {language,t} from './lingua.js'
 const it=language==='it'
 const choices=[
  ['audio','Audio','Supercastle',t('Ascolta le tracce e prova il mixer.','Listen to individual tracks and try the mixer.'),'#79f8ba'],
- ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('Esplora il bracciale Faglia in 3D e scopri come la camera e le particelle danno vita al film.','Explore the Faglia bracelet in 3D and see how camera moves and particles bring the film to life.'),'#ffbc74']
+ ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('Entra nell’archivio di Roccia Karats Faglia. Ruota il modello, esamina le griffe e guarda il film.','Open the Roccia Karats Faglia archive. Rotate the model, inspect the prongs and watch the film.'),'#ffbc74']
 ]
 // Decorative point studies. The project is created only after a choice.
 function artwork(canvas,index){

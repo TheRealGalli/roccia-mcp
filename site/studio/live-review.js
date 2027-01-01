@@ -53,7 +53,9 @@ export async function liveReview(p){
     if(latest){frame=Math.min(d.frames,Number(latest[1])+1);modified=log.lastModified}
    }catch{}
   }
-  p.live={frame,modified,frames:d.frames,fps:d.fps,preview:preview?.path,final:final?.path}
+  const format=/[.](mp4|webm|mov)$/i.exec(typeof d.final==='string'?d.final:'')?.[1].toUpperCase()
+  p.live={kind:'video',phase:final?'ready':'render',format,frame,modified:modified||preview?.modified||manifest.modified,
+   frames:d.frames,fps:d.fps,preview:preview?.path,final:final?.path}
   p.title=d.title.trim()
   p.updated=Math.max(p.updated,modified)
  }catch{}
@@ -64,6 +66,8 @@ export function liveLabel(live,it){
  if(live.final)return it?'Film disponibile':'Film available'
  if(live.phase==='stopped')return it?'Render interrotto':'Render stopped'
  if(live.phase==='draft'||live.phase==='ready')return it?'Anteprima':'Preview'
+ if(live.phase==='preparing')return it?'Preparazione':'Preparing'
+ if(!live.frame&&live.phase==='render')return it?'Avvio render':'Starting render'
  if(!live.frame)return it?'Anteprima':'Preview'
  const percent=Math.floor(100*live.frame/live.frames)
  const state=Date.now()-live.modified>120000?(it?'Ultimo dato':'Last update'):(it?'Render':'Render')

@@ -468,7 +468,7 @@ export async function visionProject(it,signal){
  check(signal)
  const files=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
  const film={kind:'video',path:'film/Faglia.mp4',size:8040082,modified:0,example:'film'}
- if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))files.unshift(film)
+ if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))files.push(film)
  if(!files.length)throw Error('Vision')
  return {id:'demo-vision',title:'Roccia Karats Faglia',files,links:[],
   live:files.includes(film)?{final:film.path,frames:495,fps:30}:undefined}

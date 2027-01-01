@@ -70,7 +70,7 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
  .rv-reader header{min-height:52px}
  .rv-reader .rv-body{padding-block:3px 8px}
 }
-/* The Faglia demo follows the film. Only real projects have a file browser. */
+/* Faglia uses a curated subset of the local project archive. */
 .rv-reader.rv-tour aside{grid-template-rows:minmax(0,1fr) auto}
 .rv-tour :is([data-r=files],.rv-archive,[data-r=browse]){display:none!important}
 .rv-tour [data-r=guide]{min-height:0;overflow:auto;padding-right:6px;scrollbar-width:thin}
@@ -89,13 +89,14 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
 .rv-tour .rv-tools p{margin-top:12px;font-size:14px}
 .rv-tour [data-r=guide] nav{display:grid;gap:8px;position:static}
 .rv-tour [data-r=guide] nav button{border:1px solid var(--grigio3);padding:0 14px}
-.rv-tour [data-r=guide] nav button:first-child{background:var(--crema);color:#110f0b}
-.rv-tour [data-r=guide] nav button:first-child:hover{background:#fff}
+.rv-tour [data-r=guide] nav button strong{font:600 16px/1.3 var(--sans);letter-spacing:0;text-transform:none}
+.rv-tour [data-r=guide] nav button[aria-pressed=true]{border-color:var(--arancio);color:var(--crema);background:#ff690e14;box-shadow:inset 2px 0 var(--arancio)}
+.rv-tour [data-r=guide] nav button:hover{border-color:var(--arancio)}
 .rv-tour [data-r=guide] footer{margin-top:22px;border-top:1px solid var(--grigio3);padding-top:16px;display:block;position:static}
 .rv-tour [data-r=guide] footer p{font-size:13px;margin-bottom:0}
 .rv-tour [data-r=guide] button[data-guide=copy]{width:auto;color:var(--arancio)}
 .rv-tour [data-r=guide] button[data-guide=copy]:hover{text-decoration:underline}
-@media(max-height:740px){
+@media(max-height:860px){
  .rv-tour [data-r=guide] p{font-size:13px;line-height:1.4;margin-bottom:8px}
  .rv-tour [data-r=guide] h3{font-size:29px;margin-bottom:9px}
  .rv-tour [data-r=guide] button{min-height:34px}

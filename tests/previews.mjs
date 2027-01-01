@@ -159,3 +159,19 @@ test('resuming live prefers a newer, smaller model over an older paired export',
  const surface=file('model','assets/new.glb')
  assert.equal(featured({files:[...files,surface]},'model'),surface)
 })
+
+test('Live frames use the output section without changing their decoder or hiding unrelated photos',async()=>{
+ const rolling=file('image','images/live.jpg'),photo=file('image','images/Studio.jpg')
+ const live={preview:rolling.path,kind:'video',phase:'render'}
+ const p={files:[rolling,photo],live}
+ assert.deepEqual(sections({files:[rolling],live}),['video'])
+ assert.deepEqual(sections(p),['video','image'])
+ assert.equal(featured(p,'image'),photo)
+ assert.equal(featured(p,'video'),rolling)
+ assert.equal(rolling.kind,'image')
+ assert.deepEqual(reviewGroups(p.files,null,live).get('video'),[rolling])
+ assert.deepEqual(reviewGroups(p.files,null,live).get('image'),[photo])
+ assert.deepEqual(sections({files:[rolling]}),['image'])
+ const model=await automaticPreview({phase:'draft',kind:'model'})
+ assert.equal(reviewGroups(model.files,null,model.live).get('model')[0].path,'studio/vision-live.jpg')
+})
