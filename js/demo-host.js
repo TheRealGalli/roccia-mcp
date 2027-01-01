@@ -76,7 +76,7 @@ export async function bootDemo() {
   try {
     globalThis.__ROCCIA_NO_BOOT__=true;
     const [{createDemoAPI},{startTour},studio,state]=await Promise.all([
-      import('./demo-project.js'),import('./demo-tour.js'),import('./app.js?v=4c69757a00a22a'),import('./store.js')
+      import('./demo-project.js'),import('./demo-tour.js'),import('./app.js?v=ecbf0d09dd1486'),import('./store.js')
     ]);
     app=studio;
     store=state.store;

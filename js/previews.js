@@ -4,7 +4,6 @@ export function source(f){
  if(!f?.size||/^[^/]+[/][^/]+[.]source[/]/i.test(f.path))return false
  if(f.kind==='video')return !/^(?:assets|references|studio|sources)\//i.test(f.path)
  if(f.kind==='image')return !/\.svg$/i.test(f.path)
- if(f.kind==='lab')return f.path==='studio-lab.json'&&f.size<=1048576
  return f.kind==='model'
 }
 const banner=f=>f.kind==='image'&&/^film[/]banner[/]/i.test(f.path)
@@ -16,12 +15,10 @@ export function sections(p){
  if(p.live?.preview||rows.some(f=>f.kind==='video'||banner(f)))result.push('video')
  if(rows.some(f=>f.kind==='model'))result.push('model')
  if(rows.some(f=>f.kind==='image'&&!banner(f)&&(!result.length||/^images[/]/i.test(f.path))))result.push('image')
- if(rows.some(f=>f.kind==='lab'))result.push('lab')
  return result
 }
 export function featured(p,section){
  const rows=previews(p)
- if(section==='lab')return rows.find(f=>f.kind==='lab')
  if(section==='image')return rows.find(f=>f.kind==='image'&&/^images[/]/i.test(f.path))||rows.find(f=>f.kind==='image'&&!banner(f))
  if(section!=='model'){
   const live=rows.find(f=>f.path===p.live?.final)||rows.find(f=>f.path===p.live?.preview)

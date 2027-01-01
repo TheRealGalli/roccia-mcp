@@ -1,5 +1,5 @@
-import {liveReview} from './live-review.js?v=4c69757a00a22a'
-import { projectLinks } from './review-links.js?v=4c69757a00a22a'
+import {liveReview} from './live-review.js?v=ecbf0d09dd1486'
+import { projectLinks } from './review-links.js?v=ecbf0d09dd1486'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
 // so a refresh cannot silently replace a good index with a truncated one.
@@ -94,7 +94,8 @@ async function readProject(id, directory, budget) {
           if (handle.name === name && name.endsWith('.json')) exchange.set(path, handle)
           continue
         }
-        const kind = path === 'studio-lab.json' ? 'lab' : fileKind(name, parts[0])
+        if (path === 'studio-lab.json') continue
+        const kind = fileKind(name, parts[0])
         if (!kind) continue
         const file = await handle.getFile()
         const size = file.size
@@ -136,12 +137,12 @@ async function readProject(id, directory, budget) {
   const kind = video || kinds.has('video') ? 'video' : kinds.has('model') ? 'model' :
     kinds.has('image') ? 'image' : 'other'
   const links = await projectLinks(id, exchange, budget)
-  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }, budget)
+  return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })
 }
 
 // Accept the Vision installation or its projects folder directly. only is the
 // exact, case-sensitive project slug used by engine/project.js.
-import {scanProjects} from './review-scan.js?v=4c69757a00a22a'
+import {scanProjects} from './review-scan.js?v=ecbf0d09dd1486'
 export function scan(vision, options) {
   return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
 }
