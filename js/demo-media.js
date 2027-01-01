@@ -451,55 +451,25 @@ export async function demoProject(kind,it,signal){
  return project
 }
 
-// Fetch only the presentation assets of the selected example. The synthetic
-// samples above also run in environments without an H.264 decoder.
-export async function showcaseProject(kind,it,signal){
- if(kind==='image'||(kind==='video'&&!document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))){
-  return demoProject(kind,it,signal)
- }
- async function asset(name,kind,path,type){
+// One scene, three related views. Keep native MP4 range requests and
+// let either of the other views survive if an asset cannot be decoded.
+export async function visionProject(it,signal){
+ async function asset(name,kind,path,type,example){
   const res=await fetch(new URL('../demo/'+name,import.meta.url),{signal})
   if(!res.ok)throw Error('Demo asset')
   const blob=await res.blob()
-  check(signal)
   if(!blob.size||blob.type.includes('text/html'))throw Error('Demo asset')
-  return row(kind,path,blob.slice(0,blob.size,type))
+  return {...row(kind,path,blob.slice(0,blob.size,type)),example}
  }
- if(kind==='video'){
-  // Use native range requests for the full-resolution video. No MP4 in JS memory.
-  const file={kind:'video',path:'film/La batteria.mp4',size:17067923,modified:0}
-  return {id:'demo-drums',title:'La batteria',files:[file],links:[],live:{final:file.path,frames:394,fps:30}}
- }
- if(kind!=='model')throw Error('Demo')
- const files=await Promise.all([
-  asset('faglia.rvp','model','assets/Faglia.rvp','application/octet-stream'),
-  asset('griffe.webp','image',it?'images/Griffe.webp':'images/Prongs.webp','image/webp')
+ const results=await Promise.allSettled([
+  asset('faglia.rvp','model','assets/Faglia.rvp','application/octet-stream','model'),
+  asset('griffe.webp','image',it?'images/Griffe.webp':'images/Prongs.webp','image/webp','render')
  ])
- return {id:'demo-faglia',title:'Roccia Karats Faglia',files,links:[]}
-}
-
-// A single, read-only collection. The MP4 remains a native range stream.
-// A missing example must not make the other chapters inaccessible.
-export async function visionProject(it,signal){
- const groups=await Promise.allSettled(['video','model','image'].map(k=>showcaseProject(k,it,signal)))
  check(signal)
- const [film,jewel,flowers]=groups.map(result=>result.value)
- const files=[]
- function add(file,caption,tag,example){
-  files.push({...file,caption,tag,example})
- }
- if(film?.id==='demo-drums')add(film.files[0],film.title,'Video','drums')
- else if(film){
-  for(const f of film.files)add(f,film.title+(f.seconds!=null?' · '+f.seconds+' s':''),f.kind==='video'?'Video':(it?'Fotogramma':'Frame'),'tide')
- }
- if(jewel){
-  add(jewel.files[0],'Faglia',it?'Modello 3D':'3D model','model')
-  add(jewel.files[1],it?'Faglia · Griffe':'Faglia · Prongs','Render','render')
- }
- const names=it?['Ambra','Ghiaccio','Corallo']:['Amber','Ice','Coral']
- flowers?.files.forEach((f,i)=>add(f,names[i],it?'Immagine':'Image','flower'+i))
+ const files=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
+ const film={kind:'video',path:'film/Faglia.mp4',size:8040082,modified:0,example:'film'}
+ if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))files.unshift(film)
  if(!files.length)throw Error('Vision')
- // Preserve the gallery order when the browser can play stills only.
- files.sort((a,b)=>['video','model','image'].indexOf(a.kind)-['video','model','image'].indexOf(b.kind))
- return {id:'demo-vision',title:'Roccia Vision',files,links:[],live:film?.live}
+ return {id:'demo-vision',title:'Roccia Karats Faglia',files,links:[],
+  live:files.includes(film)?{final:film.path,frames:495,fps:30}:undefined}
 }
