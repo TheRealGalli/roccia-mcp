@@ -113,6 +113,11 @@ async function test(){
      const file=sample.files[0]
      const area=home.add(dir(file.path.split('/')[0]))
      area.add({kind:'file',name:file.file.name,getFile:async()=>file.file})
+     if(kind==='model')window.nextModel=()=>{
+      const next=new File([file.file],'Second.ply',{lastModified:file.modified+1000})
+      area.add({kind:'file',name:next.name,getFile:async()=>next})
+      wake()
+     }
      const [local]=await scan(vision,{only:sample.id})
      return void openReview(local,vision,()=>{},{vision,section:kind})
     }
@@ -125,6 +130,25 @@ async function test(){
       return ()=>guideEvents.push('stop')
      }
     })
+   }
+   window.startRender=async()=>{
+    const {demoProject}=await import('/js/demo-media.js')
+    const movie=(await demoProject('video',false)).files[0].file
+    const home=vision.children.get('projects').add(dir('live-check'))
+    const put=(d,name,value,type='text/plain')=>{
+     const file=new File([value],name,{type})
+     d.add({kind:'file',name,getFile:async()=>file})
+    }
+    const log=home.add(dir('output')),film=home.add(dir('film'))
+    put(home,'studio-live.json',JSON.stringify({schema:'roccia.live/1',title:'Preview',frames:15,fps:24,production:'output',final:'film/Final.webm'}))
+    put(home,'studio-lab.json',JSON.stringify({schema:'roccia.lab/1',title:'Hidden'}))
+    put(home.add(dir('images')),'live.jpg',blob,'image/png')
+    put(log,'avanzamento.log','3 | 2 fps')
+    const [local]=await scan(vision,{only:home.name})
+    if(local.files.some(f=>f.path==='studio-lab.json'))throw Error('Report in gallery')
+    window.advanceRender=()=>{put(log,'avanzamento.log','11 | 2 fps');wake()}
+    window.finishRender=()=>{put(film,'Final.webm',movie,movie.type);wake()}
+    openReview(local,vision,()=>{},{vision,section:'video'})
    }
    window.results=[]
    window.wake=()=>window.dispatchEvent(new Event('focus'))
@@ -254,11 +278,23 @@ async function test(){
   await at('exit').click()
   await page.evaluate(()=>openSample('model',false))
   await at('view').locator('canvas').waitFor()
+  await page.evaluate(()=>nextModel())
+  await at('type').filter({hasText:'Second.ply'}).waitFor()
   await at('details').locator('summary').click()
   await page.waitForFunction(()=>document.querySelector('[data-r=preview]').textContent.includes('Zoom ×'))
   const original=await at('preview').textContent()
   await at('view').locator('canvas').press('ArrowRight')
   await page.waitForFunction(before=>document.querySelector('[data-r=preview]').textContent!==before,original)
+  await at('exit').click()
+  assert.equal(await page.evaluate(()=>urlCount()),0)
+  await page.evaluate(()=>startRender())
+  await at('view').locator('img').waitFor()
+  await at('status').filter({hasText:'4/15'}).waitFor()
+  await page.evaluate(()=>advanceRender())
+  await at('status').filter({hasText:'12/15'}).waitFor()
+  await page.evaluate(()=>finishRender())
+  await at('view').locator('video').waitFor()
+  await at('type').filter({hasText:'Final.webm'}).waitFor()
   await at('exit').click()
   assert.equal(await page.evaluate(()=>urlCount()),0)
   await checkBatteria(page)

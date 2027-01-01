@@ -87,3 +87,13 @@ html:lang(it) .rc-start [lang=en],html:lang(en) .rc-start [lang=it]{display:none
  .rv-reader [data-r=guide] h3{margin:9px 0 6px}
  .rv-reader [data-r=guide] p{margin-bottom:10px;font-size:13px}
 }
+.rv-tour [data-r=guide]>div:first-child{border:0}
+.rv-tour [data-r=guide] .rv-progress{height:2px;background:linear-gradient(to right,var(--arancio) var(--done),#504633 var(--done))}
+.rv-tour [data-r=files]>button{padding:5px 0;min-height:45px}
+.rv-tour [data-r=files]>button[aria-pressed=true] span{color:var(--crema)}
+.rv-tour [data-r=guide] [data-guide=copy]{letter-spacing:.04em}
+.rv-tour [data-r=guide] [data-guide=copy]:hover{text-decoration:underline}
+@media(max-height:700px){
+ .rv-tour [data-r=files]>button{min-height:33px;padding:2px 0}
+ .rv-tour [data-r=files] .rv-thumb{width:39px;height:26px}
+}

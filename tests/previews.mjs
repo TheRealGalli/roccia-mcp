@@ -98,10 +98,10 @@ test('a centered point stays centered across fractional CSS dimensions',()=>{
  assert.equal(technical(image,{},0,{...area,x:1},true).at(-1),'X 63 px · Y 32 px')
 })
 
-test('lab is a bounded local report, separate from generic JSON',()=>{
+test('numerical reports stay in the archive and never become previews',()=>{
  const record=file('lab','studio-lab.json')
  const mixed={files:[record,file('video','film/final.mp4')]}
- assert.deepEqual(sections(mixed),['video','lab'])
- assert.equal(featured(mixed,'lab'),record)
+ assert.deepEqual(sections(mixed),['video'])
+ assert.equal(featured({files:[record]}),undefined)
  assert.deepEqual(sections({files:[file('lab','test.json'),{...record,size:1048577}]}),[])
 })

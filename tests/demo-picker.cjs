@@ -21,6 +21,10 @@ async function check(browser,lang,width,height){
   }
   return route.fulfill({path:file})
  })
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+  window.showDirectoryPicker=()=>{throw Error('Demo attempted to open a real folder')}
+ })
  await page.goto('https://studio.test/?lang='+lang)
  const click=selector=>page.locator(selector).click()
  const shot=async label=>{if(process.env.QA_DIR)await page.screenshot({path:path.join(process.env.QA_DIR,lang+'-'+label+'.png')})}
@@ -29,7 +33,7 @@ async function check(browser,lang,width,height){
   await page.waitForSelector('.rc-picker[open]')
   await page.evaluate(()=>document.fonts.ready)
   await shot('menu')
-  for(const sample of ['image','video','model','engine','audio']){
+  for(const sample of ['vision','audio']){
    console.log(lang,sample)
    await click('[data-sample='+sample+']')
    if(sample==='audio'){
@@ -40,64 +44,67 @@ async function check(browser,lang,width,height){
      await frame.locator('[data-tour=next]').click()
     }
     await page.locator('.studio-demo-frame').waitFor({state:'detached'})
-   }else if(sample==='engine'){
-    await page.waitForSelector('.r4-stage canvas')
-    await click('[data-index="1"]')
-    await click('[data-spread]')
-    await shot('engine')
-    await click('[data-graph]')
-    await page.locator('.r4-report input').press('Home')
-    await shot('graph')
-    await page.keyboard.press('Escape')
-    await page.waitForSelector('.r4-report',{state:'detached'})
-    assert.equal(await page.locator('[data-degree]').innerText(),'0°')
-    await click('.rc-close')
    }else{
-    const media={image:'img',video:'video',model:'canvas'}[sample]
-    await page.waitForSelector('[data-r=view] '+media)
-    await page.waitForTimeout(300)
-    await shot(sample)
-    assert.equal(await page.locator('.rv-reader :is([data-r=trash],[data-r=folder],[data-r=details]):visible').count(),0)
     const guide=page.locator('[data-r=guide]')
     const advance=()=>click('[data-guide=next]')
-    const shows=pattern=>guide.locator('h3').filter({hasText:pattern}).waitFor()
+    const step=i=>guide.locator('span').filter({hasText:String(i).padStart(2,'0')+' / 11'}).waitFor()
+    const media=type=>page.locator('[data-r=view] '+type).waitFor()
+    const rows=page.locator('[data-r=files] [data-path]')
+    const copy=async pattern=>{
+     await click('[data-guide=copy]')
+     assert.match(await page.evaluate(()=>window.copied),pattern)
+    }
+    await step(1)
+    await media('video')
+    await shot('video')
+    assert.equal(await rows.count(),6)
+    assert.equal(await page.locator('.rv-reader :is([data-r=trash],[data-r=folder],[data-r=details],[data-r=follow]):visible').count(),0)
+    assert.equal(await page.locator('[data-sample]').count(),2)
+    await copy(/batteria|drum kit/)
     await click('[data-guide=skip]')
     await click('[data-guide=resume]')
-    if(sample==='image'){
-     await click('[data-r=next]')
-     await page.locator('[data-r=position]').filter({hasText:/2\s*\/\s*3/}).waitFor()
-     await shows(/Ghiaccio|Ice/)
+    const film=page.locator('.rv-media video')
+    assert.equal(await film.evaluate(v=>v.videoHeight),1920)
+    for(const n of [75,150,225]){
      await advance()
-     await shows(/Coral/)
-     await advance()
-     await shows(/Varia|Change/)
-    }else if(sample==='model'){
-     await shows(/Faglia/)
-     await advance()
-     await advance()
-     await shows(/render/)
-     await page.locator('.rv-media img').waitFor()
-     await shot('macro')
-     await advance()
-     await shows(/vista|view/)
-     await page.locator('[data-r=view] canvas').waitFor()
-    }else if(sample==='video'){
-     const film=page.locator('.rv-media video')
-     assert.equal(await film.evaluate(v=>v.videoHeight),1920)
-     for (const n of [75,150,225,300]){
-      await advance()
-      await page.locator('[data-r=time]').filter({hasText:'#'+n}).waitFor()
-      assert.equal(await film.evaluate(v=>v.paused),true)
-      if(n===150)await shot('hit')
-     }
+     await page.locator('[data-r=time]').filter({hasText:'#'+n}).waitFor()
+     assert.equal(await film.evaluate(v=>v.paused),true)
     }
-    await guide.locator('[data-guide=copy]').waitFor()
-    await advance()
-    await click('[data-guide=resume]')
-    await guide.locator('span').filter({hasText:'01 /'}).waitFor()
+    await shot('feedback')
+    await advance();await step(5);await media('canvas')
+    await copy(/bracciale|bracelet/)
+    await page.waitForTimeout(360);await shot('model')
+    await click('[data-guide=back]');await step(4);await media('video')
+    await page.locator('[data-r=time]').filter({hasText:'#225'}).waitFor()
+    await advance();await step(5);await advance();await step(6)
+    await advance();await step(7);await media('img');await shot('macro')
+    await advance();await step(8)
+    await click('[data-r=next]');await step(9)
+    await advance();await step(10)
+    await advance();await step(11)
+    await copy(/fiore|flower/);await shot('image')
+    await advance();await click('[data-guide=resume]');await step(1)
+    await rows.nth(1).click();await step(5);await media('canvas')
+    await rows.nth(4).click();await step(9);await media('img')
     await click('[data-r=exit]')
    }
    await page.waitForSelector('.rc-options')
+  }
+  if(lang==='it'){
+   // An unreadable sample must not trap the guide or strand the Next button.
+   await page.setViewportSize({width:1024,height:600})
+   await page.route('**/demo/faglia.rvp*',route=>route.fulfill({body:'broken',contentType:'application/octet-stream'}))
+   await click('[data-sample=vision]')
+   const choose=step=>page.locator('[data-r=guide] span').filter({hasText:step}).waitFor()
+   await choose('01 / 11')
+   await page.locator('[data-r=files] [data-path]').nth(1).click()
+   await choose('01 / 09')
+   for(let i=0;i<4;i++)await click('[data-guide=next]')
+   await choose('05 / 09')
+   await page.locator('.rv-media img').waitFor()
+   await shot('recovery')
+   await page.keyboard.press('Escape')
+   await page.locator('.rv-reader').waitFor({state:'detached'})
   }
   await click('.rc-close')
   assert.deepEqual(issues,[])

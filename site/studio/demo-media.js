@@ -477,3 +477,29 @@ export async function showcaseProject(kind,it,signal){
  ])
  return {id:'demo-faglia',title:'Roccia Karats Faglia',files,links:[]}
 }
+
+// A single, read-only collection. The MP4 remains a native range stream.
+// A missing example must not make the other chapters inaccessible.
+export async function visionProject(it,signal){
+ const groups=await Promise.allSettled(['video','model','image'].map(k=>showcaseProject(k,it,signal)))
+ check(signal)
+ const [film,jewel,flowers]=groups.map(result=>result.value)
+ const files=[]
+ function add(file,caption,tag,example){
+  files.push({...file,caption,tag,example})
+ }
+ if(film?.id==='demo-drums')add(film.files[0],film.title,'Video','drums')
+ else if(film){
+  for(const f of film.files)add(f,film.title+(f.seconds!=null?' · '+f.seconds+' s':''),f.kind==='video'?'Video':(it?'Fotogramma':'Frame'),'tide')
+ }
+ if(jewel){
+  add(jewel.files[0],'Faglia',it?'Modello 3D':'3D model','model')
+  add(jewel.files[1],it?'Faglia · Griffe':'Faglia · Prongs','Render','render')
+ }
+ const names=it?['Ambra','Ghiaccio','Corallo']:['Amber','Ice','Coral']
+ flowers?.files.forEach((f,i)=>add(f,names[i],it?'Immagine':'Image','flower'+i))
+ if(!files.length)throw Error('Vision')
+ // Preserve the gallery order when the browser can play stills only.
+ files.sort((a,b)=>['video','model','image'].indexOf(a.kind)-['video','model','image'].indexOf(b.kind))
+ return {id:'demo-vision',title:'Roccia Vision',files,links:[],live:film?.live}
+}

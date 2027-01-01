@@ -13,7 +13,7 @@
 .rc-deck{flex:1;display:grid;grid-template-columns:52% 43%;gap:5%;align-items:center;padding:4vh 0}
 .rc-picker h1{font:400 clamp(44px,min(6vw,10vh),102px)/1.08 Anton,sans-serif;letter-spacing:-.025em;text-transform:uppercase;margin:0 0 4vh}
 .rc-options{border-top:var(--divider)}
-.rc-picker .rc-options button{display:grid;grid-template-columns:36px auto 1fr 30px;align-items:center;width:100%;text-align:left;gap:10px;height:clamp(54px,9vh,112px);border-bottom:var(--divider)}
+.rc-picker .rc-options button{display:grid;grid-template-columns:36px auto 1fr 30px;align-items:center;width:100%;text-align:left;gap:10px;height:clamp(64px,12vh,132px);border-bottom:var(--divider)}
 .rc-options b{font:400 clamp(22px,min(2.6vw,5vh),52px)/1 Anton,sans-serif;letter-spacing:0}
 .rc-options span,.rc-options em{text-align:right}
 .rc-options :is(small,span,em){color:#b4ada1}
@@ -25,8 +25,6 @@
 .rc-sample p{font:500 16px var(--sans);color:#ccc6ba}
 .rc-picker footer{color:#ada79e;border-top:var(--divider)}
 .rc-picker [role=status]{color:#fff3be}
-.rc-immersive :is(.rc-deck,footer){display:none}
-.rc-engine{flex:1 1 0;min-height:0;position:relative}
 @media(max-width:850px){.rc-deck{display:block}.rc-sample{display:none}.rc-top strong{font-size:17px}.rc-picker .rc-options button{grid-template-columns:20px auto 1fr 18px}.rc-options span{font-size:10px}}
 .rc-picker .rc-options button[aria-busy=true]{color:var(--tone)}
 .rc-picker .rc-options button[aria-busy=true] em{border-radius:50%;border:2px solid currentColor;border-left-color:transparent;width:15px;height:15px;justify-self:end;font-size:0}
@@ -42,6 +40,6 @@
  .rc-picker .rc-top,.rc-picker footer{padding:9px 0}
  .rc-picker .rc-deck{padding:2vh 0}
  .rc-picker h1{margin-bottom:3vh}
- .rc-picker .rc-options button{height:clamp(42px,10vh,60px)}
+ .rc-picker .rc-options button{height:clamp(54px,12vh,72px)}
 }
 @media(max-width:700px),(max-height:425px){.rc-picker footer{display:none}}

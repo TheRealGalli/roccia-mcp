@@ -6,7 +6,7 @@ import {escapeHtml as esc} from './model.js'
 import {roots} from './review-roots.js'
 import {scan} from './review-index.js'
 import {openReview} from './review.js'
-const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),lab:t('Laboratorio','Lab'),other:t('Altri / AV','Other / AV')}
+const names={all:t('Tutti','All'),audio:'Audio',video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),other:t('Altri / AV','Other / AV')}
 const matches=(p,key)=>key==='all'||(p.visual?p.sections.includes(key):key==='audio')
 export const stamp=p=>JSON.stringify([p.title,p.kind,p.updated,p.live,p.links,p.files.map(f=>[f.path,f.kind,f.modified,f.size])])
 export function reviewHome({el,api,redraw,active,openAudio}){
@@ -174,7 +174,7 @@ export function reviewHome({el,api,redraw,active,openAudio}){
   const filters=Object.entries(names).map(([k,label])=>{
    const n=k==='all'?list.length:list.filter(p=>matches(p,k)).length
    const count=!n&&mode==='loading'&&k!=='audio'?'…':n
-   if(!n&&(k==='other'||k==='lab'||k==='audio'&&api()?.visionOnly))return ''
+   if(!n&&(k==='other'||k==='audio'&&api()?.visionOnly))return ''
    return '<button title="'+esc(unique)+'" data-category="'+k+'" aria-pressed="'+(k===selected)+'"'+(!n&&k!=='all'&&(mode!=='loading'||k==='audio')?' disabled':'')+'>'+label+' <small>'+count+'</small></button>'
   }).join('')
   const status=mode==='permission'||(!dir&&api()?.visionOnly)?t('Accesso scaduto · Riapri la cartella','Access expired · Reopen folder'):

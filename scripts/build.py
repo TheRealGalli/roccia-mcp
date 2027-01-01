@@ -116,7 +116,7 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('demo-picker', 'demo-guide', 'demo-media', 'demo-engine', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan', 'review-lab',
+    for name in ('demo-picker', 'demo-guide', 'demo-media', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan',
                  'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     # Only the three reviewed derivatives are distributed by the portal.
@@ -135,8 +135,7 @@ def studio(dest):
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes()
                     + b'\n' + (base / 'planet-story.css').read_bytes()
                     + b'\n' + (base / 'gallery.css').read_bytes()
-                    + b'\n' + (base / 'demo-picker.css').read_bytes()
-                    + b'\n' + (base / 'demo-engine.css').read_bytes())
+                    + b'\n' + (base / 'demo-picker.css').read_bytes())
 
     def hook(name, old, new):
         path = modules / (name + '.js')
@@ -266,8 +265,9 @@ def studio(dest):
          "count.textContent=review.count(total,list.length,terms.length);")
     hook('folder', 'note.hidden=!terms.length && (total>0||!list.length);',
          'note.hidden=(!total&&review.loading())||(!terms.length&&(total>0||!list.length));')
+    # Keep numerical reports in the source tree for the separate archive scan.
     hook('review-index', 'const kind = fileKind(name, parts[0])',
-         "const kind = path === 'studio-lab.json' ? 'lab' : fileKind(name, parts[0])")
+         "if (path === 'studio-lab.json') continue\n        const kind = fileKind(name, parts[0])")
     reader = modules / 'review-index.js'
     original, sep, body = reader.read_text(encoding='utf-8').partition('export async function scan(vision, { only } = {}) {')
     if not sep or 'export ' in body or 'return rows.sort(' not in body:
@@ -279,7 +279,7 @@ export function scan(vision, options) {
 """, encoding='utf-8')
     hook('review-index', "import { projectLinks }", "import {liveReview} from './live-review.js'\nimport { projectLinks }")
     hook('review-index', 'return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }',
-         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }, budget)')
+         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })')
     hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
     hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
          "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")
@@ -300,7 +300,7 @@ export function scan(vision, options) {
 
     # Keep one module identity per release, including imports from the demo frame.
     # A query on the HTML alone does not invalidate cached ES module dependencies.
-    names = {'entry', 'app', 'demo-host', 'demo-picker', 'demo-guide', 'demo-media', 'demo-engine', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
+    names = {'entry', 'app', 'demo-host', 'demo-picker', 'demo-guide', 'demo-media', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
              'archive-store', 'archive-view', 'vision-bin', 'live-review', 'previews', 'regia'}
     names.update(path.stem for path in modules.glob('review*.js'))
     digest = sha256(css.read_bytes())

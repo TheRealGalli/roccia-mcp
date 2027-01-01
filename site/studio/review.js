@@ -75,6 +75,7 @@ function readyMedia(file,video,signal){
 
 export function openReview(initial,workspace,onclose,{section,vision,audioDir,openAudio,demo=false,onDemoMedia}={}){
  const guided=demo&&typeof onDemoMedia==='function'
+ const tour=guided&&initial.id==='demo-vision'
  const modal=element('dialog',null,'rv-reader')
  modal.setAttribute('aria-label',t('Revisione Vision','Vision review'))
  modal.innerHTML=`
@@ -121,6 +122,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    </details>
   </aside>
  </section>`
+ if(tour){
+  modal.classList.add('rv-tour')
+  modal.querySelector('.rv-archive strong').textContent=t('Vision · Esempi','Vision · Examples')
+ }
  document.body.append(modal)
  const at=k=>modal.querySelector('[data-r='+k+']')
  // Only offer scene controls when every shot resolves to a local model.
@@ -181,10 +186,6 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    lines.push(t('Orientamento 3D · destra, alto, fronte','3D orientation · right, up, front'),
     ...[0,3,6].map(i=>'['+vector(view.axes.slice(i,i+3))+']'),
     'Zoom ×'+Number(view.zoom.toFixed(5))+' · '+t('Offset XY / lato corto ','XY offset / short side ')+vector([view.offsetX,view.offsetY]))
-  }
-  if(loaded.sample){
-   const {name,index,x,y,xUnit,yUnit}=loaded.sample
-   lines.push(name+' · '+t('Campione ','Sample ')+(index+1),'X '+x+' '+xUnit+' · Y '+y+' '+yUnit)
   }
   if(loaded.data&&part!=null)lines.push(t('Parte ','Part ')+part+' '+plain(loaded.data?.parts?.[part],90))
   if(loaded.data&&pose!=='')lines.push(t('Espressione ','Expression ')+plain(loaded.data?.expressions?.[pose],90))
@@ -252,7 +253,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   box.onclose=()=>box.remove()
   modal.append(box);box.showModal();field.select()
  }
- const labels={lab:t('Laboratorio','Lab'),video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
+ const labels={video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
   banner:'Banner',scene:t('Scene','Scenes'),history:t('Revisioni','Revisions'),audio:t('Versioni audio','Audio versions')}
  const work=modal.querySelector('.rv-work'),aside=modal.querySelector('aside')
  function panel(show){
@@ -331,7 +332,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const rows=previews(project).filter(viewable)
   rows.push(...project.files.filter(f=>f.kind==='scene'&&viewable(f)))
   const selected=chosen?.path,groups=reviewGroups(rows,null,project.live)
-  const order=['video','banner','model','image','lab','scene','history']
+  const order=['video','banner','model','image','scene','history']
   // After completion the last render still remains a browsable image, once.
   const stills=groups.get('technical')?.filter(f=>f.kind==='image')
   if(stills?.length)groups.set('image',[...(groups.get('image')||[]),...stills])
@@ -355,9 +356,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      b.append(canvas);observer.observe(canvas)
     }
    }
-   const name=element('span',basename(f.path))
+   const name=element('span',tour?f.caption:basename(f.path))
    b.append(name)
-   const suffix=f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
+   const suffix=tour?f.tag:f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
    if(suffix)b.append(element('small',suffix))
    press(b,f.path===selected)
    return b
@@ -373,6 +374,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   for(const key of order){
    const group=groups.get(key)
    if(!group?.length)continue
+   if(tour){
+    for(const f of group)files.append(row(f))
+    continue
+   }
    const d=fold(key,group.length,group.some(f=>f.path===selected))
    const duplicates=new Set(),seen=new Set()
    for(const f of group){
@@ -548,6 +553,18 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }
   }
  }
+ function mountGuide(item){
+  item.stopGuide?.()
+  const selectFile=path=>{
+   const file=gallery.find(f=>f.path===path)
+   if(!file||dead||loaded!==item||chosen?.path===path)return false
+   browse(file);return true
+  }
+  const guide=at('guide')
+  guide.inert=false
+  try{item.stopGuide=onDemoMedia(guide,item,project,selectFile,gallery)}
+  catch{guide.textContent=t('Guida non disponibile','Guide unavailable')}
+ }
  function dispose(item){
   if(typeof item?.stopGuide==='function'){try{item.stopGuide()}catch{}}
   item?.listeners?.abort();item?.viewer?.destroy();item?.fx?.destroy();item?.release?.()
@@ -584,20 +601,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     next.data=loaded?.modelStamp===next.modelStamp?loaded.data:await modelOf(project,model,signal)
     next.node=element('canvas')
     next.node.setAttribute('aria-label',t('Campione 3D · trascina per ruotare','3D sample · drag to orbit'))
-   }else if(f.kind==='lab'){
-    if(f.size>1024*1024)throw Error('size')
-    const {labView}=await import('./review-lab.js')
-    if(!still(n))return
-    const data=await documentOf(project,f)
-    if(!still(n))return
-    const lab=labView(data,it,sample=>{
-     next.sample=sample
-     if(next===loaded)reference()
-    })
-    next.node=lab.node;next.release=lab.release
    }else if(['image','video'].includes(f.kind)){
     if(/\.svg$/i.test(f.path))throw Error('format')
-    const film=demo&&project.id==='demo-drums'&&f.kind==='video'&&f.path==='film/La batteria.mp4'
+    const film=demo&&['demo-drums','demo-vision'].includes(project.id)&&f.kind==='video'&&f.path==='film/La batteria.mp4'
     const file=film?null:await read(project,f)
     if(!still(n))return
     const media=await readyMedia(file,f.kind==='video',signal)
@@ -666,15 +672,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    at('type').textContent=(f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+basename(f.path)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
    if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))
-   if(guided){
-    const selectFile=path=>{
-     const file=gallery.find(f=>f.path===path)
-     if(!file||dead||loaded!==next||chosen?.path===path)return false
-     browse(file);return true
-    }
-    try{next.stopGuide=onDemoMedia(at('guide'),next,project,selectFile)}
-    catch{at('guide').textContent=t('Guida non disponibile','Guide unavailable')}
-   }
+   if(guided)mountGuide(next)
   }catch(e){
    dispose(next)
    if(!still(n))return
@@ -693,8 +691,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    shot=loaded.shot;chosen=loaded.file
    const limit=e instanceof RangeError||e.code==='LIMIT'||e.code==='RVP_LIMIT'||e.message==='size'
    const unavailable=limit||e.message==='format'||e.code==='RVP_UNSUPPORTED'
-   if(unavailable&&stamp(f)!==stamp(chosen))invalid.add(stamp(f))
+   if((tour||unavailable)&&stamp(f)!==stamp(chosen))invalid.add(stamp(f))
    index()
+   if(tour)mountGuide(loaded)
    failed=!unavailable&&++retryCount<=2
    status((limit?t('Oltre i limiti di anteprima','Preview limit exceeded'):failed?t('File incompleto','Incomplete file'):t('Anteprima non disponibile','Preview unavailable'))+(loaded?t(' · Resta la vista precedente',' · Previous view retained'):''))
   }finally{
@@ -768,7 +767,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  modal.onkeydown=e=>{
   e.stopPropagation()
-  if((loaded?.file.kind==='lab'&&at('view').contains(e.target))||e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||e.target.closest('video,select,input,textarea,canvas,summary,.rv-location'))return
+  if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||e.target.closest('video,select,input,textarea,canvas,summary,.rv-location'))return
   if(!['ArrowLeft','ArrowRight'].includes(e.key))return
   const left=e.key==='ArrowLeft'
   if(e.target.closest('[data-r=frames]')){
@@ -795,6 +794,11 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  const first=featured(project,section)||(demo&&featured(project))
  if(!first){modal.remove();watcher.stop();return null}
+ if(tour){
+  const label=t('Esempi e guida','Examples and guide')
+  at('panel').title=label
+  at('panel').setAttribute('aria-label',label)
+ }
  const singleDemo=demo&&!guided&&previews(project).length===1
  at('panel').hidden=singleDemo
  panel(!singleDemo)
