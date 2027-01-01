@@ -234,6 +234,28 @@ def studio(dest):
           '  const a = temporaryApi || await connect();\n')
     hook('app', "    console.error('[app] schermata cartella', err);", "    throw err;")
     hook('demo-host', '    cancel.onclick=()=>finish();', '    host.onclose=cancel.onclick=()=>finish();')
+    # Refresh the project rows without replaying the entrance on each watcher event.
+    hook('folder', 'import {reviewHome}', 'import {reviewHome,projectList}')
+    block('folder', '    el.innerHTML = `${siteHeader}<div class="king${tour?', '        if(p.visual) return review.row',
+          '    const rows=list.map((p) => {\n')
+    hook('folder', """      }).join('')}</div>
+      ${archived.length?`<details""", """      });
+    const archive=archived.length?`<details""")
+    hook('folder', 'let manual=false;', 'let manual=false, projectView;')
+    hook('folder', 'stopArt=()=>{clearInterval(timer);stop();};',
+         'stopArt=()=>{clearInterval(timer);stop();projectView=null;};')
+    block('folder', "      </details>`:''}\n    </div>", '    el.scrollTop=scroll;\n  }', """      </details>`:'';
+    projectView=projectList(el,projectView,{
+      variant:tour?'tour':unified?'workspace':'audio',
+      shell:()=>`${siteHeader}<div class="king${tour?' king-tour':' king-recent'}">${intro(cta,heading,'',{tour,recent,unified})}
+        <div class="av-lista"></div></div>`,
+      actions:cta,heading,filters:unified?review.bar(list):'',archive,
+      rows,keys:list.map(p=>p.p),bind:bindProjectRows,mount:mountArt
+    });
+    if(unified) review.bind(list);
+    if(searchable) bindSearch(list,selection);
+""")
+    hook('folder', '    stopArt?.();\n    el.scrollTop=0;', "    if(name!=='brani'||screen!=='brani')stopArt?.();\n    el.scrollTop=0;")
     hook('intro', 'ms-last<42 || document.hidden', "ms-last<42 || document.hidden || document.querySelector('dialog[open]')")
     hook('folder', 'if (manual || document.hidden', 'if (manual || openingTour || document.hidden')
     hook('folder', "if (actions.refreshStatus) await actions.refreshStatus();",

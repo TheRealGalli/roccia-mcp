@@ -291,3 +291,57 @@ export function reviewHome({el,api,redraw,active,openAudio}){
  }
  return controller
 }
+
+// A scan may publish several batches while Audio is already on screen.
+// Keep the mounted stage, its animation clock and the list's delegated handlers.
+export function projectList(el,view,{variant,shell,actions,heading,filters,archive,rows,keys,bind,mount}){
+ if(!view||view.variant!==variant||view.list.parentNode?.parentNode!==el){
+  el.innerHTML=shell()
+  const list=el.querySelector('.av-lista')
+  // Parse the initial list once, including Audio project wrappers.
+  list.innerHTML=rows.join('')
+  const items=new Map()
+  Array.from(list.children).forEach((node,i)=>items.set(keys[i],{node,html:rows[i]}))
+  view={list,variant,actions,items}
+  bind(list)
+  mount()
+ }
+ const {list,items}=view
+ const root=list.parentNode
+ if(actions!==view.actions){
+  root.querySelector('.king-actions').innerHTML=actions
+  view.actions=actions
+ }
+ // Search handlers capture the current list. Replace only their controls.
+ root.querySelector('.king-location').innerHTML=heading
+ if(filters!==view.filters){
+  root.querySelector('.rv-filter')?.remove()
+  if(filters)list.insertAdjacentHTML('beforebegin',filters)
+  view.filters=filters
+ }
+ if(archive!==view.archive){
+  root.querySelector('[data-audio-archive]')?.remove()
+  if(archive)list.insertAdjacentHTML('afterend',archive)
+  view.archive=archive
+ }
+ const next=new Map()
+ for(let i=0;i<rows.length;i++){
+  const key=keys[i],html=rows[i],old=items.get(key)
+  if(old?.html===html){
+   next.set(key,old)
+   items.delete(key)
+  }else next.set(key,{html})
+ }
+ for(const {node} of items.values())node.remove()
+ let cursor=list.firstElementChild
+ for(const item of next.values()){
+  if(!item.node){
+   if(cursor)cursor.insertAdjacentHTML('beforebegin',item.html)
+   else list.insertAdjacentHTML('beforeend',item.html)
+   item.node=cursor?cursor.previousElementSibling:list.lastElementChild
+  }else if(item.node===cursor)cursor=cursor.nextElementSibling
+  else list.insertBefore(item.node,cursor)
+ }
+ view.items=next
+ return view
+}
