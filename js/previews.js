@@ -7,19 +7,26 @@ export function source(f){
  return f.kind==='model'
 }
 const banner=f=>f.kind==='image'&&/^film[/]banner[/]/i.test(f.path)
+// Keep the real file type for decoding. A live JPEG belongs to the output
+// it represents only when an indexed project receipt identifies it.
+export const workFrame=(f,live)=>!!f&&f.kind==='image'&&f.path===live?.preview&&!live.final
 export function previews(p){
- return p.files.filter(source)
+ return p.files.filter(f=>source(f)&&!(p.live?.final&&
+  (f.path==='images/live.jpg'||f.path==='studio/vision-live.jpg')))
 }
 export function sections(p){
  const rows=previews(p),result=[]
  if(p.live?.preview&&p.live.kind!=='model'||rows.some(f=>f.kind==='video'||banner(f)))result.push('video')
  if(p.live?.kind==='model'&&p.live.preview||rows.some(f=>f.kind==='model'))result.push('model')
- if(rows.some(f=>f.kind==='image'&&!banner(f)&&(!result.length||/^images[/]/i.test(f.path))))result.push('image')
+ if(rows.some(f=>f.kind==='image'&&!workFrame(f,p.live)&&!banner(f)&&(!result.length||/^images[/]/i.test(f.path))))result.push('image')
  return result
 }
 export function featured(p,section){
  const rows=previews(p)
- if(section==='image')return rows.find(f=>f.kind==='image'&&/^images[/]/i.test(f.path))||rows.find(f=>f.kind==='image'&&!banner(f))
+ if(section==='image'){
+  const images=rows.filter(f=>f.kind==='image'&&!workFrame(f,p.live)&&!banner(f))
+  return images.find(f=>/^images[/]/i.test(f.path))||images[0]
+ }
  if(p.live?.kind==='model'&&section!=='video'){
   const draft=rows.find(f=>f.path===p.live.preview)
   if(draft)return draft
@@ -56,7 +63,8 @@ export function reviewGroups(rows,selected,live){
  const groups=new Map()
  for(const f of rows){
   if(f.path===selected)continue
-  const key=/^(versions|revisions|\.monitor)\//.test(f.path)?'history':
+  const key=workFrame(f,live)?live.kind==='model'?'model':'video':
+   /^(versions|revisions|\.monitor)\//.test(f.path)?'history':
    f.path==='images/live.jpg'&&live?.final?'technical':
    banner(f)?'banner':f.kind
   if(!groups.has(key))groups.set(key,[])

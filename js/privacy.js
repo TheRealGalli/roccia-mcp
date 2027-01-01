@@ -1,5 +1,5 @@
 import { t } from './lingua.js';
-import { instagram } from './portal.js?v=fa482907a00824';
+import { instagram } from './portal.js?v=99407b6549c705';
 
 const link = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
 

@@ -1,12 +1,12 @@
-import {liveLabel} from './live-review.js?v=fa482907a00824'
+import {liveLabel} from './live-review.js?v=99407b6549c705'
 import {t,language} from './lingua.js'
-import {context} from './review-context.js?v=fa482907a00824'
-import {watch} from './review-watch.js?v=fa482907a00824'
-import {cloud} from './review-cloud.js?v=fa482907a00824'
-import {clock,technical,timing} from './review-note.js?v=fa482907a00824'
-import {plain} from './review-diff.js?v=fa482907a00824'
-import {sceneInfo} from './review-scene.js?v=fa482907a00824'
-import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=fa482907a00824'
+import {context} from './review-context.js?v=99407b6549c705'
+import {watch} from './review-watch.js?v=99407b6549c705'
+import {cloud} from './review-cloud.js?v=99407b6549c705'
+import {clock,technical,timing} from './review-note.js?v=99407b6549c705'
+import {plain} from './review-diff.js?v=99407b6549c705'
+import {sceneInfo} from './review-scene.js?v=99407b6549c705'
+import {source,featured,report,previews,reviewGroups,workFrame} from './previews.js?v=99407b6549c705'
 const it=language==='it'
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
 function element(tag,text,cls){
@@ -46,9 +46,9 @@ async function modelOf(project,file,signal){
  const blob=await read(project,file)
  signal.throwIfAborted()
  const limit=innerWidth<700?5000:file.file && /[.]ply$/i.test(file.path)?48000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=fa482907a00824')).decode(blob,innerWidth<700?12000:60000,signal)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=fa482907a00824')).glb(blob,limit)
- return (await import('./review-geometry.js?v=fa482907a00824')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=99407b6549c705')).decode(blob,innerWidth<700?12000:60000,signal)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=99407b6549c705')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=99407b6549c705')).geometry(blob,limit)
 }
 function readyMedia(file,video,signal){
  const node=document.createElement(video?'video':'img')
@@ -215,14 +215,16 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   at('copy').disabled=dead||blocked||busy||!loaded
   at('follow').disabled=blocked||!loaded
   at('details').hidden=demo||!loaded
-  const current=loaded&&stamp(get(loaded.file.path))===stamp(loaded.file)
+  const current=loaded&&stamp(get(loaded.file.path))===stamp(loaded.file)&&
+   !(workFrame(loaded.file,loaded.context?.live)&&project.live?.final)
   folder.disabled=trash.disabled=at('copy').disabled||!current
+  if(workFrame(loaded?.file,project.live)&&['preparing','render'].includes(project.live.phase))trash.disabled=true
   folder.title=folder.disabled?'':relative(loaded.file)
  }
  trash.onclick=async()=>{
   if(trash.disabled)return
   const item=loaded
-  const {openBin}=await import('./vision-bin.js?v=fa482907a00824')
+  const {openBin}=await import('./vision-bin.js?v=99407b6549c705')
   if(!dead&&!trash.disabled&&loaded===item){
    const wasLive=live
    if(wasLive)follow(false)
@@ -313,7 +315,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  let gallery=[],lastGroup
  function browse(f){
   if(!f||blocked||dead)return
-  if(!demo)follow(false)
+  if(!demo&&workFrame(f,project.live)){
+   if(!live)follow(true)
+   if(chosen?.path===f.path)return
+  }else if(!demo)follow(false)
   choose(f)
  }
  function move(step){
@@ -358,9 +363,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      b.append(canvas);observer.observe(canvas)
     }
    }
-   const name=element('span',displayName(f))
+   const name=element('span',displayName(f,true))
    b.append(name)
-   const suffix=f.version||(f.path===project.live?.preview&&!project.live.final?'Live':f.path===project.live?.final?t('Finale','Final'):'')
+   const suffix=f.version||(workFrame(f,project.live)?liveLabel(project.live,it).split(' · ')[0]:f.path===project.live?.final?t('Finale','Final'):'')
    if(suffix)b.append(element('small',suffix))
    press(b,f.path===selected)
    return b
@@ -421,7 +426,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(value){
    at('details').open=false
    const available={...project,files:project.files.filter(viewable)}
-   const target=autoTarget(available)||featured(available,section)||featured(available)
+   const target=autoTarget(available)||featured(available)
    if(target)choose(target,target.path===chosen?.path)
    watcher.pause(false)
   }
@@ -611,7 +616,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
      try{
-      const {overlay}=await import('./review-overlay.js?v=fa482907a00824')
+      const {overlay}=await import('./review-overlay.js?v=99407b6549c705')
       const config=await documentOf(project,get(side))
       if(!still(n)){dispose(next);return}
       next.fx=overlay(next.media,next.ink,config)
@@ -668,7 +673,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    reference()
    sceneStrip(next.info)
    at('type').textContent=tour?({film:t('Film · Estratto muto','Film · Silent excerpt'),model:t('Modello 3D','3D model'),render:t('Dettaglio · Griffe','Detail · Prongs')})[f.example]:
-    (!project.live?.auto&&f.path===project.live?.preview?t('Anteprima · ','Preview · '):'')+displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
+    displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
    if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))
    if(guided)mountGuide(next)
@@ -683,7 +688,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     }
     invalid.add(stamp(f))
     const usable={...project,files:project.files.filter(viewable)}
-    const fallback=featured(usable,section||f.kind)||(demo&&featured(usable))
+    const fallback=featured(usable,section||f.kind)||featured(usable)
     if(fallback&&invalid.size<8)return choose(fallback)
     close(true);return
    }
@@ -699,11 +704,16 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(still(n)){pending=null;syncActions()}
   }
  }
- function displayName(f){
-  return f.path==='studio/vision-live.jpg'&&project.live?.auto?t('Anteprima di lavoro','Work in progress'):basename(f.path)
+ function displayName(f,compact=false){
+  if(!workFrame(f,project.live))return basename(f.path)
+  const {kind,phase,format,fps}=project.live
+  if(kind==='model')return t('Modello 3D · Anteprima','3D model · Preview')
+  if(compact)return phase==='render'?t('Video in render','Rendering video'):t('Anteprima video','Video preview')
+  const label=phase==='render'?t('Video in render','Rendering video'):t('Video · Anteprima','Video · Preview')
+  return [label,format,fps&&fps+' fps'].filter(Boolean).join(' · ')
  }
  function autoTarget(p){
-  if(!p.live?.auto)return
+  if(!p.live?.auto&&!p.live?.preview&&!p.live?.final)return
   return p.files.find(f=>f.path===(p.live.final||p.live.preview))
  }
  let missedPreview=0
@@ -736,28 +746,34 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(!live&&(loaded||pending)){
    failed=false;syncActions()
    if(!pending&&folder.disabled)status(t('Vista fissata · File cambiato','Pinned view · File changed'))
-   if(changes.length||infoChanged||reconnect)index()
+   if(changes.length||progress||infoChanged||reconnect)index()
    return
   }
-  const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file)&&
-   (!section||c.file.kind==='scene'&&section==='model'||sections({files:[c.file]}).includes(section)))?.file
+  const next=changes.find(c=>c.type!=='removed'&&viewable(c.file)&&!snapshot(c.file))?.file
   const current=get(chosen?.path),held=viewable(current)?current:null
   const related=changes.some(c=>loaded?.deps.has(c.file.path))
   const available={...p,files:p.files.filter(viewable)}
-  const primary=featured(available,section)||featured(available)
+  const primary=featured(available)
   if(!primary){close();return}
   const keep=held&&(related||held.kind==='video'&&next?.kind!=='video')
-  const stream=section==='video'&&(p.live?.preview||p.live?.final)
+  const stream=p.live?.preview||p.live?.final
   // Follow the same production from geometry through saved shots and frames
   // to the actual movie. A user's pinned selection has already returned above.
   const currentRun=autoTarget(available)
   const updatedModel=changes.find(c=>c.type!=='removed'&&c.file.kind==='model'&&viewable(c.file))?.file
   const auto=currentRun&&(progress||held?.path===currentRun.path||reconnect)?currentRun:
-   !p.live&&updatedModel&&section!=='image'?updatedModel:null
+   !p.live&&updatedModel?updatedModel:null
   const target=auto||(stream||!held||snapshot(chosen)?primary:keep?held:next||held)
   if(failed||stamp(chosen)!==stamp(target)||changes.some(c=>loaded?.deps.has(c.file.path)))
    await choose(target,target.path===chosen?.path)
-  else if(changes.length||infoChanged)index()
+  else if(changes.length||infoChanged||progress){
+   syncActions()
+   if(held&&(workFrame(held,p.live))){
+    at('type').textContent=displayName(held)
+    chosen=held
+   }
+   index()
+  }
  }
  function disconnect(state){
   if(dead)return

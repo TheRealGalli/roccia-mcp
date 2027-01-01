@@ -27,7 +27,7 @@ import {
 } from './model.js';
 import { initPalette } from './palette.js';
 import { initClaude } from './claude.js';
-import { initFolder, isProject } from './folder.js?v=fa482907a00824';
+import { initFolder, isProject } from './folder.js?v=99407b6549c705';
 import { voiceSlot, voiceGroups, voiceLabel, initVoiceRows, availableSlots, prepareVoice, voiceBar, setVoiceTake, voiceTakes } from './linee-voce.js';
 import { editTake } from './take-edit.js';
 import { bakedMix, mixChanges } from './mix-auto.js';
@@ -2682,11 +2682,11 @@ export function folderReady() {
 }
 
 async function afterFolder() {
-  const {attach}=await import('./archive-store.js?v=fa482907a00824');
+  const {attach}=await import('./archive-store.js?v=99407b6549c705');
   const backend=api(), workspace=backend?.reviewDirectory;
   if(!workspace||backend.demo)attach(null);
   else {
-    const {roots}=await import('./review-roots.js?v=fa482907a00824');
+    const {roots}=await import('./review-roots.js?v=99407b6549c705');
     const nested=await roots(workspace).catch(()=>null);
     const paired=nested?.vision?null:await backend.pairedVision?.(workspace).catch(()=>null);
     if(api()===backend&&backend.reviewDirectory===workspace)attach(workspace,paired);
