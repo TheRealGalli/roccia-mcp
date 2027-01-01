@@ -87,6 +87,8 @@
 .depot header small{font:11px var(--mono);color:var(--crema)}
 .av-brano.rv-visual[data-empty] .b-titolo{color:#aaa298}
 #avvio [data-depot]{color:var(--crema)}
+/* Keep the repository link on the same line when Vision takes over Resume. */
+.king-recent .king-actions [data-az=review]{min-width:0;max-width:calc(100% - 96px)}
 .king-recent .pieno[data-az=review] span{margin-left:12px;padding-left:12px;max-width:23ch;border-left:1px solid #b9a97d;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis}
 @media(min-width:1024px) and (max-width:1340px){.rv-filter{gap:4px 14px}}
 

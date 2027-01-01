@@ -1,12 +1,12 @@
-import {liveLabel} from './live-review.js?v=7618d099237db9'
+import {liveLabel} from './live-review.js?v=fa482907a00824'
 import {t,language} from './lingua.js'
-import {context} from './review-context.js?v=7618d099237db9'
-import {watch} from './review-watch.js?v=7618d099237db9'
-import {cloud} from './review-cloud.js?v=7618d099237db9'
-import {clock,technical,timing} from './review-note.js?v=7618d099237db9'
-import {plain} from './review-diff.js?v=7618d099237db9'
-import {sceneInfo} from './review-scene.js?v=7618d099237db9'
-import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=7618d099237db9'
+import {context} from './review-context.js?v=fa482907a00824'
+import {watch} from './review-watch.js?v=fa482907a00824'
+import {cloud} from './review-cloud.js?v=fa482907a00824'
+import {clock,technical,timing} from './review-note.js?v=fa482907a00824'
+import {plain} from './review-diff.js?v=fa482907a00824'
+import {sceneInfo} from './review-scene.js?v=fa482907a00824'
+import {source,featured,report,previews,sections,reviewGroups} from './previews.js?v=fa482907a00824'
 const it=language==='it'
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
 function element(tag,text,cls){
@@ -46,9 +46,9 @@ async function modelOf(project,file,signal){
  const blob=await read(project,file)
  signal.throwIfAborted()
  const limit=innerWidth<700?5000:file.file && /[.]ply$/i.test(file.path)?48000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=7618d099237db9')).decode(blob,innerWidth<700?12000:60000,signal)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=7618d099237db9')).glb(blob,limit)
- return (await import('./review-geometry.js?v=7618d099237db9')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=fa482907a00824')).decode(blob,innerWidth<700?12000:60000,signal)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=fa482907a00824')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=fa482907a00824')).geometry(blob,limit)
 }
 function readyMedia(file,video,signal){
  const node=document.createElement(video?'video':'img')
@@ -222,7 +222,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  trash.onclick=async()=>{
   if(trash.disabled)return
   const item=loaded
-  const {openBin}=await import('./vision-bin.js?v=7618d099237db9')
+  const {openBin}=await import('./vision-bin.js?v=fa482907a00824')
   if(!dead&&!trash.disabled&&loaded===item){
    const wasLive=live
    if(wasLive)follow(false)
@@ -611,7 +611,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
      try{
-      const {overlay}=await import('./review-overlay.js?v=7618d099237db9')
+      const {overlay}=await import('./review-overlay.js?v=fa482907a00824')
       const config=await documentOf(project,get(side))
       if(!still(n)){dispose(next);return}
       next.fx=overlay(next.media,next.ink,config)

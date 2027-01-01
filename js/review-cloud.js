@@ -82,7 +82,7 @@ export function cloud(canvas, data) {
       scale: request.scale, radius: request.radius });
   }
   try {
-    worker = new view.Worker(new URL('./review-cloud-quality.js?v=7618d099237db9', import.meta.url), { type: 'module' });
+    worker = new view.Worker(new URL('./review-cloud-quality.js?v=fa482907a00824', import.meta.url), { type: 'module' });
     worker.onerror = event => { event.preventDefault(); stopWorker(); };
     worker.onmessageerror = stopWorker;
   } catch { stopWorker(); }
