@@ -27,3 +27,23 @@ The public site links to the repository. Verify the starter link at the top of e
 5. Review the entire staged file list and compare the generated site with a clean worktree of the current deployment. Resolve any stale files individually. Keep the two branches separate. Confirm the Audio release and its links first, then deploy the tested site and switch the portal source. Verify the live HTML, module page, scripts, hashes and download. If a rollback is needed, restore the portal and matching installer together, keeping the latest approved sound policy in force.
 
 The starter always contains Audio alone. For a public Vision release, verify its separate ZIP, record its repository, version, commit, URL, byte length and SHA-256 in the catalog and link the exact release on the modules page. Check the cover, metadata and both languages. Never publish credentials, local installations, creative projects, private source files or media from other workspaces.
+
+## Desktop review and demo checks
+
+Use the public Audio archive and a clean staging directory as above. With SHOWCASE_ROOT pointing to the generated site and Playwright installed, run the portal tests.
+
+```sh
+node --test tests/*.mjs
+node tests/review-home.cjs
+node tests/review-cloud.cjs
+node tests/demo-media.cjs
+node tests/demo-picker.cjs
+```
+
+The desktop Demo button opens a chooser. The portal picker test walks the 26 Audio steps, opens all four visual demos, and checks the chart and return paths in both languages. Run the standalone Audio tour test against the Audio release, which opens directly into that tour. The portal creates its visual examples in browser memory. Keep user projects, media, recipes and simulation outputs out of the web build.
+
+A project may provide `studio-lab.json` in its root for local numerical review. Write a complete file and atomically replace it on each update. Supply a title and 1–16 labelled series, each with 2–2048 finite XY pairs. Use short unit names and a maximum file size of 1 MiB. The reader accepts data only. This small example uses invented values.
+
+```json
+{"schema":"roccia.lab/1","title":"Test","series":[{"name":"Travel","xUnit":"ms","yUnit":"mm","points":[[0,0],[1,0.2],[2,0.7]]}]}
+```

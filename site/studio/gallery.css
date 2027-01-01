@@ -1,0 +1,44 @@
+/* One stage for the live workspace and the read-only demos. */
+.rv-reader header{grid-template-columns:1fr minmax(0,2fr) 1fr}
+.rv-reader .rv-actions,.rv-reader [data-r=browse]{display:flex;align-items:center;gap:8px}
+.rv-reader .rv-actions{justify-self:end;gap:18px}
+.rv-reader :is([data-r=full],[data-r=panel]){display:grid;place-items:center;min-width:36px}
+.rv-reader :is([data-r=full],[data-r=panel]) svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.rv-reader [data-r=panel][aria-expanded=true]{color:var(--crema)}
+.rv-reader.rv-wide .rv-body{grid-template-columns:minmax(0,1fr)}
+.rv-reader .rv-body{padding-top:10px;gap:clamp(16px,2.4vw,48px)}
+.rv-reader aside{grid-template-rows:auto minmax(100px,1fr) auto auto}
+.rv-reader .rv-archive{min-height:44px}
+.rv-reader .rv-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;min-height:44px}
+.rv-reader [data-r=status]{grid-column:3;text-wrap:balance;font-size:10px;overflow-wrap:anywhere;letter-spacing:.04em}
+.rv-reader [data-r=browse] button{min-width:36px;font:18px/1 var(--mono);letter-spacing:0}
+.rv-reader [data-r=browse] button:hover{color:var(--arancio)}
+.rv-reader [data-r=position]{font:11px/1.5 var(--mono);color:var(--crema);white-space:nowrap;letter-spacing:.04em}
+.rv-reader .rv-options:empty,.rv-reader [data-r=notice]:empty{display:none}
+.rv-reader .rv-work:is(:fullscreen,.rv-expanded){background:#000;padding:0 16px 12px;width:100%;height:100dvh}
+.rv-reader .rv-work.rv-expanded{position:fixed;inset:0;z-index:1}
+.rv-reader .rv-work:is(:fullscreen,.rv-expanded) [data-r=full] svg{transform:scale(.8)}
+.rv-reader [data-r=files] .rv-current>summary,.rv-reader [data-r=files] .rv-current>summary small{color:var(--crema)}
+.rv-reader [data-r=files] .rv-current>summary:before{border-color:var(--arancio)}
+.rv-reader [data-r=files]>details>button{padding:7px 0 7px 20px;min-height:42px}
+.rv-reader [data-r=files] button[aria-pressed=true]{background:linear-gradient(90deg,#ff700012,transparent)}
+.rv-reader [data-r=files] button[aria-pressed=true] small{color:var(--arancio)}
+.rv-reader [data-r=files] .rv-thumb{position:static;width:48px;height:32px;flex-shrink:0;background:#030303}
+.rv-reader [data-r=files] button small{max-width:48%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rv-reader .rv-copy[data-r=details]{display:block;padding:7px 0}
+.rv-reader .rv-copy summary{font-size:11px;line-height:2.5}
+.rv-reader .rv-copy pre{max-height:min(20vh,170px)}
+.rv-reader [data-r=notice]{padding-block:8px;color:var(--crema);font:13px/1.5 var(--sans);overflow-wrap:anywhere}
+@media(max-width:980px){
+ .rv-reader .rv-toolbar{grid-template-columns:1fr auto auto}
+ .rv-reader [data-r=status]{grid-column:1/-1;grid-row:2;text-align:left}
+ .rv-reader [data-r=status]:empty{display:none}
+ .rv-reader .rv-actions{gap:6px}
+ .rv-reader header{grid-template-columns:auto minmax(0,1fr) auto}
+}
+@media(max-width:800px){
+ .rv-reader header{grid-template-columns:1fr auto}
+ .rv-reader aside{grid-template-rows:auto auto auto auto}
+ .rv-reader .rv-line.rv-toolbar{gap:4px}
+ .rv-reader .rv-work:is(:fullscreen,.rv-expanded){grid-template-rows:auto minmax(0,1fr) auto auto}
+}

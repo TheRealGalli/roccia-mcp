@@ -1,0 +1,30 @@
+.rc-picker{background:#050504;color:#f4efe6;border:none;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0 5vw;overflow:auto;--divider:1px solid #393630}
+.rc-picker[open]{display:flex;flex-direction:column}
+.rc-picker::backdrop{background:#000}
+.rc-picker :is(i,em){font-style:normal}
+.rc-picker i{color:#ff7117}
+.rc-top,.rc-picker footer{display:flex;justify-content:space-between;align-items:center;padding:20px 0;gap:12px}
+.rc-top{border-bottom:var(--divider);flex:none}
+.rc-top strong{font:800 21px var(--sans);letter-spacing:-.05em}
+.rc-picker :is(footer,button,.rc-id,small){font:500 11px/1.45 var(--mono);letter-spacing:.13em;text-transform:uppercase}
+.rc-picker :is(.rc-close,.rc-options button){cursor:pointer;border:none;background:none;color:inherit;padding:0}
+.rc-picker button:focus-visible{outline:2px solid var(--tone);outline-offset:3px}
+.rc-picker .rc-close{height:36px}
+.rc-deck{flex:1;display:grid;grid-template-columns:52% 43%;gap:5%;align-items:center;padding:4vh 0}
+.rc-picker h1{font:400 clamp(44px,min(6vw,10vh),102px)/1.08 Anton,sans-serif;letter-spacing:-.025em;text-transform:uppercase;margin:0 0 4vh}
+.rc-options{border-top:var(--divider)}
+.rc-picker .rc-options button{display:grid;grid-template-columns:36px auto 1fr 30px;align-items:center;width:100%;text-align:left;gap:10px;height:clamp(54px,9vh,112px);border-bottom:var(--divider)}
+.rc-options b{font:400 clamp(22px,min(2.6vw,5vh),52px)/1 Anton,sans-serif;letter-spacing:0}
+.rc-options span,.rc-options em{text-align:right}
+.rc-options :is(small,span,em){color:#b4ada1}
+.rc-options em{font-size:18px}
+.rc-options button.rc-active,.rc-options button.rc-active :is(small,span,em),.rc-id{color:var(--tone)}
+.rc-picker .rc-options button.rc-active{border-color:var(--tone)}
+.rc-sample{text-align:center}
+.rc-sample canvas{width:100%;height:auto}
+.rc-sample p{font:500 16px var(--sans);color:#ccc6ba}
+.rc-picker footer{color:#ada79e;border-top:var(--divider)}
+.rc-picker [role=status]{color:#fff3be}
+.rc-immersive :is(.rc-deck,footer){display:none}
+.rc-engine{flex:1 1 0;min-height:0;position:relative}
+@media(max-width:850px){.rc-deck{display:block}.rc-sample{display:none}.rc-top strong{font-size:17px}.rc-picker .rc-options button{grid-template-columns:20px auto 1fr 18px}.rc-options span{font-size:10px}}

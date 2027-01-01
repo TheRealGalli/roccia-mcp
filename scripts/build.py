@@ -116,11 +116,15 @@ def studio(dest):
     modules = dest / 'js'
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
-    for name in ('planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
+    for name in ('demo-picker', 'demo-media', 'demo-engine', 'review-cloud', 'review-rvp', 'review-scan', 'review-lab',
+                 'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     css = dest / 'review.css'
     css.write_bytes(css.read_bytes() + b'\n' + (base / 'archive.css').read_bytes()
-                    + b'\n' + (base / 'planet-story.css').read_bytes())
+                    + b'\n' + (base / 'planet-story.css').read_bytes()
+                    + b'\n' + (base / 'gallery.css').read_bytes()
+                    + b'\n' + (base / 'demo-picker.css').read_bytes()
+                    + b'\n' + (base / 'demo-engine.css').read_bytes())
 
     def hook(name, old, new):
         path = modules / (name + '.js')
@@ -189,15 +193,25 @@ def studio(dest):
     block('folder', "      case 'scarica': {", "      case 'close':", '')
     hook('portal', 'https://github.com/TheRealGalli/roccia-mcp/tree/main', 'https://github.com/TheRealGalli/roccia-mcp')
     hook('review-diff', 'function plain(value, length, basename = false)', 'export function plain(value, length, basename = false)')
-    # Report the coordinates of the very same visible sample used for part picking.
-    hook('review-cloud', "if (hit?.part != null) canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));",
-         """if (hit?.part != null) {
-      canvas.dispatchEvent(new CustomEvent('part', { detail: hit.part }));
-      canvas.dispatchEvent(new CustomEvent('sample', { detail: [hit.x, hit.y, hit.z] }));
-    }""")
+    hook('folder', "import('./demo-host.js')", "import('./demo-picker.js')")
+    hook('folder', "count.textContent=terms.length||review.filtered() ? total+'/'+list.length : String(list.length).padStart(2,'0');",
+         "count.textContent=review.count(total,list.length,terms.length);")
+    hook('folder', 'note.hidden=!terms.length && (total>0||!list.length);',
+         'note.hidden=(!total&&review.loading())||(!terms.length&&(total>0||!list.length));')
+    hook('review-index', 'const kind = fileKind(name, parts[0])',
+         "const kind = path === 'studio-lab.json' ? 'lab' : fileKind(name, parts[0])")
+    reader = modules / 'review-index.js'
+    original, sep, body = reader.read_text(encoding='utf-8').partition('export async function scan(vision, { only } = {}) {')
+    if not sep or 'export ' in body or 'return rows.sort(' not in body:
+        raise ValueError('Check Vision scanner')
+    reader.write_text(original + """import {scanProjects} from './review-scan.js'
+export function scan(vision, options) {
+  return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
+}
+""", encoding='utf-8')
     hook('review-index', "import { projectLinks }", "import {liveReview} from './live-review.js'\nimport { projectLinks }")
     hook('review-index', 'return { id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }',
-         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory })')
+         'return liveReview({ id, links, title: title || id, kind, updated: files[0]?.modified ?? 0, files, directory }, budget)')
     hook('review-index', "'models', 'images', 'revisions'", "'models', 'images', 'revisions', 'film', 'cinema', 'Solidi', 'studio'")
     hook('app', "(variant?'V'+variant.id:(S.state.version || '').toUpperCase())",
          "(variant?'V'+variant.id+' · '+S.state.version+'.json':(S.state.version || '').toUpperCase())")
@@ -218,7 +232,7 @@ def studio(dest):
 
     # Keep one module identity per release, including imports from the demo frame.
     # A query on the HTML alone does not invalidate cached ES module dependencies.
-    names = {'entry', 'app', 'demo-host', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
+    names = {'entry', 'app', 'demo-host', 'demo-picker', 'demo-media', 'demo-engine', 'folder', 'privacy', 'portal', 'intro', 'showcase', 'planet-story',
              'archive-store', 'archive-view', 'vision-bin', 'live-review', 'previews', 'regia'}
     names.update(path.stem for path in modules.glob('review*.js'))
     digest = sha256(css.read_bytes())
