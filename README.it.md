@@ -12,7 +12,7 @@
 
 > Leggi AGENTS.md e controlla quali moduli ho. Verifica quali server MCP sono attivi con una chiamata di sola lettura. Se manca un collegamento, guidami nella configurazione. Prima di scaricare librerie o cambiare impostazioni, chiedimi conferma. Poi mostrami cosa puoi fare con i comandi disponibili e proponimi un primo progetto.
 
-Lo ZIP contiene **Roccia Audio 0.15.4** e **Roccia Vision 1.0.0** in due cartelle separate. La tua AI può aiutarti a installare le dipendenze e collegare entrambi i server. Il menu GitHub **Code → Download ZIP** contiene i sorgenti del portale.
+Lo ZIP contiene **Roccia Audio 0.15.4** e **Roccia Vision 1.1.0** in due cartelle separate. La tua AI può aiutarti a installare le dipendenze e collegare entrambi i server. Il menu GitHub **Code → Download ZIP** contiene i sorgenti del portale.
 
 Se Roccia MCP ti piace, lascia una **★ Star** in alto su GitHub.
 
@@ -20,14 +20,14 @@ Se Roccia MCP ti piace, lascia una **★ Star** in alto su GitHub.
 
 <p align="center">
   <a href="https://github.com/TheRealGalli/RocciaAudio"><img src="https://img.shields.io/badge/Audio-0.15.4-48ed80?style=for-the-badge" alt="Roccia Audio 0.15.4"></a>
-  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-1.0.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
+  <a href="https://github.com/TheRealGalli/RocciaVision"><img src="https://img.shields.io/badge/Vision-1.1.0-ffda44?style=for-the-badge" alt="Roccia Vision"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-262626?style=for-the-badge" alt="Apache 2.0"></a>
 </p>
 
 | Modulo | Cosa puoi chiedere | Accesso |
 |---|---|---|
 | [Roccia Audio](https://github.com/TheRealGalli/RocciaAudio) | «Controlla se il basso copre la voce nelle battute da 9 a 16. Fammi sentire la differenza prima di modificare il mix.» | [Scarica solo Audio](https://github.com/TheRealGalli/RocciaAudio/releases/download/v0.15.4/RocciaAudio.zip) |
-| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v1.0.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
+| [Roccia Vision](https://github.com/TheRealGalli/RocciaVision) | «Fai chiudere gli occhi alla maschera nella pausa. Quando riprende a parlare, solleva le sopracciglia.» | [Scarica solo Vision](https://github.com/TheRealGalli/RocciaVision/releases/download/v1.1.0/RocciaVision.zip) · [Installazione](https://github.com/TheRealGalli/RocciaVision/blob/main/docs/install.md) |
 | Entrambi | «Usa la terza versione del brano. Fai aprire il meccanismo sul primo colpo di cassa del ritornello.» | Richiede tutti e due i moduli |
 
 Su desktop, **I tuoi progetti** raccoglie Audio, video, modelli e immagini. Apri un brano e usa **+ Voce** per registrare. Apri Vision in sola lettura per seguire le modifiche, confrontare le revisioni e controllare la versione musicale associata. Se la cartella è separata scegli **Collega Vision**. Su telefono resta la vetrina.

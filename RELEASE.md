@@ -17,7 +17,7 @@ export SHOWCASE_ROOT="$(cd ../roccia-mcp/build/site && pwd)"
 python3 scripts/check_release.py build/RocciaAudio.zip
 python3 ../roccia-mcp/scripts/check_bundle.py build/RocciaAudio.zip ../RocciaVision.zip "$SHOWCASE_ROOT/Roccia MCP.zip"
 node ../roccia-mcp/tests/planet-story.cjs
-node tests/studio/browser/demo-tour.cjs
+env -u SHOWCASE_ROOT node tests/studio/browser/demo-tour.cjs
 node tests/studio/browser/showcase.cjs
 ```
 
