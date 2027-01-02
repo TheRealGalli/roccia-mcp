@@ -451,25 +451,30 @@ export async function demoProject(kind,it,signal){
  return project
 }
 
-// One scene, three related views. Keep native MP4 range requests and
-// let either of the other views survive if an asset cannot be decoded.
+// Public derivatives only. Stream the two movies on selection.
 export async function visionProject(it,signal){
- async function asset(name,kind,path,type,example){
+ const samples=[
+  ['re01.rvp','model','model','Maschera','Mask'],
+  ['re01-11.jpg','image','v11','Centro · 11','Centre · 11'],
+  ['re01-12.jpg','image','v12','Ponte · 12','Bridge · 12'],
+  ['re01-13.jpg','image','v13','Distacco · 13','Lift · 13'],
+  ['re01-setting.webp','image','render','Incastonatura','Setting']
+ ]
+ const results=await Promise.allSettled(samples.map(async ([name,kind,example,italian,english])=>{
   const res=await fetch(new URL('../demo/'+name,import.meta.url),{signal})
   if(!res.ok)throw Error('Demo asset')
   const blob=await res.blob()
   if(!blob.size||blob.type.includes('text/html'))throw Error('Demo asset')
-  return {...row(kind,path,blob.slice(0,blob.size,type)),example}
- }
- const results=await Promise.allSettled([
-  asset('faglia.rvp','model','assets/Faglia.rvp','application/octet-stream','model'),
-  asset('griffe.webp','image',it?'images/Griffe.webp':'images/Prongs.webp','image/webp','render')
- ])
+  const type=kind==='model'?'application/octet-stream':name.endsWith('.webp')?'image/webp':'image/jpeg'
+  return {...row(kind,(kind==='image'?'images/':'assets/')+name,blob.slice(0,blob.size,type)),example,title:it?italian:english}
+ }))
  check(signal)
  const files=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
- const film={kind:'video',path:'film/Faglia.mp4',size:8040082,modified:0,example:'film'}
- if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))files.push(film)
+ const film={kind:'video',path:'film/re01.mp4',size:39349783,modified:0,example:'film',title:'Il Sigillo · Danza 07'}
+ if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')){
+  files.push(film,{kind:'video',path:'film/re01-06.mp4',size:3869136,modified:0,example:'before',title:it?'Velo 06 · Estratto muto':'Velo 06 · Silent excerpt'})
+ }
  if(!files.length)throw Error('Vision')
- return {id:'demo-vision',title:'Roccia Karats Faglia',files,links:[],
-  live:files.includes(film)?{final:film.path,frames:495,fps:30}:undefined}
+ return {id:'demo-vision',title:'Roccia Karats · RE01',files,links:[],
+  live:files.includes(film)?{final:film.path,frames:4140,fps:30}:undefined}
 }

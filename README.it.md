@@ -16,6 +16,22 @@ Lo ZIP contiene **Roccia Audio 0.15.4** e **Roccia Vision 1.1.0** in due cartell
 
 Se Roccia MCP ti piace, lascia una **★ Star** in alto su GitHub.
 
+## Roccia Karats · RE01
+
+[![Il Sigillo · Argento, orbita degli smeraldi e torsione della maschera](site/demo/re01.jpg)](https://rocciamcp.com/demo/re01.mp4)
+
+**[▶ Guarda Il Sigillo · 2 min 18 s · voce e musica](https://rocciamcp.com/demo/re01.mp4)** · [Apri Studio → Demo → Vision](https://rocciamcp.com/)
+
+Una richiesta in chat ha cambiato la coreografia. Lo smeraldo centrale resta fermo, gli altri 78 fanno un giro e tornano ciascuno nella propria sede. [Prima · Velo 06, estratto muto](https://rocciamcp.com/demo/re01-06.mp4) · [Dopo · Danza 07, da 01:00](https://rocciamcp.com/demo/re01.mp4#t=60)
+
+| Modello | Film | Mac |
+| --- | --- | --- |
+| 1.986.804 punti · 565 gruppi | 1080 × 1920 · 30 fps | M1 · 8 GB di RAM |
+
+Con modello e brano già pronti, sono passati **26 minuti** dalla richiesta in chat alla consegna del film Velo 06. La revisione Danza 07 ha richiesto **circa 12 minuti**. Per l’orbita e la firma sono stati ricalcolati 821 fotogrammi su 4.140, riusando l’80,2% delle immagini e mantenendo intatta la traccia audio.
+
+L’autore ha diretto il lavoro in chat senza aprire un programma di modellazione o montaggio. Vision ha gestito il modello a particelle e la scena, con codice Metal sviluppato per l’ottica e il movimento di RE01. I tempi riguardano questa produzione ed escludono lo studio iniziale. Nella demo puoi ruotare il modello ridotto e confrontare le revisioni.
+
 ## Moduli
 
 <p align="center">

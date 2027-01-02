@@ -10,7 +10,7 @@ async function check(browser,lang,width,height){
  await page.route('**/*',route=>{
   const u=new URL(route.request().url()),file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname))
   if(u.origin!=='https://studio.test'||!file.startsWith(root+path.sep))return route.abort()
-  if(u.pathname==='/demo/faglia.mp4'){
+  if(u.pathname.endsWith('.mp4')){
    const data=require('node:fs').readFileSync(file)
    const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range||'')
    if(range){
@@ -53,35 +53,45 @@ async function check(browser,lang,width,height){
     }
     await media('canvas')
     assert.deepEqual(await guide.locator('nav button').evaluateAll(nodes=>nodes.map(n=>n.dataset.guide)),['model','render','film'])
-    await copy(/ottagonale|octagonal/)
-    await guide.locator('[data-guide=angle]').last().click()
-    await shot('opening')
+    await copy(/smeraldi|emeralds/)
+    await page.waitForTimeout(380);await shot('opening')
     await click('[data-guide=render]');await media('img')
+    assert.equal(await guide.locator('[data-guide=study]').count(),4)
+    for(const n of [0,1,2,3]){
+     await guide.locator('[data-guide=study]').nth(n).click()
+     await page.waitForFunction(i=>document.querySelectorAll('[data-guide=study]')[i]?.getAttribute('aria-pressed')==='true',n)
+    }
     await click('[data-guide=compare]');await media('video')
-    await page.locator('[data-r=time]').filter({hasText:'#120'}).waitFor()
+    await page.locator('[data-r=time]').filter({hasText:'#430'}).waitFor()
     await guide.locator('[data-guide=cut]').first().waitFor()
     await shot('video')
     assert.equal(await page.locator('.rv-reader :is([data-r=trash],[data-r=folder],[data-r=details],[data-r=follow],[data-r=browse],[data-r=files],[data-guide=next]):visible').count(),0)
     assert.equal(await page.locator('[data-sample]').count(),2)
-    await copy(/bracciale|bracelet/)
+    await copy(/orbita|orbit/)
     const film=page.locator('.rv-media video')
     assert.equal(await film.evaluate(v=>v.videoHeight),1920)
-    assert.equal(await film.evaluate(v=>v.duration),16.5)
-    for(const [i,n] of [[1,120],[2,270]]){
+    assert.equal(await film.evaluate(v=>v.duration),138)
+    for(const [i,n] of [[2,591],[3,1896]]){
      await guide.locator('[data-guide=cut]').nth(i).click()
      await page.locator('[data-r=time]').filter({hasText:'#'+n}).waitFor()
      assert.equal(await film.evaluate(v=>v.paused),true)
      assert.equal(await guide.locator('[data-guide=cut]').nth(i).getAttribute('aria-pressed'),'true')
     }
     await shot('feedback')
+    await click('[data-guide=before]')
+    await guide.locator('[data-guide=after]').waitFor()
+    assert(Math.abs(await film.evaluate(v=>v.currentTime)-3.2)<.04)
+    await click('[data-guide=after]')
+    await page.locator('[data-r=time]').filter({hasText:'#1896'}).waitFor()
+
     await click('[data-guide=model]');await media('canvas')
-    await copy(/ottagonale|octagonal/)
+    await copy(/smeraldi|emeralds/)
     await guide.locator('[data-guide=angle]').last().click()
     await page.waitForTimeout(360);await shot('model')
     await click('[data-guide=render]');await media('img')
     await copy(/macro|close-up/);await shot('macro')
     await click('[data-guide=film]');await media('video')
-    await page.locator('[data-r=time]').filter({hasText:'#270'}).waitFor()
+    await page.locator('[data-r=time]').filter({hasText:'#1896'}).waitFor()
     assert.equal(await film.evaluate(v=>v.paused),true)
     await click('[data-r=exit]')
    }
@@ -90,7 +100,7 @@ async function check(browser,lang,width,height){
   if(lang==='it'){
    // The detail and film should still work if the model cannot be decoded.
    await page.setViewportSize({width:1024,height:600})
-   await page.route('**/demo/faglia.rvp*',route=>route.fulfill({body:'broken',contentType:'application/octet-stream'}))
+   await page.route('**/demo/re01.rvp*',route=>route.fulfill({body:'broken',contentType:'application/octet-stream'}))
    await click('[data-sample=vision]')
    await page.locator('[data-guide=film]').waitFor()
    assert.equal(await page.locator('[data-guide=model]').count(),0)

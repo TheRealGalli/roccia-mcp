@@ -5,7 +5,9 @@ import {language,t} from './lingua.js'
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
 const action=(text,fn)=>{const b=el('button',text);b.onclick=fn;return b}
 const ago=value=>new Date(value).toLocaleString(language,{dateStyle:'short',timeStyle:'short'})
-const types=[[t('Istruzioni','Instructions'),/\.md$|istruzioni|brief|notes|readme/i],
+const types=[[t('Immagini','Images'),/\.(?:png|jpe?g|svg|webp|gif|heic|heif|avif)$/i],
+ [t('Modelli e film','Models and films'),/\.(?:mp4|webm|mov|m4v|mkv|rvp|glb|gltf|obj|stl|ply)$/i],
+ [t('Codice','Code'),/\.(?:mjs|js|py|cjs|metal|mm|swift|cpp|sh)$/i],[t('Istruzioni','Instructions'),/\.md$|istruzioni|brief|notes|readme/i],
  [t('Regia','Direction'),/regia|camera|film|shot|inquadr|scen|timeline|percor|dolly|orbit/i],
  [t('Movimento','Motion'),/movi|motion|curve|gest|pose|meccanic|rig\b|anim|\.cam$|path|keyframe/i],
  [t('Calibrazione','Calibration'),/calib|ottica|lenti|geometr|luce|profil|param|materi|misur/i],
@@ -34,11 +36,27 @@ export function archive(query=''){
   const heading=el('h3',file),trace=el('p',ago(row.date)+' · '+row.id.slice(0,12))
   right.append(heading,trace)
   try{
+   if(item.reference){
+    const ref='Vision/'+row.name+'/'+file+' · '+item.size+' B · '+ago(item.time)
+    const copy=action(t('Copia riferimento','Copy reference'),async()=>{
+     try{await navigator.clipboard.writeText(ref);copy.textContent=t('Copiato','Copied')}catch{trace.textContent=ref}
+    })
+    right.append(el('p',ref),el('p',t('Percorso registrato con il codice. Apri il progetto per vedere il file, oppure il Cestino Vision per ripristinarlo.','Path recorded with the code. Open the project to view the file or Vision trash to restore it.')),copy)
+    return
+   }
    const data=await db.read(item)
    if(request!==serial)return
    const ref='Roccia MCP · '+row.group+'/'+row.name+' · '+file+' · .studio/archivio-live/revisions/'+row.id+'.json · objects/'+item.hash.slice(0,2)+'/'+item.hash+'.gz'
    const copy=action(t('Copia riferimento','Copy reference'),async()=>{try{await navigator.clipboard.writeText(ref);copy.textContent=t('Copiato','Copied')}catch{trace.textContent=ref}})
-   right.append(copy)
+   const save=action(t('Recupera copia','Recover copy'),()=>{
+    const link=el('a')
+    const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}))
+    link.href=url
+    // Deliver source as inert text. Never overwrite or execute a project file.
+    link.download=file.split('/').pop()+'.'+row.id.slice(0,8)+'.txt'
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+   })
+   right.append(copy,save)
    if(/\.(midi?|cam|u32|cue)$/i.test(file)){right.append(el('p',t('Dati di controllo verificati','Control data verified')));return}
    let text=new TextDecoder().decode(data)
    if(/\.json$/i.test(file)&&text.length<4000000){
@@ -72,7 +90,7 @@ export function archive(query=''){
   mode.setAttribute('aria-label',t('Categoria per nome file','Category by file name'))
   mode.add(new Option(t('Tutti i file','All files')+' · '+row.files.length,''))
   types.forEach(([label,re],i)=>{const n=row.files.filter(s=>re.test(s.path)).length;if(n)mode.add(new Option(label+' · '+n,i))})
-  middle.append(title,el('p',ago(row.date)+' · '+t('Solo dati locali. Media e modelli esclusi.','Local data only. Media and models excluded.')+(row.skipped?' · '+row.skipped+t(' omessi',' skipped'):'')),f,mode,box)
+  middle.append(title,el('p',ago(row.date)+' · '+(row.assets?.length?t('Codice locale e percorsi dei media.','Local code and media paths.'):t('Dati locali.','Local data.'))+(row.skipped?' · '+row.skipped+t(' omessi',' skipped'):'')),f,mode,box)
   function files(){
    clear();box.replaceChildren()
    const list=row.files.filter(({path})=>matches(f.value,path)&&(!mode.value||types[Number(mode.value)][1].test(path)))
@@ -93,7 +111,7 @@ export function archive(query=''){
   left.replaceChildren()
   let selected,first,exact,updated
   for(const g of ['Vision','Audio','Storico','Consegne']){
-   const group=db.rows.filter(r=>r.group===g).map(r=>g==='Vision'?{...r,files:r.files.filter(s=>!report(s.path))}:r)
+   const group=db.rows.filter(r=>r.group===g).map(r=>g==='Vision'?{...r,files:[...r.files.filter(s=>!report(s.path)),...(r.assets||[]).map(a=>({...a,reference:true}))]}:r)
     .filter(r=>r.files.length&&(matches(q.value,r.name)||r.files.some(s=>matches(q.value,s.path))))
    if(!group.length)continue
    const category={Storico:t('Storico','History'),Consegne:t('Consegne','Exports')}[g]||g
@@ -107,7 +125,7 @@ export function archive(query=''){
     const r=history[0]
     const b=action('',()=>{select(left,b);choose(r,history)})
     const label=!db.active(r)&&db.connected(r)===false?t('Scollegato','Disconnected'):
-     t('Solo dati','Data only')+' · '+r.files.length+t(' file',' files')
+     t('Archivio','Archive')+' · '+r.files.length+t(' file',' files')
     if(!db.active(r))b.className='d-muted'
     b.title=r.name
     b.append(el('span',human(r.name)),el('small',label));left.append(b)
@@ -126,4 +144,5 @@ export function archive(query=''){
  }
  q.oninput=()=>index(true);index(true);timer=setInterval(()=>index(),1500)
  db.refresh()
+ return true
 }

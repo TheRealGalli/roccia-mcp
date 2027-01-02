@@ -2,7 +2,7 @@ import {language,t} from './lingua.js'
 const it=language==='it'
 const choices=[
  ['audio','Audio','Supercastle',t('Ascolta le tracce e prova il mixer.','Listen to individual tracks and try the mixer.'),'#79f8ba'],
- ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('Entra nell’archivio di Roccia Karats Faglia. Ruota il modello, esamina le griffe e guarda il film.','Open the Roccia Karats Faglia archive. Rotate the model, inspect the prongs and watch the film.'),'#ffbc74']
+ ['vision','Vision',t('Video · 3D · Immagini','Video · 3D · Images'),t('RE01 · Ruota la maschera, confronta le revisioni e guarda Il Sigillo con la voce e la musica.','RE01 · Rotate the mask, compare revisions and watch Il Sigillo with vocals and music.'),'#5be4ac']
 ]
 // Decorative point studies. The project is created only after a choice.
 function artwork(canvas,index){
@@ -15,9 +15,10 @@ function artwork(canvas,index){
   const u=j/67,v=k/110,a=tau*v
   let x,y,z
   if(index===1){
-   const [cx,cy,r,aspect]=[[0,80,113,1],[-77,-48,68,.59],[70,-55,67,.59],[-176,35,68,.71],[170,35,68,.7],[-181,-134,91,.31],[160,-154,96,.31]][j%7]
-   const ring=j<20?1:.87-.65*u
-   x=cx+Math.cos(a)*r*ring;y=cy+Math.sin(a)*r*ring*aspect;z=.4+Math.cos(a*18)*.9-u
+   const side=j%2?1:-1,h=(j>>1)/33
+   x=side*(130+(57+64*h)*Math.cos(a))
+   y=12+(22+78*h)*Math.sin(a)-.22*Math.abs(x)+44*Math.exp(-x*x/1500)
+   z=.45+.4*Math.sin(a)-.35*h
   }else{
    const p=(u-.5)*2,r=205+28*p
    const wave=Math.sin(5*a+2*p)+Math.sin(3*a-p*2)*.7+Math.sin(a*12+p)*.35

@@ -158,11 +158,16 @@ def studio(dest):
     for name in ('demo-picker', 'demo-guide', 'demo-media', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan', 'review-titles',
                  'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
-    # Only the three reviewed derivatives are distributed by the portal.
+    # Only reviewed RE01 derivatives are distributed by the portal.
     samples = {
-        'faglia.mp4': 'f064c0e897ddc591ee204c84ae918e969fe9cae18e0e90bf110ad222b8eaa577',
-        'faglia.rvp': 'c657b73476d2a0ee7993eeae8d41f2e1b7a43e9ddeadba138de3cf9db584b15b',
-        'griffe.webp': 'd3dd4315652086b847c06a545773404f2beadc25d4e1c024a639b1cb480f89a7',
+        're01-06.mp4': '7a75507fd046ed3ffad8321e0273aefc746b95a8f9102a227eaf4b637bd52a47',
+        're01-11.jpg': '09c46d07e51044d49825ea1b3f27d0772edd39e38f89058b2b2d628c8b78fbef',
+        're01-12.jpg': 'c479d2a2a48e88ecfe6ee45419ce0b2eaaf33a087a529768bf6f089779059d5b',
+        're01-13.jpg': 'cd147d61fbeddbab7b23250b9130f3028de2d6f4900b26872f78fa8572bbfd78',
+        're01-setting.webp': '5c9c6653a7db13ef3163e1091eb784724ec732f000bd0a67ec62a47962b35cc8',
+        're01.jpg': '6a04ffc0ca816dfcb75152fd5f91c3b5d78e74053cc9f92b17f6eb0883ca5506',
+        're01.mp4': '807dc94206ec93dd4d2cd9741c621fa0e2d83ddb526033d53dad39a8aa30fedf',
+        're01.rvp': '8b27dd8cacd8c12bc9a971add0f4a985acdd3ea3e59a03872544d3e4b85c2d93',
     }
     for name, checksum in samples.items():
         data = (ROOT / 'site/demo' / name).read_bytes()
@@ -365,9 +370,9 @@ export function scan(vision, options) {
     if(api()===backend&&backend.reviewDirectory===workspace)attach(workspace,paired);
   }""")
     hook('privacy', '<p><b>La tua musica</b>',
-         '<p><b>Cestino Vision</b>I file che selezioni e confermi vengono spostati in .studio/cestino-vision nella cartella Vision. Occupano spazio fino alla rimozione dal disco.</p><p><b>Archivio automatico</b>Con la cartella aperta Studio conserva revisioni locali dei dati di progetto, inclusi testo e codice, in .studio/archivio-live. Rimangono dopo la rimozione del progetto. Per rimuoverle chiudi Studio e gestisci questa cartella sul computer.</p><p><b>La tua musica</b>')
+         '<p><b>Cestino Vision</b>I file che selezioni e confermi vengono spostati in .studio/cestino-vision nella cartella Vision. Occupano spazio fino alla rimozione dal disco.</p><p><b>Archivio automatico</b>Con la cartella aperta Studio conserva revisioni locali dei dati di progetto, inclusi testo e codice, e i percorsi dei media in .studio/archivio-live. Rimangono dopo la rimozione del progetto. Per rimuoverle chiudi Studio e gestisci questa cartella sul computer.</p><p><b>La tua musica</b>')
     hook('privacy', '<p><b>Your music</b>',
-         '<p><b>Vision trash</b>Files you select and confirm move to .studio/cestino-vision in your Vision folder. They use space until removed from disk.</p><p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text and code, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
+         '<p><b>Vision trash</b>Files you select and confirm move to .studio/cestino-vision in your Vision folder. They use space until removed from disk.</p><p><b>Automatic archive</b>While the workspace is open Studio keeps local project data revisions, including text, code and media paths, under .studio/archivio-live. They survive project removal. To remove copies, close Studio and manage that folder on your computer.</p><p><b>Your music</b>')
 
     # Keep one module identity per release, including imports from the demo frame.
     # A query on the HTML alone does not invalidate cached ES module dependencies.

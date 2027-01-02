@@ -69,6 +69,9 @@ export function reviewEntry(handle,parts,name){
  const folder=handle.kind==='directory'
  if(!folder&&handle.kind!=='file')return false
  if(folder&&!parts.length&&name==='.monitor')return true
+ // Only the two named production folders are visible, never other dotfiles.
+ if(folder&&parts.length<16&&parts[0]!=='av'&&parts[0]!=='.monitor'&&
+   (name==='.prove'||(!parts.length&&name==='.ritirati')))return true
  if(!component.test(name))return false
  if(!folder)return !incomplete.test(name)
  if(parts.length>=16||internal.test(name))return false

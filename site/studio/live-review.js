@@ -27,8 +27,11 @@ export async function liveReview(p){
   try{
    if(!manual||record.modified>=manual.modified)p.live=await automatic(p,record)
   }catch(e){if(e.name==='NotAllowedError')throw e}
-  // Keep the rolling JPEG out of the user's gallery when it is superseded.
-  if(!p.live?.preview||p.live.final)p.files=p.files.filter(f=>f.path!=='studio/vision-live.jpg')
+  // Keep superseded live stills available separately from finished media.
+  if(!p.live?.preview||p.live.final){
+   p.working=p.files.filter(f=>f.path==='studio/vision-live.jpg')
+   p.files=p.files.filter(f=>f.path!=='studio/vision-live.jpg')
+  }
   if(p.live)return p
  }
  const manifest=manual

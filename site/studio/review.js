@@ -50,10 +50,10 @@ async function modelOf(project,file,signal){
  if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js')).glb(blob,limit)
  return (await import('./review-geometry.js')).geometry(blob,limit)
 }
-function readyMedia(file,video,signal){
+function readyMedia(file,video,signal,clip){
  const node=document.createElement(video?'video':'img')
  // Only the built-in film may stream. Local workspaces never provide URLs.
- const url=file?URL.createObjectURL(file):new URL('../demo/faglia.mp4',import.meta.url).href
+ const url=file?URL.createObjectURL(file):new URL('../demo/'+clip,import.meta.url).href
  if(video){node.muted=true;node.controls=true;node.playsInline=true;node.preload='auto'}
  else node.alt=file.name
  const release=()=>{if(video)node.pause();node.removeAttribute('src');if(video)node.load();if(file)URL.revokeObjectURL(url)}
@@ -205,7 +205,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  at('details').ontoggle=()=>{if(at('details').open)pin();else at('preview').textContent=''}
  const still=n=>!dead&&n===token
- const get=path=>project.files.find(f=>f.path===path)
+ const get=path=>project.files.find(f=>f.path===path)||project.working?.find(f=>f.path===path)
  const folder=at('folder'),trash=at('trash')
  trash.hidden=demo||!vision
  folder.hidden=at('details').hidden=at('follow').hidden=demo
@@ -256,9 +256,16 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   box.onclose=()=>box.remove()
   modal.append(box);box.showModal();field.select()
  }
- const labels={source:t('Riprese di partenza','Source footage'),video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
+ const labels={technical:t('Anteprime di lavoro','Working previews'),source:t('Riprese di partenza','Source footage'),video:'Video',model:t('Modelli','Models'),image:t('Immagini','Images'),
   banner:'Banner',scene:t('Scene','Scenes'),history:t('Revisioni','Revisions'),audio:t('Versioni audio','Audio versions')}
  const work=modal.querySelector('.rv-work'),aside=modal.querySelector('aside')
+ if(!demo){
+  const archiveButton=button(t('Archivio del progetto ↗','Project archive ↗'),async()=>{
+   const {archive}=await import('./archive-view.js')
+   if(!dead&&!blocked&&!archive(project.id))log(t('Apri la cartella Roccia MCP per accedere all’archivio.','Open the Roccia MCP folder to access the archive.'))
+  })
+  at('details').append(archiveButton)
+ }
  function panel(show){
   aside.hidden=!show
   modal.classList.toggle('rv-wide',!show)
@@ -338,7 +345,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   const rows=previews(project).filter(viewable)
   rows.push(...project.files.filter(f=>f.kind==='scene'&&viewable(f)))
   const selected=chosen?.path,groups=reviewGroups(rows,null,project.live)
-  const order=['model','source','image','scene','history','banner','video']
+  const working=[...(project.working||[]),...project.files.filter(f=>project.live?.final&&f.path==='images/live.jpg')].filter(viewable)
+  if(working.length&&!demo)groups.set('technical',working)
+  const order=['model','source','image','scene','history','banner','video','technical']
   gallery=order.flatMap(k=>groups.get(k)||[])
   const i=gallery.findIndex(f=>f.path===selected)
   at('browse').hidden=tour||gallery.length<2
@@ -362,7 +371,9 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
      b.append(canvas);observer.observe(canvas)
     }
    }
-   const name=element('span',displayName(f,true))
+   const prefix=f.path.startsWith('.ritirati/')?t('Ritirato · ','Retired · '):
+    f.path.includes('.prove/')?t('Prova · ','Study · '):''
+   const name=element('span',prefix+displayName(f,true))
    b.append(name)
    const suffix=f.version||(workFrame(f,project.live)?liveLabel(project.live,it).split(' · ')[0]:f.path===project.live?.final?t('Finale','Final'):'')
    if(suffix)b.append(element('small',suffix))
@@ -527,7 +538,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    if(prev?.viewer&&prev.modelPath===next.modelPath){
     next.node=prev.node;next.viewer=prev.viewer;prev.viewer=null;next.viewer.setData(data)
    }else{
-    next.viewer=cloud(canvas,data)
+    next.viewer=cloud(canvas,data,tour)
     canvas.addEventListener('orientation',reference)
     canvas.addEventListener('part',e=>pickPart(part===e.detail?null:e.detail))
     canvas.addEventListener('sample',e=>{if(part!=null){area={xyz:e.detail};pin()}})
@@ -604,11 +615,13 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     next.node=element('canvas')
     next.node.setAttribute('aria-label',t('Campione 3D · trascina per ruotare','3D sample · drag to orbit'))
    }else if(['image','video'].includes(f.kind)){
-    if(/\.svg$/i.test(f.path))throw Error('format')
-    const film=tour&&f.kind==='video'&&f.path==='film/Faglia.mp4'
-    const file=film?null:await read(project,f)
+    // Only decode approved SVG as an image, never insert its text in the DOM.
+    if(/\.svg$/i.test(f.path)&&f.size>4*1024*1024)throw Error('format')
+    const film=tour&&f.kind==='video'&&({'film/re01.mp4':'re01.mp4','film/re01-06.mp4':'re01-06.mp4'})[f.path]
+    let file=film?null:await read(project,f)
+    if(file&&/\.svg$/i.test(f.path))file=new File([file],file.name,{type:'image/svg+xml'})
     if(!still(n))return
-    const media=await readyMedia(file,f.kind==='video',signal)
+    const media=await readyMedia(file,f.kind==='video',signal,film)
     next.node=element('div',null,'rv-media')
     next.media=media.node;next.release=media.release;next.node.append(media.node)
     const side=f.path+'.matter.json';next.deps.add(side)
@@ -644,7 +657,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    selection(next,prev)
    loaded=next;retryCount=0;dispose(prev)
    if(next.media?.controls){
-    if(demo&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(demo&&!tour&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
      next.media.loop=true
      next.media.play().catch(()=>{})
     }
@@ -671,7 +684,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }
    reference()
    sceneStrip(next.info)
-   at('type').textContent=tour?({film:t('Film · Estratto muto','Film · Silent excerpt'),model:t('Modello 3D','3D model'),render:t('Dettaglio · Griffe','Detail · Prongs')})[f.example]:
+   at('type').textContent=tour?f.title:
     displayName(f)+(next.data?t(' · Campione 3D',' · 3D sample'):next.info?t(' · Regia',' · Shot list'):'')
    status(watching())
    if(next.missingOverlay)log(t('Effetti non disponibili · Originale','Effects unavailable · Original'))

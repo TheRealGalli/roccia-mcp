@@ -134,6 +134,7 @@ test('Studio follows the work without listing a rolling still as a new image pro
   assert.equal(done.live.final,final)
   assert.equal(featured(done).path,final)
   assert.equal(done.files.some(f=>f.kind==='image'),false)
+  assert.equal(done.working[0].path,'studio/vision-live.jpg')
  }
 })
 test('Studio ignores stale receipts and only selects an indexed local movie',async()=>{
@@ -184,4 +185,12 @@ test('source footage stays available without displacing the real film',()=>{
  assert.equal(featured({files:p.files}),output)
  assert.deepEqual(reviewGroups(previews(p),null,p.live).get('source'),[original])
  assert.equal(featured({files:[original]}),original)
+})
+
+test('study renders remain available without taking over the latest film',()=>{
+ const film=file('video','film/final.mp4')
+ const files=[file('video','.ritirati/film/before.mp4'),file('image','film07/.prove/render.jpg'),file('image','assets/line.svg'),film]
+ assert.equal(featured({files}),film)
+ assert.equal(previews({files}).length,4)
+ assert.equal(reviewGroups(files).get('image').length,2)
 })

@@ -45,7 +45,7 @@ function rotate(a, b, angle) {
   }
 }
 
-export function cloud(canvas, data) {
+export function cloud(canvas, data, silver = false) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error('format');
   const view = canvas.ownerDocument.defaultView;
@@ -146,9 +146,9 @@ export function cloud(canvas, data) {
     pixels.fill(0);
 
     const dim = Math.min(w, h);
-    const scale = dim * .41 * zoom;
-    const samples = quick ? Math.min(12000, rows.length) : rows.length;
-    const radius = clamp(dim * (quick ? .49 : 1.46) / Math.sqrt(samples), 1.2, 7 * ratio) * Math.pow(zoom, .8);
+    const scale = dim * (silver ? .46 : .41) * zoom;
+    const samples = quick ? Math.min(silver ? 25000 : 12000, rows.length) : rows.length;
+    const radius = clamp(dim * (silver ? (quick ? 1.35 : 1.78) : quick ? .49 : 1.46) / Math.sqrt(samples), 1.2, 7 * ratio) * Math.pow(zoom, .8);
     const [right, up, front] = axes;
     const detail = selected == null ? -1 : rows.findIndex(p => p.part === selected);
     const highlight = detail >= 0;
@@ -170,7 +170,7 @@ export function cloud(canvas, data) {
       const mag = scale / (1 - depth / 4);
       const u = cx + (x * right[0] + y * right[1] + z * right[2]) * mag - .5;
       const v = cy - (x * up[0] + y * up[1] + z * up[2]) * mag - .5;
-      const r = clamp(radius / (1 - depth / 4), 1, quick ? 3 : 12);
+      const r = clamp(radius / (1 - depth / 4), 1, quick ? (silver ? 6 : 3) : 12);
       if (u < -r || u >= w + r || v < -r || v >= h + r) continue;
       const muted = highlight && p.part !== selected;
       const near = clamp((depth + 1) / 2, 0, 1);
@@ -196,6 +196,14 @@ export function cloud(canvas, data) {
           const strip = 2 * a * c + .26 * b;
           const line = (strip + .52) * 11, fill = (strip - .68) * 5;
           spec += m * (115 / (1 + line * line) + 52 / (1 + fill * fill)) * (.4 + .6 * Math.abs(c));
+        }
+        if (silver) {
+          // Camera-space softboxes keep bright silver legible against the dark stage.
+          const jewel = p.g > p.r * 1.6;
+          const az = 2 * a * c + .32 * b;
+          const ribbon = Math.exp(-14 * (az + .36) ** 2) + .61 * Math.exp(-32 * (az - .68) ** 2);
+          gain = (jewel ? .54 : .31) + .16 * b + .09 * near + .12 * c;
+          spec = (jewel ? 47 * ribbon ** 4 : 136 * ribbon) + 32 * rim ** 2;
         }
       }
       const red = p.r * gain + spec, green = p.g * gain + spec, blue = p.b * gain + spec;
