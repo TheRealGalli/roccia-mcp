@@ -20,6 +20,51 @@ class BuildTests(unittest.TestCase):
                 archive.writestr(AUDIO + name, b'')
             archive.writestr(AUDIO + 'motore/pyproject.toml', 'version = "1.0"')
 
+    def vision_module(self):
+        path = self.root / 'vision.zip'
+        with ZipFile(path, 'w') as archive:
+            for name in ('AGENTS.md', 'engine/project.js', 'guides/start.md', 'package-lock.json'):
+                archive.writestr('Roccia Vision/' + name, b'data')
+            archive.writestr('Roccia Vision/package.json', '{"name":"roccia-visions","version":"1.0.0"}')
+            server = ZipInfo('Roccia Vision/mcp/server.js')
+            server.external_attr = 0o100755 << 16
+            archive.writestr(server, b'server')
+        return path
+
+    def test_paired_workspace(self):
+        source = self.vision_module()
+        output = self.root / 'paired.zip'
+        with ZipFile(self.module) as audio, ZipFile(source) as vision:
+            compose(audio, output, '1.0', vision=vision, visual='1.0.0')
+            with ZipFile(output) as package:
+                modules = json.loads(package.read(BASE + 'roccia.json'))['modules']
+                self.assertEqual(modules['audio']['version'], '1.0')
+                self.assertEqual(modules['vision'], {'root': 'Roccia Vision', 'version': '1.0.0'})
+                for archive in (audio, vision):
+                    for name in archive.namelist():
+                        self.assertEqual(package.read(BASE + name), archive.read(name))
+                server = package.getinfo(BASE + 'Roccia Vision/mcp/server.js')
+                self.assertEqual(server.external_attr >> 16, 0o100755)
+
+    def test_wrong_vision_version_or_hash(self):
+        source = self.vision_module()
+        with ZipFile(self.module) as audio, ZipFile(source) as vision, self.assertRaisesRegex(ValueError, 'version'):
+            compose(audio, self.root / 'bad.zip', '1.0', vision=vision, visual='1.0.1')
+        with self.assertRaisesRegex(ValueError, 'Vision archive'):
+            verify(source, {'bytes': source.stat().st_size, 'sha256': '0' * 64}, 'Vision')
+
+    def test_vision_cannot_overwrite_other_files(self):
+        for name in ('../Roccia Audio/test', 'AGENTS.MD', 'link', 'hidden\\file'):
+            with self.subTest(name=name):
+                source = self.vision_module()
+                with ZipFile(source, 'a') as archive:
+                    item = ZipInfo('Roccia Vision/' + name)
+                    if name == 'link':
+                        item.external_attr = 0o120777 << 16
+                    archive.writestr(item, b'unexpected')
+                with ZipFile(self.module) as audio, ZipFile(source) as vision, self.assertRaises(ValueError):
+                    compose(audio, self.root / 'bad.zip', '1.0', vision=vision, visual='1.0.0')
+
     def test_identity(self):
         output = self.root / 'starter.zip'
         with ZipFile(self.module) as source:

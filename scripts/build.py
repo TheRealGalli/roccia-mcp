@@ -1,5 +1,8 @@
-"""Build the portal in a fresh staging directory, using only the pinned public Audio release."""
+"""Build the portal in a fresh staging directory, using the pinned public module releases."""
+from contextlib import ExitStack
 from hashlib import sha256
+import stat
+import unicodedata
 import argparse
 import json
 from pathlib import Path
@@ -27,7 +30,7 @@ POLICY = """<head>
  connect-src 'self'; base-uri 'none'; form-action 'none'">"""
 
 
-def verify(archive, lock):
+def verify(archive, lock, module="Audio"):
     digest = sha256()
     size = 0
     with archive.open('rb') as stream:
@@ -35,16 +38,18 @@ def verify(archive, lock):
             digest.update(chunk)
             size += len(chunk)
     if size != lock['bytes'] or digest.hexdigest() != lock['sha256']:
-        raise ValueError('Audio archive differs from catalog.json')
+        raise ValueError(f'{module} archive differs from catalog.json')
 
 
-def metadata(version):
+def metadata(version, visual=None):
     doc = {'schema': 'roccia.workspace/1', 'modules': {'audio': {'root': AUDIO[:-1], 'version': version}}}
+    if visual:
+        doc['modules']['vision'] = {'root': VISION[:-1], 'version': visual}
     return (json.dumps(doc, indent=2) + '\n').encode()
 
 
 def check_vision(entry, page=None):
-    """Vision has a separate distribution. Never read or bundle a local copy."""
+    """Accept only the published upstream release named in the catalog."""
     if entry.get('root') != 'Roccia Vision' or entry.get('interface') != 'mcp':
         raise ValueError('Unexpected Vision module')
     if entry.get('access') == 'private':
@@ -64,9 +69,34 @@ def check_vision(entry, page=None):
         raise ValueError('Stale Vision download on the modules page or in the catalog')
 
 
-def compose(audio, output, version):
+def vision_entries(package, version):
+    """Validate the official ZIP without extracting or executing it."""
+    seen = set()
+    for item in package.infolist():
+        name = item.orig_filename
+        kind = stat.S_IFMT(item.external_attr >> 16)
+        key = unicodedata.normalize("NFC", name.removesuffix("/")).casefold()
+        if (not name.startswith(VISION) or name != item.filename or key in seen
+                or "\\" in name or ":" in name or any(
+                    not p or p.endswith((".", " ")) for p in key.split("/"))
+                or kind not in (0, stat.S_IFDIR if item.is_dir() else stat.S_IFREG)
+                or item.is_dir() and item.file_size):
+            raise ValueError("Invalid Vision entry " + name)
+        seen.add(key)
+    for name in ("AGENTS.md", "mcp/server.js", "engine/project.js", "guides/start.md", "package-lock.json"):
+        package.getinfo(VISION + name)
+    pkg = json.loads(package.read(VISION + 'package.json'))
+    if pkg.get('name') != 'roccia-visions' or pkg.get('version') != version:
+        raise ValueError("Wrong Vision version")
+    return [item for item in package.infolist() if item.filename != VISION]
+
+
+def compose(audio, output, version, *, vision=None, visual=None):
+    if (vision is None) != (visual is None):
+        raise ValueError("Vision requires a paired archive and version")
+    extra = vision_entries(vision, visual) if vision is not None else []
     files = {f: (ROOT / 'workspace' / f).read_bytes() for f in ENTRIES}
-    files['roccia.json'] = metadata(version)
+    files['roccia.json'] = metadata(version, visual)
     names = audio.namelist()
     if len(set(names)) != len(names) or any(not f.startswith(AUDIO) for f in names):
         raise ValueError('Expected exactly one Audio module')
@@ -89,6 +119,13 @@ def compose(audio, output, version):
         slot.create_system = 3
         slot.external_attr = (0o40755 << 16) | 0x10
         out.writestr(slot, b'')
+        for item in extra:
+            entry = ZipInfo(BASE + item.filename)
+            entry.create_system = 3
+            executable = bool(item.external_attr >> 16 & 0o111)
+            entry.external_attr = ((0o40755 << 16) | 0x10 if item.is_dir()
+                                   else (0o100755 if executable else 0o100644) << 16)
+            out.writestr(entry, vision.read(item), compress_type=item.compress_type)
         for item in audio.infolist():
             entry = ZipInfo(BASE + item.filename)
             if item.is_dir() and (item.external_attr >> 16) & 0o700 != 0o700:
@@ -97,11 +134,13 @@ def compose(audio, output, version):
             entry.external_attr = item.external_attr
             out.writestr(entry, audio.read(item), compress_type=item.compress_type)
     with ZipFile(output) as out:
-        if len(out.namelist()) != len(files) + len(names) + 1 or output.stat().st_size >= 100 * 1024**2:
+        if len(out.namelist()) != len(files) + len(names) + len(extra) + 1 or output.stat().st_size >= 100 * 1024**2:
             raise ValueError('Unexpected package size')
-        vision = [item for item in out.infolist() if item.filename.startswith(BASE + VISION)]
-        if len(vision) != 1 or not vision[0].is_dir() or vision[0].file_size:
-            raise ValueError('Expected an empty Vision directory')
+        if not out.getinfo(BASE + VISION).is_dir():
+            raise ValueError('Missing Vision folder')
+        for item in extra:
+            if out.read(BASE + item.filename) != vision.read(item):
+                raise ValueError('Changed Vision file ' + item.filename)
         for f, data in files.items():
             if out.read(BASE + f) != data:
                 raise ValueError('Changed workspace file ' + f)
@@ -395,10 +434,20 @@ def site(audio, dest, catalog):
     (dest / 'catalog.json').write_bytes(catalog)
 
 
-def build(archive, destination, *, starter_only=False):
+def build(archive, destination, *, starter_only=False, vision_archive=None):
     catalog = (ROOT / 'catalog.json').read_bytes()
-    lock = json.loads(catalog)['modules']['audio']
+    modules = json.loads(catalog)['modules']
+    lock = modules['audio']
     verify(archive, lock)
+    visual = modules.get('vision')
+    if visual:
+        check_vision(visual)
+    if visual and visual['access'] == 'public':
+        if vision_archive is None:
+            raise ValueError('Supply --vision with the pinned public Vision ZIP')
+        verify(vision_archive, visual, 'Vision')
+    elif vision_archive is not None:
+        raise ValueError('No public Vision release in catalog')
     if destination.exists():
         raise FileExistsError('Use a new staging directory')
     destination.parent.mkdir(exist_ok=True, parents=True)
@@ -408,7 +457,11 @@ def build(archive, destination, *, starter_only=False):
         if not starter_only:
             site(audio, folder, catalog)
         package = folder / 'Roccia MCP.zip'
-        compose(audio, package, lock['version'])
+        with ExitStack() as stack:
+            options = {}
+            if vision_archive is not None:
+                options = dict(vision=stack.enter_context(ZipFile(vision_archive)), visual=visual['version'])
+            compose(audio, package, lock['version'], **options)
         digest = sha256(package.read_bytes()).hexdigest()
         (folder / 'SHA256SUMS.txt').write_text(f'{digest}  Roccia MCP.zip\n', encoding='ascii')
         folder.rename(destination)
@@ -419,6 +472,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--vision', type=Path, help='Pinned public RocciaVision.zip')
     parser.add_argument('--starter-only', action='store_true', help='Build only the workspace ZIP and checksum.')
     args = parser.parse_args()
-    build(args.archive, args.destination, starter_only=args.starter_only)
+    build(args.archive, args.destination, starter_only=args.starter_only, vision_archive=args.vision)
