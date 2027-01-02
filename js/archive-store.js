@@ -1,7 +1,7 @@
-import {report} from './previews.js?v=544003646d638c'
+import {report} from './previews.js?v=399a2fea5b0569'
 // Only the granted workspace is writable. Source handles, including a paired
 // Vision folder, are read-only here. Project text is inert, never imported.
-import {roots} from './review-roots.js?v=544003646d638c'
+import {roots} from './review-roots.js?v=399a2fea5b0569'
 import {t} from './lingua.js'
 const encoder=new TextEncoder()
 const hex=/^[a-f0-9]{64}$/

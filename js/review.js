@@ -1,12 +1,12 @@
-import {liveLabel} from './live-review.js?v=544003646d638c'
+import {liveLabel} from './live-review.js?v=399a2fea5b0569'
 import {t,language} from './lingua.js'
-import {context} from './review-context.js?v=544003646d638c'
-import {watch} from './review-watch.js?v=544003646d638c'
-import {cloud} from './review-cloud.js?v=544003646d638c'
-import {clock,technical,timing} from './review-note.js?v=544003646d638c'
-import {plain} from './review-diff.js?v=544003646d638c'
-import {sceneInfo} from './review-scene.js?v=544003646d638c'
-import {source,featured,report,previews,reviewGroups,workFrame} from './previews.js?v=544003646d638c'
+import {context} from './review-context.js?v=399a2fea5b0569'
+import {watch} from './review-watch.js?v=399a2fea5b0569'
+import {cloud} from './review-cloud.js?v=399a2fea5b0569'
+import {clock,technical,timing} from './review-note.js?v=399a2fea5b0569'
+import {plain} from './review-diff.js?v=399a2fea5b0569'
+import {sceneInfo} from './review-scene.js?v=399a2fea5b0569'
+import {source,featured,report,previews,reviewGroups,workFrame} from './previews.js?v=399a2fea5b0569'
 const it=language==='it'
 const fmt=n=>n.toLocaleString(it?'it-IT':'en-US')
 function element(tag,text,cls){
@@ -46,9 +46,9 @@ async function modelOf(project,file,signal){
  const blob=await read(project,file)
  signal.throwIfAborted()
  const limit=innerWidth<700?5000:file.file && /[.]ply$/i.test(file.path)?48000:14000
- if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=544003646d638c')).decode(blob,innerWidth<700?12000:60000,signal)
- if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=544003646d638c')).glb(blob,limit)
- return (await import('./review-geometry.js?v=544003646d638c')).geometry(blob,limit)
+ if(/\.rvp$/i.test(file.path))return (await import('./review-rvp.js?v=399a2fea5b0569')).decode(blob,innerWidth<700?12000:60000,signal)
+ if(/\.gl(b|tf)$/i.test(file.path))return (await import('./review-glb.js?v=399a2fea5b0569')).glb(blob,limit)
+ return (await import('./review-geometry.js?v=399a2fea5b0569')).geometry(blob,limit)
 }
 function readyMedia(file,video,signal,clip){
  const node=document.createElement(video?'video':'img')
@@ -224,7 +224,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  trash.onclick=async()=>{
   if(trash.disabled)return
   const item=loaded
-  const {openBin}=await import('./vision-bin.js?v=544003646d638c')
+  const {openBin}=await import('./vision-bin.js?v=399a2fea5b0569')
   if(!dead&&!trash.disabled&&loaded===item){
    const wasLive=live
    if(wasLive)follow(false)
@@ -261,7 +261,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const work=modal.querySelector('.rv-work'),aside=modal.querySelector('aside')
  if(!demo){
   const archiveButton=button(t('Archivio del progetto ↗','Project archive ↗'),async()=>{
-   const {archive}=await import('./archive-view.js?v=544003646d638c')
+   const {archive}=await import('./archive-view.js?v=399a2fea5b0569')
    if(!dead&&!blocked&&!archive(project.id))log(t('Apri la cartella Roccia MCP per accedere all’archivio.','Open the Roccia MCP folder to access the archive.'))
   })
   at('details').append(archiveButton)
@@ -319,7 +319,41 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }).catch(()=>{})
   }
  },{root:at('files')}):null
- let gallery=[],lastGroup
+ let gallery=[],lastGroup,closeGrid
+ const grid=button('',async()=>{
+  if(dead||blocked||closeGrid)return
+  const {openGrid}=await import('./vision-grid.js')
+  if(dead||blocked||closeGrid)return
+  const images=imageFiles()
+  if(!images.length)return
+  const wasLive=live
+  if(live)follow(false)
+  if(loaded?.media?.pause)loaded.media.pause()
+  const original=project
+  closeGrid=openGrid({project,vision,images,read:f=>read(original,f),
+   current:f=>!dead&&!blocked&&stamp(get(f.path))===stamp(f)&&!(project.live?.preview===f.path&&['preparing','render'].includes(project.live.phase)),
+   done(removed,open){
+    closeGrid=null
+    if(dead||blocked)return
+    if(removed.size){
+     project={...project,files:project.files.filter(f=>!removed.has(f.path))}
+     index()
+     if(!gallery.length){close();return}
+    }
+    const target=open&&get(open.path)
+    if(target)browse(target)
+    else if(wasLive)follow(true)
+    else if(removed.has(chosen?.path))browse(gallery[0])
+   }})
+ })
+ function imageFiles(){
+  const files=[...project.files,...(project.working||[])]
+  return [...new Map(files.filter(f=>f.kind==='image'&&source(f)).map(f=>[f.path,f])).values()]
+ }
+ grid.dataset.r='grid'
+ grid.innerHTML='<svg aria-hidden="true" viewBox="0 0 18 18"><path d="M1 1h6v6H1zM11 1h6v6h-6zM1 11h6v6H1zM11 11h6v6h-6z"/></svg>'
+ grid.append(t('Griglia immagini','Image grid'),element('small'))
+
  function browse(f){
   if(!f||blocked||dead)return
   if(!demo&&workFrame(f,project.live)){
@@ -356,6 +390,10 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
   if(at('position').textContent!==position)at('position').textContent=position
   observer?.disconnect()
   files.replaceChildren()
+  if(!demo){
+   const count=imageFiles().length
+   if(count){grid.querySelector('small').textContent=fmt(count);files.append(grid)}
+  }
   const caption=get(selected)?.description
   if(caption)files.append(element('p',caption,'rv-caption'))
   function row(f){
@@ -617,7 +655,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
    }else if(['image','video'].includes(f.kind)){
     // Only decode approved SVG as an image, never insert its text in the DOM.
     if(/\.svg$/i.test(f.path)&&f.size>4*1024*1024)throw Error('format')
-    const film=tour&&f.kind==='video'&&({'film/re01.mp4':'re01.mp4','film/re01-06.mp4':'re01-06.mp4'})[f.path]
+    const film=tour&&f.kind==='video'&&({'film/re01.mp4':'re01.mp4?v=09','film/re01-06.mp4':'re01-06.mp4'})[f.path]
     let file=film?null:await read(project,f)
     if(file&&/\.svg$/i.test(f.path))file=new File([file],file.name,{type:'image/svg+xml'})
     if(!still(n))return
@@ -628,7 +666,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
     if(get(side)){
      next.ink=element('canvas');next.node.append(next.ink)
      try{
-      const {overlay}=await import('./review-overlay.js?v=544003646d638c')
+      const {overlay}=await import('./review-overlay.js?v=399a2fea5b0569')
       const config=await documentOf(project,get(side))
       if(!still(n)){dispose(next);return}
       next.fx=overlay(next.media,next.ink,config)
@@ -793,7 +831,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  }
  function disconnect(state){
   if(dead)return
-  blocked=true
+  blocked=true;closeGrid?.()
   ++token;++revision;pending?.abort();pending=null
   if(state==='permission'){
    dispose(loaded);loaded=null;clearArea();part=null;gallery=[];clearThumbs();scenes.clear()
@@ -807,7 +845,7 @@ export function openReview(initial,workspace,onclose,{section,vision,audioDir,op
  const watcher=demo?{stop(){}}:watch(project,workspace,refresh,disconnect)
  const close=(unavailable=false)=>{
   if(dead)return
-  dead=true;token++;pending?.abort();watcher.stop();clearThumbs();clearArea();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
+  dead=true;closeGrid?.();token++;pending?.abort();watcher.stop();clearThumbs();clearArea();dispose(loaded);modal.close();modal.remove();onclose(unavailable)
  }
  at('exit').onclick=()=>close()
  modal.onclose=()=>close()

@@ -1,5 +1,5 @@
-import {liveReview} from './live-review.js?v=544003646d638c'
-import { projectLinks } from './review-links.js?v=544003646d638c'
+import {liveReview} from './live-review.js?v=399a2fea5b0569'
+import { projectLinks } from './review-links.js?v=399a2fea5b0569'
 // One row per Vision project. No paths from JSON, media reads or persisted handles.
 // Limits count skipped directory entries too. Reject incomplete scans on overflow
 // so a refresh cannot silently replace a good index with a truncated one.
@@ -143,8 +143,8 @@ async function readProject(id, directory, budget) {
 
 // Accept the Vision installation or its projects folder directly. only is the
 // exact, case-sensitive project slug used by engine/project.js.
-import {scanProjects, reviewEntry, mediaKind} from './review-scan.js?v=544003646d638c'
-import {applyTitles} from './review-titles.js?v=544003646d638c'
+import {scanProjects, reviewEntry, mediaKind} from './review-scan.js?v=399a2fea5b0569'
+import {applyTitles} from './review-titles.js?v=399a2fea5b0569'
 export function scan(vision, options) {
   return scanProjects(vision, options, { readProject, entries, child, permission, temporary, compare, PROJECT, LIMITS })
 }

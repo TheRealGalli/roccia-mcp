@@ -118,6 +118,30 @@ async function compiled(home,f,verify=false){
  }catch{return false}
 }
 const mb=n=>(n/1e6).toFixed(2)+' MB'
+export function movable(f,project){
+ return !!f.size&&output(f.path)&&!(f.path===project.live?.preview&&['preparing','render'].includes(project.live?.phase))
+}
+// The list and the contact sheet share one locked, verified transfer path.
+export async function moveBatch(vision,project,files,progress,moved,eligible=()=>true){
+ const restore=!project
+ if(vision.requestPermission&&await vision.requestPermission({mode:'readwrite'})!=='granted')throw Error('access')
+ await navigator.locks.request('roccia-vision-trash',async()=>{
+  const root=await projects(vision)
+  const batch=restore?null:await dir(await binRoot(vision,true),Date.now()+'-'+crypto.randomUUID(),true)
+  for(const f of files){
+   const id=restore?f.id:project.id
+   if(!slug(id)||!output(f.path)&&!model(f.path))throw Error('path')
+   const home=await dir(root,id)
+   if(!restore&&!await home.isSameEntry(project.directory))throw Error('changed')
+   if(!restore&&model(f.path)&&!await compiled(home,f,true))throw Error('changed')
+   if(!restore&&(!eligible(f)||(!model(f.path)&&!movable(f,project))))throw Error('changed')
+   progress(f)
+   if(restore)await transfer(f.home,home,f)
+   else await transfer(home,await dir(batch,id,true),f)
+   moved(f)
+  }
+ })
+}
 export async function openBin(vision,project,done,current){
  const restore=!project,modal=node('dialog'),head=node('h2',restore?t('Cestino Vision','Vision trash'):project.title)
  const note=node('p',restore?t('Locale in Roccia Vision/.studio/cestino-vision. I file occupano spazio fino alla rimozione dal disco. Il ripristino non sovrascrive i file esistenti.',
@@ -151,8 +175,7 @@ export async function openBin(vision,project,done,current){
  }
  all.onchange=()=>{for(const x of options)x.box.checked=all.checked;sync()}
  try{
-  const files=restore?await list(vision):project.files.filter(f=>f.size&&output(f.path)&&
-   !(f.path===project.live?.preview&&['preparing','render'].includes(project.live?.phase)))
+  const files=restore?await list(vision):project.files.filter(f=>movable(f,project))
   if(!restore){
    for(const f of project.files)if(await compiled(project.directory,f))files.push(f)
    // Make the reviewed output easy to identify. Never select files on the user's behalf.
@@ -176,21 +199,11 @@ export async function openBin(vision,project,done,current){
   for(const b of modal.querySelectorAll('button,input'))b.disabled=true
   let count=0
   try{
-   if(vision.requestPermission&&await vision.requestPermission({mode:'readwrite'})!=='granted')throw Error('access')
-   await navigator.locks.request('roccia-vision-trash',async()=>{
-    const root=await projects(vision)
-    const batch=restore?null:await dir(await binRoot(vision,true),Date.now()+'-'+crypto.randomUUID(),true)
-    for(const {f,box} of chosen){
-     const id=restore?f.id:project.id
-     if(!slug(id)||!output(f.path)&&!model(f.path))throw Error('path')
-     const home=await dir(root,id)
-     if(!restore&&!await home.isSameEntry(project.directory))throw Error('changed')
-     if(!restore&&model(f.path)&&!await compiled(home,f,true))throw Error('changed')
-     info.textContent=(count+1)+' / '+chosen.length+' · '+f.path
-     if(restore)await transfer(f.home,home,f)
-     else await transfer(home,await dir(batch,id,true),f)
-     count++;changed=true;box.closest('label').remove()
-    }
+   const boxes=new Map(chosen.map(x=>[x.f,x.box]))
+   await moveBatch(vision,project,[...boxes.keys()],f=>{
+    info.textContent=(count+1)+' / '+chosen.length+' · '+f.path
+   },f=>{
+    count++;changed=true;boxes.get(f).closest('label').remove()
    })
    busy=false;close()
   }catch(e){
