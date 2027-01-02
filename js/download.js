@@ -2,7 +2,7 @@ import { t } from './lingua.js';
 // The application only fetches its own published distribution. Never merge a
 // download into an existing installation or write into the chosen parent.
 const name='Roccia MCP';
-import {archive} from './portal.js?v=e84d5aabc741f1';
+import {archive} from './portal.js?v=544003646d638c';
 export const canCreate=()=>typeof window!=='undefined' && !!window.showDirectoryPicker &&
   location.origin===new URL(archive).origin;
 

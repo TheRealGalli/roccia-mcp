@@ -1,4 +1,4 @@
-import {reviewEntry} from './review-scan.js?v=e84d5aabc741f1'
+import {reviewEntry} from './review-scan.js?v=544003646d638c'
 
 // studio-archive.json is an optional presentation layer. The project index is
 // the only source of file identities, permissions, paths and render metadata.

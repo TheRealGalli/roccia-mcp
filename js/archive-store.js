@@ -1,15 +1,15 @@
-import {report} from './previews.js?v=e84d5aabc741f1'
+import {report} from './previews.js?v=544003646d638c'
 // Only the granted workspace is writable. Source handles, including a paired
 // Vision folder, are read-only here. Project text is inert, never imported.
-import {roots} from './review-roots.js?v=e84d5aabc741f1'
+import {roots} from './review-roots.js?v=544003646d638c'
 import {t} from './lingua.js'
 const encoder=new TextEncoder()
 const hex=/^[a-f0-9]{64}$/
 const limit=32*1024*1024
-const doc=/\.(?:jsonl?|ya?ml|toml|txt|md|visions|py|[cm]?js|tsx?|metal|cpp|h|m|swift|csv|vtt|srt|glsl|wgsl|sh|svg|html|xml|mtl|mid[i]?|cam|cue|u32)$/i
+const doc=/\.(?:jsonl?|ya?ml|toml|txt|md|visions|py|[cm]?js|tsx?|metal|cpp|h|m|mm|inc|in|template|css|swift|csv|vtt|srt|glsl|wgsl|sh|svg|html|xml|mtl|mid[i]?|cam|cue|u32)$/i
 const binary=/\.(?:midi?|cam|cue|u32)$/i
 const unsafe=/(?:^|[ ./_-])(?:secret|password|credential|private.key|token|keychain|oauth|service.account|cookies?|session|auth|config\.local)(?:$|[ ./_-])/i
-const media=/\.(?:mp4|mov|webm|wav|flac|mp3|rvp|bin|glb|ply|obj|stl|png|jpe?g|npz|heic|m4a|webp)$/i
+const media=/\.(?:mp4|mov|m4v|mkv|webm|wav|flac|mp3|rvp|bin|glb|gltf|ply|obj|stl|png|jpe?g|npz|heic|heif|avif|gif|m4a|webp)$/i
 const groups=['Vision','Audio','Storico','Consegne']
 const key=r=>r.group+'/'+r.name
 const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('')
@@ -69,16 +69,18 @@ async function load(f){
  const r=JSON.parse(new TextDecoder().decode(b))
  if(r.schema!=='roccia.local/2'||!groups.includes(r.group)||typeof r.name!=='string'||!Number.isSafeInteger(r.date)||
     !Array.isArray(r.files)||!r.files.every(v=>v&&typeof v.path==='string'&&hex.test(v.hash)&&Number.isSafeInteger(v.size)))throw Error('Index')
+ if(r.assets!==undefined&&(!Array.isArray(r.assets)||!r.assets.every(a=>a&&typeof a.path==='string'&&Number.isSafeInteger(a.size)&&Number.isFinite(a.time))))throw Error('Asset list')
  return {...r,id}
 }
 async function inventory(root,group){
- const rows=[],stack=[[root,'']]
+ const rows=[],assets=[],stack=[[root,'']]
  let count=0,heavy=0
  while(stack.length){
   const [dir,prefix]=stack.pop()
   for await(const [name,h] of dir.entries()){
    if(++count>25000)throw Error('Limit')
-   if(name.startsWith('.')&&name!=='.monitor'||unsafe.test(name)||/[\\:\x00-\x1f]/.test(name))continue
+   if(h.symlink||h.isSymlink===true||h.isSymbolicLink===true||name.startsWith('.')&&name!=='.monitor'&&
+      !(group==='Vision'&&h.kind==='directory'&&['.prove','.ritirati','.rvp-imports'].includes(name))||unsafe.test(name)||/[\\:\x00-\x1f]/.test(name))continue
    const path=prefix+name
    if(h.kind==='directory'){
     if(!['node_modules','venv','__pycache__','vendor','dist','cache','frames','tmp'].includes(name)){
@@ -88,12 +90,19 @@ async function inventory(root,group){
    }else if(doc.test(name)&&!(group==='Vision'&&report(path))){
     const file=await h.getFile()
     rows.push({path,file,h,size:file.size,time:file.lastModified})
-   }else if(media.test(name))heavy++
+   }else if(media.test(name)){
+    heavy++
+    if(group==='Vision'&&!/(^|\/)(?:vision-live|live)\.jpg$/i.test(path)){
+     const file=await h.getFile()
+     if(file.size)assets.push({path,size:file.size,time:file.lastModified})
+    }
+   }
   }
  }
  rows.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0)
- const signature=await digest(encoder.encode(JSON.stringify(rows.map(r=>[r.path,r.size,r.time]))))
- return {rows,signature,heavy}
+ assets.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0)
+ const signature=await digest(encoder.encode(JSON.stringify([rows.map(r=>[r.path,r.size,r.time]),assets])))
+ return {rows,signature,heavy,assets}
 }
 function valid(path,bytes){
  if(binary.test(path))return true
@@ -108,10 +117,10 @@ function valid(path,bytes){
  return true
 }
 async function capture(job,group,dir){
- const {rows,signature,heavy}=await inventory(dir,group)
+ const {rows,signature,heavy,assets}=await inventory(dir,group)
  const name=dir.name,id=group+'/'+name
  const last=job.latest.get(id)
- if(!rows.length||job.signatures.get(id)===signature)return
+ if(!rows.length&&!assets.length||job.signatures.get(id)===signature)return
  let skipped=0,total=0
  const files=[],changed=[]
  const old=new Map(last?.files.map(f=>[f.path,f]))
@@ -131,15 +140,15 @@ async function capture(job,group,dir){
   changed.push({h,size,time})
  }
  if(skipped)job.excluded.add(id);else job.excluded.delete(id)
- if(!files.length)return
+ if(!files.length&&!assets.length)return
  // Recheck touched files immediately before committing a new, immutable index.
  for(const {h,size,time} of changed){
   const f=await h.getFile()
   if(f.size!==size||f.lastModified!==time)throw Error('Busy')
  }
  if(job.closed)return
- if(last?.files.length!==files.length||files.some(f=>old.get(f.path)?.hash!==f.hash)){
-  const r={schema:'roccia.local/2',group,name,date:Date.now(),files,skipped,heavy}
+ if(JSON.stringify(last?.assets||[])!==JSON.stringify(assets)||last?.files.length!==files.length||files.some(f=>old.get(f.path)?.hash!==f.hash)){
+  const r={schema:'roccia.local/2',group,name,date:Date.now(),files,skipped,heavy,assets}
   const bytes=encoder.encode(JSON.stringify(r))
   if(bytes.length>8*1024*1024)throw Error('Limit')
   const filename=(await digest(bytes))+'.json'

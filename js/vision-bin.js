@@ -4,7 +4,20 @@ import {t} from './lingua.js'
 const component=s=>s&&!s.startsWith('.')&&!/[\\/:\x00-\x1f\x7f]/.test(s)
 const slug=s=>/^[a-z0-9][\w-]{0,60}$/i.test(s)
 const extensions=/\.(?:mp4|mov|m4v|webm|mkv|avif|gif|png|jpe?g|webp|heic|heif|stl|glb|rvp|obj|ply)$/i
+// Allow generated stills in work folders, never user inputs or private folders.
+const proofFolder=(name,i)=>name==='.prove'||!i&&name==='.ritirati'
+function study(path){
+ const parts=path.split('/')
+ if(parts.length<2||parts.length>17||!component(parts.at(-1))||
+    !/\.(?:png|jpe?g|gif|webp|avif|heif|heic|svg)$/i.test(path))return false
+ const folders=parts.slice(0,-1)
+ if(!folders.every((v,i)=>(component(v)||proofFolder(v,i))&&
+  !/^(?:originals?|sources?|assets|references?|input|raw|masters?|[^/]+\.source|av|studio|versions|revisions)$/i.test(v)))return false
+ return folders.includes('.prove')||folders[0]==='.ritirati'||/^(?:images|film\d+|studio\d+|banco\d+|re\d+|proofs|studies|previews)$/i.test(folders[0])
+}
 export function output(path){
+ if(path==='images/live.jpg')return false
+ if(study(path))return true
  const parts=path.split('/')
  return parts.length<=4&&parts.every(component)&&/^(film|out|renders?|cinema|images)\//i.test(path)&&
   !parts.some(v=>/^(?:originals?|sources?|assets|references?|input|raw|masters?|[^/]+\.source)$/i.test(v))&&extensions.test(path)
@@ -62,9 +75,9 @@ async function list(vision){
  async function walk(h,prefix,group,id,home){
   for await(const [name,item] of h.entries()){
    if(--budget<0)throw Error('limit')
-   if(!component(name))continue
+   if(!component(name)&&!(item.kind==='directory'&&proofFolder(name,prefix?1:0)))continue
    const path=prefix+name
-   if(item.kind==='directory'&&path.split('/').length<4)await walk(item,path+'/',group,id,home)
+   if(item.kind==='directory'&&path.split('/').length<17)await walk(item,path+'/',group,id,home)
    if(item.kind==='file'&&(output(path)||model(path))){
     const file=await item.getFile()
     if(file.size)entries.push({path,group,id,home,size:file.size,modified:file.lastModified})
@@ -138,7 +151,8 @@ export async function openBin(vision,project,done,current){
  }
  all.onchange=()=>{for(const x of options)x.box.checked=all.checked;sync()}
  try{
-  const files=restore?await list(vision):project.files.filter(f=>f.size&&output(f.path))
+  const files=restore?await list(vision):project.files.filter(f=>f.size&&output(f.path)&&
+   !(f.path===project.live?.preview&&['preparing','render'].includes(project.live?.phase)))
   if(!restore){
    for(const f of project.files)if(await compiled(project.directory,f))files.push(f)
    // Make the reviewed output easy to identify. Never select files on the user's behalf.

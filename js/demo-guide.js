@@ -1,19 +1,37 @@
 import {t} from './lingua.js'
 
-// Times are relative to the silent cut. Keep the playhead when the user
-// inspects the actual model or the still that belongs to the same piece.
+// Seconds in the final film. The comparison clip starts at exactly 01:00.
 const cuts=[
- [0,'00:00',t('Apertura','Opening'),t('La camera arretra per mostrare il profilo e l’apertura del bracciale.','The camera pulls back to reveal the bracelet’s profile and opening.')],
- [4,'00:04',t('Le griffe','The prongs'),t('La camera si avvicina alla montatura. Segui i riflessi sulle quattro griffe.','The camera moves close to the setting. Follow the highlights on the four prongs.')],
- [9,'00:09',t('La fenditura','The split'),t('Guarda il centro. A 00:10,25 le particelle si separano. A 00:14 la forma si ricompone intorno alla pietra.','Watch the centre. The particles separate at 00:10.25 and regroup around the stone at 00:14.')]
+ [0,'00:00',t('Il velo','The veil')],
+ [14+10/30,'00:14',t('La sede','The setting')],
+ [19.7,'00:19',t('Entra la voce','Vocals enter')],
+ [63.2,'01:03',t('78 smeraldi in orbita','78 emeralds in orbit')],
+ [70.1,'01:10',t('Il rientro','Return')],
+ [3859/30,'02:08',t('La firma','Signature')]
 ]
+const story={
+ model:t('Ruota la maschera. Questa copia conserva 565 gruppi in 60.000 punti. Il modello usato nel film ne ha 1.986.804.',
+ 'Drag to rotate. This preview keeps 565 groups in 60,000 points. The film used 1,986,804 points.'),
+ v11:t('Prima versione del ponte. Confronta la sede centrale con la revisione 12.',
+ 'An early bridge. Compare the centre setting with revision 12.'),
+ v12:t('Il ponte viene ridisegnato intorno allo smeraldo centrale. Passa al distacco per vedere come si apre la montatura.',
+ 'The bridge was reshaped around the centre stone. Switch to Lift to see the setting open.'),
+ v13:t('Le pietre si staccano lungo gli assi delle proprie sedi. Ogni pietra conserva il suo posto per il rientro.',
+ 'Each stone lifts along the axis of its setting and keeps its identity for the return.'),
+ render:t('Fotogramma 430. La presa Metal sviluppata per RE01 calcola i riflessi e la rifrazione delle faccette.',
+ 'Frame 430. A custom Metal renderer for RE01 handles reflections and refraction through the facets.'),
+ before:t('Velo 06 · 01:00–01:15,2. Confronta questo estratto muto con lo stesso istante nella versione finale.',
+ 'Velo 06 · 01:00–01:15.2. Compare this silent excerpt with the same instant in the final film.'),
+ film:t('Il Sigillo · 2 min 18 s. Per la danza e la firma sono stati ricalcolati 821 fotogrammi su 4.140. La traccia audio è rimasta intatta.',
+ 'Il Sigillo · 2 min 18 s. Only 821 of 4,140 frames were rendered again for the dance and signature. The soundtrack stayed intact.')
+}
 const prompts={
- film:t('Con Roccia Vision crea un film verticale di un bracciale su fondo prugna. Mostra il profilo, avvicinati alle griffe e separa le particelle attorno alla pietra centrale. Salva ogni inquadratura nel progetto prima di montare il film.',
-        'Use Roccia Vision to make a vertical film of a bracelet on a plum background. Show the profile, move in on the prongs and separate the particles around the centre stone. Save each shot in the project before assembling the film.'),
- model:t('In Roccia Vision crea un bracciale 3D a due file con una pietra ottagonale. Separa metallo, griffe e pietre. Salva il modello e mostrami il profilo prima di muovere la camera.',
-         'In Roccia Vision, build a two-row 3D bracelet with an octagonal centre stone. Keep metal, prongs and stones separate. Save the model and show me its profile before moving the camera.'),
- render:t('Con Roccia Vision fai una macro delle griffe dello stesso bracciale. Conserva la geometria, usa un fondo prugna e sposta la luce finché i bordi delle pietre si distinguono dal metallo. Salva il fotogramma.',
-          'Use Roccia Vision to make a close-up of the prongs on the same bracelet. Keep the geometry, use a plum background and move the light until the stones stand out against the metal. Save the frame.')
+ model:t('Con Roccia Vision costruisci una maschera in argento con 79 smeraldi. Assegna a ogni pietra una sede e un asse. Salva il modello e mostrami il profilo.',
+ 'Use Roccia Vision to build a silver mask with 79 emeralds. Give each stone its own seat and axis. Save the model and show me its profile.'),
+ render:t('Mostrami una macro del ponte. Apri la sede lungo il suo asse e salva la prova come nuova revisione dello stesso progetto.',
+ 'Show a close-up of the bridge. Open the setting along its axis and save the study as a new revision in this project.'),
+ film:t('Tieni fermo lo smeraldo centrale. Fai orbitare gli altri 78 e riportali nelle loro sedi. Cambia la firma finale. Conserva voce, musica e inquadrature approvate. Verifica gli innesti e salva una nuova versione.',
+ 'Keep the centre emerald fixed. Send the other 78 into orbit, then return each to its seat. Change the final signature. Keep the approved shots, vocals and music. Check the joins and save a new version.')
 }
 function node(tag,text,cls){
  const el=document.createElement(tag)
@@ -27,86 +45,87 @@ function button(label,action,key){
  return b
 }
 export function demoGuide(){
- let position=0,fromFilm=false,restoreFocus=false
+ let position=0,compareTime=5,restoreFocus=false
  return (root,item,project,select,files)=>{
-  const mode=item.file.example
-  const video=mode==='film'?item.media:null
+  const mode=item.file.example,video=item.media?.controls?item.media:null
   const listeners=new AbortController()
   root.replaceChildren()
   root.dataset.mode=mode
   const heading=node('h3',t('Dal modello al film','From model to film'))
-  heading.tabIndex=-1
-  const intro=t('Crea con Claude o un’altra AI collegata a Vision. Qui puoi controllare i file salvati nella cartella del progetto e confrontare le versioni.',
-    'Create with Claude or another AI connected to Vision. Use this archive to review files saved in the project folder and compare versions.')
+  const intro=t('Una maschera, 79 smeraldi. Il lavoro si dirige in chat. Qui puoi esplorare una selezione dei file salvati in Vision.',
+   'One mask, 79 emeralds. Direct the project in chat. Explore a selection of its saved files here.')
   root.append(node('small',t('Vision / Archivio demo','Vision / Demo archive')),heading,node('p',intro))
   const actions=node('nav')
-  actions.setAttribute('aria-label',t('Materiali di Faglia','Faglia assets'))
-  const assets=[
-   ['model',t('Bracciale','Bracelet'),'3D'],
-   ['render',t('Quattro griffe','Four prongs'),t('Macro','Close-up')],
-   ['film',t('Film','Film'),t('3 estratti · 16,5 s','3 excerpts · 16.5 s')]
-  ]
-  function show(f){
-   if(video){position=video.currentTime;fromFilm=true;video.pause()}
+  actions.setAttribute('aria-label',t('Materiali di RE01','RE01 assets'))
+  const find=name=>files.find(f=>f.example===name)
+  function show(name,at){
+   const f=find(name)
+   if(!f||mode===name)return
+   if(video){video.pause();if(mode==='film')position=video.currentTime}
+   if(at!=null){if(name==='film')position=at;else compareTime=at}
    if(select(f.path)){restoreFocus=true;root.inert=true}
   }
-  for(const [name,label,detail] of assets){
-   const f=files.find(f=>f.example===name)
-   if(!f)continue
-   const b=button('',()=>{if(mode!==name)show(f)},name)
-   b.setAttribute('aria-pressed',String(mode===name))
-   b.append(node('strong',label),node('span',detail))
-   actions.append(b)
+  for(const [name,label,detail] of [
+   ['model',t('Maschera','Mask'),'3D'],
+   ['render',t('Studi e revisioni','Studies and revisions'),t('Macro','Close-up')],
+   ['film','Il Sigillo','02:18']
+  ]){
+   if(!find(name))continue
+   const b=button('',()=>show(name),name)
+   b.setAttribute('aria-pressed',String(mode===name||name==='render'&&mode.startsWith('v')||name==='film'&&mode==='before'))
+   b.append(node('strong',label),node('span',detail));actions.append(b)
   }
   root.append(actions)
   const tools=node('section',null,'rv-tools')
   if(video){
-   if(fromFilm){video.pause();video.currentTime=position}
-   tools.append(node('p',t('Tre estratti muti del film di 2 min 18 s. Scegli un momento per studiare la camera.',
-    'Three silent excerpts from the 2 min 18 s film. Pick a moment to inspect the camera move.')))
-   const hint=node('p')
-   const buttons=cuts.map(([seconds,time,title])=>{
-    const jump=button('',()=>{video.pause();video.currentTime=seconds;update()},'cut')
-    jump.append(node('span',time),node('strong',title))
-    tools.append(jump)
-    return jump
-   })
-   function update(){
-    const active=video.currentTime>=9?2:video.currentTime>=4?1:0
-    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===active)))
-    if(hint.textContent!==cuts[active][3])hint.textContent=cuts[active][3]
+   const final=mode==='film'
+   video.pause()
+   video.currentTime=final?position:compareTime
+   if(final)video.muted=false
+   if(final&&find('before'))tools.append(button(t('Confronta con Velo 06 ↗','Compare with Velo 06 ↗'),()=>{
+    const s=video.currentTime
+    show('before',s>=60&&s<75.2?s-60:5)
+   },'before'))
+   if(!final&&find('film'))tools.append(button(t('Stesso istante in Danza 07 ↗','Same instant in Danza 07 ↗'),()=>show('film',60+video.currentTime),'after'))
+   if(final){
+    const buttons=cuts.map(([seconds,time,title])=>{
+     const jump=button('',()=>{video.pause();video.currentTime=seconds;update()},'cut')
+     jump.append(node('span',time),node('strong',title));tools.append(jump)
+     return jump
+    })
+    function update(){
+     const active=cuts.filter(([s])=>s<=video.currentTime+.001).length-1
+     buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===active)))
+    }
+    for(const event of ['timeupdate','seeking','seeked'])video.addEventListener(event,update,{signal:listeners.signal})
+    update()
    }
-   for(const event of ['timeupdate','seeking','seeked'])video.addEventListener(event,update,{signal:listeners.signal})
-   update()
-   tools.append(hint)
   }else if(mode==='model'){
-   tools.append(node('p',t('Ruota il modello e scegli una parte sotto il bracciale. Questa copia leggera conserva le 242 parti. Il film usa il modello completo.',
-    'Rotate the model and select a part below the bracelet. This lightweight copy keeps all 242 parts. The film uses the full model.')))
    for(const [name,yaw,pitch] of [[t('Frontale','Front'),0,0],[t('Profilo','Profile'),90,0],[t('Tre quarti','Three-quarter'),42,-24]]){
     tools.append(button(name,()=>item.viewer.angle(yaw,pitch),'angle'))
    }
   }else{
-   tools.append(node('p',t('Osserva come la luce disegna il bordo di ogni griffa. Confronta questo studio con il movimento della camera nel secondo estratto.',
-    'Notice how the light traces each prong. Compare this study with the camera move in the second excerpt.')))
-   const film=files.find(f=>f.example==='film')
-   if(film)tools.append(button(t('Confronta nel film · 00:04 ↗','Compare in film · 00:04 ↗'),()=>{
-    position=4;fromFilm=true;show(film)
-   },'compare'))
+   for(const key of ['v11','v12','v13','render']){
+    const f=find(key)
+    if(!f)continue
+    const b=button(f.title,()=>show(key),'study')
+    b.setAttribute('aria-pressed',String(mode===key));tools.append(b)
+   }
+   if(find('film'))tools.append(button(t('Macro nel film · 00:14 ↗','Close-up in film · 00:14 ↗'),()=>show('film',430/30),'compare'))
   }
+  tools.append(node('p',story[mode]))
   const prompt=node('footer')
+  const example=prompts[video?'film':mode==='model'?'model':'render']
   const copy=button(t('Copia prompt','Copy prompt'),async()=>{
-   try{await navigator.clipboard.writeText(prompts[mode]);copy.textContent=t('Copiato','Copied')}
-   catch{if(copy.isConnected){const value=node('p',prompts[mode]);copy.replaceWith(value);window.getSelection()?.selectAllChildren(value)}}
+   try{await navigator.clipboard.writeText(example);copy.textContent=t('Copiato','Copied')}
+   catch{if(copy.isConnected){const value=node('p',example);copy.replaceWith(value);window.getSelection()?.selectAllChildren(value)}}
   },'copy')
-  copy.title=prompts[mode]
-  prompt.append(node('p',t('Con «Segui modifiche» vedi i fotogrammi durante il render e il video appena è pronto.',
-   '“Follow changes” shows frames during rendering and the video once it’s ready.')),copy)
+  copy.title=example
+  prompt.append(node('p',t('Nel tuo progetto, «Segui modifiche» mostra le prove che la tua AI salva sul computer.',
+   'In your project, “Follow changes” shows the previews your AI saves locally.')),copy)
   root.append(tools,prompt)
   root.scrollTop=0
-  if(restoreFocus){
-   actions.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
-   restoreFocus=false
-  }
+  if(restoreFocus){actions.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});restoreFocus=false}
   return ()=>listeners.abort()
  }
 }

@@ -3,7 +3,7 @@ export const report=path=>path==='studio/vision-live.json'||/(?:^|[/])(?:\d+[-_]
 export function source(f){
  if(!f?.size||/^[^/]+[/][^/]+[.]source[/]/i.test(f.path))return false
  if(f.kind==='video')return !/\.part\.mp4$/i.test(f.path)
- if(f.kind==='image')return !/\.svg$/i.test(f.path)
+ if(f.kind==='image')return !/\.svg$/i.test(f.path)||/^(?:images|assets)\//i.test(f.path)
  return f.kind==='model'
 }
 const footage=f=>f.kind==='video'&&/(?:^|\/)(?:assets|references?|studio|sources?|input|raw|originals?)\//i.test(f.path)
@@ -11,6 +11,7 @@ const banner=f=>f.kind==='image'&&/^film[/]banner[/]/i.test(f.path)
 // Keep the real file type for decoding. A live JPEG belongs to the output
 // it represents only when an indexed project receipt identifies it.
 export const workFrame=(f,live)=>!!f&&f.kind==='image'&&f.path===live?.preview&&!live.final
+export const proof=path=>/(?:^|\/)(?:\.prove|\.ritirati)\//.test(path)
 export function previews(p){
  return p.files.filter(f=>source(f)&&!(p.live?.final&&
   (f.path==='images/live.jpg'||f.path==='studio/vision-live.jpg')))
@@ -23,7 +24,8 @@ export function sections(p){
  return result
 }
 export function featured(p,section){
- const rows=previews(p)
+ const all=previews(p),active=all.filter(f=>!proof(f.path))
+ const rows=active.length?active:all
  if(section==='image'){
   const images=rows.filter(f=>f.kind==='image'&&!workFrame(f,p.live)&&!banner(f))
   return images.find(f=>/^images[/]/i.test(f.path))||images[0]
@@ -66,7 +68,7 @@ export function reviewGroups(rows,selected,live){
  for(const f of rows){
   if(f.path===selected)continue
   const key=workFrame(f,live)?live.kind==='model'?'model':'video':
-   /^(versions|revisions|\.monitor)\//.test(f.path)?'history':
+   /^(versions|revisions|\.monitor)\//.test(f.path)||proof(f.path)&&f.kind!=='image'?'history':
    f.path==='images/live.jpg'&&live?.final?'technical':
    footage(f)?'source':banner(f)?'banner':f.kind
   if(!groups.has(key))groups.set(key,[])
