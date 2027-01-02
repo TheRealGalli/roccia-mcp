@@ -18,17 +18,19 @@ If you enjoy Roccia MCP, give it a **★ Star** at the top of this page.
 
 ## Roccia Karats · RE01
 
-[![RE01, silver mask, emeralds in orbit and the silver breaking into points](site/demo/re01.jpg)](https://rocciamcp.com/demo/re01.mp4)
+[![RE01, silver mask, emeralds in orbit and the silver breaking into points](site/demo/re01.jpg)](https://rocciamcp.com/demo/re01.mp4?v=09)
 
-**[▶ Watch Il Sigillo with vocals and music · 2:18](https://rocciamcp.com/demo/re01.mp4)** · [Open Studio → Demo → Vision](https://rocciamcp.com/)
+**[▶ Watch Il Sigillo · Discesa 09 with vocals and music · 2:18](https://rocciamcp.com/demo/re01.mp4?v=09)** · [Open Studio → Demo → Vision](https://rocciamcp.com/)
 
-One request in chat changed the choreography. Keep the centre emerald still, send the other 78 into orbit and return each one to its seat. [Before · Velo 06, silent excerpt](https://rocciamcp.com/demo/re01-06.mp4) · [After · Danza 07 at 01:00](https://rocciamcp.com/demo/re01.mp4#t=60)
+One request in chat changed the choreography. Keep the centre emerald still, send the other 78 into orbit and return each one to its seat. [Before · Velo 06, silent excerpt](https://rocciamcp.com/demo/re01-06.mp4) · [After · Discesa 09 at 01:00](https://rocciamcp.com/demo/re01.mp4?v=09#t=60)
 
 | Model | Film | Mac |
 | --- | --- | --- |
 | 1,986,804 points · 565 groups | 1080 × 1920 · 30 fps | M1 · 8 GB RAM |
 
-With the model and song ready, the Velo 06 film took **about 26 minutes** from chat request to delivery. The Danza 07 revision took **about 12 minutes**. The orbit and signature required 821 new frames out of 4,140. The production reused 80.2% of the frames and kept the audio track intact.
+In the final film [Discesa 09 at 01:08](https://rocciamcp.com/demo/re01.mp4?v=09#t=68), the camera follows the emeralds back into their settings. **272 of 4,140 frames** changed from Volo 08. The other 93.4% of the frames and the audio track stayed identical.
+
+With the model and song ready, the Velo 06 film took **about 26 minutes** from chat request to delivery. The earlier Danza 07 revision took **about 12 minutes**.
 
 The artist directed both passes in chat without opening a 3D app or video editor. Vision handled the particle model and scene, with custom Metal code for the optics and motion. These times describe this project and exclude earlier design work. Open the demo to rotate the reduced model and compare revisions.
 

@@ -11,12 +11,15 @@ async function check(browser,lang,width,height){
   const u=new URL(route.request().url()),file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname))
   if(u.origin!=='https://studio.test'||!file.startsWith(root+path.sep))return route.abort()
   if(u.pathname.endsWith('.mp4')){
-   const data=require('node:fs').readFileSync(file)
+   const fs=require('node:fs'),size=fs.statSync(file).size
    const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range||'')
    if(range){
-    const from=Number(range[1]),to=Math.min(Number(range[2]||data.length-1),data.length-1)
-    return route.fulfill({status:206,contentType:'video/mp4',body:data.subarray(from,to+1),
-     headers:{'Accept-Ranges':'bytes','Content-Range':'bytes '+from+'-'+to+'/'+data.length}})
+    const from=Number(range[1]),to=Math.min(Number(range[2]||size-1),size-1,from+2097151)
+    if(from>to)return route.fulfill({status:416,headers:{'Content-Range':'bytes */'+size}})
+    const data=Buffer.alloc(to-from+1),fd=fs.openSync(file,'r')
+    try{assert.equal(fs.readSync(fd,data,0,data.length,from),data.length)}finally{fs.closeSync(fd)}
+    return route.fulfill({status:206,contentType:'video/mp4',body:data,
+     headers:{'Accept-Ranges':'bytes','Content-Range':'bytes '+from+'-'+to+'/'+size}})
    }
   }
   return route.fulfill({path:file})
@@ -64,6 +67,7 @@ async function check(browser,lang,width,height){
     await click('[data-guide=compare]');await media('video')
     await page.locator('[data-r=time]').filter({hasText:'#430'}).waitFor()
     await guide.locator('[data-guide=cut]').first().waitFor()
+    assert.match(await page.locator('video').first().evaluate(v=>v.currentSrc),/re01[.]mp4[?]v=09$/)
     await shot('video')
     assert.equal(await page.locator('.rv-reader :is([data-r=trash],[data-r=folder],[data-r=details],[data-r=follow],[data-r=browse],[data-r=files],[data-guide=next]):visible').count(),0)
     assert.equal(await page.locator('[data-sample]').count(),2)

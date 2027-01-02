@@ -22,8 +22,8 @@ const story={
  'Frame 430. A custom Metal renderer for RE01 handles reflections and refraction through the facets.'),
  before:t('Velo 06 · 01:00–01:15,2. Confronta questo estratto muto con lo stesso istante nella versione finale.',
  'Velo 06 · 01:00–01:15.2. Compare this silent excerpt with the same instant in the final film.'),
- film:t('Il Sigillo · 2 min 18 s. Per la danza e la firma sono stati ricalcolati 821 fotogrammi su 4.140. La traccia audio è rimasta intatta.',
- 'Il Sigillo · 2 min 18 s. Only 821 of 4,140 frames were rendered again for the dance and signature. The soundtrack stayed intact.')
+ film:t('Il Sigillo · 2 min 18 s. A 01:08 segui la discesa degli smeraldi. Per questa revisione sono cambiati 272 fotogrammi su 4.140 rispetto a Volo 08.',
+ 'Il Sigillo · 2 min 18 s. At 01:08, watch the emeralds descend. This revision changed 272 of 4,140 frames from Volo 08.')
 }
 const prompts={
  model:t('Con Roccia Vision costruisci una maschera in argento con 79 smeraldi. Assegna a ogni pietra una sede e un asse. Salva il modello e mostrami il profilo.',
@@ -86,7 +86,7 @@ export function demoGuide(){
     const s=video.currentTime
     show('before',s>=60&&s<75.2?s-60:5)
    },'before'))
-   if(!final&&find('film'))tools.append(button(t('Stesso istante in Danza 07 ↗','Same instant in Danza 07 ↗'),()=>show('film',60+video.currentTime),'after'))
+   if(!final&&find('film'))tools.append(button(t('Stesso istante in Discesa 09 ↗','Same instant in Discesa 09 ↗'),()=>show('film',60+video.currentTime),'after'))
    if(final){
     const buttons=cuts.map(([seconds,time,title])=>{
      const jump=button('',()=>{video.pause();video.currentTime=seconds;update()},'cut')

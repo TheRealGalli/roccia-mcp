@@ -156,7 +156,7 @@ def studio(dest):
     if not base.exists() and not modules.exists():  # Minimal packaging fixture.
         return
     for name in ('demo-picker', 'demo-guide', 'demo-media', 'review-cloud-quality', 'review-cloud', 'review-rvp', 'review-scan', 'review-titles',
-                 'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-bin', 'archive-store', 'archive-view'):
+                 'planet-story', 'review-home', 'review', 'review-note', 'regia', 'live-review', 'previews', 'vision-grid', 'vision-bin', 'archive-store', 'archive-view'):
         (modules / (name + '.js')).write_bytes((base / (name + '.js')).read_bytes())
     # Only reviewed RE01 derivatives are distributed by the portal.
     samples = {
@@ -166,7 +166,7 @@ def studio(dest):
         're01-13.jpg': 'cd147d61fbeddbab7b23250b9130f3028de2d6f4900b26872f78fa8572bbfd78',
         're01-setting.webp': '5c9c6653a7db13ef3163e1091eb784724ec732f000bd0a67ec62a47962b35cc8',
         're01.jpg': '6a04ffc0ca816dfcb75152fd5f91c3b5d78e74053cc9f92b17f6eb0883ca5506',
-        're01.mp4': '807dc94206ec93dd4d2cd9741c621fa0e2d83ddb526033d53dad39a8aa30fedf',
+        're01.mp4': 'ed278cf09b792fffa21ed2bff66ad2dac8b6b281150bda621f5c397326dfe67e',
         're01.rvp': '8b27dd8cacd8c12bc9a971add0f4a985acdd3ea3e59a03872544d3e4b85c2d93',
     }
     for name, checksum in samples.items():

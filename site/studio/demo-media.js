@@ -470,7 +470,7 @@ export async function visionProject(it,signal){
  }))
  check(signal)
  const files=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
- const film={kind:'video',path:'film/re01.mp4',size:39349783,modified:0,example:'film',title:'Il Sigillo · Danza 07'}
+ const film={kind:'video',path:'film/re01.mp4',size:83601159,modified:0,example:'film',title:'Il Sigillo · Discesa 09'}
  if(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')){
   files.push(film,{kind:'video',path:'film/re01-06.mp4',size:3869136,modified:0,example:'before',title:it?'Velo 06 · Estratto muto':'Velo 06 · Silent excerpt'})
  }
