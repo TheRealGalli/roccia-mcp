@@ -14,12 +14,12 @@
       "root": "Roccia Vision",
       "access": "public",
       "interface": "mcp",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "repository": "https://github.com/TheRealGalli/RocciaVision",
-      "commit": "8a0e4e70b93a1cdb9b6a57d17e445774503ddd6a",
-      "url": "https://github.com/TheRealGalli/RocciaVision/releases/download/v1.0.0/RocciaVision.zip",
-      "bytes": 7085421,
-      "sha256": "6dd36a8060157860f9d130aa829bc39ecdddf05c95f2d22ccc205750f700380b"
+      "commit": "34b48264b9dc3991d9e4d55354af941c982885ba",
+      "url": "https://github.com/TheRealGalli/RocciaVision/releases/download/v1.1.0/RocciaVision.zip",
+      "bytes": 11893373,
+      "sha256": "13923ba0601d4b2a4a2ec275c901d13c2d16c965f224616a3e47cdf9dfa99714"
     }
   }
 }
